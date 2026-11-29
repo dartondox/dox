@@ -27,6 +27,16 @@ class AppConfig {
   /// on `PORT` instead.
   final int serverPort;
 
+  /// More ports for the same app, eg. `[8082]`. Each isolate listens on
+  /// [serverPort] and on each of these, with the same routes and the same
+  /// settings ([http2], [tls], [maxConnections] and the other limits). One
+  /// process serves all of them, so an app that needs two ports does not
+  /// need a second process. With [http2] on, each port takes HTTP/1.1
+  /// and HTTP/2. `PORT` in the env changes [serverPort] only. The test
+  /// client (`DoxTestClient`) does not listen on these. Native server
+  /// only. Default: none.
+  final List<int> additionalPorts;
+
   /// The host (network interface) to listen on, like `127.0.0.1`.
   /// Default: the env var `APP_HOST`, else all interfaces (IPv6 and IPv4).
   final String? host;
@@ -107,10 +117,10 @@ class AppConfig {
   /// on macOS). When the queue is full, new clients wait and then time
   /// out. On Linux each new client goes to one isolate (`SO_REUSEPORT`),
   /// so it can wait for a full isolate even when others have room. The
-  /// limit is per isolate, so the
-  /// whole app holds up to `maxConnections * totalIsolate`. Keep that
-  /// below the file limit of the process (`ulimit -n`). Native server
-  /// only. Default null: no limit.
+  /// limit is per isolate and per port, so the whole app holds up to
+  /// `maxConnections * totalIsolate * (1 + additionalPorts.length)`. Keep
+  /// that below the file limit of the process (`ulimit -n`). Native
+  /// server only. Default null: no limit.
   final int? maxConnections;
 
   /// Let the same port also speak HTTP/2. HTTP/1.1 clients keep working
@@ -224,6 +234,7 @@ class AppConfig {
     required this.appKey,
     this.previousKeys = const <String>[],
     this.serverPort = 3000,
+    this.additionalPorts = const <int>[],
     this.host,
 
     /// isolates (threads) that serve http. Default: one per CPU the process may use.

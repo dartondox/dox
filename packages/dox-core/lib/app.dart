@@ -240,11 +240,15 @@ class Dox {
     HttpServer server = await DoxServer().listen(
       DoxServer.portFor(config.serverPort),
       address: DoxServer.hostFor(config.host),
+      additionalPorts: config.additionalPorts,
     );
+    String more = config.additionalPorts.isEmpty
+        ? ''
+        : ' (and port ${config.additionalPorts.join(', ')})';
 
     Logger.info(
-      'Server started at ${serverUrl(server)} with $isolatesToSpawn isolate '
-          '(native)',
+      'Server started at ${serverUrl(server)}$more with $isolatesToSpawn '
+          'isolate (native)',
       null,
       'server',
     );

@@ -21,6 +21,10 @@ class DoxServer {
   /// the server of [listen], null before it and after a close
   NativeHttpServer? _native;
 
+  /// every server that [listen] opened and no close closed yet: the main
+  /// port and the `additionalPorts`, of each call
+  List<NativeHttpServer> _open = <NativeHttpServer>[];
+
   /// set responseHandler
   ResponseHandlerInterface? responseHandler;
 
@@ -43,12 +47,51 @@ class DoxServer {
   /// DoxServer().listen(3000);
   /// DoxServer().listen(3000, address: '127.0.0.1');
   /// ```
+  ///
+  /// The isolate also listens on each of [additionalPorts], with the same
+  /// handler and settings. The returned server is the one of [port].
   Future<HttpServer> listen(
     int port, {
     Object? address,
     Function? onError,
+    List<int> additionalPorts = const <int>[],
   }) async {
+    NativeHttpServer server = await _bind(port, address);
+    List<NativeHttpServer> more = <NativeHttpServer>[];
+    try {
+      for (int extra in additionalPorts) {
+        more.add(await _bind(extra, address));
+      }
+    } catch (_) {
+      /// a port that is in use: close the ones that are bound
+      for (NativeHttpServer s in <NativeHttpServer>[server, ...more]) {
+        await s.close(force: true);
+      }
+      rethrow;
+    }
+    for (NativeHttpServer s in <NativeHttpServer>[server, ...more]) {
+      _serve(s, onError);
+    }
+    httpServer = server;
+    _native = server;
+    // a second listen keeps the servers of the first one, so close()
+    // and shutdown() still close them
+    _open = <NativeHttpServer>[..._open, server, ...more];
+    StrictMode.startWatchdog();
+    return server;
+  }
+
+  /// a server on [port] with the settings of the app config
+  Future<NativeHttpServer> _bind(int port, Object? address) async {
     AppConfig config = Dox().config;
+
+    /// a bad gzip level throws here, before the port is open
+    RangeError.checkValueInInterval(
+      config.compressLevel,
+      1,
+      12,
+      'compressLevel',
+    );
 
     /// Rust stops a multipart form over maxMultipartSize and any other
     /// body over maxBodySize. Dart checks the limits again.
@@ -73,7 +116,11 @@ class DoxServer {
     /// `X-XSS-Protection: 1; mode=block` (the default of dart:io) turns
     /// on an old browser filter that can make holes. OWASP says send 0.
     server.defaultResponseHeaders.set('X-XSS-Protection', '0');
+    return server;
+  }
 
+  /// handle the requests of [server]
+  void _serve(NativeHttpServer server, Function? onError) {
     /// a stray async error from app code (eg. an un-awaited future that
     /// fails) is logged here, instead of killing the whole isolate.
     runZonedGuarded(
@@ -92,10 +139,6 @@ class DoxServer {
         }
       },
     );
-    httpServer = server;
-    _native = server;
-    StrictMode.startWatchdog();
-    return server;
   }
 
   /// Graceful stop: no new connections, open requests get [timeout] to
@@ -104,11 +147,16 @@ class DoxServer {
     StrictMode.stopWatchdog();
     // from now on `reloadCertificate` throws a StateError
     _native = null;
-    HttpServer server = httpServer;
+    List<NativeHttpServer> all = _open;
+    _open = <NativeHttpServer>[];
     try {
       // completes when the open requests are done. WebSockets get 1001.
-      await server.close().then(_ignore).timeout(timeout, onTimeout: _nothing);
-      await server.close(force: true);
+      await Future.wait(<Future<void>>[
+        for (HttpServer s in all) s.close().then(_ignore),
+      ]).timeout(timeout, onTimeout: _nothingList);
+      for (HttpServer s in all) {
+        await s.close(force: true);
+      }
     } finally {
       _closed();
     }
@@ -129,7 +177,7 @@ class DoxServer {
     Dox().config.tls?.check();
   }
 
-  static void _nothing() {}
+  static List<void> _nothingList() => const <void>[];
 
   static void _ignore(Object? _) {}
 
@@ -140,8 +188,14 @@ class DoxServer {
   Future<void> close({bool force = false}) async {
     StrictMode.stopWatchdog();
     _native = null;
+    List<NativeHttpServer> all = _open;
+    _open = <NativeHttpServer>[];
     try {
-      await httpServer.close(force: force);
+      // all ports stop taking connections at the same time, also when
+      // one of them waits for its open connections
+      await Future.wait(<Future<void>>[
+        for (HttpServer s in all) s.close(force: force).then(_ignore),
+      ]);
     } finally {
       _closed();
     }

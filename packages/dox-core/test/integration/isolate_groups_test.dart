@@ -30,6 +30,7 @@ Future<(int, String, Cookie?)> get(int port, String path, [Cookie? c]) async {
 void main() {
   group('isolate groups |', () {
     late int port;
+    late int extra;
     late Process app;
     StringBuffer out = StringBuffer();
     Completer<void> probed = Completer<void>();
@@ -40,12 +41,14 @@ void main() {
       out.clear();
       probed = Completer<void>();
       port = await freePort();
+      extra = await freePort();
       // `dart run` is JIT: each isolate group starts the script again
       app = await Process.start(
         Platform.resolvedExecutable,
         <String>['run', 'test/integration/requirements/groups_app.dart'],
         environment: <String, String>{
           'GROUPS_PORT': '$port',
+          'GROUPS_EXTRA': '$extra',
           'GROUPS_ISOLATES': '3',
           'GROUPS_KEY': testAppKey,
         },
@@ -129,6 +132,20 @@ void main() {
         expect(ids.length, greaterThan(1), reason: 'served by $ids');
       } else {
         expect(ids, isNotEmpty);
+      }
+    });
+
+    test('each group also serves the additional port', () async {
+      Set<String> ids = <String>{};
+      for (int i = 0; i < 40; i++) {
+        (int, String, Cookie?) res = await get(extra, '/id');
+        expect(res.$1, 200);
+        ids.add(res.$2);
+      }
+      // Linux spreads new connections over the isolates (SO_REUSEPORT):
+      // more than one id means more than the primary listens on it
+      if (Platform.isLinux) {
+        expect(ids.length, greaterThan(1), reason: 'served by $ids');
       }
     });
 
