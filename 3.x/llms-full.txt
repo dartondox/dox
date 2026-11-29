@@ -4798,6 +4798,44 @@ Get the JSON Schema of the DTO:
 Map<String, dynamic> json = CreateUser.schema.toJsonSchema();
 ```
 
+## Returning a DTO
+
+A DTO can also be the response. Return the object, or a list of them, from a controller. Dox writes the fields as JSON, with the same keys that the DTO reads:
+
+```dart
+@Dto()
+class ProductView {
+  final int id;
+  final String productName;
+  final DateTime? soldAt;
+
+  const ProductView({required this.id, required this.productName, this.soldAt});
+}
+```
+
+```dart
+ProductView show(DoxRequest req) {
+  return const ProductView(id: 1, productName: 'Book');
+}
+```
+
+The client gets this JSON:
+
+```json
+{"id": 1, "product_name": "Book", "sold_at": null}
+```
+
+Dox writes the fields directly into the bytes of the response and makes no `Map`. Thus a DTO is a fast type to return.
+
+These rules apply:
+
+- The DTO must be in `AppConfig(dtos: dtos)`. See [Registering DTOs](#registering-dtos).
+- A `DateTime` becomes ISO 8601 text. An enum becomes its name.
+- A `Maybe` field with no value is not in the JSON.
+- A DTO class with its own `toJson()` keeps it. The response is then the map of that method.
+
+Run `dart run build_runner build` after you change a field.
+
 ## Using a DTO in other places
 
 - [OpenAPI docs](../guides/api-docs-with-openapi.md#5-see-how-a-dto-becomes-a-schema): each DTO becomes a schema. A `///` comment or `@Describe('...')` on a field becomes its description.
@@ -7269,6 +7307,114 @@ A `List<dynamic>`, like a list from `jsonDecode`, gives null. Call `.cast<T>()` 
 dynamic json = BlogSerializer(blogs).toJson();
 ```
 
+## Fast JSON with `@Serialize()`
+
+A serializer makes a map for each value. Then the JSON encoder reads the map. `@Serialize()` removes the map. `dox_builder` writes code that writes the JSON bytes directly. The JSON does not change.
+
+### Make a serializer fast
+
+Add `@Serialize()` and the `part` line to the serializer. Then run `dart run build_runner build`:
+
+```dart title="lib/app/serializers/user_info.serializer.dart"
+import 'package:dox_core/dox_core.dart';
+
+part 'user_info.serializer.g.dart';
+
+@Serialize()
+class UserInfo extends Serializer<User> {
+  UserInfo(super.data);
+
+  @override
+  Map<String, dynamic> convert(User m) {
+    bool recent = m.createdAt!.isAfter(DateTime.now().subtract(const Duration(days: 2)));
+    return <String, dynamic>{
+      'data': m, // a model
+      'extra': ExtraUserData.of(m), // a plain @Serialize() class
+      'active': recent,
+      'label': m.score > 10 ? 'top' : 'normal',
+      'tags': m.tags.map(_tagName).toList(),
+      'rating': <String, dynamic>{'score': m.score, 'count': m.count},
+      'posts': PostSerializer(m.posts), // one post or a list of posts
+    };
+  }
+
+  String? _tagName(Tag t) => t.name;
+}
+```
+
+`convert()` must have this shape:
+
+- Zero or more local variables.
+- Then one `return` of a map literal.
+- Each key is a constant string, like `'name'`.
+- A value can be any expression. A value can also be a map literal with the same rules.
+
+The generated code runs each local variable and each value one time, in the same order as `convert()`.
+
+This order is the order in one `convert()`. It is not the order across nested serializers. `toJson()` runs all the values of the outer map first, and then the `convert()` of each nested serializer. The generated code runs the `convert()` of a nested serializer at the place of its key. Thus, if two values change the same data (for example, a counter), the JSON can be different. Do not change data in `convert()`.
+
+Put a nested serializer in the map as it is, like `PostSerializer(m.posts)`. Do not call `toJson()` on it. Then the nested serializer is fast too.
+
+`lib/generated/container.g.dart` gives the writers to Dox, so set `AppConfig(container: registerContainer)`. Without it, the serializer writes its map, as before. The JSON is the same, but it is slow.
+
+### Shapes that keep the map
+
+For some shapes, the code can not be written with no guess. Then `dox_builder` writes no fast code, and the build log shows a warning with the reason. The serializer still works, with its map, as before.
+
+These shapes keep the map:
+
+- A collection `if`, `for` or spread (`...`) in a map.
+- A key that is not a constant string, like `m.title: 1`.
+- An `if` statement, a loop or any other statement that is not a local variable.
+- More than one `return`.
+- A `return` of a value that is not a map literal, like a variable.
+- `super` in `convert()`.
+- A serializer with its own `toJson()`.
+
+Dox finds a writer by the class of the object. A class that extends a `@Serialize()` serializer does not get the writer of its parent class. Without its own `@Serialize()`, it writes the map of its own `toJson()`. The JSON is correct, but it is slow. The build log shows a warning for this.
+
+### Write a plain class as JSON
+
+Add `@Serialize()` and the `part` line to a plain class. Dox then writes its public final fields as JSON. You do not write a serializer:
+
+```dart title="lib/app/serializers/extra_user_data.dart"
+import 'package:dox_core/dox_core.dart';
+
+part 'extra_user_data.g.dart';
+
+@Serialize()
+class ExtraUserData {
+  final int loginCount; // key "login_count"
+  @Name('seen')
+  final DateTime? lastSeen; // key "seen"
+  final List<String> roles;
+
+  const ExtraUserData({required this.loginCount, this.lastSeen, required this.roles});
+}
+```
+
+The keys and the values follow the same rules as a [DTO in a response](response.md):
+
+- A key is the field name in snake_case. `@Name` sets a different key.
+- The fields are in the order of the class.
+- A `DateTime` becomes ISO 8601 text.
+- An enum becomes its name.
+- A nested `@Serialize()` class, a list and a map are written too.
+
+A controller can return the class, or a list of it. A serializer can use it as a value. `JSON.bytes()` and `JSON.stringify()` take it too.
+
+A plain class with its own `toJson()` keeps `toJson()`. An abstract class and a generic class get no fast code.
+
+`lib/generated/container.g.dart` gives the writers to Dox, so set `AppConfig(container: registerContainer)`. A plain class has no `toJson()`. Thus, without the container, Dox can not write it, and a response with it gives an error 500. `JSON.bytes()` and `JSON.stringify()` throw a `JsonUnsupportedObjectError`. A plain class in a fast serializer is written also without the container, because the serializer calls its writer directly.
+
+The file of the class must have its `part` line. If it does not, the build log shows a warning, and the container gets no writer for the class.
+
+A class that extends another class, or that has a mixin, gets no fast code. A class with `@Dto()` and `@Serialize()` also gets no fast code: the `@Dto` already writes its JSON.
+
+### Use the encoder of the Dart SDK
+
+`CoreFlags(sdkJsonEncoder: true)` makes Dox use the JSON encoder of the Dart SDK. With this flag, a serializer uses its map again, and a plain class uses the generated function `$NameToMap`. The JSON is the same.
+
 ## Examples with models
 
 ### Change values
@@ -7442,6 +7588,8 @@ This is what the client gets for each type:
 | a `String` | the text |
 | a `Map` or a `List` | JSON |
 | a model, a list of models, a [serializer](serializer.md) | JSON (from `toJson()`) |
+| a [DTO](dto.md#returning-a-dto) or a list of DTOs | JSON (from its fields) |
+| an object with `writeJson()` | JSON, see [Write the JSON yourself](#write-the-json-yourself) |
 | a `DateTime` | the ISO 8601 text |
 | an `IHttpException`, like `NotFoundHttpException()` | its status code and JSON: `{"code": ..., "message": ...}` |
 | a `File` (from `dart:io`) | the file, streamed |
@@ -7450,6 +7598,48 @@ This is what the client gets for each type:
 | `response(...)` | full control: status, headers, cookies |
 
 The `htmlStrings` flag sends a string as HTML. See [Core flags](../reference/app-config.md#core-flags).
+
+### Write the JSON yourself
+
+A class with `toJson()` makes a `Map` for each response. To make no map, implement `JsonWritable`. Dox then calls `writeJson()`, and the class writes its fields directly into the bytes of the response:
+
+```dart
+class Item implements JsonWritable {
+  Item(this.id, this.name);
+  final int id;
+  final String name;
+
+  @override
+  void writeJson(JsonWriter writer) {
+    writer.startObject();
+    writer.key('id');
+    writer.integer(id);
+    writer.key('name');
+    writer.string(name);
+    writer.endObject();
+  }
+}
+```
+
+The writer has these methods:
+
+| Method | It writes |
+| --- | --- |
+| `startObject()` and `endObject()` | `{` and `}` |
+| `key(name)` | the name of the next field |
+| `string(value)` | a text, or `null` |
+| `integer(value)` | a whole number, or `null` |
+| `dateTime(value)` | a date as ISO 8601 text, or `null` |
+| `boolean(value)` | `true`, `false` or `null` |
+| `value(value)` | any other value: a `double`, a `List`, a `Map` or an object |
+
+Write one value after each `key()`. The writer adds the commas.
+
+The writer also has `run()`. It writes a fixed part of JSON with no check and no comma. The generated code of a DTO and of a `@Serialize()` class uses it. Do not use it in your own code: use `key()`.
+
+You do not write this method for a model or for a [DTO](dto.md#returning-a-dto). The generator writes it. For a plain class, use [`@Serialize()`](serializer.md#fast-json-with-serialize): the generator writes its JSON code.
+
+`JSON.stringify()` and `jsonEncode()` do not call `writeJson()`. If you use them with the class, also give it a `toJson()`.
 
 ## Errors
 
@@ -14350,6 +14540,21 @@ AppConfig(compress: true);
 ```
 
 Dox gzips only a body over 256 bytes, for a client that accepts gzip. A streamed response is not compressed.
+
+`compressLevel` sets how hard gzip works, from 1 to 12. The default is 1: it is fast, and the body is a little bigger. A higher level takes more CPU for a smaller body:
+
+```dart
+AppConfig(compress: true, compressLevel: 6);
+```
+
+For a 6.7 kB JSON body:
+
+| Level | Time | Size |
+| --- | --- | --- |
+| 1 (default) | 13.5 µs | 1,421 bytes |
+| 6 | 32.6 µs | 1,270 bytes |
+
+Use a low level when the server CPU is the limit, as for most APIs. Use a higher level when the network is slow and the bodies are big. The client reads every level the same way. Levels 10 to 12 are slow and use 9 MB of memory each. One thread gzips all answers of a server, so a slow level makes the other gzipped answers wait.
 
 ## Logging
 
@@ -31727,15 +31932,17 @@ You give `AppConfig` to `Dox().initialize()` in `lib/config/app.dart`. Each fiel
 | `appKey` | `String` | required | Encrypts cookies and signs local storage URLs. It must be exactly 32 characters. Make one with `dox key:generate`. In production a bad key stops the app at start, see [`APP_ENV`](env.md#read-by-the-framework). |
 | `previousKeys` | `List<String>` | `[]` | Old app keys. Dox can still read data that was encrypted with them. New data uses `appKey` only. See [Rotating the key](../security/encryption.md#change-the-key-key-rotation). |
 | `serverPort` | `int` | `3000` | The port to listen on. When the env has no `APP_PORT` but has `PORT`, Dox uses `PORT` (Cloud Run, Fly, Render and Heroku set it). |
+| `additionalPorts` | `List<int>` | `[]` | More ports for the same app, for example `[8082]`. Each isolate also listens on these ports, with the same routes and settings. `PORT` changes only `serverPort`. Native server only. |
 | `host` | `String?` | `null`: `APP_HOST`, else all interfaces | The network interface to listen on, like `127.0.0.1`. `null` reads `APP_HOST`. With neither, Dox listens on all interfaces (`::`). |
 | `totalIsolate` | `int?` | the CPUs the container allows | How many isolates serve HTTP, all on the same port. The default is the number of CPUs this process can use, with the container cpuset and CPU quota. A quota rounds up (1.5 CPUs gives 2 isolates). Windows always uses one. |
 | `computeWorkers` | `int` | `AppConfig.defaultComputeWorkers` (4) | How many worker isolates run `Dox().compute`, `Hash.makeAsync` and `Hash.verifyAsync`, in one pool for the process. It must be 1 or more. See [Heavy CPU work](../digging-deeper/isolate.md#heavy-cpu-work). |
 | `compress` | `bool` | `false` | gzip the responses, but not streamed responses. It costs CPU on each response, so let a proxy do it if you have one. |
+| `compressLevel` | `int` | `1` | The gzip level of `compress`, from 1 (fast) to 12 (small). The server does not start with any other level. See [gzip](../digging-deeper/performance.md#gzip). |
 | `maxBodySize` | `int` | `10 * 1024 * 1024` (10 MB) | Biggest JSON or urlencoded body in bytes. Bigger gets `413`. |
 | `maxMultipartSize` | `int` | `100 * 1024 * 1024` (100 MB) | Biggest `multipart/form-data` body (file uploads) in bytes. Bigger gets `413`. |
 | `bodyTimeout` | `Duration` | `Duration(seconds: 120)` | A client that sends no body bytes for this long gets `408`. A slow but steady upload is fine. |
 | `idleTimeout` | `Duration` | `Duration(seconds: 30)` | A keep-alive connection with no new request for this long is closed. Behind a load balancer, set it longer than the balancer's idle timeout. See [Behind a load balancer](../digging-deeper/deployment.md#behind-a-load-balancer). |
-| `maxConnections` | `int?` | `null` (no limit) | The most connections one isolate holds open at once (1 or more). When it is full, new clients wait in the OS queue. The app holds up to `maxConnections * totalIsolate`, so keep that below `ulimit -n`. |
+| `maxConnections` | `int?` | `null` (no limit) | The most connections one isolate holds open at once (1 or more). When it is full, new clients wait in the OS queue. The limit is for each port. The app holds up to `maxConnections * totalIsolate * (1 + additional ports)`, so keep that below `ulimit -n`. |
 | `http2` | `bool` | `false` | The same port also speaks HTTP/2. HTTP/1.1 keeps working. Without `tls` it is HTTP/2 over plain TCP (h2c). See [HTTP/2](../digging-deeper/http2.md). |
 | `maxConcurrentStreams` | `int` | `250` | The most open requests one HTTP/2 connection can have (1 or more). Used only when `http2` is `true`. |
 | `tls` | `TlsOptions?` | `null` (plain HTTP) | Serve HTTPS with no proxy. `TlsOptions(certificatePath: ..., keyPath: ...)` gives the two PEM files. The port then accepts only TLS. `Dox().server.reloadCertificate()` reads the files again. See [HTTPS without a proxy](../digging-deeper/deployment.md#https-without-a-proxy). |
@@ -31782,7 +31989,7 @@ AppConfig(
 );
 ```
 
-`CoreFlags.all()` turns on every flag but `isolateGroups`:
+`CoreFlags.all()` turns on every flag but `isolateGroups` and `sdkJsonEncoder`:
 
 ```dart
 AppConfig(appKey: env.appKey, flags: const CoreFlags.all());
@@ -31801,6 +32008,7 @@ AppConfig(appKey: env.appKey, flags: const CoreFlags.all());
 | `rateLimitIpv6Prefix` | The default key of `RateLimit` counts an IPv6 client by its /64 prefix. One home or server gets a whole /64, so with one count per address a client gets a new count with each new address. Clients in one /64 share a count. A `key` you give is used as it is. Off: each full ip has its own count. See [Rate limiting](../security/rate-limiting.md#ipv6-clients). |
 | `isolateGroups` | Each server isolate has its own heap and its own garbage collector. Each isolate runs `main()` again. See [Give each isolate its own memory](../digging-deeper/deployment.md#give-each-isolate-its-own-memory). Off: all isolates share one heap. |
 | `cacheCopies` | `Cache().store('x')`, `.tag()` and `.tags()` give a new `Cache`, and the first one does not change. Off: they change the same object and give it back. |
+| `sdkJsonEncoder` | Dox encodes JSON with `JsonUtf8Encoder` of the Dart SDK, as it did before it had its own encoder. The JSON is the same, but it is slower. Turn it on only if you think that the Dox encoder gives a wrong response, and tell us. A class that only has `writeJson()` then also needs a `toJson()`. Off: the Dox encoder. |
 
 The cache has its own flag class, `CacheFlags`, in [`CacheConfig`](#cacheconfig).
 

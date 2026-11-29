@@ -7324,6 +7324,32 @@
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">AppConfig</span><span class="p">(</span><span class="nl">compress:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
 </span></code></pre></div>
 <p>Dox gzips only a body over 256 bytes, for a client that accepts gzip. A streamed response is not compressed.</p>
+<p><code>compressLevel</code> sets how hard gzip works, from 1 to 12. The default is 1: it is fast, and the body is a little bigger. A higher level takes more CPU for a smaller body:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">AppConfig</span><span class="p">(</span><span class="nl">compress:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nl">compressLevel:</span><span class="w"> </span><span class="m">6</span><span class="p">);</span>
+</span></code></pre></div>
+<p>For a 6.7 kB JSON body:</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Time</th>
+<th>Size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 (default)</td>
+<td>13.5 µs</td>
+<td>1,421 bytes</td>
+</tr>
+<tr>
+<td>6</td>
+<td>32.6 µs</td>
+<td>1,270 bytes</td>
+</tr>
+</tbody>
+</table>
+<p>Use a low level when the server CPU is the limit, as for most APIs. Use a higher level when the network is slow and the bodies are big. The client reads every level the same way. Levels 10 to 12 are slow and use 9 MB of memory each. One thread gzips all answers of a server, so a slow level makes the other gzipped answers wait.</p>
 <h2 id="logging">Logging</h2>
 <p><code>LogMiddleware</code> logs one line per request. A new project turns it off when <code>APP_ENV</code> is <code>production</code> or not set, because the proxy writes access logs.</p>
 <p><code>Logger</code> writes its lines every 20 ms in one write. If the process is killed hard, the last 20 ms of logs can be lost.</p>

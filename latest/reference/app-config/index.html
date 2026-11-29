@@ -7344,6 +7344,12 @@
 <td>The port to listen on. When the env has no <code>APP_PORT</code> but has <code>PORT</code>, Dox uses <code>PORT</code> (Cloud Run, Fly, Render and Heroku set it).</td>
 </tr>
 <tr>
+<td><code>additionalPorts</code></td>
+<td><code>List&lt;int&gt;</code></td>
+<td><code>[]</code></td>
+<td>More ports for the same app, for example <code>[8082]</code>. Each isolate also listens on these ports, with the same routes and settings. <code>PORT</code> changes only <code>serverPort</code>. Native server only.</td>
+</tr>
+<tr>
 <td><code>host</code></td>
 <td><code>String?</code></td>
 <td><code>null</code>: <code>APP_HOST</code>, else all interfaces</td>
@@ -7366,6 +7372,12 @@
 <td><code>bool</code></td>
 <td><code>false</code></td>
 <td>gzip the responses, but not streamed responses. It costs CPU on each response, so let a proxy do it if you have one.</td>
+</tr>
+<tr>
+<td><code>compressLevel</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>The gzip level of <code>compress</code>, from 1 (fast) to 12 (small). The server does not start with any other level. See <a href="../../digging-deeper/performance/#gzip">gzip</a>.</td>
 </tr>
 <tr>
 <td><code>maxBodySize</code></td>
@@ -7395,7 +7407,7 @@
 <td><code>maxConnections</code></td>
 <td><code>int?</code></td>
 <td><code>null</code> (no limit)</td>
-<td>The most connections one isolate holds open at once (1 or more). When it is full, new clients wait in the OS queue. The app holds up to <code>maxConnections * totalIsolate</code>, so keep that below <code>ulimit -n</code>.</td>
+<td>The most connections one isolate holds open at once (1 or more). When it is full, new clients wait in the OS queue. The limit is for each port. The app holds up to <code>maxConnections * totalIsolate * (1 + additional ports)</code>, so keep that below <code>ulimit -n</code>.</td>
 </tr>
 <tr>
 <td><code>http2</code></td>
@@ -7576,7 +7588,7 @@
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nl">flags:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">CoreFlags</span><span class="p">(</span><span class="nl">onlyPresent:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nl">cookieDefaults:</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">);</span>
 </span></code></pre></div>
-<p><code>CoreFlags.all()</code> turns on every flag but <code>isolateGroups</code>:</p>
+<p><code>CoreFlags.all()</code> turns on every flag but <code>isolateGroups</code> and <code>sdkJsonEncoder</code>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">AppConfig</span><span class="p">(</span><span class="nl">appKey:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appKey</span><span class="p">,</span><span class="w"> </span><span class="nl">flags:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">CoreFlags</span><span class="p">.</span><span class="n">all</span><span class="p">());</span>
 </span></code></pre></div>
 <table>
@@ -7630,6 +7642,10 @@
 <tr>
 <td><code>cacheCopies</code></td>
 <td><code>Cache().store('x')</code>, <code>.tag()</code> and <code>.tags()</code> give a new <code>Cache</code>, and the first one does not change. Off: they change the same object and give it back.</td>
+</tr>
+<tr>
+<td><code>sdkJsonEncoder</code></td>
+<td>Dox encodes JSON with <code>JsonUtf8Encoder</code> of the Dart SDK, as it did before it had its own encoder. The JSON is the same, but it is slower. Turn it on only if you think that the Dox encoder gives a wrong response, and tell us. A class that only has <code>writeJson()</code> then also needs a <code>toJson()</code>. Off: the Dox encoder.</td>
 </tr>
 </tbody>
 </table>

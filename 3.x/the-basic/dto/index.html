@@ -2144,6 +2144,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#returning-a-dto" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Returning a DTO
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#using-a-dto-in-other-places" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7329,6 +7340,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#returning-a-dto" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Returning a DTO
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#using-a-dto-in-other-places" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7579,6 +7601,33 @@
 <p>Get the JSON Schema of the DTO:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">json</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">CreateUser</span><span class="p">.</span><span class="n">schema</span><span class="p">.</span><span class="n">toJsonSchema</span><span class="p">();</span>
 </span></code></pre></div>
+<h2 id="returning-a-dto">Returning a DTO</h2>
+<p>A DTO can also be the response. Return the object, or a list of them, from a controller. Dox writes the fields as JSON, with the same keys that the DTO reads:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nd">@Dto</span><span class="p">()</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="kd">class</span><span class="w"> </span><span class="nc">ProductView</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">id</span><span class="p">;</span>
+</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">productName</span><span class="p">;</span>
+</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="n">DateTime</span><span class="o">?</span><span class="w"> </span><span class="n">soldAt</span><span class="p">;</span>
+</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>
+</span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">ProductView</span><span class="p">({</span><span class="kd">required</span><span class="w"> </span><span class="k">this</span><span class="p">.</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="kd">required</span><span class="w"> </span><span class="k">this</span><span class="p">.</span><span class="n">productName</span><span class="p">,</span><span class="w"> </span><span class="k">this</span><span class="p">.</span><span class="n">soldAt</span><span class="p">});</span>
+</span><span id="__span-14-8"><a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="p">}</span>
+</span></code></pre></div>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">ProductView</span><span class="w"> </span><span class="n">show</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">ProductView</span><span class="p">(</span><span class="nl">id:</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="nl">productName:</span><span class="w"> </span><span class="s1">'Book'</span><span class="p">);</span>
+</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="p">}</span>
+</span></code></pre></div>
+<p>The client gets this JSON:</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"product_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Book"</span><span class="p">,</span><span class="w"> </span><span class="nt">"sold_at"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">}</span>
+</span></code></pre></div>
+<p>Dox writes the fields directly into the bytes of the response and makes no <code>Map</code>. Thus a DTO is a fast type to return.</p>
+<p>These rules apply:</p>
+<ul>
+<li>The DTO must be in <code>AppConfig(dtos: dtos)</code>. See <a href="#registering-dtos">Registering DTOs</a>.</li>
+<li>A <code>DateTime</code> becomes ISO 8601 text. An enum becomes its name.</li>
+<li>A <code>Maybe</code> field with no value is not in the JSON.</li>
+<li>A DTO class with its own <code>toJson()</code> keeps it. The response is then the map of that method.</li>
+</ul>
+<p>Run <code>dart run build_runner build</code> after you change a field.</p>
 <h2 id="using-a-dto-in-other-places">Using a DTO in other places</h2>
 <ul>
 <li><a href="../../guides/api-docs-with-openapi/#5-see-how-a-dto-becomes-a-schema">OpenAPI docs</a>: each DTO becomes a schema. A <code>///</code> comment or <code>@Describe('...')</code> on a field becomes its description.</li>
@@ -7587,17 +7636,17 @@
 </ul>
 <h2 id="testing">Testing</h2>
 <p>Make a DTO directly to skip the checks:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">CreateUser</span><span class="w"> </span><span class="n">input</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">CreateUser</span><span class="p">(</span><span class="nl">name:</span><span class="w"> </span><span class="s1">'Ann'</span><span class="p">,</span><span class="w"> </span><span class="nl">email:</span><span class="w"> </span><span class="s1">'ann@dox.dev'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">CreateUser</span><span class="w"> </span><span class="n">input</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">CreateUser</span><span class="p">(</span><span class="nl">name:</span><span class="w"> </span><span class="s1">'Ann'</span><span class="p">,</span><span class="w"> </span><span class="nl">email:</span><span class="w"> </span><span class="s1">'ann@dox.dev'</span><span class="p">);</span>
 </span></code></pre></div>
 <p>Test the checks with <code>safeValidateMap</code>. It never throws:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">ParseResult</span><span class="o">&lt;</span><span class="n">CreateUser</span><span class="o">&gt;</span><span class="w"> </span><span class="n">result</span><span class="w"> </span><span class="o">=</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">    </span><span class="kd">await</span><span class="w"> </span><span class="n">CreateUser</span><span class="p">.</span><span class="n">schema</span><span class="p">.</span><span class="n">safeValidateMap</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span>
-</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="s1">'name'</span><span class="o">:</span><span class="w"> </span><span class="s1">'A'</span><span class="p">,</span>
-</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">  </span><span class="s1">'email'</span><span class="o">:</span><span class="w"> </span><span class="s1">'not-an-email'</span><span class="p">,</span>
-</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="p">});</span>
-</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a>
-</span><span id="__span-15-7"><a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="n">expect</span><span class="p">(</span><span class="n">result</span><span class="p">.</span><span class="n">success</span><span class="p">,</span><span class="w"> </span><span class="n">isFalse</span><span class="p">);</span>
-</span><span id="__span-15-8"><a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="n">expect</span><span class="p">(</span><span class="n">result</span><span class="p">.</span><span class="n">errors</span><span class="p">[</span><span class="s1">'email'</span><span class="p">],</span><span class="w"> </span><span class="s1">'The email is not a valid email'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">ParseResult</span><span class="o">&lt;</span><span class="n">CreateUser</span><span class="o">&gt;</span><span class="w"> </span><span class="n">result</span><span class="w"> </span><span class="o">=</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">    </span><span class="kd">await</span><span class="w"> </span><span class="n">CreateUser</span><span class="p">.</span><span class="n">schema</span><span class="p">.</span><span class="n">safeValidateMap</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span>
+</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">  </span><span class="s1">'name'</span><span class="o">:</span><span class="w"> </span><span class="s1">'A'</span><span class="p">,</span>
+</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="w">  </span><span class="s1">'email'</span><span class="o">:</span><span class="w"> </span><span class="s1">'not-an-email'</span><span class="p">,</span>
+</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="p">});</span>
+</span><span id="__span-18-6"><a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>
+</span><span id="__span-18-7"><a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="n">expect</span><span class="p">(</span><span class="n">result</span><span class="p">.</span><span class="n">success</span><span class="p">,</span><span class="w"> </span><span class="n">isFalse</span><span class="p">);</span>
+</span><span id="__span-18-8"><a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="n">expect</span><span class="p">(</span><span class="n">result</span><span class="p">.</span><span class="n">errors</span><span class="p">[</span><span class="s1">'email'</span><span class="p">],</span><span class="w"> </span><span class="s1">'The email is not a valid email'</span><span class="p">);</span>
 </span></code></pre></div>
 <p><code>validateMap</code> gives the object or throws. Pass <code>source: Source.query</code> to read the map like a query string, and <code>params:</code> to give path params. <code>@Unique</code> and <code>@Exists</code> need a test database.</p>
 <h2 id="next-steps">Next steps</h2>
