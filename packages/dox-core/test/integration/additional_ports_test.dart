@@ -24,7 +24,7 @@ void main() {
         additionalPorts: <int>[extra],
         totalIsolate: 2,
         responseHandler: ResponseHandler(),
-        routers: <Router>[ApiRouter()],
+        routers: <Router>[ApiRouter(), _IdRouter()],
       ),
     );
     await Dox().startServer();
@@ -45,6 +45,15 @@ void main() {
         expect(res.statusCode, 200, reason: 'port $p, request $i');
         expect(res.body, 'pong');
       }
+    }
+    Set<String> ids = <String>{};
+    for (int i = 0; i < 40; i++) {
+      ids.add((await http.get(Uri.parse('http://localhost:$extra/id'))).body);
+    }
+    // Linux spreads new connections over the isolates (SO_REUSEPORT):
+    // more than one id means the spawned isolate listens on it too
+    if (Platform.isLinux) {
+      expect(ids.length, greaterThan(1), reason: 'served by $ids');
     }
   });
 
@@ -70,4 +79,11 @@ void main() {
       }
     },
   );
+}
+
+class _IdRouter extends Router {
+  @override
+  void register() {
+    Route.get('/id', (DoxRequest req) => '${Dox().isolateId}');
+  }
 }

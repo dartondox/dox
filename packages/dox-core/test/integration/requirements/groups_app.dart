@@ -9,7 +9,7 @@ import 'package:dox_core/session/session_memory_store.dart';
 
 /// An app that runs with `CoreFlags.isolateGroups` for the test of the
 /// isolate groups. The settings are in the environment (GROUPS_PORT,
-/// GROUPS_ISOLATES, GROUPS_KEY), because the isolates do not get the arguments.
+/// GROUPS_ISOLATES, GROUPS_KEY, GROUPS_EXTRA), because the isolates do not get the arguments.
 ///
 /// The primary isolate prints what it sees from the other isolates:
 /// `ready`, `size`, `pongs`, `boot` and `session` lines.
@@ -28,6 +28,10 @@ void main() async {
       // each isolate builds the config, so the key must be the same in all
       appKey: Platform.environment['GROUPS_KEY']!,
       serverPort: int.parse(Platform.environment['GROUPS_PORT']!),
+      additionalPorts: <int>[
+        if (Platform.environment['GROUPS_EXTRA'] case String extra)
+          int.parse(extra),
+      ],
       host: '127.0.0.1',
       totalIsolate: int.parse(Platform.environment['GROUPS_ISOLATES']!),
       flags: const CoreFlags(isolateGroups: true),

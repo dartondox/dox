@@ -73,7 +73,9 @@ class DoxServer {
     }
     httpServer = server;
     _native = server;
-    _more = more;
+    // a second listen keeps the extra servers of the first one, so
+    // close() and shutdown() still close them
+    _more = <NativeHttpServer>[..._more, ...more];
     StrictMode.startWatchdog();
     return server;
   }
@@ -130,15 +132,6 @@ class DoxServer {
     );
   }
 
-  /// the servers of the `additionalPorts`, closed like the main one
-  Future<void> _closeMore({bool force = false}) async {
-    List<NativeHttpServer> more = _more;
-    _more = <NativeHttpServer>[];
-    await Future.wait(<Future<void>>[
-      for (NativeHttpServer s in more) s.close(force: force),
-    ]);
-  }
-
   /// Graceful stop: no new connections, open requests get [timeout] to
   /// finish. Then every connection is closed.
   Future<void> shutdown(Duration timeout) async {
@@ -188,9 +181,14 @@ class DoxServer {
   Future<void> close({bool force = false}) async {
     StrictMode.stopWatchdog();
     _native = null;
+    List<HttpServer> all = <HttpServer>[httpServer, ..._more];
+    _more = <NativeHttpServer>[];
     try {
-      await httpServer.close(force: force);
-      await _closeMore(force: force);
+      // all ports stop taking connections at the same time, also when
+      // one of them waits for its open connections
+      await Future.wait(<Future<void>>[
+        for (HttpServer s in all) s.close(force: force).then(_ignore),
+      ]);
     } finally {
       _closed();
     }
