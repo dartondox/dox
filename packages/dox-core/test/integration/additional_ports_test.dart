@@ -1,0 +1,73 @@
+import 'dart:io';
+
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/isolate/dox_isolate.dart';
+import 'package:http/http.dart' as http;
+import 'package:test/test.dart';
+
+import '../utils/free_port.dart';
+import '../utils/test_app_key.dart';
+import 'requirements/config/api_router.dart';
+import 'requirements/handler.dart';
+
+void main() {
+  late int port;
+  late int extra;
+
+  setUpAll(() async {
+    port = await freePort();
+    extra = await freePort();
+    Dox().initialize(
+      AppConfig(
+        appKey: testAppKey,
+        serverPort: port,
+        additionalPorts: <int>[extra],
+        totalIsolate: 2,
+        responseHandler: ResponseHandler(),
+        routers: <Router>[ApiRouter()],
+      ),
+    );
+    await Dox().startServer();
+  });
+
+  tearDownAll(() async {
+    DoxIsolate().killAll();
+    await Dox().server.close();
+  });
+
+  test('every isolate serves the same routes on each port', () async {
+    for (int p in <int>[port, extra]) {
+      /// a new connection each time, so both isolates answer
+      for (int i = 0; i < 20; i++) {
+        http.Response res = await http.get(
+          Uri.parse('http://localhost:$p/api/ping'),
+        );
+        expect(res.statusCode, 200, reason: 'port $p, request $i');
+        expect(res.body, 'pong');
+      }
+    }
+  });
+
+  test(
+    'a port that is in use stops the start with no half-open port',
+    () async {
+      ServerSocket taken = await ServerSocket.bind(InternetAddress.anyIPv6, 0);
+      int free = await freePort();
+      try {
+        await expectLater(
+          Dox().server.listen(free, additionalPorts: <int>[taken.port]),
+          throwsA(isA<Object>()),
+        );
+
+        /// the first port was closed again: it can be bound
+        ServerSocket again = await ServerSocket.bind(
+          InternetAddress.anyIPv6,
+          free,
+        );
+        await again.close();
+      } finally {
+        await taken.close();
+      }
+    },
+  );
+}

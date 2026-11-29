@@ -47,6 +47,7 @@ void isolateHandler(IsolateSpawnParameter param) async {
   await DoxServer().listen(
     DoxServer.portFor(appConfig.serverPort),
     address: DoxServer.hostFor(appConfig.host),
+    additionalPorts: appConfig.additionalPorts,
   );
 
   /// the main isolate sends a reply port here to stop this isolate

@@ -27,6 +27,16 @@ class AppConfig {
   /// on `PORT` instead.
   final int serverPort;
 
+  /// More ports for the same app, eg. `[8082]`. Each isolate listens on
+  /// [serverPort] and on each of these, with the same routes and the same
+  /// settings ([http2], [tls], [maxConnections] and the other limits). One
+  /// process serves all of them, so an app that needs two ports does not
+  /// need a second process. With [http2] on, each port takes HTTP/1.1
+  /// and HTTP/2. `PORT` in the env changes [serverPort] only. The test
+  /// client (`DoxTestClient`) does not listen on these. Native server
+  /// only. Default: none.
+  final List<int> additionalPorts;
+
   /// The host (network interface) to listen on, like `127.0.0.1`.
   /// Default: the env var `APP_HOST`, else all interfaces (IPv6 and IPv4).
   final String? host;
@@ -224,6 +234,7 @@ class AppConfig {
     required this.appKey,
     this.previousKeys = const <String>[],
     this.serverPort = 3000,
+    this.additionalPorts = const <int>[],
     this.host,
 
     /// isolates (threads) that serve http. Default: one per CPU the process may use.
