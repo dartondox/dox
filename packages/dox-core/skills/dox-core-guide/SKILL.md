@@ -63,6 +63,7 @@ Run the generator after you add or change any of these:
 - a class with `@Inject()` (controllers, services, repositories)
 - a `Router` or a `DoxProvider`
 - a DTO (`@Dto`)
+- a class with `@Serialize()`
 - `lib/config/env.dart`
 
 ```bash
@@ -71,6 +72,10 @@ dart run build_runner build
 
 `dox s` runs it for you while it runs.
 Never edit `*.g.dart` files or anything in `lib/generated/`.
+
+The file of a `@Dto` or `@Serialize()` class needs its `part '<file>.g.dart';` line.
+`lib/config/app.dart` passes `container: registerContainer` (from `lib/generated/container.g.dart`).
+A `@Serialize()` class needs it. Keep it.
 
 ## Routes
 
@@ -118,11 +123,19 @@ route('users.show', params: <String, Object>{'id': 5}, absolute: true); // APP_U
 Route.get('/users/{id}', (UserController c) => c.show).where('id', '[0-9]+');
 Route.get('/posts/{page?}', (int? page) => 'page ${page ?? 1}'); // optional param
 Route.health('/health');                          // answers 200 {"status": "ok"}
+Route.fallback((PageController c) => c.notFound); // a GET or HEAD that matches no route
+Route.fallback((RpcController c) => c.handle, when: isRpc); // any method, when isRpc gives true
+Route.post('/events', (EventController c) => c.stream)
+    .withoutMiddleware<RequestTimeout>();         // skip every middleware of this type, also global
+Route.post('/rpc', (RpcController c) => c.handle)
+    .renderErrorsWith(rpcError);                  // rpcError makes the error answers of this route
 ```
 
 - `Route.resource` skips a method that the controller does not have.
 - A `route()` param that is not in the path goes to the query string. When `params` and `query` have the same key, `query` wins.
 - Do not add the same method and path twice.
+- `isRpc` and `rpcError` must be top-level or static functions: `bool isRpc(HttpRequest req)` (`dart:io`)
+  and `DoxResponse? rpcError(Object error, DoxRequest req)`. A `null` result gives the normal error answer.
 
 ## Controllers
 
@@ -247,17 +260,53 @@ class PostSerializer extends Serializer<Post> {
 
 A `List<dynamic>` is not a `List<T>`, so it gives `null`. Call `.cast<T>()` first.
 
+Add `@Serialize()` and the `part` line to a serializer to make its JSON faster. The JSON does not change.
+`convert()` must be local variables, then one `return` of a map literal with constant string keys.
+
+```dart
+part 'post.serializer.g.dart';
+
+@Serialize()
+class PostSerializer extends Serializer<Post> {
+  // the same code as above
+}
+```
+
+On a plain class, `@Serialize()` writes the public final fields as JSON, with snake_case keys.
+You do not write a serializer. A controller can return the class, or a list of it.
+
+```dart
+// lib/app/serializers/post_stats.dart
+import 'package:dox_core/dox_core.dart';
+
+part 'post_stats.g.dart';
+
+@Serialize()
+class PostStats {
+  final int viewCount;       // key "view_count"
+  @Name('seen')
+  final DateTime? lastSeen;  // key "seen"
+
+  const PostStats({required this.viewCount, this.lastSeen});
+}
+```
+
 ## Responses and errors
 
 Return a value from the controller. Dox turns it into the response:
 a `String` is text; a `Map`, `List`, model or serializer is JSON; a `File` is streamed.
+A `@Dto` object, a plain `@Serialize()` class, or a list of them is JSON too.
+A `@Dto` writes the keys that it reads: `product_name` for `productName`.
 
 ```dart
 return response(PostSerializer(post)).statusCode(201);
 return response(<String, String>{'ok': 'yes'}).header('X-Request-Id', 'abc');
 return response('ok').cookie(DoxCookie('theme', 'dark'));
 return redirect('/login');
+return response().contentBytes(bytes); // UTF-8 text that is already encoded, sent as it is
 ```
+
+`res.getContentBytes()` gives a text body as UTF-8 bytes. It gives `null` for all other bodies.
 
 Throw an HTTP exception to answer with an error:
 
@@ -371,6 +420,9 @@ class TimerMiddleware implements IDoxNextMiddleware {
 }
 ```
 
+A middleware that logs a user in implements `IAuthMiddleware`.
+Its `asOptional()` gives a copy that lets guests through, with `req.auth` null.
+
 ## Config and env
 
 Read env values from the typed `env` of `lib/config/env.dart`, like `env.appPort`.
@@ -379,6 +431,11 @@ Never call `Env.get()` on a hot path, and never put secrets in code.
 `export KEY=value` lines work in `.env`. `KEY=` (empty) gives the default.
 With `CoreFlags(envExpand: true)`, `URL=http://${HOST}:${PORT}` uses keys above it (a real env var wins), unquoted and in `"..."`, not in `'...'`. In `"..."`, `\n` and `\t` are a new line and a tab.
 The `.env` file is read before `AppConfig`, so also set `Env.flags = flags;` at the top of `main()`.
+
+Two more flags. `CoreFlags.all()` does not turn them on:
+
+- `CoreFlags(isolateGroups: true)`: each isolate has its own memory and garbage collector. Use it in production only. See "Providers".
+- `CoreFlags(sdkJsonEncoder: true)`: Dox uses the JSON encoder of the Dart SDK. The JSON is the same, but it is slower.
 
 To add a key:
 
@@ -402,10 +459,27 @@ List<String> get corsOrigins => <String>[];          // CORS_ORIGINS=a.com,b.com
 - `lib/config/app.dart` holds the `AppConfig`: port, isolates, global middleware,
   container, DTOs, cache, CORS and logger.
 
+More `AppConfig` options for the server:
+
+```dart
+additionalPorts: <int>[8082],  // more ports with the same routes. maxConnections is a limit for each port
+http2: true,                   // the port also speaks HTTP/2
+maxConcurrentStreams: 250,     // the most open requests of one HTTP/2 connection (default 250)
+tls: TlsOptions(               // HTTPS with no proxy, from PEM files
+  certificatePath: '/etc/ssl/fullchain.pem',
+  keyPath: '/etc/ssl/privkey.pem',
+),
+compressLevel: 1,              // gzip level of `compress`: 1 (fast, default) to 12 (small)
+```
+
+`await Dox().server.reloadCertificate();` reads the `tls` files again, with no restart.
+
 ## Providers
 
 A provider sets up a service in every isolate, because isolates do not share memory.
 Code in `bin/server.dart` only runs in the first isolate.
+With `CoreFlags(isolateGroups: true)`, `main()` runs in each isolate.
+Then put code that must run one time in `if (Dox().isPrimary) { ... }`.
 Write a class that extends `DoxProvider` in `lib/providers/`, with `setup()`
 (runs at start in every isolate) and an optional `shutdown()`. `lib/providers/orm_provider.dart` is an example.
 Dox finds every `DoxProvider` after `dart run build_runner build`. Do not register it by hand.
@@ -492,6 +566,7 @@ void main() {
 - `client.withSession()` keeps cookies and sends the CSRF token, like a browser.
 - `res.status`, `res.body`, `res.json`, `res.header('content-type')` read the response.
 - `expectStatus`, `expectJson`, `expectBody`, `expectHeader` fail the test and can be chained.
+- When the config has `tls`, the client speaks HTTPS. The test server does not listen on `additionalPorts`.
 - `dart test` needs a `.env` with `APP_KEY`. Without it: `cp .env.example .env`, then `dox key:generate`.
 
 ## Style
