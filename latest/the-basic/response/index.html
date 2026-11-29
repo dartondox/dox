@@ -2365,23 +2365,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Return a value">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#write-the-json-yourself" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Write the JSON yourself
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2519,10 +2502,32 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sending-encoded-bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending encoded bytes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#reading-the-response" class="md-nav__link">
     <span class="md-ellipsis">
       
         Reading the response
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reading-the-body-as-bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the body as bytes
       
     </span>
   </a>
@@ -2575,6 +2580,45 @@
       
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#write-the-json-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write the JSON yourself
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Write the JSON yourself">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-dox-writes-json-this-way" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why Dox writes JSON this way
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#implement-jsonwritable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Implement JsonWritable
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -7226,23 +7270,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Return a value">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#write-the-json-yourself" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Write the JSON yourself
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -7380,10 +7407,32 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sending-encoded-bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending encoded bytes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#reading-the-response" class="md-nav__link">
     <span class="md-ellipsis">
       
         Reading the response
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reading-the-body-as-bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the body as bytes
       
     </span>
   </a>
@@ -7436,6 +7485,45 @@
       
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#write-the-json-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write the JSON yourself
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Write the JSON yourself">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#why-dox-writes-json-this-way" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why Dox writes JSON this way
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#implement-jsonwritable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Implement JsonWritable
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -7500,8 +7588,12 @@
 <td>JSON</td>
 </tr>
 <tr>
-<td>a model, a list of models, a <a href="../serializer/">serializer</a></td>
-<td>JSON (from <code>toJson()</code>)</td>
+<td>a model or a list of models</td>
+<td>JSON (from its generated <code>writeJson()</code>, or from <code>toJson()</code>)</td>
+</tr>
+<tr>
+<td>a <a href="../serializer/">serializer</a></td>
+<td>JSON (from <code>toJson()</code>, or from its <a href="../serializer/#fast-json-with-serialize"><code>@Serialize()</code></a> code)</td>
 </tr>
 <tr>
 <td>a <a href="../dto/#returning-a-dto">DTO</a> or a list of DTOs</td>
@@ -7538,70 +7630,9 @@
 </tbody>
 </table>
 <p>The <code>htmlStrings</code> flag sends a string as HTML. See <a href="../../reference/app-config/#core-flags">Core flags</a>.</p>
-<h3 id="write-the-json-yourself">Write the JSON yourself</h3>
-<p>A class with <code>toJson()</code> makes a <code>Map</code> for each response. To make no map, implement <code>JsonWritable</code>. Dox then calls <code>writeJson()</code>, and the class writes its fields directly into the bytes of the response:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">Item</span><span class="w"> </span><span class="kd">implements</span><span class="w"> </span><span class="n">JsonWritable</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="n">Item</span><span class="p">(</span><span class="k">this</span><span class="p">.</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="k">this</span><span class="p">.</span><span class="n">name</span><span class="p">);</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">id</span><span class="p">;</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">name</span><span class="p">;</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="n">writeJson</span><span class="p">(</span><span class="n">JsonWriter</span><span class="w"> </span><span class="n">writer</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">startObject</span><span class="p">();</span>
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">key</span><span class="p">(</span><span class="s1">'id'</span><span class="p">);</span>
-</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">integer</span><span class="p">(</span><span class="n">id</span><span class="p">);</span>
-</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">key</span><span class="p">(</span><span class="s1">'name'</span><span class="p">);</span>
-</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">string</span><span class="p">(</span><span class="n">name</span><span class="p">);</span>
-</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">endObject</span><span class="p">();</span>
-</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="p">}</span>
-</span></code></pre></div>
-<p>The writer has these methods:</p>
-<table>
-<thead>
-<tr>
-<th>Method</th>
-<th>It writes</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>startObject()</code> and <code>endObject()</code></td>
-<td><code>{</code> and <code>}</code></td>
-</tr>
-<tr>
-<td><code>key(name)</code></td>
-<td>the name of the next field</td>
-</tr>
-<tr>
-<td><code>string(value)</code></td>
-<td>a text, or <code>null</code></td>
-</tr>
-<tr>
-<td><code>integer(value)</code></td>
-<td>a whole number, or <code>null</code></td>
-</tr>
-<tr>
-<td><code>dateTime(value)</code></td>
-<td>a date as ISO 8601 text, or <code>null</code></td>
-</tr>
-<tr>
-<td><code>boolean(value)</code></td>
-<td><code>true</code>, <code>false</code> or <code>null</code></td>
-</tr>
-<tr>
-<td><code>value(value)</code></td>
-<td>any other value: a <code>double</code>, a <code>List</code>, a <code>Map</code> or an object</td>
-</tr>
-</tbody>
-</table>
-<p>Write one value after each <code>key()</code>. The writer adds the commas.</p>
-<p>The writer also has <code>run()</code>. It writes a fixed part of JSON with no check and no comma. The generated code of a DTO and of a <code>@Serialize()</code> class uses it. Do not use it in your own code: use <code>key()</code>.</p>
-<p>You do not write this method for a model or for a <a href="../dto/#returning-a-dto">DTO</a>. The generator writes it. For a plain class, use <a href="../serializer/#fast-json-with-serialize"><code>@Serialize()</code></a>: the generator writes its JSON code.</p>
-<p><code>JSON.stringify()</code> and <code>jsonEncode()</code> do not call <code>writeJson()</code>. If you use them with the class, also give it a <code>toJson()</code>.</p>
 <h2 id="errors">Errors</h2>
 <p>Throw or return an exception to answer with an error:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">throw</span><span class="w"> </span><span class="n">NotFoundHttpException</span><span class="p">(</span><span class="nl">message:</span><span class="w"> </span><span class="s1">'Blog not found'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">throw</span><span class="w"> </span><span class="n">NotFoundHttpException</span><span class="p">(</span><span class="nl">message:</span><span class="w"> </span><span class="s1">'Blog not found'</span><span class="p">);</span>
 </span></code></pre></div>
 <p>The client gets 404 with <code>{"code":"not_found","message":"Blog not found"}</code>. Each exception takes <code>message:</code> and <code>errorCode:</code>. A map message is sent as it is.</p>
 <table>
@@ -7661,111 +7692,120 @@
 <p>See <a href="../../reference/http-exceptions/">HTTP exceptions</a> for all of them.</p>
 <h3 id="any-status">Any status</h3>
 <p>Stop the request with any status, an optional message and headers:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">post</span><span class="p">.</span><span class="n">userId</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">auth</span><span class="o">?</span><span class="p">.</span><span class="n">id</span><span class="p">())</span><span class="w"> </span><span class="n">abort</span><span class="p">(</span><span class="m">403</span><span class="p">);</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="k">throw</span><span class="w"> </span><span class="n">HttpStatusException</span><span class="p">(</span><span class="m">503</span><span class="p">,</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nl">headers:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'retry-after'</span><span class="o">:</span><span class="w"> </span><span class="s1">'60'</span><span class="p">});</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">post</span><span class="p">.</span><span class="n">userId</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">auth</span><span class="o">?</span><span class="p">.</span><span class="n">id</span><span class="p">())</span><span class="w"> </span><span class="n">abort</span><span class="p">(</span><span class="m">403</span><span class="p">);</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="k">throw</span><span class="w"> </span><span class="n">HttpStatusException</span><span class="p">(</span><span class="m">503</span><span class="p">,</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nl">headers:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'retry-after'</span><span class="o">:</span><span class="w"> </span><span class="s1">'60'</span><span class="p">});</span>
 </span></code></pre></div>
 <h3 id="your-own-exception">Your own exception</h3>
 <p>Extend <code>IHttpException</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">PaymentRequiredException</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">IHttpException</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="n">PaymentRequiredException</span><span class="p">({</span><span class="kt">String</span><span class="w"> </span><span class="n">message</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Payment required'</span><span class="p">})</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="n">code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">HttpStatus</span><span class="p">.</span><span class="n">paymentRequired</span><span class="p">;</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="n">errorCode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'payment_required'</span><span class="p">;</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="n">message</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">message</span><span class="p">;</span>
-</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">PaymentRequiredException</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">IHttpException</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="n">PaymentRequiredException</span><span class="p">({</span><span class="kt">String</span><span class="w"> </span><span class="n">message</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Payment required'</span><span class="p">})</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="n">code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">HttpStatus</span><span class="p">.</span><span class="n">paymentRequired</span><span class="p">;</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="n">errorCode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'payment_required'</span><span class="p">;</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="n">message</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">message</span><span class="p">;</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>Any other error gets 500, and goes to the <a href="../errors/">exception handler</a>.</p>
 <h2 id="files-and-big-responses">Files and big responses</h2>
 <p>Return a <code>File</code> or a <code>Stream&lt;List&lt;int&gt;&gt;</code> to send a file. Dox sends it in chunks:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/video'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">File</span><span class="p">(</span><span class="s1">'storage/video.mp4'</span><span class="p">));</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/video'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">File</span><span class="p">(</span><span class="s1">'storage/video.mp4'</span><span class="p">));</span>
 </span></code></pre></div>
 <p>A file gets the right <code>Content-Type</code> and <code>Content-Length</code>. It also answers Range requests with 206, so video players can seek and downloads can resume.</p>
 <h3 id="a-stream-with-a-type">A stream with a type</h3>
 <p>Send a stream with its content type, or as a download with a file name:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">return</span><span class="w"> </span><span class="n">StreamFile</span><span class="p">(</span><span class="n">ContentType</span><span class="p">.</span><span class="n">parse</span><span class="p">(</span><span class="s1">'image/png'</span><span class="p">),</span><span class="w"> </span><span class="n">bytes</span><span class="p">,</span><span class="w"> </span><span class="nl">length:</span><span class="w"> </span><span class="n">size</span><span class="p">);</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="k">return</span><span class="w"> </span><span class="n">DownloadableFile</span><span class="p">(</span><span class="n">ContentType</span><span class="p">.</span><span class="n">binary</span><span class="p">,</span><span class="w"> </span><span class="n">bytes</span><span class="p">,</span><span class="w"> </span><span class="s1">'report.pdf'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">return</span><span class="w"> </span><span class="n">StreamFile</span><span class="p">(</span><span class="n">ContentType</span><span class="p">.</span><span class="n">parse</span><span class="p">(</span><span class="s1">'image/png'</span><span class="p">),</span><span class="w"> </span><span class="n">bytes</span><span class="p">,</span><span class="w"> </span><span class="nl">length:</span><span class="w"> </span><span class="n">size</span><span class="p">);</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="k">return</span><span class="w"> </span><span class="n">DownloadableFile</span><span class="p">(</span><span class="n">ContentType</span><span class="p">.</span><span class="n">binary</span><span class="p">,</span><span class="w"> </span><span class="n">bytes</span><span class="p">,</span><span class="w"> </span><span class="s1">'report.pdf'</span><span class="p">);</span>
 </span></code></pre></div>
 <h3 id="files-from-storage">Files from storage</h3>
 <p>Make the browser save a file from <a href="../../digging-deeper/file-storage/">File Storage</a>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">DownloadableFile</span><span class="o">&gt;</span><span class="w"> </span><span class="n">download</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">Storage</span><span class="p">().</span><span class="n">download</span><span class="p">(</span><span class="s1">'report.pdf'</span><span class="p">);</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">DownloadableFile</span><span class="o">&gt;</span><span class="w"> </span><span class="n">download</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">Storage</span><span class="p">().</span><span class="n">download</span><span class="p">(</span><span class="s1">'report.pdf'</span><span class="p">);</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>Show the file in the browser:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">StreamFile</span><span class="o">&gt;</span><span class="w"> </span><span class="n">show</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">Storage</span><span class="p">().</span><span class="n">stream</span><span class="p">(</span><span class="s1">'photo.jpg'</span><span class="p">);</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">StreamFile</span><span class="o">&gt;</span><span class="w"> </span><span class="n">show</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">Storage</span><span class="p">().</span><span class="n">stream</span><span class="p">(</span><span class="s1">'photo.jpg'</span><span class="p">);</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="p">}</span>
 </span></code></pre></div>
 <h2 id="the-response-helper">The <code>response()</code> helper</h2>
 <p>Set the status, headers or cookies. All methods return the response, so you can chain them:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">DoxResponse</span><span class="w"> </span><span class="n">store</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">response</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'status'</span><span class="o">:</span><span class="w"> </span><span class="s1">'created'</span><span class="p">})</span>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">      </span><span class="p">.</span><span class="n">statusCode</span><span class="p">(</span><span class="m">201</span><span class="p">)</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">      </span><span class="p">.</span><span class="n">header</span><span class="p">(</span><span class="s1">'X-Request-Id'</span><span class="p">,</span><span class="w"> </span><span class="s1">'abc'</span><span class="p">)</span>
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">      </span><span class="p">.</span><span class="n">contentType</span><span class="p">(</span><span class="n">ContentType</span><span class="p">.</span><span class="n">json</span><span class="p">);</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">DoxResponse</span><span class="w"> </span><span class="n">store</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">response</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'status'</span><span class="o">:</span><span class="w"> </span><span class="s1">'created'</span><span class="p">})</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">      </span><span class="p">.</span><span class="n">statusCode</span><span class="p">(</span><span class="m">201</span><span class="p">)</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">      </span><span class="p">.</span><span class="n">header</span><span class="p">(</span><span class="s1">'X-Request-Id'</span><span class="p">,</span><span class="w"> </span><span class="s1">'abc'</span><span class="p">)</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">      </span><span class="p">.</span><span class="n">contentType</span><span class="p">(</span><span class="n">ContentType</span><span class="p">.</span><span class="n">json</span><span class="p">);</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="p">}</span>
 </span></code></pre></div>
 <h3 id="setting-the-status">Setting the status</h3>
 <p>Set the status code. The default is 200:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">response</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">statusCode</span><span class="p">(</span><span class="m">201</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">response</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">statusCode</span><span class="p">(</span><span class="m">201</span><span class="p">);</span>
 </span></code></pre></div>
 <h3 id="setting-headers">Setting headers</h3>
 <p>Set one header. If a middleware already set it, the new value is added. Pass <code>replace: true</code> to replace it:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">response</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">header</span><span class="p">(</span><span class="s1">'X-Key'</span><span class="p">,</span><span class="w"> </span><span class="s1">'value'</span><span class="p">);</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">response</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">header</span><span class="p">(</span><span class="s1">'X-Key'</span><span class="p">,</span><span class="w"> </span><span class="s1">'value'</span><span class="p">,</span><span class="w"> </span><span class="nl">replace:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">response</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">header</span><span class="p">(</span><span class="s1">'X-Key'</span><span class="p">,</span><span class="w"> </span><span class="s1">'value'</span><span class="p">);</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="n">response</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">header</span><span class="p">(</span><span class="s1">'X-Key'</span><span class="p">,</span><span class="w"> </span><span class="s1">'value'</span><span class="p">,</span><span class="w"> </span><span class="nl">replace:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
 </span></code></pre></div>
 <p>The <code>replaceHeaders</code> flag makes <code>header</code> replace by default. See <a href="../../reference/app-config/#core-flags">Core flags</a>.</p>
 <p>Set many headers. Each key replaces the header with the same name:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">response</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">withHeaders</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'X-One'</span><span class="o">:</span><span class="w"> </span><span class="s1">'1'</span><span class="p">,</span><span class="w"> </span><span class="s1">'X-Two'</span><span class="o">:</span><span class="w"> </span><span class="s1">'2'</span><span class="p">});</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">response</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">withHeaders</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'X-One'</span><span class="o">:</span><span class="w"> </span><span class="s1">'1'</span><span class="p">,</span><span class="w"> </span><span class="s1">'X-Two'</span><span class="o">:</span><span class="w"> </span><span class="s1">'2'</span><span class="p">});</span>
 </span></code></pre></div>
 <p>Set the content type. <code>ContentType</code> is from <code>dart:io</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">response</span><span class="p">(</span><span class="n">html</span><span class="p">).</span><span class="n">contentType</span><span class="p">(</span><span class="n">ContentType</span><span class="p">.</span><span class="n">html</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">response</span><span class="p">(</span><span class="n">html</span><span class="p">).</span><span class="n">contentType</span><span class="p">(</span><span class="n">ContentType</span><span class="p">.</span><span class="n">html</span><span class="p">);</span>
 </span></code></pre></div>
 <h3 id="caching">Caching</h3>
 <p>Set <code>Cache-Control</code>. <code>Duration(minutes: 5)</code> sends <code>max-age=300</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">response</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">cache</span><span class="p">(</span><span class="n">Duration</span><span class="p">(</span><span class="nl">minutes:</span><span class="w"> </span><span class="m">5</span><span class="p">));</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">response</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">cache</span><span class="p">(</span><span class="n">Duration</span><span class="p">(</span><span class="nl">minutes:</span><span class="w"> </span><span class="m">5</span><span class="p">));</span>
 </span></code></pre></div>
 <h3 id="changing-the-body">Changing the body</h3>
 <p>Change the body, or send a byte stream as the body:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">response</span><span class="p">(</span><span class="s1">''</span><span class="p">).</span><span class="n">content</span><span class="p">(</span><span class="n">value</span><span class="p">);</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="n">response</span><span class="p">(</span><span class="s1">''</span><span class="p">).</span><span class="n">stream</span><span class="p">(</span><span class="n">byteStream</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">response</span><span class="p">(</span><span class="s1">''</span><span class="p">).</span><span class="n">content</span><span class="p">(</span><span class="n">value</span><span class="p">);</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="n">response</span><span class="p">(</span><span class="s1">''</span><span class="p">).</span><span class="n">stream</span><span class="p">(</span><span class="n">byteStream</span><span class="p">);</span>
 </span></code></pre></div>
+<h3 id="sending-encoded-bytes">Sending encoded bytes</h3>
+<p>When the text is already UTF-8 bytes, for example a rendered page, pass the bytes. Dox sends them as they are and does not encode them again:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">response</span><span class="p">(</span><span class="s1">''</span><span class="p">).</span><span class="n">contentBytes</span><span class="p">(</span><span class="n">utf8</span><span class="p">.</span><span class="n">encode</span><span class="p">(</span><span class="s1">'&lt;p&gt;Hello&lt;/p&gt;'</span><span class="p">));</span>
+</span></code></pre></div>
+<p>The body gets the same content type as a <code>String</code> body, and <code>getContent()</code> gives the text.</p>
 <h3 id="reading-the-response">Reading the response</h3>
 <p>Read the body, the status and the headers, for example in a <a href="../middleware/#run-code-after-the-controller">middleware</a>. A null status means 200:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">res</span><span class="p">.</span><span class="n">getContent</span><span class="p">();</span>
 </span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="n">res</span><span class="p">.</span><span class="n">status</span><span class="p">;</span>
 </span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="n">res</span><span class="p">.</span><span class="n">headers</span><span class="p">;</span>
 </span></code></pre></div>
+<h3 id="reading-the-body-as-bytes">Reading the body as bytes</h3>
+<p>Read a text body as UTF-8 bytes, for example to hash it with no decode. The result is null when the body is not text, like a map or a file:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">Uint8List</span><span class="o">?</span><span class="w"> </span><span class="n">bytes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">res</span><span class="p">.</span><span class="n">getContentBytes</span><span class="p">();</span>
+</span></code></pre></div>
 <h2 id="redirect">Redirect</h2>
 <p>Send the browser to another page. The status is 302 by default:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="k">return</span><span class="w"> </span><span class="n">redirect</span><span class="p">(</span><span class="s1">'/login'</span><span class="p">);</span>
-</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="k">return</span><span class="w"> </span><span class="n">redirect</span><span class="p">(</span><span class="s1">'/posts'</span><span class="p">,</span><span class="w"> </span><span class="nl">status:</span><span class="w"> </span><span class="m">301</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="k">return</span><span class="w"> </span><span class="n">redirect</span><span class="p">(</span><span class="s1">'/login'</span><span class="p">);</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="k">return</span><span class="w"> </span><span class="n">redirect</span><span class="p">(</span><span class="s1">'/posts'</span><span class="p">,</span><span class="w"> </span><span class="nl">status:</span><span class="w"> </span><span class="m">301</span><span class="p">);</span>
 </span></code></pre></div>
 <p>Send the browser back to the page of the Referer header, for example after a form post. With no Referer, or one of another host, it goes to the fallback:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="k">return</span><span class="w"> </span><span class="n">back</span><span class="p">(</span><span class="n">req</span><span class="p">);</span>
-</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="k">return</span><span class="w"> </span><span class="n">back</span><span class="p">(</span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="nl">fallback:</span><span class="w"> </span><span class="s1">'/home'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="k">return</span><span class="w"> </span><span class="n">back</span><span class="p">(</span><span class="n">req</span><span class="p">);</span>
+</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="k">return</span><span class="w"> </span><span class="n">back</span><span class="p">(</span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="nl">fallback:</span><span class="w"> </span><span class="s1">'/home'</span><span class="p">);</span>
 </span></code></pre></div>
 <p>See <a href="../session/#flash-data">Session</a> for flash messages with a redirect.</p>
 <h2 id="cookie">Cookie</h2>
 <p>Make a <code>DoxCookie</code> and add it to the response:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">DoxCookie</span><span class="w"> </span><span class="n">cookie</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DoxCookie</span><span class="p">(</span><span class="s1">'theme'</span><span class="p">,</span><span class="w"> </span><span class="s1">'dark'</span><span class="p">);</span>
-</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="k">return</span><span class="w"> </span><span class="n">response</span><span class="p">(</span><span class="s1">'ok'</span><span class="p">).</span><span class="n">cookie</span><span class="p">(</span><span class="n">cookie</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="n">DoxCookie</span><span class="w"> </span><span class="n">cookie</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DoxCookie</span><span class="p">(</span><span class="s1">'theme'</span><span class="p">,</span><span class="w"> </span><span class="s1">'dark'</span><span class="p">);</span>
+</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="k">return</span><span class="w"> </span><span class="n">response</span><span class="p">(</span><span class="s1">'ok'</span><span class="p">).</span><span class="n">cookie</span><span class="p">(</span><span class="n">cookie</span><span class="p">);</span>
 </span></code></pre></div>
 <p>Set the cookie options:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="n">DoxCookie</span><span class="w"> </span><span class="n">token</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DoxCookie</span><span class="p">(</span>
-</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span><span class="s1">'token'</span><span class="p">,</span>
-</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="w">  </span><span class="s1">'value'</span><span class="p">,</span>
-</span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="w">  </span><span class="nl">maxAge:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">days:</span><span class="w"> </span><span class="m">7</span><span class="p">),</span><span class="w"> </span><span class="c1">// default 1 hour</span>
-</span><span id="__span-20-5"><a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="w">  </span><span class="nl">httpOnly:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="c1">// default true: page scripts can not read it</span>
-</span><span id="__span-20-6"><a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="w">  </span><span class="nl">secure:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w">   </span><span class="c1">// default: only when the request came over https</span>
-</span><span id="__span-20-7"><a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="w">  </span><span class="nl">path:</span><span class="w"> </span><span class="s1">'/'</span><span class="p">,</span>
-</span><span id="__span-20-8"><a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="w">  </span><span class="nl">sameSite:</span><span class="w"> </span><span class="n">SameSite</span><span class="p">.</span><span class="n">lax</span><span class="p">,</span><span class="w"> </span><span class="c1">// from dart:io. default: none sent</span>
-</span><span id="__span-20-9"><a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="p">);</span>
-</span><span id="__span-20-10"><a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a><span class="k">return</span><span class="w"> </span><span class="n">response</span><span class="p">(</span><span class="s1">'ok'</span><span class="p">).</span><span class="n">cookie</span><span class="p">(</span><span class="n">token</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">DoxCookie</span><span class="w"> </span><span class="n">token</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DoxCookie</span><span class="p">(</span>
+</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">  </span><span class="s1">'token'</span><span class="p">,</span>
+</span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="w">  </span><span class="s1">'value'</span><span class="p">,</span>
+</span><span id="__span-21-4"><a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="w">  </span><span class="nl">maxAge:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">days:</span><span class="w"> </span><span class="m">7</span><span class="p">),</span><span class="w"> </span><span class="c1">// default 1 hour</span>
+</span><span id="__span-21-5"><a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="w">  </span><span class="nl">httpOnly:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="c1">// default true: page scripts can not read it</span>
+</span><span id="__span-21-6"><a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="w">  </span><span class="nl">secure:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w">   </span><span class="c1">// default: only when the request came over https</span>
+</span><span id="__span-21-7"><a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="w">  </span><span class="nl">path:</span><span class="w"> </span><span class="s1">'/'</span><span class="p">,</span>
+</span><span id="__span-21-8"><a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="w">  </span><span class="nl">sameSite:</span><span class="w"> </span><span class="n">SameSite</span><span class="p">.</span><span class="n">lax</span><span class="p">,</span><span class="w"> </span><span class="c1">// from dart:io. default: none sent</span>
+</span><span id="__span-21-9"><a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="p">);</span>
+</span><span id="__span-21-10"><a id="__codelineno-21-10" name="__codelineno-21-10" href="#__codelineno-21-10"></a><span class="k">return</span><span class="w"> </span><span class="n">response</span><span class="p">(</span><span class="s1">'ok'</span><span class="p">).</span><span class="n">cookie</span><span class="p">(</span><span class="n">token</span><span class="p">);</span>
 </span></code></pre></div>
 <p>Delete a cookie:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="k">return</span><span class="w"> </span><span class="n">response</span><span class="p">(</span><span class="s1">'ok'</span><span class="p">).</span><span class="n">cookie</span><span class="p">(</span><span class="n">DoxCookie</span><span class="p">(</span><span class="s1">'token'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">),</span><span class="w"> </span><span class="nl">setExpire:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="k">return</span><span class="w"> </span><span class="n">response</span><span class="p">(</span><span class="s1">'ok'</span><span class="p">).</span><span class="n">cookie</span><span class="p">(</span><span class="n">DoxCookie</span><span class="p">(</span><span class="s1">'token'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">),</span><span class="w"> </span><span class="nl">setExpire:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
 </span></code></pre></div>
 <p>Dox encrypts the cookie value with <code>APP_KEY</code>. If the browser or another app must read it, use <code>DoxCookie(key, value, encrypt: false)</code>, and read it with <code>req.cookie(key, decrypt: false)</code>. See <a href="../request/#cookies">Request: cookies</a>.</p>
 <p>To decrypt a raw cookie value with no request, use <code>DoxCookie.decrypt(name, value)</code>.</p>
@@ -7773,20 +7813,86 @@
 <p>Write the raw response, for example a stream with trailers. See <a href="../request/#send-the-response-yourself">Request: send the response yourself</a>.</p>
 <h2 id="change-every-response">Change every response</h2>
 <p>Change every response in one place, for example to add a header. Set a <code>responseHandler</code> in <code>AppConfig</code>:</p>
-<div class="language-dart highlight"><span class="filename">lib/app/http/handler.dart</span><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">ResponseHandler</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">ResponseHandlerInterface</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="w">  </span><span class="n">DoxResponse</span><span class="w"> </span><span class="n">handle</span><span class="p">(</span><span class="n">DoxResponse</span><span class="w"> </span><span class="n">res</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-22-4"><a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">res</span><span class="p">.</span><span class="n">header</span><span class="p">(</span><span class="s1">'X-Powered-By'</span><span class="p">,</span><span class="w"> </span><span class="s1">'Dox'</span><span class="p">);</span>
-</span><span id="__span-22-5"><a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-22-6"><a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a><span class="p">}</span>
+<div class="language-dart highlight"><span class="filename">lib/app/http/handler.dart</span><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">ResponseHandler</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">ResponseHandlerInterface</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="w">  </span><span class="n">DoxResponse</span><span class="w"> </span><span class="n">handle</span><span class="p">(</span><span class="n">DoxResponse</span><span class="w"> </span><span class="n">res</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-23-4"><a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">res</span><span class="p">.</span><span class="n">header</span><span class="p">(</span><span class="s1">'X-Powered-By'</span><span class="p">,</span><span class="w"> </span><span class="s1">'Dox'</span><span class="p">);</span>
+</span><span id="__span-23-5"><a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-23-6"><a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="p">}</span>
 </span></code></pre></div>
-<div class="language-dart highlight"><span class="filename">lib/config/app.dart</span><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="n">AppConfig</span><span class="w"> </span><span class="n">appConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppConfig</span><span class="p">(</span>
-</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">  </span><span class="nl">responseHandler:</span><span class="w"> </span><span class="n">ResponseHandler</span><span class="p">(),</span>
-</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="p">);</span>
+<div class="language-dart highlight"><span class="filename">lib/config/app.dart</span><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="n">AppConfig</span><span class="w"> </span><span class="n">appConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppConfig</span><span class="p">(</span>
+</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="w">  </span><span class="nl">responseHandler:</span><span class="w"> </span><span class="n">ResponseHandler</span><span class="p">(),</span>
+</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="p">);</span>
 </span></code></pre></div>
+<h2 id="write-the-json-yourself">Write the JSON yourself</h2>
+<p>Most apps do not write this code. The generator writes it for a model, for a <a href="../dto/#returning-a-dto">DTO</a> and for a <a href="../serializer/#fast-json-with-serialize"><code>@Serialize()</code></a> class. Write it yourself only for a class that the generator can not do.</p>
+<h3 id="why-dox-writes-json-this-way">Why Dox writes JSON this way</h3>
+<p>A <code>toJson()</code> method makes a <code>Map</code> for each response. Then the encoder reads the map, which has no types, and copies each value again. Thus each request makes more objects and gives more work to the garbage collector.</p>
+<p><code>writeJson()</code> writes the typed fields directly into the bytes of the response, in one pass, with no map. For a list of 40 models with two dates each, the encode time goes from 44 µs to 8 µs. A list of DTOs takes 2.8 µs. On the same data and machine, <code>JSON.stringify</code> of Bun takes 3.3 µs.</p>
+<h3 id="implement-jsonwritable">Implement <code>JsonWritable</code></h3>
+<p>Implement <code>JsonWritable</code> in the class. Dox then calls <code>writeJson()</code>, and not <code>toJson()</code>, for a response:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">Item</span><span class="w"> </span><span class="kd">implements</span><span class="w"> </span><span class="n">JsonWritable</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="w">  </span><span class="n">Item</span><span class="p">(</span><span class="k">this</span><span class="p">.</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="k">this</span><span class="p">.</span><span class="n">name</span><span class="p">);</span>
+</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">id</span><span class="p">;</span>
+</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">name</span><span class="p">;</span>
+</span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a>
+</span><span id="__span-25-6"><a id="__codelineno-25-6" name="__codelineno-25-6" href="#__codelineno-25-6"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-25-7"><a id="__codelineno-25-7" name="__codelineno-25-7" href="#__codelineno-25-7"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="n">writeJson</span><span class="p">(</span><span class="n">JsonWriter</span><span class="w"> </span><span class="n">writer</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-25-8"><a id="__codelineno-25-8" name="__codelineno-25-8" href="#__codelineno-25-8"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">startObject</span><span class="p">();</span>
+</span><span id="__span-25-9"><a id="__codelineno-25-9" name="__codelineno-25-9" href="#__codelineno-25-9"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">key</span><span class="p">(</span><span class="s1">'id'</span><span class="p">);</span>
+</span><span id="__span-25-10"><a id="__codelineno-25-10" name="__codelineno-25-10" href="#__codelineno-25-10"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">integer</span><span class="p">(</span><span class="n">id</span><span class="p">);</span>
+</span><span id="__span-25-11"><a id="__codelineno-25-11" name="__codelineno-25-11" href="#__codelineno-25-11"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">key</span><span class="p">(</span><span class="s1">'name'</span><span class="p">);</span>
+</span><span id="__span-25-12"><a id="__codelineno-25-12" name="__codelineno-25-12" href="#__codelineno-25-12"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">string</span><span class="p">(</span><span class="n">name</span><span class="p">);</span>
+</span><span id="__span-25-13"><a id="__codelineno-25-13" name="__codelineno-25-13" href="#__codelineno-25-13"></a><span class="w">    </span><span class="n">writer</span><span class="p">.</span><span class="n">endObject</span><span class="p">();</span>
+</span><span id="__span-25-14"><a id="__codelineno-25-14" name="__codelineno-25-14" href="#__codelineno-25-14"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-25-15"><a id="__codelineno-25-15" name="__codelineno-25-15" href="#__codelineno-25-15"></a><span class="p">}</span>
+</span></code></pre></div>
+<p>The writer has these methods:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>It writes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>startObject()</code> and <code>endObject()</code></td>
+<td><code>{</code> and <code>}</code></td>
+</tr>
+<tr>
+<td><code>key(name)</code></td>
+<td>the name of the next field</td>
+</tr>
+<tr>
+<td><code>string(value)</code></td>
+<td>a text, or <code>null</code></td>
+</tr>
+<tr>
+<td><code>integer(value)</code></td>
+<td>a whole number, or <code>null</code></td>
+</tr>
+<tr>
+<td><code>dateTime(value)</code></td>
+<td>a date as ISO 8601 text, or <code>null</code></td>
+</tr>
+<tr>
+<td><code>boolean(value)</code></td>
+<td><code>true</code>, <code>false</code> or <code>null</code></td>
+</tr>
+<tr>
+<td><code>value(value)</code></td>
+<td>any other value: a <code>double</code>, a <code>List</code>, a <code>Map</code> or an object</td>
+</tr>
+</tbody>
+</table>
+<p>Write one value after each <code>key()</code>. The writer adds the commas.</p>
+<p>The writer also has <code>run()</code>. It writes a fixed part of JSON with no check and no comma. The generated code of a DTO and of a <code>@Serialize()</code> class uses it. Do not use it in your own code: use <code>key()</code>.</p>
+<p><code>JSON.stringify()</code> and <code>jsonEncode()</code> do not call <code>writeJson()</code>. If you use them with the class, also give it a <code>toJson()</code>.</p>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../serializer/">Serializer</a>: set the JSON shape of a response.</li>
+<li><a href="../../digging-deeper/performance/#json">Performance</a>: the fastest types to return.</li>
 <li><a href="../errors/">Error handling</a>: report and render errors.</li>
 <li><a href="../request/">Request</a>: read the input.</li>
 </ul>

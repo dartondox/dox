@@ -3357,6 +3357,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#json" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JSON
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#benchmark" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7188,6 +7199,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#json" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JSON
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#benchmark" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7355,6 +7377,43 @@
 <p><code>Logger</code> writes its lines every 20 ms in one write. If the process is killed hard, the last 20 ms of logs can be lost.</p>
 <h2 id="response-handler">Response handler</h2>
 <p>Leave <code>responseHandler</code> unset if you do not need it. With no handler, Dox sends a plain value (text, map, list) with no <code>DoxResponse</code>.</p>
+<h2 id="json">JSON</h2>
+<p>The type that a controller returns sets how fast Dox writes the JSON. From the fastest to the slowest:</p>
+<ol>
+<li>A <a href="../../the-basic/dto/#returning-a-dto"><code>@Dto</code></a> or a <a href="../../the-basic/serializer/#fast-json-with-serialize"><code>@Serialize()</code></a> class. The generated code writes the fields directly into the bytes of the response.</li>
+<li>A <a href="../../database/model/#fast-json-in-a-response">model</a>. Its generated <code>writeJson()</code> also makes no <code>Map</code>.</li>
+<li>A plain <code>Map</code>, or a class with only <code>toJson()</code>. Dox makes or reads a map for each response.</li>
+</ol>
+<p>Run <code>dart run build_runner build</code> to get the generated code. The encode time:</p>
+<table>
+<thead>
+<tr>
+<th>Response</th>
+<th style="text-align: right;">Before</th>
+<th style="text-align: right;">Now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A list of 40 rows (6.7 kB), with the Dox encoder only</td>
+<td style="text-align: right;">41 µs</td>
+<td style="text-align: right;">16.5 µs</td>
+</tr>
+<tr>
+<td>A list of 40 models with two dates each (6.3 kB)</td>
+<td style="text-align: right;">44 µs</td>
+<td style="text-align: right;">8 µs</td>
+</tr>
+<tr>
+<td>A list of <code>@Dto</code> objects, 1 to 50 items</td>
+<td style="text-align: right;">7.5 µs</td>
+<td style="text-align: right;">2.8 µs</td>
+</tr>
+</tbody>
+</table>
+<p>On the data of the last row and on the same machine, <code>JSON.stringify</code> of Bun takes 3.3 µs.</p>
+<p><code>CoreFlags.sdkJsonEncoder</code> makes Dox use the slower encoder of the Dart SDK. It is off by default: turn it on only to find out if the Dox encoder causes a wrong response. See <a href="../../reference/app-config/#core-flags">Core flags</a>.</p>
+<p>To write the JSON of a class by hand, see <a href="../../the-basic/response/#write-the-json-yourself">Write the JSON yourself</a>.</p>
 <h2 id="benchmark">Benchmark</h2>
 <p>This benchmark uses the rules of <a href="https://github.com/the-benchmarker/web-frameworks">the-benchmarker/web-frameworks</a>. Each server answers <code>GET /</code> (empty body), <code>GET /user/:id</code> (the id) and <code>POST /user</code> (empty body). "Dox server only" is <code>dox_http_native</code> with no framework.</p>
 <p>It measures only the HTTP stack. A real app spends most of its time on the database and your own code. See <a href="#app-benchmark">App benchmark</a>.</p>
