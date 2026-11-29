@@ -525,6 +525,35 @@ class Both {
       expect(out, contains('// Both: no JSON writer'));
     });
 
+    test('a nested @Dto in a plain class: direct calls', () async {
+      final (String out, String logs) = await _generate('''
+@Dto()
+class Inner {
+  final int id;
+  const Inner({required this.id});
+}
+
+@Serialize()
+class Outer {
+  final Inner one;
+  final Inner? maybe;
+  final List<Inner> all;
+  const Outer({required this.one, this.maybe, required this.all});
+}
+''');
+      String code = out.replaceAll(RegExp(r'\s'), '');
+      expect(logs, isNot(contains('Outer gets no fast JSON writer')));
+      expect(code, contains(r'$writeInner(dto.one,writer);'));
+      expect(
+        code,
+        contains(r'if(dto.maybecasefinal$v?){$writeInner($v,writer);}'),
+      );
+      expect(code, contains(r'$writeInner(all[i],writer);'));
+      // the map of toJsonValue() still uses toMap() of the declared class
+      expect(code, contains(r"'one':$InnerDto.toMap(dto.one)"));
+      expect(code, contains(r'constSerializeWriter$OuterWriter'));
+    });
+
     test('a plain class that extends another class: no writer', () async {
       final (String out, String logs) = await _generate('''
 @Serialize()
