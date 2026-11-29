@@ -32,6 +32,47 @@ void main() {
     );
   });
 
+  test('close after a second listen closes the ports of both', () async {
+    List<int> ports = <int>[for (int i = 0; i < 4; i++) await freePort()];
+    await Dox().server.listen(
+      ports[0],
+      address: '127.0.0.1',
+      additionalPorts: <int>[ports[1]],
+    );
+    await Dox().server.listen(
+      ports[2],
+      address: '127.0.0.1',
+      additionalPorts: <int>[ports[3]],
+    );
+    await Dox().server.close(force: true);
+    for (int p in ports) {
+      expect(await refused(p), isTrue, reason: 'port $p is still open');
+    }
+  });
+
+  test('a bad gzip level throws before a port is open', () async {
+    Dox().initialize(
+      AppConfig(
+        appKey: testAppKey,
+        compressLevel: 13,
+        responseHandler: ResponseHandler(),
+        routers: <Router>[ApiRouter()],
+      ),
+    );
+    int port = await freePort();
+    int extra = await freePort();
+    await expectLater(
+      Dox().server.listen(
+        port,
+        address: '127.0.0.1',
+        additionalPorts: <int>[extra],
+      ),
+      throwsRangeError,
+    );
+    expect(await refused(port), isTrue);
+    expect(await refused(extra), isTrue);
+  });
+
   for (String how in <String>['close', 'shutdown']) {
     test(
       '$how stops the additional ports while the main port drains',

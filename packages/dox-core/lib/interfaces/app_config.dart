@@ -117,10 +117,10 @@ class AppConfig {
   /// on macOS). When the queue is full, new clients wait and then time
   /// out. On Linux each new client goes to one isolate (`SO_REUSEPORT`),
   /// so it can wait for a full isolate even when others have room. The
-  /// limit is per isolate, so the
-  /// whole app holds up to `maxConnections * totalIsolate`. Keep that
-  /// below the file limit of the process (`ulimit -n`). Native server
-  /// only. Default null: no limit.
+  /// limit is per isolate and per port, so the whole app holds up to
+  /// `maxConnections * totalIsolate * (1 + additionalPorts.length)`. Keep
+  /// that below the file limit of the process (`ulimit -n`). Native
+  /// server only. Default null: no limit.
   final int? maxConnections;
 
   /// Let the same port also speak HTTP/2. HTTP/1.1 clients keep working
