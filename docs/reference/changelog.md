@@ -6,6 +6,92 @@ icon: lucide/history
 
 What changed in `dox_core`, newest first. Each version lists the changes you may notice in your app. The full list, with every detail, is in [`CHANGELOG.md`](https://github.com/dartondox/dox/blob/main/packages/dox-core/CHANGELOG.md).
 
+## 3.2.7
+
+Fast JSON also needs `dox_builder` 3.2.3, `dox_annotation` 3.2.1 and `dox_orm` 3.2.5. Run `dart run build_runner build` after the upgrade.
+
+### New
+
+- A controller can return a `@Dto` object or a list of them. Dox writes the fields as JSON, with the keys that the DTO reads. See [Returning a DTO](../the-basic/dto.md#returning-a-dto).
+- `@Serialize()` on a serializer or on a plain class makes the generator write its JSON code, with no map. See [Serializer](../the-basic/serializer.md#fast-json-with-serialize).
+- `JsonWritable` and `JsonWriter`: a class writes its own JSON in `writeJson()`. See [Response](../the-basic/response.md#write-the-json-yourself).
+- `DoxResponse.contentBytes(bytes)` sets a text body that is already UTF-8 bytes. `DoxResponse.getContentBytes()` gives a text body as bytes.
+- `ETag.ofUtf8(bytes)` gives the tag of UTF-8 bytes with no decode.
+- `AppConfig(additionalPorts: [8082])` makes the same process also listen on more ports, with the same routes and settings.
+- `AppConfig(compressLevel:)` sets the gzip level, from 1 (fast) to 12 (small). The default is 1.
+- `CoreFlags.sdkJsonEncoder` makes Dox use the JSON encoder of the Dart SDK. Off by default.
+
+### Changed
+
+- With `dox_http_native`, gzip uses libdeflate at level 1. It is faster, and the body is a little bigger. Set `compressLevel: 6` to get about the same size as before.
+- `DoxRequest.uri` is a getter and a setter, and it is made on first use. A read or a write works as before.
+
+### Fixed
+
+- A query with an escape that is not UTF-8, like `?a=%ff`, gave a 500. Now it gives a 400.
+- A cookie that the native server refuses made the request get no answer. Now the client gets a 500.
+
+### Performance
+
+- Dox encodes JSON with its own encoder. A list of 40 rows (6.7 kB) goes from 41 µs to 16.5 µs. The bytes of the response do not change.
+- A model in a response makes no `Map`. A list of 40 rows with two dates each goes from 44 µs to 8 µs.
+- A list of `@Dto` objects encodes in 2.8 µs. On the same data and machine, `JSON.stringify` of Bun takes 3.3 µs.
+- A request makes fewer objects: the router reads the path with no `Uri`, and a plain query is split with no decode.
+
+## 3.2.6
+
+### New
+
+- `AppConfig.tls` serves HTTPS with no proxy. Give it a `TlsOptions` with the certificate file and the key file. With `http2: true`, the client selects HTTP/2 or HTTP/1.1 in the handshake. It needs `dox_http_native` 3.2.6 or later.
+- `Dox().server.reloadCertificate()` reads the certificate and key files again, without a restart.
+- With `AppConfig.tls`, `req.isSecure()` is true, cookies get `Secure`, and `DoxTestClient` speaks HTTPS.
+- `CoreFlags.isolateGroups` starts each server isolate in its own isolate group, so a GC pause in one isolate does not stop the others. Off by default.
+- `Dox().isPrimary` is true in the first isolate only.
+- A warning at the start when the app has more isolates than the Dart VM runs at the same time (8 by default). It gives the `DART_VM_OPTIONS` value to use.
+
+### Fixed
+
+- A multipart body that is not valid made the request wait with no answer, or gave a 500. Now it gets a 400.
+- A bracket key with an index that is not plain digits, like `k[01]=z`, lost its value. Now it is a map key and keeps its value.
+
+## 3.2.5
+
+### Fixed
+
+- A route part can have text and params together, like `/v{id}/{name}` and `/{a}-{b}`. Each param has its own name and value. Two rare routes change: `/v{id}` now matches `/v5`, and `/{a}-{b}` matches `/x-y` but not `/x`.
+
+### Performance
+
+- A route with params like `/users/{id}` is matched without a regex. The match goes from 142 ns to 16 ns.
+- Needs `dox_http_native` 3.2.3 or later. It has lower tail latency when the server has idle CPU cores.
+
+## 3.2.4
+
+### New
+
+- `AppConfig.http2` lets the same port also speak HTTP/2 over plain TCP (h2c). `AppConfig.maxConcurrentStreams` (default 250) sets the open requests of one connection. `req.protocolVersion` gives the version. Off by default.
+- `req.takeOverResponse()` says that the handler sends the response itself. Dox then sends nothing more for the request.
+- `Route.fallback(controller, when: check)` tries the fallback for any method, and answers only when the check gives true.
+- `.withoutMiddleware<T>()` on a route takes out every middleware of type `T`, also the global ones.
+- `.renderErrorsWith(renderer)` on a route sends its errors to the renderer, not to `ExceptionHandler.render`.
+- `IAuthMiddleware` is an interface for a middleware that logs a user in. `asOptional()` gives a copy that lets guests through.
+- `showErrors()` is public. It is true when `APP_ENV` is `development` or `local`.
+
+### Changed
+
+- The OpenAPI spec no longer lists the middleware class names of a route (`x-dox-middleware`).
+
+### Fixed
+
+- The OpenAPI docs showed a route path with a `:`, like `/books:search`, as `/books{search}`. Now the path is shown as it is.
+
+## 3.2.3
+
+### Fixed
+
+- In a Linux container with a CPU limit, Dox started one isolate for each CPU of the host. Now the default `totalIsolate` is the number of CPUs that the container allows.
+- With `OpenApiConfig.include` or `exclude`, the docs listed every schema. Now they list only the schemas that the shown routes use.
+
 ## 3.2.2
 
 ### New

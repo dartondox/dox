@@ -26,7 +26,8 @@ This is what the client gets for each type:
 | --- | --- |
 | a `String` | the text |
 | a `Map` or a `List` | JSON |
-| a model, a list of models, a [serializer](serializer.md) | JSON (from `toJson()`) |
+| a model or a list of models | JSON (from its generated `writeJson()`, or from `toJson()`) |
+| a [serializer](serializer.md) | JSON (from `toJson()`, or from its [`@Serialize()`](serializer.md#fast-json-with-serialize) code) |
 | a [DTO](dto.md#returning-a-dto) or a list of DTOs | JSON (from its fields) |
 | an object with `writeJson()` | JSON, see [Write the JSON yourself](#write-the-json-yourself) |
 | a `DateTime` | the ISO 8601 text |
@@ -37,48 +38,6 @@ This is what the client gets for each type:
 | `response(...)` | full control: status, headers, cookies |
 
 The `htmlStrings` flag sends a string as HTML. See [Core flags](../reference/app-config.md#core-flags).
-
-### Write the JSON yourself
-
-A class with `toJson()` makes a `Map` for each response. To make no map, implement `JsonWritable`. Dox then calls `writeJson()`, and the class writes its fields directly into the bytes of the response:
-
-```dart
-class Item implements JsonWritable {
-  Item(this.id, this.name);
-  final int id;
-  final String name;
-
-  @override
-  void writeJson(JsonWriter writer) {
-    writer.startObject();
-    writer.key('id');
-    writer.integer(id);
-    writer.key('name');
-    writer.string(name);
-    writer.endObject();
-  }
-}
-```
-
-The writer has these methods:
-
-| Method | It writes |
-| --- | --- |
-| `startObject()` and `endObject()` | `{` and `}` |
-| `key(name)` | the name of the next field |
-| `string(value)` | a text, or `null` |
-| `integer(value)` | a whole number, or `null` |
-| `dateTime(value)` | a date as ISO 8601 text, or `null` |
-| `boolean(value)` | `true`, `false` or `null` |
-| `value(value)` | any other value: a `double`, a `List`, a `Map` or an object |
-
-Write one value after each `key()`. The writer adds the commas.
-
-The writer also has `run()`. It writes a fixed part of JSON with no check and no comma. The generated code of a DTO and of a `@Serialize()` class uses it. Do not use it in your own code: use `key()`.
-
-You do not write this method for a model or for a [DTO](dto.md#returning-a-dto). The generator writes it. For a plain class, use [`@Serialize()`](serializer.md#fast-json-with-serialize): the generator writes its JSON code.
-
-`JSON.stringify()` and `jsonEncode()` do not call `writeJson()`. If you use them with the class, also give it a `toJson()`.
 
 ## Errors
 
@@ -230,6 +189,16 @@ response('').content(value);
 response('').stream(byteStream);
 ```
 
+### Sending encoded bytes
+
+When the text is already UTF-8 bytes, for example a rendered page, pass the bytes. Dox sends them as they are and does not encode them again:
+
+```dart
+response('').contentBytes(utf8.encode('<p>Hello</p>'));
+```
+
+The body gets the same content type as a `String` body, and `getContent()` gives the text.
+
 ### Reading the response
 
 Read the body, the status and the headers, for example in a [middleware](middleware.md#run-code-after-the-controller). A null status means 200:
@@ -238,6 +207,14 @@ Read the body, the status and the headers, for example in a [middleware](middlew
 res.getContent();
 res.status;
 res.headers;
+```
+
+### Reading the body as bytes
+
+Read a text body as UTF-8 bytes, for example to hash it with no decode. The result is null when the body is not text, like a map or a file:
+
+```dart
+Uint8List? bytes = res.getContentBytes();
 ```
 
 ## Redirect
@@ -315,8 +292,59 @@ AppConfig appConfig = AppConfig(
 );
 ```
 
+## Write the JSON yourself
+
+Most apps do not write this code. The generator writes it for a model, for a [DTO](dto.md#returning-a-dto) and for a [`@Serialize()`](serializer.md#fast-json-with-serialize) class. Write it yourself only for a class that the generator can not do.
+
+### Why Dox writes JSON this way
+
+A `toJson()` method makes a `Map` for each response. Then the encoder reads the map, which has no types, and copies each value again. Thus each request makes more objects and gives more work to the garbage collector.
+
+`writeJson()` writes the typed fields directly into the bytes of the response, in one pass, with no map. For a list of 40 models with two dates each, the encode time goes from 44 µs to 8 µs. A list of DTOs takes 2.8 µs. On the same data and machine, `JSON.stringify` of Bun takes 3.3 µs.
+
+### Implement `JsonWritable`
+
+Implement `JsonWritable` in the class. Dox then calls `writeJson()`, and not `toJson()`, for a response:
+
+```dart
+class Item implements JsonWritable {
+  Item(this.id, this.name);
+  final int id;
+  final String name;
+
+  @override
+  void writeJson(JsonWriter writer) {
+    writer.startObject();
+    writer.key('id');
+    writer.integer(id);
+    writer.key('name');
+    writer.string(name);
+    writer.endObject();
+  }
+}
+```
+
+The writer has these methods:
+
+| Method | It writes |
+| --- | --- |
+| `startObject()` and `endObject()` | `{` and `}` |
+| `key(name)` | the name of the next field |
+| `string(value)` | a text, or `null` |
+| `integer(value)` | a whole number, or `null` |
+| `dateTime(value)` | a date as ISO 8601 text, or `null` |
+| `boolean(value)` | `true`, `false` or `null` |
+| `value(value)` | any other value: a `double`, a `List`, a `Map` or an object |
+
+Write one value after each `key()`. The writer adds the commas.
+
+The writer also has `run()`. It writes a fixed part of JSON with no check and no comma. The generated code of a DTO and of a `@Serialize()` class uses it. Do not use it in your own code: use `key()`.
+
+`JSON.stringify()` and `jsonEncode()` do not call `writeJson()`. If you use them with the class, also give it a `toJson()`.
+
 ## Next steps
 
 - [Serializer](serializer.md): set the JSON shape of a response.
+- [Performance](../digging-deeper/performance.md#json): the fastest types to return.
 - [Error handling](errors.md): report and render errors.
 - [Request](request.md): read the input.

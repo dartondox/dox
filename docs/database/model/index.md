@@ -426,6 +426,18 @@ Map<String, dynamic> row = blog.toMap(original: true); // the raw row
 
 `jsonEncode(blog)` uses `toJson()`, so a controller can return a model or a list of models.
 
+### Fast JSON in a response
+
+The generator also gives each model a `writeJson()` method. Run it after you change a model:
+
+```bash
+dart run build_runner build
+```
+
+When a controller returns the model, Dox calls `writeJson()`. It writes the columns, the relations and the computed values directly into the bytes of the response, with no `Map`. For a list of 40 rows with two dates each, the encode time goes from 44 µs to 8 µs.
+
+The JSON is the same, and `toJson()` and `toMap()` do not change. See [the cases that use the map](#fast-json-cases-that-use-the-map).
+
 ### Hide fields
 
 Put fields like a password in `hidden`, and `toJson()` leaves them out. Use the column names:
@@ -533,6 +545,24 @@ await blog.save();
 | `associate()`, `dissociate()` | [BelongsTo](relationship/belongs-to.md) |
 | `attach()`, `detach()`, `sync()`, `syncWithoutDetaching()`, `toggle()`, `updateExistingPivot()`, `pivot` | [ManyToMany](relationship/many-to-many.md) |
 | `Model.morphMap()`, `Model.morphTypeOf()`, `Model.morphModel()` | [Polymorphic](relationship/polymorphic.md) |
+
+## Details
+
+### Fast JSON: cases that use the map
+
+For some rows, `writeJson()` writes the map of `toJson()`. The JSON is correct, but it is not faster. These are the rows:
+
+- a row with `makeHidden()` or `makeVisible()`
+- a model with `visibleFields`
+- a row with a `with...()` aggregate, like `withCount()`
+- a row with a `pivot` key
+- an object of a class that extends the model
+
+The generator makes no `writeJson()` for these models. Dox then uses `toJson()`:
+
+- a model with its own `toJson()`, `toMap()`, `columnsToMap()`, `convertToMap()` or `setComputedValues()`
+- a model that has a column with `beforeSave`
+- a model that has the same JSON key two times
 
 ## Next steps
 
