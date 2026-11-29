@@ -60,6 +60,28 @@ Use a low level when the server CPU is the limit, as for most APIs. Use a higher
 
 Leave `responseHandler` unset if you do not need it. With no handler, Dox sends a plain value (text, map, list) with no `DoxResponse`.
 
+## JSON
+
+The type that a controller returns sets how fast Dox writes the JSON. From the fastest to the slowest:
+
+1. A [`@Dto`](../the-basic/dto.md#returning-a-dto) or a [`@Serialize()`](../the-basic/serializer.md#fast-json-with-serialize) class. The generated code writes the fields directly into the bytes of the response.
+2. A [model](../database/model/index.md#fast-json-in-a-response). Its generated `writeJson()` also makes no `Map`.
+3. A plain `Map`, or a class with only `toJson()`. Dox makes or reads a map for each response.
+
+Run `dart run build_runner build` to get the generated code. The encode time:
+
+| Response | Before | Now |
+| --- | ---: | ---: |
+| A list of 40 rows (6.7 kB), with the Dox encoder only | 41 µs | 16.5 µs |
+| A list of 40 models with two dates each (6.3 kB) | 44 µs | 8 µs |
+| A list of `@Dto` objects, 1 to 50 items | 7.5 µs | 2.8 µs |
+
+On the data of the last row and on the same machine, `JSON.stringify` of Bun takes 3.3 µs.
+
+`CoreFlags.sdkJsonEncoder` makes Dox use the slower encoder of the Dart SDK. It is off by default: turn it on only to find out if the Dox encoder causes a wrong response. See [Core flags](../reference/app-config.md#core-flags).
+
+To write the JSON of a class by hand, see [Write the JSON yourself](../the-basic/response.md#write-the-json-yourself).
+
 ## Benchmark
 
 This benchmark uses the rules of [the-benchmarker/web-frameworks](https://github.com/the-benchmarker/web-frameworks). Each server answers `GET /` (empty body), `GET /user/:id` (the id) and `POST /user` (empty body). "Dox server only" is `dox_http_native` with no framework.
