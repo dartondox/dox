@@ -525,7 +525,7 @@ class Both {
       expect(out, contains('// Both: no JSON writer'));
     });
 
-    test('a nested @Dto in a plain class: toMap() of its schema', () async {
+    test('a nested @Dto in a plain class: direct calls', () async {
       final (String out, String logs) = await _generate('''
 @Dto()
 class Inner {
@@ -543,18 +543,14 @@ class Outer {
 ''');
       String code = out.replaceAll(RegExp(r'\s'), '');
       expect(logs, isNot(contains('Outer gets no fast JSON writer')));
-      expect(code, contains(r'writer.value($InnerDto.toMap(dto.one));'));
+      expect(code, contains(r'$writeInner(dto.one,writer);'));
       expect(
         code,
-        contains(r'writer.value(maybe==null?null:$InnerDto.toMap(maybe));'),
+        contains(r'if(dto.maybecasefinal$v?){$writeInner($v,writer);}'),
       );
-      expect(
-        code,
-        contains(
-          r'writer.value(<dynamic>[for(Innerx0indto.all)$InnerDto.toMap(x0)]);',
-        ),
-      );
-      expect(code, isNot(contains(r'$writeInner(')));
+      expect(code, contains(r'$writeInner(all[i],writer);'));
+      // the map of toJsonValue() still uses toMap() of the declared class
+      expect(code, contains(r"'one':$InnerDto.toMap(dto.one)"));
       expect(code, contains(r'constSerializeWriter$OuterWriter'));
     });
 
