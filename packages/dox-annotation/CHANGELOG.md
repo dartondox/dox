@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.1
 
 - New: the annotation `@Serialize()` and the interface `SerializeWriter`. `@Serialize()` on a `Serializer` subclass or on a plain class makes dox_builder write fast JSON code for the class. A `SerializeWriter` is the JSON writer of one class. dox_core finds it by the type of the object.
 - New: `JsonWriter.boolean()`, `JsonWriter.run()` and `JsonRun`. A `JsonRun` is a fixed part of JSON (for example `,"name":`) as bytes. `run()` writes it 8 bytes at a time. The generated code of a `@Dto` and of a `@Serialize()` class uses them.
