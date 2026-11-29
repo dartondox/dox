@@ -21,9 +21,27 @@ More request helpers:
 ```dart
 req.path();                   // '/admin/users/5'
 req.fullUrl();                // 'https://example.com/admin/users/5?tab=info'
+req.scheme();                 // 'http' or 'https'
+req.isSecure();               // true for https
+req.protocolVersion;          // '1.0', '1.1' or '2.0'
 req.routeIs('admin.users.*'); // true when the route name matches
 req.isJson();                 // true for a JSON body
 req.hasFile('image');         // true when the field holds a file
+```
+
+With `AppConfig(tls: ...)`, `scheme()` gives `https`, `isSecure()` gives true and `fullUrl()` starts with `https://`.
+`protocolVersion` is `2.0` only when `AppConfig(http2: true)` is set and the client used HTTP/2.
+
+`req.takeOverResponse()` tells Dox that your code sends the response. Dox then sends nothing more.
+Your code must end the response:
+
+```dart
+Future<void> handle(DoxRequest req) async {
+  req.takeOverResponse();
+  HttpResponse res = req.httpRequest.response; // HttpResponse from dart:io
+  res.write('done');
+  await res.close();
+}
 ```
 
 Upload a file with a DTO, so Dox checks its type and size:
