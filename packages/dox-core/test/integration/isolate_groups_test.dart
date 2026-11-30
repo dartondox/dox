@@ -223,6 +223,25 @@ void main() {
     }
   }
 
+  for (bool groups in <bool>[true, false]) {
+    test('isolateGroups $groups | the bus sends a map of another class '
+        'both ways', () async {
+      String text = await runApp(<String, String>{
+        if (!groups) 'GROUPS_OFF': '1',
+      }, 'session ');
+      expect(text, contains('names $groups'));
+      for (int id in <int>[2, 3]) {
+        expect(
+          text,
+          contains(
+            'rows $id: [{id: 1}, {row: {name: é1}}] '
+            '[{id: $id}, {row: {name: é$id}}]',
+          ),
+        );
+      }
+    });
+  }
+
   /// [mode] `1`: `main()` of a group ends. `hang`: it waits for ever.
   Future<void> brokenApp(String mode) async {
     String text = await runApp(<String, String>{

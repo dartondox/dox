@@ -1,3 +1,7 @@
+## Unreleased
+
+- `IsolateBus`: a message can contain a map of another class when `CoreFlags.isolateGroups` is on. An example is a row of the new database drivers. The bus sends such a map as a plain map. Before, `publish` threw an `ArgumentError`. Other messages do not change. As before, a `DateTime` cannot go to another group.
+
 ## 3.2.7
 
 - New: `AppConfig(additionalPorts: [8082])` makes each isolate also listen on these ports, with the same routes and the same settings. One process serves all of the ports, so an app that needs two ports does not need a second process. With `http2: true`, each port takes HTTP/1.1 and HTTP/2. `PORT` in the env changes `serverPort` only. The test client does not listen on these ports. The default is no additional ports, so an app that does not set it works as before. If an additional port is in use, the start fails and the ports that were opened close again. `maxConnections` is a limit for each port: an isolate holds up to `maxConnections` connections on each of its ports.

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:isolate';
 
+import 'package:dox_core/isolate/plain_message.dart';
+
 /// Sends messages between the isolates of one Dox app.
 ///
 /// Each isolate has its own memory. To tell the other isolates about
@@ -19,7 +21,9 @@ import 'dart:isolate';
 /// With one isolate, nothing is sent: there is no other isolate.
 ///
 /// A message must be something a [SendPort] can send: null, bool, num,
-/// String, typed data, and lists and maps of those.
+/// String, typed data, and lists and maps of those. A map of another class
+/// (like a row of the database drivers) goes to another isolate group as a
+/// plain map.
 class IsolateBus {
   IsolateBus._();
 
@@ -86,7 +90,16 @@ class IsolateBus {
   /// With no other isolate there, nobody gets it and nothing throws.
   /// It is all or nothing: when it throws, no isolate gets it.
   void publish(String channel, Object? message) {
-    _send(<Object?>['send', _id, channel, message]);
+    try {
+      _send(<Object?>['send', _id, channel, message]);
+    } on ArgumentError {
+      // only now, so a message that can be sent costs nothing more. No
+      // isolate got the message: the first send failed, and it fails for
+      // all the other groups.
+      Object? plain = PlainMessage.of(message);
+      if (identical(plain, message)) rethrow;
+      _send(<Object?>['send', _id, channel, plain]);
+    }
   }
 
   /// In the main isolate: forget isolate [id], because it stopped.

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -34,7 +35,10 @@ void main() async {
       ],
       host: '127.0.0.1',
       totalIsolate: int.parse(Platform.environment['GROUPS_ISOLATES']!),
-      flags: const CoreFlags(isolateGroups: true),
+      // GROUPS_OFF: the isolates share one group
+      flags: CoreFlags(
+        isolateGroups: Platform.environment['GROUPS_OFF'] != '1',
+      ),
       routers: <Router>[GroupsRouter()],
       providers: <DoxProvider>[GroupsProvider()],
       session: const SessionConfig(driver: 'cache', store: 'memory'),
@@ -57,6 +61,36 @@ void main() async {
   if (Platform.environment['GROUPS_CRASH'] == '1') {
     await probe.crash(Dox().isolateCount);
   }
+}
+
+/// a map of its own class, like a row of the database drivers
+class GroupsRow extends MapBase<String, dynamic> {
+  GroupsRow(this._values);
+
+  final Map<String, dynamic> _values;
+
+  /// a list of two rows, one in a map of a row
+  static List<Map<String, dynamic>> list(int id) => <Map<String, dynamic>>[
+    GroupsRow(<String, dynamic>{'id': id}),
+    <String, dynamic>{
+      'row': GroupsRow(<String, dynamic>{'name': 'é$id'}),
+    },
+  ];
+
+  @override
+  dynamic operator [](Object? key) => _values[key];
+
+  @override
+  void operator []=(String key, dynamic value) => _values[key] = value;
+
+  @override
+  Iterable<String> get keys => _values.keys;
+
+  @override
+  dynamic remove(Object? key) => _values.remove(key);
+
+  @override
+  void clear() => _values.clear();
 }
 
 class GroupsRouter extends Router {
@@ -105,6 +139,15 @@ class GroupsProvider extends DoxProvider {
     IsolateBus.instance.on('die').listen((Object? _) {
       Isolate.current.kill(priority: Isolate.immediate);
     });
+    IsolateBus.instance.on('rows').listen((Object? m) {
+      // rows from the primary arrived: send rows back
+      String got = (m as List<Map<String, dynamic>>).toString();
+      IsolateBus.instance.publish('rowsBack', <Object>[
+        id,
+        got,
+        GroupsRow.list(id),
+      ]);
+    });
     IsolateBus.instance.on('ping').listen((Object? _) {
       IsolateBus.instance.publish('pong', <Object>[
         id,
@@ -123,7 +166,15 @@ class GroupsProvider extends DoxProvider {
 class GroupsProbe {
   final Map<int, String> pongs = <int, String>{};
 
+  /// what each isolate got, and the rows it sent
+  final Map<int, String> rows = <int, String>{};
+
   void listen() {
+    IsolateBus.instance.on('rowsBack').listen((Object? m) {
+      List<Object?> back = m as List<Object?>;
+      List<Map<String, dynamic>> list = back[2] as List<Map<String, dynamic>>;
+      rows[back[0] as int] = '${back[1]} $list';
+    });
     IsolateBus.instance.on('pong').listen((Object? m) {
       List<Object?> pong = m as List<Object?>;
       pongs[pong[0] as int] = pong[1] as String;
@@ -165,6 +216,13 @@ class GroupsProbe {
       const Duration(minutes: 5),
     );
     stdout.writeln('boot $hits');
+    IsolateBus.instance.publish('rows', GroupsRow.list(1));
+    for (int i = 0; i < 100 && rows.length < count - 1; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    for (int id = 2; id <= count; id++) {
+      stdout.writeln('rows $id: ${rows[id]}');
+    }
     List<int> saved = <int>[];
     for (int id = 2; id <= count; id++) {
       Object? value = await Dox().cache.store('memory').get('boot:$id');
