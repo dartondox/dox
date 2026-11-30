@@ -49,24 +49,74 @@ void main() {
     );
   });
 
-  test('a plain map that does not fit the type of its list or set', () {
-    for (Object m in <Object>[
-      <Map<String, Map<String, dynamic>>>[
-        <String, Map<String, dynamic>>{'user': row(1)},
+  test('only a list that the plain map does not fit loses its type', () {
+    List<Object?> out = PlainMessage.of(<Object>[
+      <Map<String, dynamic>>[row(1)],
+      <MapView<String, dynamic>>[row(2)],
+      <MapView<String, dynamic>>{row(3)},
+      <List<MapView<String, dynamic>>>[
+        <MapView<String, dynamic>>[row(4)],
       ],
       <Map<String, List<Map<String, dynamic>>>>[
         <String, List<Map<String, dynamic>>>{
-          'rows': <Map<String, dynamic>>[row(1)],
+          'rows': <Map<String, dynamic>>[row(5)],
         },
       ],
-      <MapView<String, dynamic>>[row(1)],
-      <MapView<String, dynamic>>{row(1)},
-      <Map<int, String>>[
-        UnmodifiableMapView<int, String>(<int, String>{1: 'a'}),
-      ],
-    ]) {
-      expect('${PlainMessage.of(m)}', '$m');
+    ]) as List<Object?>;
+    expect(
+      '$out',
+      '[[{id: 1}], [{id: 2}], {{id: 3}}, [[{id: 4}]], '
+          '[{rows: [{id: 5}]}]]',
+    );
+    expect(out[0], isA<List<Map<String, dynamic>>>());
+    for (int i = 1; i < 5; i++) {
+      expect('${out[i].runtimeType}', contains('<Object?>'));
     }
+    Object? rows =
+        ((out[4] as List<Object?>)[0] as Map<String, dynamic>)['rows'];
+    expect(rows, isA<List<Map<String, dynamic>>>());
+  });
+
+  test('a list and a map that make their items on each read', () {
+    Object? list = PlainMessage.of(_FreshRows());
+    expect((list as List<Object?>)[0], isA<LinkedHashMap<String, dynamic>>());
+    Object? map = PlainMessage.of(_FreshMap());
+    expect(
+      (map as Map<String, dynamic>)['a'],
+      isA<LinkedHashMap<String, dynamic>>(),
+    );
+  });
+
+  test('a set of another class, and one that gives itself', () {
+    for (Set<Object?> set in <Set<Object?>>[
+      HashSet<Object?>()..add(row(1)),
+      LinkedHashSet<Object?>.identity()..add(row(1)),
+    ]) {
+      Object? out = PlainMessage.of(set);
+      expect('$out', '{{id: 1}}');
+      expect('${out.runtimeType}', '_Set<Object?>');
+      expect(set, hasLength(1));
+    }
+  });
+
+  test('an equality of its own: it throws, and loses nothing', () {
+    Map<String, Object> map = LinkedHashMap<String, Object>.identity();
+    map[String.fromCharCode(107)] = row(1);
+    map[String.fromCharCodes(<int>[107])] = row(2);
+    if (map.length == 2) {
+      expect(() => PlainMessage.of(map), throwsArgumentError);
+    }
+  });
+
+  test('all: each part is a copy with no type', () {
+    Object? out = PlainMessage.of(<MapView<String, dynamic>>[], all: true);
+    expect('${out.runtimeType}', 'List<Object?>');
+  });
+
+  test('rows with equal values stay apart', () {
+    _EqualRow a = _EqualRow(1);
+    _EqualRow b = _EqualRow(2);
+    expect('${PlainMessage.of(<Object>[a, b])}', '[{id: 1}, {id: 2}]');
   });
 
   test('it does not change the message', () {
@@ -107,4 +157,44 @@ void main() {
     expect(identical(PlainMessage.of(plain), plain), isTrue);
     expect(identical(PlainMessage.of(deep), deep), isFalse);
   });
+}
+
+/// makes a new row on each read, like a result set of sqlite3
+class _FreshRows extends ListBase<Map<String, dynamic>> {
+  @override
+  int length = 2;
+
+  @override
+  Map<String, dynamic> operator [](int index) => row(index);
+
+  @override
+  void operator []=(int index, Map<String, dynamic> value) {}
+}
+
+class _FreshMap extends MapBase<String, dynamic> {
+  @override
+  Iterable<String> get keys => <String>['a'];
+
+  @override
+  dynamic operator [](Object? key) => row(1);
+
+  @override
+  void operator []=(String key, dynamic value) {}
+
+  @override
+  void clear() {}
+
+  @override
+  dynamic remove(Object? key) => null;
+}
+
+/// equal to all the others
+class _EqualRow extends MapView<String, dynamic> {
+  _EqualRow(int id) : super(<String, dynamic>{'id': id});
+
+  @override
+  bool operator ==(Object other) => other is _EqualRow;
+
+  @override
+  int get hashCode => 1;
 }

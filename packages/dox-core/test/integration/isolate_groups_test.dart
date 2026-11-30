@@ -230,11 +230,15 @@ void main() {
         if (!groups) 'GROUPS_OFF': '1',
       }, 'session ');
       expect(text, contains('names $groups'));
+      if (groups) {
+        expect('bad ArgumentError'.allMatches(text), hasLength(2));
+      }
       for (int id in <int>[2, 3]) {
         expect(
           text,
           contains(
-            'rows $id: [{id: 1}, {row: {name: é1}}] '
+            // groups off: no copy, the class of the row is the same
+            'rows $id: ${!groups} [{id: 1}, {row: {name: é1}}] '
             '[{id: $id}, {row: {name: é$id}}]',
           ),
         );

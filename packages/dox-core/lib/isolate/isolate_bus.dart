@@ -96,9 +96,7 @@ class IsolateBus {
       // only now, so a message that can be sent costs nothing more. No
       // isolate got the message: all the members are in other groups (or
       // all in this one), so the first send failed.
-      Object? plain = PlainMessage.of(message);
-      if (identical(plain, message)) rethrow;
-      _send(<Object?>['send', _id, channel, plain]);
+      if (!_sendPlain(channel, message)) rethrow;
     }
   }
 
@@ -128,6 +126,22 @@ class IsolateBus {
       unawaited(channel.close());
     }
     _channels.clear();
+  }
+
+  /// Sends [message] as a [PlainMessage]: with its types, else with none.
+  /// False when it can not be sent.
+  bool _sendPlain(String channel, Object? message) {
+    for (bool all in <bool>[false, true]) {
+      try {
+        Object? plain = PlainMessage.of(message, all: all);
+        if (identical(plain, message)) continue;
+        _send(<Object?>['send', _id, channel, plain]);
+        return true;
+      } catch (_) {
+        // the caller gets the error of the first send
+      }
+    }
+    return false;
   }
 
   void _send(List<Object?> message) {

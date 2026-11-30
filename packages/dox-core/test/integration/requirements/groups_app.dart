@@ -141,7 +141,8 @@ class GroupsProvider extends DoxProvider {
     });
     IsolateBus.instance.on('rows').listen((Object? m) {
       // rows from the primary arrived: send rows back
-      String got = (m as List<Map<String, dynamic>>).toString();
+      List<Map<String, dynamic>> list = m as List<Map<String, dynamic>>;
+      String got = '${list.first is GroupsRow} $list';
       IsolateBus.instance.publish('rowsBack', <Object>[
         id,
         got,
@@ -216,6 +217,24 @@ class GroupsProbe {
       const Duration(minutes: 5),
     );
     stdout.writeln('boot $hits');
+    // a list of no rows, that has the row class as its type
+    IsolateBus.instance.publish('none', <GroupsRow>[]);
+    for (Object bad in <Object>[
+      <Object>[GroupsRow.list(1), ReceivePort()..close()],
+      <Object>[
+        GroupsRow.list(1),
+        <Object>[1].cast<String>(),
+      ],
+    ]) {
+      try {
+        IsolateBus.instance.publish('none', bad);
+        stdout.writeln('bad sent');
+      } on ArgumentError {
+        stdout.writeln('bad ArgumentError');
+      } catch (e) {
+        stdout.writeln('bad ${e.runtimeType}');
+      }
+    }
     IsolateBus.instance.publish('rows', GroupsRow.list(1));
     for (int i = 0; i < 100 && rows.length < count - 1; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
