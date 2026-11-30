@@ -1,6 +1,6 @@
 ## Unreleased
 
-- `IsolateBus`: a message can contain a map of another class when `CoreFlags.isolateGroups` is on. An example is a row of the new database drivers. The bus sends such a map as a plain map. Before, `publish` threw an `ArgumentError`. Other messages do not change. As before, a `DateTime` cannot go to another group.
+- `IsolateBus`: a message can contain a map of another class when `CoreFlags.isolateGroups` is on. An example is a row of the new database drivers. The bus sends such a map as a plain map. A map with a custom `equals` and a map that is the key of another map are exceptions. Before, `publish` threw an `ArgumentError`. Other messages do not change. As before, a `DateTime` cannot go to another group.
 
 ## 3.2.7
 

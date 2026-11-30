@@ -94,8 +94,8 @@ class IsolateBus {
       _send(<Object?>['send', _id, channel, message]);
     } on ArgumentError {
       // only now, so a message that can be sent costs nothing more. No
-      // isolate got the message: the first send failed, and it fails for
-      // all the other groups.
+      // isolate got the message: all the members are in other groups (or
+      // all in this one), so the first send failed.
       Object? plain = PlainMessage.of(message);
       if (identical(plain, message)) rethrow;
       _send(<Object?>['send', _id, channel, plain]);

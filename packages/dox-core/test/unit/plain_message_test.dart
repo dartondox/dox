@@ -49,12 +49,62 @@ void main() {
     );
   });
 
-  test('it does not change the message, and one that holds itself ends', () {
+  test('a plain map that does not fit the type of its list or set', () {
+    for (Object m in <Object>[
+      <Map<String, Map<String, dynamic>>>[
+        <String, Map<String, dynamic>>{'user': row(1)},
+      ],
+      <Map<String, List<Map<String, dynamic>>>>[
+        <String, List<Map<String, dynamic>>>{
+          'rows': <Map<String, dynamic>>[row(1)],
+        },
+      ],
+      <MapView<String, dynamic>>[row(1)],
+      <MapView<String, dynamic>>{row(1)},
+      <Map<int, String>>[
+        UnmodifiableMapView<int, String>(<int, String>{1: 'a'}),
+      ],
+    ]) {
+      expect('${PlainMessage.of(m)}', '$m');
+    }
+  });
+
+  test('it does not change the message', () {
+    List<Object?> m = <Object?>[row(1)];
+    PlainMessage.of(m);
+    expect(m.first, isA<MapView<String, dynamic>>());
+  });
+
+  test('a message that holds itself', () {
     List<Object?> loop = <Object?>[row(1)];
     loop.add(loop);
     List<Object?> out = PlainMessage.of(loop) as List<Object?>;
-    expect(loop.first, isA<MapView<String, dynamic>>());
     expect(out.first, isA<LinkedHashMap<String, dynamic>>());
-    expect(identical(out[1], loop), isTrue);
+    expect(identical(out[1], out), isTrue);
+  });
+
+  test('each object is read once: many links and deep levels end', () {
+    // each map links to all the others
+    List<Map<String, dynamic>> all = <Map<String, dynamic>>[
+      for (int i = 0; i < 30; i++) <String, dynamic>{'row': row(i)},
+    ];
+    for (Map<String, dynamic> m in all) {
+      m['friends'] = all;
+    }
+    expect(PlainMessage.of(all), hasLength(30));
+    Object shared = <Object?>[row(1)];
+    Object plain = <Object?>[DateTime(2024)];
+    Object deep = row(1);
+    for (int i = 0; i < 60; i++) {
+      shared = <Object?>[shared, shared];
+      plain = <Object?>[plain, plain];
+    }
+    for (int i = 0; i < 50000; i++) {
+      deep = <Object?>[deep];
+    }
+    List<Object?> out = PlainMessage.of(shared) as List<Object?>;
+    expect(identical(out[0], out[1]), isTrue);
+    expect(identical(PlainMessage.of(plain), plain), isTrue);
+    expect(identical(PlainMessage.of(deep), deep), isFalse);
   });
 }
