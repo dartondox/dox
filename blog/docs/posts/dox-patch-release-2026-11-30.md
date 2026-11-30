@@ -57,6 +57,62 @@ There is no API change. You do not need to run `build_runner` again.
 
 The test is a Dox app with MySQL 8.4. Each request reads 20 rows that have a JSON column, and returns them as JSON. The rig is Linux in Docker on an Apple M2. Each number is a median, in requests a second.
 
+<div class="dox-bench" markdown>
+
+<p class="dox-bench__title">Model rows on 1 core: 39% more requests</p>
+<p class="dox-bench__sub">A route that reads 20 model rows from MySQL and returns them as JSON.</p>
+
+<div class="dox-bench__grid">
+  <span></span><span></span>
+  <span class="dox-bench__head">req/s</span>
+  <span></span><span></span>
+
+  <div class="dox-bench__row dox-bench__row--win">
+    <span class="dox-bench__name"><strong>Dox</strong><span>this release</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 100%"></span></span>
+    <span class="dox-bench__num">35.9K<span class="dox-bench__vs">39% faster</span></span>
+    <span></span><span></span>
+  </div>
+  <div class="dox-bench__row">
+    <span class="dox-bench__name"><strong>Dox</strong><span>before</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 72.1%"></span></span>
+    <span class="dox-bench__num">25.9K<span class="dox-bench__vs">before</span></span>
+    <span></span><span></span>
+  </div>
+</div>
+
+<p class="dox-bench__foot"><span>1 server core · MySQL 8.4 · Linux in Docker on an Apple M2 · median</span></p>
+
+</div>
+
+<div class="dox-bench" markdown>
+
+<p class="dox-bench__title">Model rows on 2 cores: 15% more requests</p>
+<p class="dox-bench__sub">The same route. On 2 cores, MySQL is the limit.</p>
+
+<div class="dox-bench__grid">
+  <span></span><span></span>
+  <span class="dox-bench__head">req/s</span>
+  <span></span><span></span>
+
+  <div class="dox-bench__row dox-bench__row--win">
+    <span class="dox-bench__name"><strong>Dox</strong><span>this release</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 100%"></span></span>
+    <span class="dox-bench__num">50.8K<span class="dox-bench__vs">15% faster</span></span>
+    <span></span><span></span>
+  </div>
+  <div class="dox-bench__row">
+    <span class="dox-bench__name"><strong>Dox</strong><span>before</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 86.8%"></span></span>
+    <span class="dox-bench__num">44.1K<span class="dox-bench__vs">before</span></span>
+    <span></span><span></span>
+  </div>
+</div>
+
+<p class="dox-bench__foot"><span>2 server cores · MySQL 8.4 · Linux in Docker on an Apple M2 · median</span></p>
+
+</div>
+
 | Test | Before | This release | Change |
 | --- | ---: | ---: | ---: |
 | 20 model rows, 1 server core | 25.9K | 35.9K | +39% |
