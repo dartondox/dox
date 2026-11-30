@@ -241,10 +241,13 @@ class Dox {
       DoxServer.portFor(config.serverPort),
       address: DoxServer.hostFor(config.host),
       additionalPorts: config.additionalPorts,
+      ports: config.ports,
     );
-    String more = config.additionalPorts.isEmpty
-        ? ''
-        : ' (and port ${config.additionalPorts.join(', ')})';
+    List<int> others = <int>[
+      ...config.additionalPorts,
+      for (PortConfig p in config.ports) p.port,
+    ];
+    String more = others.isEmpty ? '' : ' (and port ${others.join(', ')})';
 
     Logger.info(
       'Server started at ${serverUrl(server)}$more with $isolatesToSpawn '

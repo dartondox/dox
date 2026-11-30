@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../utils/free_port.dart';
 import '../utils/test_app_key.dart';
+import 'https_test.dart' show makeCertificate, trustedFor;
 
 /// one GET on a new connection, so the kernel can spread the requests
 /// over the isolates (SO_REUSEPORT). Gives the status, the body and the
@@ -31,7 +32,12 @@ void main() {
   group('isolate groups |', () {
     late int port;
     late int extra;
+    late int secure;
     late Process app;
+
+    // the TLS port of `AppConfig.ports` needs openssl for its certificate
+    Directory certs = Directory.systemTemp.createTempSync('dox_core_groups_');
+    String? noCertificate = makeCertificate(certs, 1);
     StringBuffer out = StringBuffer();
     Completer<void> probed = Completer<void>();
 
@@ -42,6 +48,7 @@ void main() {
       probed = Completer<void>();
       port = await freePort();
       extra = await freePort();
+      secure = await freePort();
       // `dart run` is JIT: each isolate group starts the script again
       app = await Process.start(
         Platform.resolvedExecutable,
@@ -49,6 +56,8 @@ void main() {
         environment: <String, String>{
           'GROUPS_PORT': '$port',
           'GROUPS_EXTRA': '$extra',
+          if (noCertificate == null) 'GROUPS_TLS': '$secure',
+          'GROUPS_CERTS': certs.path,
           'GROUPS_ISOLATES': '3',
           'GROUPS_KEY': testAppKey,
         },
@@ -91,6 +100,7 @@ void main() {
 
     tearDownAll(() {
       app.kill(ProcessSignal.sigkill);
+      certs.deleteSync(recursive: true);
     });
 
     test('each isolate knows its id and who is primary at start', () {
@@ -148,6 +158,31 @@ void main() {
         expect(ids.length, greaterThan(1), reason: 'served by $ids');
       }
     });
+
+    test(
+      'each group serves the TLS port of AppConfig.ports',
+      skip: noCertificate == null ? null : 'no openssl: $noCertificate',
+      () async {
+        Set<String> onSecure = <String>{};
+        for (int i = 0; i < 40; i++) {
+          HttpClient client = HttpClient()..badCertificateCallback = trustedFor;
+          try {
+            HttpClientRequest req = await client.getUrl(
+              Uri.parse('https://127.0.0.1:$secure/scheme'),
+            );
+            onSecure.add(await utf8.decodeStream(await req.close()));
+          } finally {
+            client.close(force: true);
+          }
+          // the main port of the same isolates stays plain http
+          expect((await get(port, '/scheme')).$2, endsWith(':http'));
+        }
+        expect(onSecure.every((String s) => s.endsWith(':https')), true);
+        if (Platform.isLinux) {
+          expect(onSecure.length, greaterThan(1), reason: 'by $onSecure');
+        }
+      },
+    );
 
     test('a rate limit counts over all the isolates', () async {
       Map<int, int> codes = <int, int>{};

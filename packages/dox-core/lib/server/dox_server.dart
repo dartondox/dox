@@ -49,18 +49,30 @@ class DoxServer {
   /// ```
   ///
   /// The isolate also listens on each of [additionalPorts], with the same
-  /// handler and settings. The returned server is the one of [port].
+  /// handler and settings, and on each of [ports], with the `http2` and
+  /// `tls` of that port. The returned server is the one of [port].
   Future<HttpServer> listen(
     int port, {
     Object? address,
     Function? onError,
     List<int> additionalPorts = const <int>[],
+    List<PortConfig> ports = const <PortConfig>[],
   }) async {
-    NativeHttpServer server = await _bind(port, address);
+    AppConfig config = Dox().config;
+    _checkPorts(port, additionalPorts, ports);
+    NativeHttpServer server = await _bind(
+      port,
+      address,
+      config.http2,
+      config.tls,
+    );
     List<NativeHttpServer> more = <NativeHttpServer>[];
     try {
       for (int extra in additionalPorts) {
-        more.add(await _bind(extra, address));
+        more.add(await _bind(extra, address, config.http2, config.tls));
+      }
+      for (PortConfig extra in ports) {
+        more.add(await _bind(extra.port, address, extra.http2, extra.tls));
       }
     } catch (_) {
       /// a port that is in use: close the ones that are bound
@@ -74,6 +86,9 @@ class DoxServer {
     }
     httpServer = server;
     _native = server;
+
+    /// for a request object that did not come from a server (unit tests)
+    TrustedProxy.directScheme = server.tls == null ? 'http' : 'https';
     // a second listen keeps the servers of the first one, so close()
     // and shutdown() still close them
     _open = <NativeHttpServer>[..._open, server, ...more];
@@ -81,8 +96,35 @@ class DoxServer {
     return server;
   }
 
-  /// a server on [port] with the settings of the app config
-  Future<NativeHttpServer> _bind(int port, Object? address) async {
+  /// A port of [ports] that is listed two times would be bound two times
+  /// (the OS allows it), with two kinds of settings. Port 0 is a free
+  /// port each time, so it can repeat.
+  static void _checkPorts(
+    int port,
+    List<int> additional,
+    List<PortConfig> ports,
+  ) {
+    if (ports.isEmpty) return;
+    Set<int> seen = <int>{port, ...additional};
+    for (PortConfig extra in ports) {
+      if (extra.port != 0 && !seen.add(extra.port)) {
+        throw ArgumentError.value(
+          extra.port,
+          'ports',
+          'the port is listed two times',
+        );
+      }
+    }
+  }
+
+  /// a server on [port] with the settings of the app config, and the
+  /// [http2] and [tls] of that port
+  Future<NativeHttpServer> _bind(
+    int port,
+    Object? address,
+    bool http2,
+    TlsOptions? tls,
+  ) async {
     AppConfig config = Dox().config;
 
     /// a bad gzip level throws here, before the port is open
@@ -103,13 +145,10 @@ class DoxServer {
       bodyTimeout: config.bodyTimeout,
       idleTimeout: config.idleTimeout,
       maxConnections: config.maxConnections,
-      http2: config.http2,
+      http2: http2,
       maxConcurrentStreams: config.maxConcurrentStreams,
-      tls: config.tls,
+      tls: tls,
     );
-
-    /// on a TLS port every request came over https
-    TrustedProxy.directScheme = config.tls == null ? 'http' : 'https';
     server.autoCompress = config.compress;
     server.compressLevel = config.compressLevel;
 
@@ -169,12 +208,17 @@ class DoxServer {
     TrustedProxy.directScheme = 'http';
   }
 
-  /// Stops the start when the files of `AppConfig.tls` are bad: it throws
-  /// a `TlsException`. `Dox().startServer()` runs it once, before any
-  /// isolate starts. Else each isolate fails on its own and is started
-  /// again, in a loop. It does nothing when `tls` is off.
+  /// Stops the start when the files of `AppConfig.tls`, or of a port of
+  /// `AppConfig.ports`, are bad: it throws a `TlsException`.
+  /// `Dox().startServer()` runs it once, before any isolate starts. Else
+  /// each isolate fails on its own and is started again, in a loop. It
+  /// does nothing when no port has `tls`.
   Future<void> checkCertificate() async {
-    Dox().config.tls?.check();
+    AppConfig config = Dox().config;
+    config.tls?.check();
+    for (PortConfig port in config.ports) {
+      port.tls?.check();
+    }
   }
 
   static List<void> _nothingList() => const <void>[];
@@ -201,13 +245,14 @@ class DoxServer {
     }
   }
 
-  /// Reads the certificate and key files of `AppConfig.tls` again, for
-  /// example after `certbot` renewed them. New connections get the new
+  /// Reads the certificate and key files of `AppConfig.tls`, and of each
+  /// port of `AppConfig.ports` with `tls`, again, for example after
+  /// `certbot` renewed them. New connections get the new
   /// certificate. Open connections keep the old one until they close.
   /// One call is enough: every isolate of the process gets it. When a
   /// file is bad, it throws a `TlsException` and the server keeps the old
-  /// certificate. It throws a `StateError` when `tls` is off, before the
-  /// server starts and after it is closed. Dox does not watch the files:
+  /// certificate. It throws a `StateError` when no port has `tls`, before
+  /// the server starts and after it is closed. Dox does not watch the files:
   /// the app decides when to call it (eg. on `SIGHUP`).
   /// ```
   /// await Dox().server.reloadCertificate();
@@ -217,7 +262,16 @@ class DoxServer {
     if (server == null) {
       throw StateError('reloadCertificate: the server does not run');
     }
-    await server.reloadCertificate();
+    List<NativeHttpServer> secure = <NativeHttpServer>[
+      for (NativeHttpServer s in _open)
+        if (s.tls != null) s,
+    ];
+
+    /// no TLS port: the server of the main port throws the StateError
+    if (secure.isEmpty) return server.reloadCertificate();
+    for (NativeHttpServer s in secure) {
+      await s.reloadCertificate();
+    }
   }
 
   /// set response handler
