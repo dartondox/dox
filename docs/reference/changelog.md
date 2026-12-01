@@ -6,6 +6,17 @@ icon: lucide/history
 
 What changed in `dox_core`, newest first. Each version lists the changes you may notice in your app. The full list, with every detail, is in [`CHANGELOG.md`](https://github.com/dartondox/dox/blob/main/packages/dox-core/CHANGELOG.md).
 
+## 3.2.8
+
+### New
+
+- `AppConfig(ports: [PortConfig(8443, http2: true, tls: TlsOptions(...))])` adds ports that have their own `http2` and `tls`. One process can serve plain HTTP and HTTPS at the same time. See [Plain HTTP and HTTPS together](../digging-deeper/deployment.md#plain-http-and-https-together).
+
+### Changed
+
+- `req.scheme()` and `req.isSecure()` come from the port of the request. For an app with no `ports`, the result is the same as before.
+- `Dox().server.reloadCertificate()` also reads the certificate files of each port of `ports` that has `tls`.
+
 ## 3.2.7
 
 Fast JSON also needs `dox_builder` 3.2.3, `dox_annotation` 3.2.1 and `dox_orm` 3.2.5. Run `dart run build_runner build` after the upgrade.
