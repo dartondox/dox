@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.8
 
 - New: `AppConfig(ports: [PortConfig(8443, http2: true, tls: TlsOptions(...))])` adds ports that have their own `http2` and `tls`. One process can now serve plain HTTP and HTTPS at the same time, for example HTTPS for the public and a plain port for a health check. Each isolate listens on these ports, with the same routes. `AppConfig.http2` and `AppConfig.tls` are not used for these ports. The limits (`maxConnections`, `idleTimeout` and the others) are those of the app. The default is no such ports, so an app that does not set it works as before. A port that is in the list two times, or that is also `serverPort` or one of `additionalPorts`, stops the start with an `ArgumentError`, before an isolate starts. The test client does not listen on these ports.
 - Changed: `req.scheme()` and `req.isSecure()` now come from the port of the request. A request on a port with `tls` is `https`, and a request on a plain port is `http`. A trusted proxy with `X-Forwarded-Proto` wins, as before. For an app with no `ports`, the result is the same as before.
