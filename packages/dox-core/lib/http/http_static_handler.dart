@@ -8,12 +8,17 @@ import 'package:path/path.dart' as p;
 
 /// A folder of files served under a path prefix, see `Route.staticFiles`.
 class StaticFolder {
-  StaticFolder(String prefix, String folder, {this.maxAge, String? domain})
-    : domain = domain?.toLowerCase(),
-      prefix = Uri(path: prefix).pathSegments
-          .where((String s) => s.isNotEmpty)
-          .toList(),
-      root = p.normalize(p.absolute(folder));
+  StaticFolder(
+    String prefix,
+    String folder, {
+    this.maxAge,
+    String? domain,
+    this.precompressed = false,
+  }) : domain = domain?.toLowerCase(),
+       prefix = Uri(path: prefix).pathSegments
+           .where((String s) => s.isNotEmpty)
+           .toList(),
+       root = p.normalize(p.absolute(folder));
 
   /// the prefix as path segments: `/assets/` gives `['assets']`
   final List<String> prefix;
@@ -26,6 +31,10 @@ class StaticFolder {
 
   /// the host of `Route.domain` (lower case), or null for every host
   final String? domain;
+
+  /// true: when the client accepts it, send `name.br` or `name.gz` that
+  /// is next to the file, and not the file
+  final bool precompressed;
 
   /// true when the folder serves [host] (the `Host` header). The domain
   /// may have a port (`localhost:3000`) or not, like a domain route.
@@ -100,16 +109,86 @@ Future<bool> httpStaticHandler(
     } on FileSystemException {
       continue;
     }
-    _send(req, file, stat, folder.maxAge);
+    _Packed? packed = folder.precompressed ? await _packedFor(req, file) : null;
+    _send(req, file, stat, folder, packed);
     return true;
   }
   return false;
 }
 
+/// A file that holds [file] already compressed: `name.br` (brotli) or
+/// `name.gz` (gzip), with its content coding.
+class _Packed {
+  const _Packed(this.file, this.stat, this.coding);
+
+  final File file;
+  final FileStat stat;
+
+  /// `br` or `gzip`, the value of `Content-Encoding`
+  final String coding;
+}
+
+/// The compressed file to send in place of [file], or null: the client
+/// does not accept brotli or gzip, or no such file is next to [file].
+/// The coding with the higher `q` of `Accept-Encoding` wins, brotli when
+/// the two are equal (its files are smaller).
+Future<_Packed?> _packedFor(HttpRequest req, File file) async {
+  List<String>? accept = req.headers[HttpHeaders.acceptEncodingHeader];
+  if (accept == null) return null;
+  String header = accept.join(',');
+  double br = acceptedQuality(header, 'br');
+  double gzip = acceptedQuality(header, 'gzip');
+  List<(String, String)> order = <(String, String)>[
+    if (br > 0 && br >= gzip) ('br', '.br'),
+    if (gzip > 0) ('gzip', '.gz'),
+    if (br > 0 && br < gzip) ('br', '.br'),
+  ];
+  for ((String, String) one in order) {
+    File packed = File('${file.path}${one.$2}');
+    FileStat stat = await packed.stat();
+    if (stat.type == FileSystemEntityType.file) {
+      return _Packed(packed, stat, one.$1);
+    }
+  }
+  return null;
+}
+
+/// The `q` of [coding] (lower case) in the `Accept-Encoding` value
+/// [header]: 0 when the client does not accept it. A coding that is not
+/// in the list gets the `q` of `*`, or 0 with no `*` (RFC 9110).
+double acceptedQuality(String header, String coding) {
+  double? any;
+  for (String part in header.split(',')) {
+    List<String> fields = part.split(';');
+    String name = fields.first.trim().toLowerCase();
+    if (name != coding && name != '*') continue;
+    double q = 1;
+    for (int i = 1; i < fields.length; i++) {
+      String field = fields[i].trim().toLowerCase();
+      if (field.startsWith('q=')) {
+        q = double.tryParse(field.substring(2).trim()) ?? 0;
+      }
+    }
+    if (name == coding) return q;
+    any = q;
+  }
+  return any ?? 0;
+}
+
 /// CORS, `ETag`, `Last-Modified` and `Cache-Control`, then 304 when
 /// the client has this version, else the file (with Range support).
-void _send(HttpRequest req, File file, FileStat stat, Duration? maxAge) {
+/// With [packed], the body is that compressed file: its size and change
+/// time make the `ETag` and `Last-Modified`.
+void _send(
+  HttpRequest req,
+  File file,
+  FileStat stat,
+  StaticFolder folder,
+  _Packed? packed,
+) {
   HttpResponse res = req.response;
+  Duration? maxAge = folder.maxAge;
+  if (packed != null) stat = packed.stat;
 
   /// the global CORS config, so fonts and `crossorigin` scripts load
   /// from another origin
@@ -125,8 +204,18 @@ void _send(HttpRequest req, File file, FileStat stat, Duration? maxAge) {
   /// a weak ETag from the size and the change time, like nginx
   String etag =
       'W/"${stat.size.toRadixString(16)}-'
-      '${stat.modified.millisecondsSinceEpoch.toRadixString(16)}"';
+      '${stat.modified.millisecondsSinceEpoch.toRadixString(16)}'
+      '${packed == null ? '' : '-${packed.coding}'}"';
   res.headers.set(HttpHeaders.etagHeader, etag);
+
+  /// a shared cache must not give a compressed file to a client that
+  /// can not read it, so every file of the folder says it
+  if (folder.precompressed) {
+    res.headers.add(HttpHeaders.varyHeader, 'Accept-Encoding');
+  }
+  if (packed != null) {
+    res.headers.set(HttpHeaders.contentEncodingHeader, packed.coding);
+  }
   if (maxAge != null) {
     res.headers.set(
       HttpHeaders.cacheControlHeader,
@@ -144,7 +233,7 @@ void _send(HttpRequest req, File file, FileStat stat, Duration? maxAge) {
     endResponse(res);
     return;
   }
-  responseDataHandler(file, req);
+  responseDataHandler(packed?.file ?? file, req);
 }
 
 /// true when the client already has this version. `If-None-Match` wins

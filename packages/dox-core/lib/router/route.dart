@@ -280,11 +280,30 @@ class Route {
   /// Route.staticFiles('/', 'public');
   /// Route.staticFiles('build', 'public/build', maxAge: Duration(days: 365));
   /// ```
+  /// With [precompressed], a file that has a `.br` (brotli) or `.gz`
+  /// (gzip) file next to it is sent compressed, when the client accepts
+  /// that coding: `app.js.br` for `app.js`. Dox does not make these
+  /// files: your build makes them. The answer gets `Content-Encoding` and
+  /// `Vary: Accept-Encoding`. Default false.
+  /// ```
+  /// Route.staticFiles('/', 'public', precompressed: true);
+  /// ```
   /// Behind a proxy (nginx, Caddy), the proxy can serve the folder instead.
-  static void staticFiles(String prefix, String folder, {Duration? maxAge}) {
+  static void staticFiles(
+    String prefix,
+    String folder, {
+    Duration? maxAge,
+    bool precompressed = false,
+  }) {
     Route r = Route();
     _statics.add(
-      StaticFolder(r._join(prefix), folder, maxAge: maxAge, domain: r._domain),
+      StaticFolder(
+        r._join(prefix),
+        folder,
+        maxAge: maxAge,
+        domain: r._domain,
+        precompressed: precompressed,
+      ),
     );
   }
 

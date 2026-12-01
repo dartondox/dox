@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `Route.staticFiles(prefix, folder, precompressed: true)` sends a file that your build already compressed. For a request for `app.js`, Dox looks for `app.js.br` (brotli) and `app.js.gz` (gzip) in the same folder. If the client accepts one of these codings in `Accept-Encoding`, Dox sends that file with `Content-Encoding`. The coding with the higher `q` wins, and brotli wins when the two are equal. Each file of the folder gets `Vary: Accept-Encoding`. The `ETag` and `Last-Modified` come from the file that is sent. `304` and `Range` work on that file. The default is false, so a folder that does not set it works as before.
+
 ## 3.2.8
 
 - New: `AppConfig(ports: [PortConfig(8443, http2: true, tls: TlsOptions(...))])` adds ports that have their own `http2` and `tls`. One process can now serve plain HTTP and HTTPS at the same time, for example HTTPS for the public and a plain port for a health check. Each isolate listens on these ports, with the same routes. `AppConfig.http2` and `AppConfig.tls` are not used for these ports. The limits (`maxConnections`, `idleTimeout` and the others) are those of the app. The default is no such ports, so an app that does not set it works as before. A port that is in the list two times, or that is also `serverPort` or one of `additionalPorts`, stops the start with an `ArgumentError`, before an isolate starts. The test client does not listen on these ports.

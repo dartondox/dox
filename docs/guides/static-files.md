@@ -22,7 +22,7 @@ With the front-end in the same app as your API, you have one server to run and n
 Route.staticFiles('/', 'public');
 ```
 
-Now `/app.js` sends `public/app.js`. A route wins over a file with the same path. For a `Cache-Control` header, add `maxAge`. See [Routing: serve static files](../the-basic/routing.md#serve-static-files).
+Now `/app.js` sends `public/app.js`. A route wins over a file with the same path. For a `Cache-Control` header, add `maxAge`. To send the `.br` and `.gz` files of your build, add `precompressed: true`. See [Routing: serve static files](../the-basic/routing.md#serve-static-files).
 
 For a single page app, add a [fallback route](../the-basic/routing.md#fallback-route) that sends `index.html`.
 
