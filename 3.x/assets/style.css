@@ -1062,3 +1062,9 @@ svg.lucide {
 .md-post--excerpt:last-of-type {
   border-bottom: none;
 }
+
+/* Blog author avatar: the logo is white, so give it the header navy. */
+.md-author img[src$="logo.svg"] {
+  background: var(--dox-ink);
+  padding: 3px;
+}

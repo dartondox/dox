@@ -7350,6 +7350,12 @@
 <td>More ports for the same app, for example <code>[8082]</code>. Each isolate also listens on these ports, with the same routes and settings. <code>PORT</code> changes only <code>serverPort</code>. Native server only.</td>
 </tr>
 <tr>
+<td><code>ports</code></td>
+<td><code>List&lt;PortConfig&gt;</code></td>
+<td><code>[]</code></td>
+<td>More ports for the same app, each with its own <code>http2</code> and <code>tls</code>, for example <code>[PortConfig(8443, http2: true, tls: TlsOptions(...))]</code>. <code>http2</code> and <code>tls</code> of the app are not used for these ports. Use it to serve plain HTTP and HTTPS from one process. See <a href="../../digging-deeper/deployment/#plain-http-and-https-together">Plain HTTP and HTTPS together</a>. Native server only.</td>
+</tr>
+<tr>
 <td><code>host</code></td>
 <td><code>String?</code></td>
 <td><code>null</code>: <code>APP_HOST</code>, else all interfaces</td>
