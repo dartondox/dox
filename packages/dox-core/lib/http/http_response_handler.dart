@@ -364,17 +364,26 @@ bool _ifRangeMatches(HttpRequest request, HttpResponse res) {
 
 final RegExp _rangePattern = RegExp(r'^bytes=(\d*)-(\d*)$');
 
+/// Sends [file], a file of `Route.staticFiles` with [length] bytes (from
+/// its `stat`), like a `File` that a controller returns. It does not ask
+/// the disk for the size again.
+void sendStaticFile(HttpRequest request, File file, int length) {
+  request.response.headers.set(_noSniffHeader, 'nosniff');
+  _pipe(request, _sendFile(file, request, length));
+}
+
 /// stream a file. supports a single `Range: bytes=a-b`
 /// so video players and download managers can seek and resume.
-Future<void> _sendFile(File file, HttpRequest request) async {
+/// [known] is the size of the file when the caller has it.
+Future<void> _sendFile(File file, HttpRequest request, [int? known]) async {
   HttpResponse res = request.response;
-  if (!await file.exists()) {
+  if (known == null && !await file.exists()) {
     res.statusCode = HttpStatus.notFound;
     res.headers.contentType = ContentType.text;
     res.write('file not found');
     return;
   }
-  int length = await file.length();
+  int length = known ?? await file.length();
   int start = 0;
   int end = length - 1;
   res.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
@@ -415,6 +424,16 @@ Future<void> _sendFile(File file, HttpRequest request) async {
   }
 
   res.contentLength = end - start + 1;
+  if (res is NativeResponse) {
+    /// the native server reads the file itself, and only as fast as the
+    /// client takes it: no file byte comes through Dart
+    try {
+      await res.addFile(file.path, start: start, length: end - start + 1);
+    } on HttpException {
+      /// the client left before the end: nobody gets this answer
+    }
+    return;
+  }
   await res.addStream(file.openRead(start, end + 1));
 }
 

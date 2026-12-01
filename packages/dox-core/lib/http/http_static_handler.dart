@@ -99,17 +99,22 @@ Future<bool> httpStaticHandler(
     if (!folder.servesHost(host)) continue;
     File? file = folder.fileFor(segments);
     if (file == null) continue;
-    FileStat stat = await file.stat();
+
+    /// The disk calls here are the blocking ones, like in nginx. An
+    /// async call of dart:io goes to another thread and back, and that
+    /// costs about ten times the call itself: three of them were most of
+    /// the time of a small file.
+    FileStat stat = file.statSync();
     if (stat.type != FileSystemEntityType.file) continue;
 
     /// a file that can not be read (no permission, just deleted) is a
     /// 404, not a 200 with an empty body that a cache could keep
     try {
-      await (await file.open()).close();
+      file.openSync().closeSync();
     } on FileSystemException {
       continue;
     }
-    _Packed? packed = folder.precompressed ? await _packedFor(req, file) : null;
+    _Packed? packed = folder.precompressed ? _packedFor(req, file) : null;
     _send(req, file, stat, folder, packed);
     return true;
   }
@@ -132,7 +137,7 @@ class _Packed {
 /// does not accept brotli or gzip, or no such file is next to [file].
 /// The coding with the higher `q` of `Accept-Encoding` wins, brotli when
 /// the two are equal (its files are smaller).
-Future<_Packed?> _packedFor(HttpRequest req, File file) async {
+_Packed? _packedFor(HttpRequest req, File file) {
   List<String>? accept = req.headers[HttpHeaders.acceptEncodingHeader];
   if (accept == null) return null;
   String header = accept.join(',');
@@ -145,7 +150,7 @@ Future<_Packed?> _packedFor(HttpRequest req, File file) async {
   ];
   for ((String, String) one in order) {
     File packed = File('${file.path}${one.$2}');
-    FileStat stat = await packed.stat();
+    FileStat stat = packed.statSync();
     if (stat.type == FileSystemEntityType.file) {
       return _Packed(packed, stat, one.$1);
     }
@@ -233,7 +238,7 @@ void _send(
     endResponse(res);
     return;
   }
-  responseDataHandler(packed?.file ?? file, req);
+  sendStaticFile(req, packed?.file ?? file, stat.size);
 }
 
 /// true when the client already has this version. `If-None-Match` wins
