@@ -202,6 +202,13 @@ class Dox {
     /// isolate fails on it and is started again, in a loop.
     await DoxServer().checkCertificate();
 
+    /// the same for a port that `AppConfig.ports` lists two times
+    DoxServer.checkPorts(
+      DoxServer.portFor(config.serverPort),
+      config.additionalPorts,
+      config.ports,
+    );
+
     /// a bad gzip level stops the start here, before a port is open
     RangeError.checkValueInInterval(
       config.compressLevel,
@@ -241,10 +248,13 @@ class Dox {
       DoxServer.portFor(config.serverPort),
       address: DoxServer.hostFor(config.host),
       additionalPorts: config.additionalPorts,
+      ports: config.ports,
     );
-    String more = config.additionalPorts.isEmpty
-        ? ''
-        : ' (and port ${config.additionalPorts.join(', ')})';
+    List<int> others = <int>[
+      ...config.additionalPorts,
+      for (PortConfig p in config.ports) p.port,
+    ];
+    String more = others.isEmpty ? '' : ' (and port ${others.join(', ')})';
 
     Logger.info(
       'Server started at ${serverUrl(server)}$more with $isolatesToSpawn '

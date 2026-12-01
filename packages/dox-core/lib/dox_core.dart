@@ -77,6 +77,7 @@ export 'package:dox_http_native/dox_http_native.dart' show TlsOptions;
 export 'interfaces/auth_middleware.dart';
 export 'interfaces/core_flags.dart';
 export 'interfaces/next_middleware.dart';
+export 'interfaces/port_config.dart';
 export 'interfaces/response_handler_interface.dart';
 export 'interfaces/router.dart';
 export 'interfaces/terminable_middleware.dart';

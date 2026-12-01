@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:dox_http_native/dox_http_native.dart' show NativeRequest;
+
 /// Decides when to believe `X-Forwarded-For` / `X-Forwarded-Proto`.
 ///
 /// Those headers are easy to fake. Dox only reads them when the direct
@@ -20,12 +22,22 @@ class TrustedProxy {
   static List<String>? _cachedList;
   static TrustedProxy _cached = TrustedProxy(const <String>[]);
 
-  /// The scheme of a request with no trusted proxy in front: `https` when
-  /// the server has `AppConfig.tls`, else `http`. `DoxServer.listen` sets
+  /// The scheme of a request object that did not come from a server (eg.
+  /// in a unit test), with no trusted proxy in front: `https` when the
+  /// main port has `AppConfig.tls`, else `http`. `DoxServer.listen` sets
   /// it, once per isolate, and sets it back to `http` when the server is
-  /// closed. An isolate has one server. With more than one (only in
-  /// tests), the last `listen` or close wins.
+  /// closed. With more than one `listen` (only in tests), the last
+  /// `listen` or close wins. A request of a server does not use it: see
+  /// [directSchemeOf].
   static String directScheme = 'http';
+
+  /// The scheme of [req] with no trusted proxy in front: `https` when
+  /// the port it came on has TLS, else `http`. An app can have plain and
+  /// TLS ports together (`AppConfig.ports`), so the port decides.
+  static String directSchemeOf(HttpRequest req) {
+    if (req is NativeRequest) return req.server.tls == null ? 'http' : 'https';
+    return directScheme;
+  }
 
   /// the answer of [readClient] per request. the socket call is slow, and
   /// a request can ask twice (`req.ip()`, then the cookies of the answer).
@@ -50,12 +62,17 @@ class TrustedProxy {
   static ({String? ip, String scheme}) _read(HttpRequest req) {
     String? address = req.connectionInfo?.remoteAddress.address;
     String? remote = address == null ? null : normalize(address);
+    String direct = directSchemeOf(req);
     if (remote == null || !_cached.enabled) {
-      return (ip: remote, scheme: directScheme);
+      return (ip: remote, scheme: direct);
     }
     return (
       ip: _cached.clientIp(remote, req.headers.value('x-forwarded-for')),
-      scheme: _cached.scheme(remote, req.headers.value('x-forwarded-proto')),
+      scheme: _cached.scheme(
+        remote,
+        req.headers.value('x-forwarded-proto'),
+        direct,
+      ),
     );
   }
 
@@ -114,9 +131,12 @@ class TrustedProxy {
   }
 
   /// `https` when a trusted proxy says the client used https. With no
-  /// word from a trusted proxy: [directScheme].
-  String scheme(String remote, String? forwardedProto) {
-    if (forwardedProto == null || !trusts(remote)) return directScheme;
+  /// word from a trusted proxy: [direct], the scheme of the port (default
+  /// [directScheme]).
+  String scheme(String remote, String? forwardedProto, [String? direct]) {
+    if (forwardedProto == null || !trusts(remote)) {
+      return direct ?? directScheme;
+    }
     String proto = forwardedProto.split(',').first.trim().toLowerCase();
     return proto == 'https' ? 'https' : 'http';
   }

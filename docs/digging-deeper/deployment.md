@@ -203,6 +203,36 @@ A port with `tls` accepts only TLS. A plain HTTP client gets no answer, and the 
 
 Dox does not send `http://` visitors to `https://`. See [Not included](#not-included).
 
+### Plain HTTP and HTTPS together
+
+Some apps need a TLS port and a plain port at the same time. An example is HTTPS for the public and a plain port for the health check of the platform. `tls` and `http2` apply to `serverPort` and to each port of `additionalPorts`, so they can not do this.
+
+Use `ports` for that. Each `PortConfig` is one more port with its own `http2` and `tls`:
+
+```dart title="lib/config/app.dart"
+AppConfig(
+  serverPort: 8080, // plain HTTP
+  ports: <PortConfig>[
+    PortConfig(
+      8443,
+      http2: true,
+      tls: TlsOptions(
+        certificatePath: Env.get('TLS_CERT'),
+        keyPath: Env.get('TLS_KEY'),
+      ),
+    ),
+  ],
+)
+```
+
+One process serves the two ports, with the same routes. These rules apply:
+
+- `http2` and `tls` of the app are not used for a port of `ports`. A `PortConfig` with no `tls` is plain HTTP, and with no `http2` it speaks HTTP/1.1 only.
+- The limits of the app (`maxConnections`, `idleTimeout` and the others) apply to each port.
+- `req.scheme()` is `https` for a request that came on a TLS port, and `http` for a request that came on a plain port. Thus a cookie gets `Secure` only on the TLS port.
+- `Dox().server.reloadCertificate()` reads the files of each TLS port again.
+- A port that is in the list two times stops the start with an `ArgumentError`. The same occurs if the port is also `serverPort` or one of `additionalPorts`.
+
 ### HTTP/2 and gRPC over TLS
 
 Browsers use HTTP/2 only with TLS. Set `http2: true` together with `tls`, and browsers and gRPC clients use HTTP/2 with no proxy:

@@ -37,6 +37,29 @@ class AppConfig {
   /// only. Default: none.
   final List<int> additionalPorts;
 
+  /// More ports for the same app, each with its own `http2` and `tls`.
+  /// Use it when one process must serve plain HTTP and HTTPS together,
+  /// eg. HTTPS for the public and a plain port for a health check. Each
+  /// isolate listens on [serverPort], on the [additionalPorts] and on
+  /// each of these, with the same routes. [http2] and [tls] are not used
+  /// for these ports: each `PortConfig` has its own. The limits
+  /// ([maxConnections], [idleTimeout] and the others) are the ones of the
+  /// app. `req.scheme()` is `https` only for a request that came on a
+  /// port with `tls`. A port that is listed two times throws an
+  /// `ArgumentError` when the server starts. The test client
+  /// (`DoxTestClient`) does not listen on these. Native server only.
+  /// Default: none.
+  /// ```
+  /// serverPort: 8080,
+  /// ports: <PortConfig>[
+  ///   PortConfig(8443, http2: true, tls: TlsOptions(
+  ///     certificatePath: 'cert.pem',
+  ///     keyPath: 'key.pem',
+  ///   )),
+  /// ],
+  /// ```
+  final List<PortConfig> ports;
+
   /// The host (network interface) to listen on, like `127.0.0.1`.
   /// Default: the env var `APP_HOST`, else all interfaces (IPv6 and IPv4).
   final String? host;
@@ -118,7 +141,8 @@ class AppConfig {
   /// out. On Linux each new client goes to one isolate (`SO_REUSEPORT`),
   /// so it can wait for a full isolate even when others have room. The
   /// limit is per isolate and per port, so the whole app holds up to
-  /// `maxConnections * totalIsolate * (1 + additionalPorts.length)`. Keep
+  /// `maxConnections * totalIsolate * (1 + additionalPorts.length +
+  /// ports.length)`. Keep
   /// that below the file limit of the process (`ulimit -n`). Native
   /// server only. Default null: no limit.
   final int? maxConnections;
@@ -141,7 +165,8 @@ class AppConfig {
   /// picks HTTP/2 or HTTP/1.1 in the handshake (ALPN). `req.scheme()` is
   /// `https`, so cookies get `Secure`. A bad file throws a `TlsException`
   /// when the server starts. `Dox().server.reloadCertificate()` reads the
-  /// files again, with no restart. Native server only. Default null: plain
+  /// files again, with no restart. For HTTPS on one port and plain HTTP
+  /// on another, see [ports]. Native server only. Default null: plain
   /// HTTP.
   /// ```
   /// tls: TlsOptions(
@@ -235,6 +260,7 @@ class AppConfig {
     this.previousKeys = const <String>[],
     this.serverPort = 3000,
     this.additionalPorts = const <int>[],
+    this.ports = const <PortConfig>[],
     this.host,
 
     /// isolates (threads) that serve http. Default: one per CPU the process may use.

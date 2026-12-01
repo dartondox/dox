@@ -9,7 +9,8 @@ import 'package:dox_core/session/session_memory_store.dart';
 
 /// An app that runs with `CoreFlags.isolateGroups` for the test of the
 /// isolate groups. The settings are in the environment (GROUPS_PORT,
-/// GROUPS_ISOLATES, GROUPS_KEY, GROUPS_EXTRA), because the isolates do not get the arguments.
+/// GROUPS_ISOLATES, GROUPS_KEY, GROUPS_EXTRA, GROUPS_TLS and GROUPS_CERTS),
+/// because the isolates do not get the arguments.
 ///
 /// The primary isolate prints what it sees from the other isolates:
 /// `ready`, `size`, `pongs`, `boot` and `session` lines.
@@ -31,6 +32,19 @@ void main() async {
       additionalPorts: <int>[
         if (Platform.environment['GROUPS_EXTRA'] case String extra)
           int.parse(extra),
+      ],
+      // a TLS port with its own settings: `cert1.pem` and `key1.pem`
+      // of the folder GROUPS_CERTS
+      ports: <PortConfig>[
+        if (Platform.environment['GROUPS_TLS'] case String secure)
+          PortConfig(
+            int.parse(secure),
+            tls: TlsOptions(
+              certificatePath:
+                  '${Platform.environment['GROUPS_CERTS']}/cert1.pem',
+              keyPath: '${Platform.environment['GROUPS_CERTS']}/key1.pem',
+            ),
+          ),
       ],
       host: '127.0.0.1',
       totalIsolate: int.parse(Platform.environment['GROUPS_ISOLATES']!),
@@ -63,6 +77,14 @@ class GroupsRouter extends Router {
   @override
   void register() {
     Route.get('/id', (DoxRequest req) => '${Dox().isolateId}');
+    Route.get(
+      '/scheme',
+      (DoxRequest req) => '${Dox().isolateId}:${req.scheme()}',
+    );
+    Route.get('/reload', (DoxRequest req) async {
+      await Dox().server.reloadCertificate();
+      return 'ok';
+    });
     Route.get('/name', (DoxRequest req) => Isolate.current.debugName ?? '');
     Route.get('/limited', <dynamic>[
       RateLimit(max: 5, per: const Duration(minutes: 5)),

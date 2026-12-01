@@ -43,6 +43,7 @@ class GroupWorker {
         DoxServer.portFor(config.serverPort),
         address: DoxServer.hostFor(config.host),
         additionalPorts: config.additionalPorts,
+        ports: config.ports,
       );
 
       /// the primary sends a reply port here to stop this isolate
