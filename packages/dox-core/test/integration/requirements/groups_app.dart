@@ -81,6 +81,10 @@ class GroupsRouter extends Router {
       '/scheme',
       (DoxRequest req) => '${Dox().isolateId}:${req.scheme()}',
     );
+    Route.get('/reload', (DoxRequest req) async {
+      await Dox().server.reloadCertificate();
+      return 'ok';
+    });
     Route.get('/name', (DoxRequest req) => Isolate.current.debugName ?? '');
     Route.get('/limited', <dynamic>[
       RateLimit(max: 5, per: const Duration(minutes: 5)),

@@ -55,6 +55,9 @@ void main() {
       late int secureH2;
       late int secureH1;
       late int plainH2;
+
+      /// TLS with the files of [secureH2], but HTTP/1.1 only
+      late int secureSame;
       late HttpClient client;
       TlsOptions tls = TlsOptions(
         certificatePath: '${made.path}/cert1.pem',
@@ -74,6 +77,7 @@ void main() {
         secureH2 = await freePort();
         secureH1 = await freePort();
         plainH2 = await freePort();
+        secureSame = await freePort();
         Dox().initialize(
           AppConfig(
             appKey: testAppKey,
@@ -85,6 +89,7 @@ void main() {
               PortConfig(secureH2, http2: true, tls: tls),
               PortConfig(secureH1, tls: tlsB),
               PortConfig(plainH2, http2: true),
+              PortConfig(secureSame, tls: tls),
             ],
           ),
         );
@@ -265,7 +270,13 @@ void main() {
             // new connections: on Linux both isolates answer
             expect(await nameOn(secureH2), contains('dox test 2'));
             expect(await nameOn(secureH1), contains('dox test 2'));
+            // same files as secureH2: one reload is for the two ports
+            expect(await nameOn(secureSame), contains('dox test 2'));
           }
+          // each port kept its own http2
+          List<String> offer = <String>['h2', 'http/1.1'];
+          expect(await alpn(secureH2, offer), 'h2');
+          expect(await alpn(secureSame, offer), 'http/1.1');
         },
       );
 

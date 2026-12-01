@@ -37,7 +37,8 @@ void main() {
 
     // the TLS port of `AppConfig.ports` needs openssl for its certificate
     Directory certs = Directory.systemTemp.createTempSync('dox_core_groups_');
-    String? noCertificate = makeCertificate(certs, 1);
+    String? noCertificate =
+        makeCertificate(certs, 1) ?? makeCertificate(certs, 2);
     StringBuffer out = StringBuffer();
     Completer<void> probed = Completer<void>();
 
@@ -180,6 +181,28 @@ void main() {
         expect(onSecure.every((String s) => s.endsWith(':https')), true);
         if (Platform.isLinux) {
           expect(onSecure.length, greaterThan(1), reason: 'by $onSecure');
+        }
+      },
+    );
+
+    test(
+      'reloadCertificate in one group is for the TLS port of every group',
+      skip: noCertificate == null ? null : 'no openssl: $noCertificate',
+      () async {
+        File('${certs.path}/cert2.pem').copySync('${certs.path}/cert1.pem');
+        File('${certs.path}/key2.pem').copySync('${certs.path}/key1.pem');
+        // one call, in the group that gets this request
+        expect((await get(port, '/reload')).$2, 'ok');
+        for (int i = 0; i < 40; i++) {
+          // a new connection each time: on Linux every group answers
+          SecureSocket socket = await SecureSocket.connect(
+            '127.0.0.1',
+            secure,
+            onBadCertificate: (X509Certificate c) => trustedFor(c, '', secure),
+          );
+          String subject = socket.peerCertificate!.subject;
+          socket.destroy();
+          expect(subject, contains('dox test 2'), reason: 'connection $i');
         }
       },
     );

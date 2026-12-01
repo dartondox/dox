@@ -257,7 +257,9 @@ class DoxServer {
   /// One call is enough: every isolate of the process gets it. When a
   /// file is bad, it throws a `TlsException` and the server keeps the old
   /// certificate. With more than one certificate, it checks all the
-  /// files first, so a bad file changes no port. It throws a `StateError` when no port has `tls`, before
+  /// files first, so a bad file changes no port. A file that changes
+  /// between the check and the reload can still stop it half way: then
+  /// call it again. It throws a `StateError` when no port has `tls`, before
   /// the server starts and after it is closed. Dox does not watch the files:
   /// the app decides when to call it (eg. on `SIGHUP`).
   /// ```
