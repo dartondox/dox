@@ -59,7 +59,7 @@ class DoxServer {
     List<PortConfig> ports = const <PortConfig>[],
   }) async {
     AppConfig config = Dox().config;
-    _checkPorts(port, additionalPorts, ports);
+    checkPorts(port, additionalPorts, ports);
     NativeHttpServer server = await _bind(
       port,
       address,
@@ -96,23 +96,28 @@ class DoxServer {
     return server;
   }
 
-  /// A port of [ports] that is listed two times would be bound two times
-  /// (the OS allows it), with two kinds of settings. Port 0 is a free
-  /// port each time, so it can repeat.
-  static void _checkPorts(
+  /// Throws an `ArgumentError` when an app with [ports] lists a port two
+  /// times, in [port], [additional] and [ports] together. Such a port
+  /// would be bound two times (the OS allows it), with two kinds of
+  /// settings. Port 0 is a free port each time, so it can repeat. With no
+  /// [ports] it checks nothing, as before `AppConfig.ports`.
+  /// `Dox().startServer()` runs it once, before any isolate starts. Else
+  /// each isolate fails on its own and is started again, in a loop.
+  static void checkPorts(
     int port,
     List<int> additional,
     List<PortConfig> ports,
   ) {
     if (ports.isEmpty) return;
-    Set<int> seen = <int>{port, ...additional};
-    for (PortConfig extra in ports) {
-      if (extra.port != 0 && !seen.add(extra.port)) {
-        throw ArgumentError.value(
-          extra.port,
-          'ports',
-          'the port is listed two times',
-        );
+    Set<int> seen = <int>{};
+    List<int> all = <int>[
+      port,
+      ...additional,
+      for (PortConfig extra in ports) extra.port,
+    ];
+    for (int one in all) {
+      if (one != 0 && !seen.add(one)) {
+        throw ArgumentError.value(one, 'ports', 'the port is listed two times');
       }
     }
   }
@@ -251,7 +256,8 @@ class DoxServer {
   /// certificate. Open connections keep the old one until they close.
   /// One call is enough: every isolate of the process gets it. When a
   /// file is bad, it throws a `TlsException` and the server keeps the old
-  /// certificate. It throws a `StateError` when no port has `tls`, before
+  /// certificate. With more than one certificate, it checks all the
+  /// files first, so a bad file changes no port. It throws a `StateError` when no port has `tls`, before
   /// the server starts and after it is closed. Dox does not watch the files:
   /// the app decides when to call it (eg. on `SIGHUP`).
   /// ```
@@ -262,14 +268,27 @@ class DoxServer {
     if (server == null) {
       throw StateError('reloadCertificate: the server does not run');
     }
-    List<NativeHttpServer> secure = <NativeHttpServer>[
-      for (NativeHttpServer s in _open)
-        if (s.tls != null) s,
-    ];
+
+    /// one server for each pair of files: the ports (and isolates) with
+    /// the same files share the certificate
+    Map<String, NativeHttpServer> secure = <String, NativeHttpServer>{};
+    for (NativeHttpServer s in _open) {
+      TlsOptions? tls = s.tls;
+      if (tls == null) continue;
+      secure.putIfAbsent('${tls.certificatePath}\n${tls.keyPath}', () => s);
+    }
 
     /// no TLS port: the server of the main port throws the StateError
     if (secure.isEmpty) return server.reloadCertificate();
-    for (NativeHttpServer s in secure) {
+
+    /// all the files first: a bad file must not leave one port with the
+    /// new certificate and one with the old
+    if (secure.length > 1) {
+      for (NativeHttpServer s in secure.values) {
+        s.tls!.check();
+      }
+    }
+    for (NativeHttpServer s in secure.values) {
       await s.reloadCertificate();
     }
   }

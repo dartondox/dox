@@ -202,6 +202,13 @@ class Dox {
     /// isolate fails on it and is started again, in a loop.
     await DoxServer().checkCertificate();
 
+    /// the same for a port that `AppConfig.ports` lists two times
+    DoxServer.checkPorts(
+      DoxServer.portFor(config.serverPort),
+      config.additionalPorts,
+      config.ports,
+    );
+
     /// a bad gzip level stops the start here, before a port is open
     RangeError.checkValueInInterval(
       config.compressLevel,

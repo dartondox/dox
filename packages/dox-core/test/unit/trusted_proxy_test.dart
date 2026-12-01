@@ -3,6 +3,16 @@ import 'package:test/test.dart';
 
 void main() {
   group('TrustedProxy |', () {
+    test('no word from a trusted proxy: the scheme of the port', () {
+      TrustedProxy proxy = TrustedProxy(<String>['10.0.0.0/8']);
+      // a request on a TLS port
+      expect(proxy.scheme('10.1.2.3', null, 'https'), 'https');
+      expect(proxy.scheme('8.8.8.8', 'http', 'https'), 'https');
+      // the proxy is trusted: its word wins over the port
+      expect(proxy.scheme('10.1.2.3', 'http', 'https'), 'http');
+      expect(proxy.scheme('10.1.2.3', 'https', 'http'), 'https');
+    });
+
     test('off by default: headers are ignored', () {
       TrustedProxy proxy = TrustedProxy(<String>[]);
       expect(proxy.enabled, false);

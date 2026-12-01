@@ -34,7 +34,7 @@ class PortsRouter extends Router {
 /// HTTP/2, a TLS port with HTTP/1.1 only and a plain port with h2c.
 void main() {
   Directory made = Directory.systemTemp.createTempSync('dox_core_ports_certs_');
-  String? problem = makeCertificate(made, 1);
+  String? problem = makeCertificate(made, 1) ?? makeCertificate(made, 2);
 
   tearDownAll(() => made.deleteSync(recursive: true));
 
@@ -61,7 +61,15 @@ void main() {
         keyPath: '${made.path}/key1.pem',
       );
 
+      // the HTTP/1.1 TLS port has its own files (a copy of certificate 1)
+      TlsOptions tlsB = TlsOptions(
+        certificatePath: '${made.path}/certB.pem',
+        keyPath: '${made.path}/keyB.pem',
+      );
+
       setUpAll(() async {
+        File('${made.path}/cert1.pem').copySync(tlsB.certificatePath);
+        File('${made.path}/key1.pem').copySync(tlsB.keyPath);
         plain = await freePort();
         secureH2 = await freePort();
         secureH1 = await freePort();
@@ -72,9 +80,10 @@ void main() {
             serverPort: plain,
             totalIsolate: 2,
             routers: <Router>[PortsRouter()],
+            trustedProxies: const <String>['127.0.0.1', '::1'],
             ports: <PortConfig>[
               PortConfig(secureH2, http2: true, tls: tls),
-              PortConfig(secureH1, tls: tls),
+              PortConfig(secureH1, tls: tlsB),
               PortConfig(plainH2, http2: true),
             ],
           ),
@@ -96,11 +105,15 @@ void main() {
       Future<(String, String?)> get(
         String scheme,
         int port,
-        String path,
-      ) async {
+        String path, {
+        String? forwardedProto,
+      }) async {
         HttpClientRequest req = await client.getUrl(
           Uri.parse('$scheme://localhost:$port$path'),
         );
+        if (forwardedProto != null) {
+          req.headers.set('x-forwarded-proto', forwardedProto);
+        }
         HttpClientResponse res = await req.close();
         String body = await utf8.decodeStream(res);
         return (body, res.headers.value('set-cookie'));
@@ -197,10 +210,64 @@ void main() {
         expect(ascii.decode(await preface(plain)), startsWith('HTTP/1.1 '));
       });
 
-      test('reloadCertificate works with a plain main port', () async {
-        await Dox().server.reloadCertificate();
-        expect(await alpn(secureH1, <String>['http/1.1']), 'http/1.1');
+      test('a trusted proxy: its word, else the scheme of the port', () async {
+        // the client (127.0.0.1) is in trustedProxies
+        expect(
+          (await get('https', secureH1, '/isolate')).$1,
+          endsWith(':https'),
+        );
+        expect(
+          (await get('https', secureH1, '/isolate', forwardedProto: 'http')).$1,
+          endsWith(':http'),
+        );
+        expect((await get('http', plain, '/isolate')).$1, endsWith(':http'));
+        expect(
+          (await get('http', plain, '/isolate', forwardedProto: 'https')).$1,
+          endsWith(':https'),
+        );
       });
+
+      test(
+        'reloadCertificate: each TLS port, a bad file changes none',
+        () async {
+          /// the name of the certificate that a new connection on [port] gets
+          Future<String> nameOn(int port) async {
+            SecureSocket socket = await SecureSocket.connect(
+              'localhost',
+              port,
+              onBadCertificate: (X509Certificate c) => trustedFor(c, '', port),
+            );
+            String subject = socket.peerCertificate!.subject;
+            socket.destroy();
+            return subject;
+          }
+
+          // the main port is plain: it works, and nothing changed yet
+          await Dox().server.reloadCertificate();
+          expect(await nameOn(secureH2), contains('dox test 1'));
+
+          // new files for the first TLS port, a bad file for the second
+          File('${made.path}/cert2.pem').copySync(tls.certificatePath);
+          File('${made.path}/key2.pem').copySync(tls.keyPath);
+          File(tlsB.certificatePath).writeAsStringSync('junk');
+          await expectLater(
+            Dox().server.reloadCertificate(),
+            throwsA(isA<TlsException>()),
+          );
+          expect(await nameOn(secureH2), contains('dox test 1'));
+          expect(await nameOn(secureH1), contains('dox test 1'));
+
+          // good files for the two: each port gets the new certificate
+          File('${made.path}/cert2.pem').copySync(tlsB.certificatePath);
+          File('${made.path}/key2.pem').copySync(tlsB.keyPath);
+          await Dox().server.reloadCertificate();
+          for (int i = 0; i < 10; i++) {
+            // new connections: on Linux both isolates answer
+            expect(await nameOn(secureH2), contains('dox test 2'));
+            expect(await nameOn(secureH1), contains('dox test 2'));
+          }
+        },
+      );
 
       test('a port that is listed two times stops the start', () async {
         int free = await freePort();
@@ -226,6 +293,16 @@ void main() {
           throwsArgumentError,
         );
 
+        // with `ports`, also a port that is two times in the other lists
+        await expectLater(
+          Dox().server.listen(
+            free,
+            additionalPorts: <int>[free],
+            ports: <PortConfig>[PortConfig(other)],
+          ),
+          throwsArgumentError,
+        );
+
         /// nothing was bound
         ServerSocket again = await ServerSocket.bind(
           InternetAddress.anyIPv6,
@@ -235,6 +312,24 @@ void main() {
       });
     },
   );
+
+  test('2 isolates, a port listed two times: one error, no isolate', () async {
+    int port = await freePort();
+    Dox().initialize(
+      AppConfig(
+        appKey: testAppKey,
+        serverPort: port,
+        totalIsolate: 2,
+        ports: <PortConfig>[PortConfig(port)],
+      ),
+    );
+    await expectLater(Dox().startServer(), throwsArgumentError);
+    expect(DoxIsolate().isolates, isEmpty);
+
+    /// nothing was bound
+    ServerSocket again = await ServerSocket.bind(InternetAddress.anyIPv6, port);
+    await again.close();
+  });
 
   test('a bad certificate of a port stops the start', () async {
     Dox().initialize(
