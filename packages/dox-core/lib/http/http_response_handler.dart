@@ -389,7 +389,12 @@ Future<void> _sendFile(File file, HttpRequest request, [int? known]) async {
   /// a report, as when Dart read the file. Without this check the native
   /// server would answer 404, and nobody would see why. A file of
   /// `Route.staticFiles` ([known]) was checked by its handler.
-  if (known == null && res is NativeResponse) {
+  /// Only a regular file is opened here: the open of a named pipe would
+  /// wait for a writer, and stop the isolate. The native server refuses
+  /// what is not a regular file (404, and a report).
+  if (known == null &&
+      res is NativeResponse &&
+      file.statSync().type == FileSystemEntityType.file) {
     try {
       file.openSync().closeSync();
     } on FileSystemException {
