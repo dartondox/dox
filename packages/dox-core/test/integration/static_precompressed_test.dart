@@ -29,11 +29,26 @@ void main() {
     await File('${dir.path}/alone.txt').writeAsString('alone');
     await Directory('${dir.path}/folder.js.br').create();
     await File('${dir.path}/folder.js').writeAsString('folder');
+    await File('${dir.path}/locked.js').writeAsString('locked plain');
+    await File('${dir.path}/locked.js.br').writeAsString('NO');
+    await File('${dir.path}/locked.js.gz').writeAsString(gz);
+    await Process.run('chmod', <String>['000', '${dir.path}/locked.js.br']);
+    await File('${dir.path}/empty.txt').writeAsString('');
+    // more than the 256 bytes from which the server gzips a text body
+    await File('${dir.path}/big.css').writeAsString('a{color:red}' * 100);
+    await File('${dir.path}/packed.css').writeAsString('b{color:red}' * 100);
+    await File('${dir.path}/packed.css.gz').writeAsString(gz);
 
     Route.staticFiles('packed', dir.path, precompressed: true);
     Route.staticFiles('plain', dir.path);
     await startHttpServer(
-      AppConfig(appKey: testAppKey, serverPort: 0, totalIsolate: 1),
+      AppConfig(
+        appKey: testAppKey,
+        serverPort: 0,
+        totalIsolate: 1,
+        // gzip of the server: it must not touch a compressed file
+        compress: true,
+      ),
     );
     port = Dox().server.httpServer.port;
     client = HttpClient()..autoUncompress = false;
@@ -121,6 +136,68 @@ void main() {
     expect((await get('/packed/folder.js', accept: 'br')).$2, 'folder');
   });
 
+  test('a compressed file that can not be read is not used', () async {
+    // `locked.js.br` has no read permission: the gzip file is next
+    (HttpClientResponse, String) got = await get(
+      '/packed/locked.js',
+      accept: 'br, gzip',
+    );
+    expect(got.$1.statusCode, 200);
+    expect(got.$2, gz);
+    expect(got.$1.headers.value('content-encoding'), 'gzip');
+
+    // no other coding: the file itself
+    (HttpClientResponse, String) plainFile = await get(
+      '/packed/locked.js',
+      accept: 'br',
+    );
+    expect(plainFile.$1.statusCode, 200);
+    expect(plainFile.$2, 'locked plain');
+    expect(plainFile.$1.headers.value('content-encoding'), isNull);
+  }, skip: Platform.isWindows ? 'chmod' : null);
+
+  test('gzip of the server does not compress a compressed file', () async {
+    // the file has a `.gz`: its bytes go out as they are, one coding
+    (HttpClientResponse, String) packed = await get(
+      '/packed/packed.css',
+      accept: 'gzip',
+    );
+    expect(packed.$2, gz);
+    expect(packed.$1.headers['content-encoding'], <String>['gzip']);
+    expect(packed.$1.headers['vary'], <String>['Accept-Encoding']);
+
+    // no `.gz` file: the server gzips the text, as for a folder with no
+    // `precompressed`
+    for (String folder in <String>['packed', 'plain']) {
+      HttpClientRequest req = await client.get(
+        '127.0.0.1',
+        port,
+        '/$folder/big.css',
+      );
+      req.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
+      HttpClientResponse res = await req.close();
+      List<int> body = await res.fold<List<int>>(
+        <int>[],
+        (List<int> all, List<int> part) => all..addAll(part),
+      );
+      expect(res.headers['content-encoding'], <String>['gzip'], reason: folder);
+      expect(res.headers['vary'], <String>['Accept-Encoding'], reason: folder);
+      expect(String.fromCharCodes(gzip.decode(body)), 'a{color:red}' * 100);
+    }
+  });
+
+  test('an empty file is sent with no body', () async {
+    for (String folder in <String>['packed', 'plain']) {
+      (HttpClientResponse, String) got = await get(
+        '/$folder/empty.txt',
+        accept: 'br, gzip',
+      );
+      expect(got.$1.statusCode, 200, reason: folder);
+      expect(got.$1.headers.contentLength, 0, reason: folder);
+      expect(got.$2, '', reason: folder);
+    }
+  });
+
   test('304 and Range use the compressed file', () async {
     (HttpClientResponse, String) first = await get(
       '/packed/app.js',
@@ -133,6 +210,8 @@ void main() {
       headers: <String, String>{'if-none-match': etag},
     );
     expect(again.$1.statusCode, 304);
+    expect(again.$1.headers.value('content-encoding'), isNull);
+    expect(again.$1.headers.value('vary'), contains('Accept-Encoding'));
 
     // the tag of the brotli file does not match the gzip file
     (HttpClientResponse, String) other = await get(
@@ -175,5 +254,11 @@ void main() {
     expect(acceptedQuality('br;q=oops', 'br'), 0);
     expect(acceptedQuality('', 'br'), 0);
     expect(acceptedQuality('brotli', 'br'), 0);
+    expect(acceptedQuality('br;q=NaN', 'br'), 0);
+    expect(acceptedQuality('br;q=Infinity', 'br'), 0);
+    expect(acceptedQuality('br;q=1e3', 'br'), 0);
+    expect(acceptedQuality('br;q=-1', 'br'), 0);
+    expect(acceptedQuality('x-gzip', 'gzip'), 1);
+    expect(acceptedQuality('X-GZIP;q=0.4', 'gzip'), 0.4);
   });
 }

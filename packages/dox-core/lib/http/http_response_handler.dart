@@ -431,6 +431,9 @@ Future<void> _sendFile(File file, HttpRequest request, [int? known]) async {
       await res.addFile(file.path, start: start, length: end - start + 1);
     } on HttpException {
       /// the client left before the end: nobody gets this answer
+    } on FileSystemException {
+      /// the file went away or got shorter after the checks. The native
+      /// server answered 404, or cut the answer. Not reported, as before.
     }
     return;
   }

@@ -151,9 +151,17 @@ _Packed? _packedFor(HttpRequest req, File file) {
   for ((String, String) one in order) {
     File packed = File('${file.path}${one.$2}');
     FileStat stat = packed.statSync();
-    if (stat.type == FileSystemEntityType.file) {
-      return _Packed(packed, stat, one.$1);
+    if (stat.type != FileSystemEntityType.file) continue;
+
+    /// a compressed file that can not be read: the next coding, or the
+    /// file itself. Else the client would get a 404 for a file that is
+    /// there.
+    try {
+      packed.openSync().closeSync();
+    } on FileSystemException {
+      continue;
     }
+    return _Packed(packed, stat, one.$1);
   }
   return null;
 }
@@ -166,12 +174,17 @@ double acceptedQuality(String header, String coding) {
   for (String part in header.split(',')) {
     List<String> fields = part.split(';');
     String name = fields.first.trim().toLowerCase();
+
+    /// `x-gzip` is the same coding as `gzip` (RFC 9110)
+    if (name == 'x-gzip') name = 'gzip';
     if (name != coding && name != '*') continue;
     double q = 1;
     for (int i = 1; i < fields.length; i++) {
       String field = fields[i].trim().toLowerCase();
       if (field.startsWith('q=')) {
-        q = double.tryParse(field.substring(2).trim()) ?? 0;
+        /// a `q` that is not a number from 0 to 1 means "not accepted"
+        double? given = double.tryParse(field.substring(2).trim());
+        q = given != null && given >= 0 && given <= 1 ? given : 0;
       }
     }
     if (name == coding) return q;
@@ -218,9 +231,7 @@ void _send(
   if (folder.precompressed) {
     res.headers.add(HttpHeaders.varyHeader, 'Accept-Encoding');
   }
-  if (packed != null) {
-    res.headers.set(HttpHeaders.contentEncodingHeader, packed.coding);
-  }
+
   if (maxAge != null) {
     res.headers.set(
       HttpHeaders.cacheControlHeader,
@@ -237,6 +248,11 @@ void _send(
     res.statusCode = HttpStatus.notModified;
     endResponse(res);
     return;
+  }
+
+  /// after the 304: an answer with no body has no content coding
+  if (packed != null) {
+    res.headers.set(HttpHeaders.contentEncodingHeader, packed.coding);
   }
   sendStaticFile(req, packed?.file ?? file, stat.size);
 }
