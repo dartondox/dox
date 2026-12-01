@@ -384,6 +384,19 @@ Future<void> _sendFile(File file, HttpRequest request, [int? known]) async {
     return;
   }
   int length = known ?? await file.length();
+
+  /// A file of a controller that is there, but can not be read: 500 and
+  /// a report, as when Dart read the file. Without this check the native
+  /// server would answer 404, and nobody would see why. A file of
+  /// `Route.staticFiles` ([known]) was checked by its handler.
+  if (known == null && res is NativeResponse) {
+    try {
+      file.openSync().closeSync();
+    } on FileSystemException {
+      res.statusCode = HttpStatus.internalServerError;
+      rethrow;
+    }
+  }
   int start = 0;
   int end = length - 1;
   res.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
@@ -432,8 +445,11 @@ Future<void> _sendFile(File file, HttpRequest request, [int? known]) async {
     } on HttpException {
       /// the client left before the end: nobody gets this answer
     } on FileSystemException {
-      /// the file went away or got shorter after the checks. The native
-      /// server answered 404, or cut the answer. Not reported, as before.
+      /// The file went away or got shorter after the checks. The native
+      /// server answered 404, or cut the answer. For a static file this
+      /// is a deploy that replaces files: not reported. For a file of a
+      /// controller it is reported.
+      if (known == null) rethrow;
     }
     return;
   }

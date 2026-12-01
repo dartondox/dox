@@ -7,6 +7,23 @@ import 'package:test/test.dart';
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
 
+/// keeps what the app reports
+class RecordingHandler extends ExceptionHandler {
+  const RecordingHandler();
+
+  static final List<Object> seen = <Object>[];
+
+  @override
+  void report(Object error, StackTrace stackTrace) {
+    seen.add(error);
+  }
+}
+
+late String lockedPath;
+
+// a controller that returns a file with no read permission
+File lockedFile(DoxRequest req) => File(lockedPath);
+
 /// `Route.staticFiles(..., precompressed: true)`: `name.br` and `name.gz`
 /// are sent when the client accepts the coding.
 void main() {
@@ -39,6 +56,8 @@ void main() {
     await File('${dir.path}/packed.css').writeAsString('b{color:red}' * 100);
     await File('${dir.path}/packed.css.gz').writeAsString(gz);
 
+    lockedPath = '${dir.path}/locked.js.br';
+    Route.get('/locked-file', lockedFile);
     Route.staticFiles('packed', dir.path, precompressed: true);
     Route.staticFiles('plain', dir.path);
     await startHttpServer(
@@ -48,6 +67,7 @@ void main() {
         totalIsolate: 1,
         // gzip of the server: it must not touch a compressed file
         compress: true,
+        exceptionHandler: const RecordingHandler(),
       ),
     );
     port = Dox().server.httpServer.port;
@@ -154,6 +174,18 @@ void main() {
     expect(plainFile.$1.statusCode, 200);
     expect(plainFile.$2, 'locked plain');
     expect(plainFile.$1.headers.value('content-encoding'), isNull);
+  }, skip: Platform.isWindows ? 'chmod' : null);
+
+  test('a controller file that can not be read: 500 and a report', () async {
+    RecordingHandler.seen.clear();
+    (HttpClientResponse, String) got = await get('/locked-file');
+    expect(got.$1.statusCode, 500);
+    expect(RecordingHandler.seen.single, isA<FileSystemException>());
+
+    // a static file that can not be used is not an error of the app
+    RecordingHandler.seen.clear();
+    await get('/packed/locked.js', accept: 'br');
+    expect(RecordingHandler.seen, isEmpty);
   }, skip: Platform.isWindows ? 'chmod' : null);
 
   test('gzip of the server does not compress a compressed file', () async {
