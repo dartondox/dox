@@ -275,8 +275,9 @@ class RouteData {
       String head = path.substring(0, first.start);
       if (head.length > 1 && !_regexMarks.hasMatch(head)) _matchPrefix = head;
     }
-    List<String?>? segments = _segments =
-        _pattern == null || wheres != null ? null : _segmentsOf(path);
+    List<String?>? segments = _segments = _pattern == null || wheres != null
+        ? null
+        : _segmentsOf(path);
     _dotted = segments != null && segments.any(_hasDot);
   }
 
