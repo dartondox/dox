@@ -7386,6 +7386,12 @@
 <td>The gzip level of <code>compress</code>, from 1 (fast) to 12 (small). The server does not start with any other level. See <a href="../../digging-deeper/performance/#gzip">gzip</a>.</td>
 </tr>
 <tr>
+<td><code>fileThreads</code></td>
+<td><code>int</code></td>
+<td><code>4</code></td>
+<td>The most threads that read the files of one static folder from the disk, from 1 to 64. All files that controllers return count as one more folder. All isolates share these threads. Raise it for a fast disk that serves many files at once.</td>
+</tr>
+<tr>
 <td><code>maxBodySize</code></td>
 <td><code>int</code></td>
 <td><code>10 * 1024 * 1024</code> (10 MB)</td>

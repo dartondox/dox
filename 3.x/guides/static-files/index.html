@@ -7265,7 +7265,7 @@
 <p><code>Route.staticFiles</code> serves the files of a folder. Add it in <code>register()</code> of <code>WebRouter</code>:</p>
 <div class="language-dart highlight"><span class="filename">lib/routes/web.dart</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">Route</span><span class="p">.</span><span class="n">staticFiles</span><span class="p">(</span><span class="s1">'/'</span><span class="p">,</span><span class="w"> </span><span class="s1">'public'</span><span class="p">);</span>
 </span></code></pre></div>
-<p>Now <code>/app.js</code> sends <code>public/app.js</code>. A route wins over a file with the same path. For a <code>Cache-Control</code> header, add <code>maxAge</code>. See <a href="../../the-basic/routing/#serve-static-files">Routing: serve static files</a>.</p>
+<p>Now <code>/app.js</code> sends <code>public/app.js</code>. A route wins over a file with the same path. For a <code>Cache-Control</code> header, add <code>maxAge</code>. To send the <code>.br</code> and <code>.gz</code> files of your build, add <code>precompressed: true</code>. See <a href="../../the-basic/routing/#serve-static-files">Routing: serve static files</a>.</p>
 <p>For a single page app, add a <a href="../../the-basic/routing/#fallback-route">fallback route</a> that sends <code>index.html</code>.</p>
 <h3 id="or-serve-a-storage-disk">Or serve a storage disk</h3>
 <p><code>Storage.route</code> serves every file of a disk. First add a <code>public</code> disk for the folder:</p>
@@ -7374,7 +7374,7 @@
 </span></code></pre></div>
 <p><code>/assets/nope.js</code>, <code>/assets/..%2Fpubspec.yaml</code> and <code>/api/nothing</code> answer 404.</p>
 <h2 id="in-production">In production</h2>
-<p>Put a <a href="../../digging-deeper/deployment/#https-put-a-proxy-in-front">proxy</a> in front of Dox, and let it do gzip. For a big site, serve <code>public</code> from the proxy or a CDN.</p>
+<p>Put a <a href="../../digging-deeper/deployment/#https-put-a-proxy-in-front">proxy</a> in front of Dox, and let it do gzip. For a big site, serve <code>public</code> from the proxy or a CDN. To read more files from the disk at once, raise <a href="../../reference/app-config/"><code>fileThreads</code></a>.</p>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../../the-basic/routing/#serve-storage-files">Routing: serve storage files</a>: all the options of <code>Storage.route</code>.</li>

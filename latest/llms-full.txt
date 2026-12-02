@@ -3540,6 +3540,14 @@ Let the browser keep files that never change, with `maxAge`:
 Route.staticFiles('build', 'public/build', maxAge: Duration(days: 365));
 ```
 
+Send files that your build already compressed, with `precompressed`:
+
+```dart
+Route.staticFiles('build', 'public/build', precompressed: true);
+```
+
+For a request for `app.js`, Dox then looks for `app.js.br` (brotli) and `app.js.gz` (gzip) in the same folder. If the browser accepts one of these codings, Dox sends that file, and not `app.js`. The response is smaller, and the server does no compression work. Dox does not make these files. Your build tool makes them (for Vite, a compression plugin). A file with no `.br` or `.gz` file is sent as it is.
+
 No middleware runs for a file, so a login check does not protect this folder.
 
 !!! warning
@@ -29020,7 +29028,7 @@ With the front-end in the same app as your API, you have one server to run and n
 Route.staticFiles('/', 'public');
 ```
 
-Now `/app.js` sends `public/app.js`. A route wins over a file with the same path. For a `Cache-Control` header, add `maxAge`. See [Routing: serve static files](../the-basic/routing.md#serve-static-files).
+Now `/app.js` sends `public/app.js`. A route wins over a file with the same path. For a `Cache-Control` header, add `maxAge`. To send the `.br` and `.gz` files of your build, add `precompressed: true`. See [Routing: serve static files](../the-basic/routing.md#serve-static-files).
 
 For a single page app, add a [fallback route](../the-basic/routing.md#fallback-route) that sends `index.html`.
 
@@ -29171,7 +29179,7 @@ content-type: text/javascript
 
 ## In production
 
-Put a [proxy](../digging-deeper/deployment.md#https-put-a-proxy-in-front) in front of Dox, and let it do gzip. For a big site, serve `public` from the proxy or a CDN.
+Put a [proxy](../digging-deeper/deployment.md#https-put-a-proxy-in-front) in front of Dox, and let it do gzip. For a big site, serve `public` from the proxy or a CDN. To read more files from the disk at once, raise [`fileThreads`](../reference/app-config.md).
 
 ## Next steps
 
@@ -31480,7 +31488,7 @@ class ApiRouter extends Router {
 | `Route.domain('api.app.com', () { ... })` | match by `Host` |
 | `Route.resource('blogs', BlogController)` | `index`, `create`, `store`, `show`, `edit`, `update`, `destroy` |
 | `Route.health('/health')` | `200 {"status": "ok"}`, or `503` when a check fails. See [Health check](../digging-deeper/health-check.md). |
-| `Route.staticFiles('/', 'public')` | serve a folder (CSS, JS, images) when no route matches. `maxAge:` sets `Cache-Control` |
+| `Route.staticFiles('/', 'public')` | serve a folder (CSS, JS, images) when no route matches. `maxAge:` sets `Cache-Control`. `precompressed: true` sends the `.br` and `.gz` files of your build |
 | `Storage.route('files')` | serve a storage disk. Only signed URLs work, unless `signed: false` (`dox_storage`) |
 | `Route.enabledCors(() { ... })` / `Route.disabledCors(...)` | CORS for some routes |
 | `Route.websocket('echo', (WebSocket s, DoxRequest req) { ... })` | a raw WebSocket. For rooms and acks, use Socket.IO. |
@@ -32049,6 +32057,7 @@ You give `AppConfig` to `Dox().initialize()` in `lib/config/app.dart`. Each fiel
 | `computeWorkers` | `int` | `AppConfig.defaultComputeWorkers` (4) | How many worker isolates run `Dox().compute`, `Hash.makeAsync` and `Hash.verifyAsync`, in one pool for the process. It must be 1 or more. See [Heavy CPU work](../digging-deeper/isolate.md#heavy-cpu-work). |
 | `compress` | `bool` | `false` | gzip the responses, but not streamed responses. It costs CPU on each response, so let a proxy do it if you have one. |
 | `compressLevel` | `int` | `1` | The gzip level of `compress`, from 1 (fast) to 12 (small). The server does not start with any other level. See [gzip](../digging-deeper/performance.md#gzip). |
+| `fileThreads` | `int` | `4` | The most threads that read the files of one static folder from the disk, from 1 to 64. All files that controllers return count as one more folder. All isolates share these threads. Raise it for a fast disk that serves many files at once. |
 | `maxBodySize` | `int` | `10 * 1024 * 1024` (10 MB) | Biggest JSON or urlencoded body in bytes. Bigger gets `413`. |
 | `maxMultipartSize` | `int` | `100 * 1024 * 1024` (100 MB) | Biggest `multipart/form-data` body (file uploads) in bytes. Bigger gets `413`. |
 | `bodyTimeout` | `Duration` | `Duration(seconds: 120)` | A client that sends no body bytes for this long gets `408`. A slow but steady upload is fine. |
