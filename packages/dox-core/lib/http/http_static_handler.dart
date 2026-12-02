@@ -57,7 +57,8 @@ class StaticFolder {
   /// refused, so no file outside [root] and no hidden file is sent.
   /// The one dot name allowed is a `.well-known` folder at the top of
   /// [root] (ACME challenges, security.txt). Dot names inside it are
-  /// still refused.
+  /// still refused. On Windows, `~` (8.3 short names) and `:` (data
+  /// streams) are refused too.
   File? fileFor(List<String> segments) {
     if (segments.length <= prefix.length) return null;
     for (int i = 0; i < prefix.length; i++) {
@@ -71,7 +72,10 @@ class StaticFolder {
           s.startsWith('.') ||
           s.contains('/') ||
           s.contains('\\') ||
-          s.contains('\x00')) {
+          s.contains('\x00') ||
+          // Windows: `ENV~1` is the 8.3 short name of `.env`, and `a:b`
+          // names an alternate data stream
+          (Platform.isWindows && (s.contains('~') || s.contains(':')))) {
         return null;
       }
     }
