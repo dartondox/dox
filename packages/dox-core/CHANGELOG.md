@@ -1,3 +1,7 @@
+## Unreleased
+
+- Faster: a route with a `.` in a text part (for example the gRPC route `/pkg.Service/{method}`) now finds its params with no regex. A `.` in a route is a regex mark: it matches one character, but not a line end. The new match obeys the same rule, and a URL that it does not match goes to the regex. Thus the routes match the same URLs as before.
+
 ## 3.2.9
 
 - Security: on Windows, `Route.staticFiles` refuses a path segment with `~` or `:`. Before, `/ENV~1` (the 8.3 short name of `.env`) could send a dot file of the folder, and `a:b` could read an alternate data stream. Other systems do not change.

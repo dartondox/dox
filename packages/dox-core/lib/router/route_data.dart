@@ -160,6 +160,18 @@ class RouteData {
   /// [paramNames]. Null when it does not match. Only for a route with
   /// [hasSegments]: for other routes it gives null.
   List<String>? matchSegments(String path) {
+    List<String>? values = _matchParts(path);
+    if (values != null || !_dotted) return values;
+    // a `.` of the regex matches a `/` too, so a url that the parts miss
+    // may still match the regex. Rare: only a miss pays for it.
+    RegExpMatch? match = _pattern!.firstMatch(path);
+    if (match == null) return null;
+    return <String>[
+      for (int i = 1; i <= match.groupCount; i++) match.group(i) ?? '',
+    ];
+  }
+
+  List<String>? _matchParts(String path) {
     _compile();
     List<String?>? want = _segments;
     if (want == null || !path.startsWith('/')) return null;
@@ -177,7 +189,9 @@ class RouteData {
         if (end == at) return null; // a param is never empty
         values ??= List<String>.filled(_paramNames.length, '');
         values[count++] = path.substring(at, end);
-      } else if (end - at != text.length || !path.startsWith(text, at)) {
+      } else if (end - at != text.length ||
+          (!path.startsWith(text, at) &&
+              !(_dotted && _matchesDots(path, at, text)))) {
         return null;
       }
       at = end + 1;
@@ -190,6 +204,9 @@ class RouteData {
   /// the parts of the path for [matchSegments]: the text, or null for a
   /// param. Null when the route needs the regex.
   List<String?>? _segments;
+
+  /// true when a text part of [_segments] has a `.`, see [_matchesDots]
+  bool _dotted = false;
   List<String> _paramNames = const <String>[];
   String? _matchPrefix;
   String? _compiledFor;
@@ -258,7 +275,28 @@ class RouteData {
       String head = path.substring(0, first.start);
       if (head.length > 1 && !_regexMarks.hasMatch(head)) _matchPrefix = head;
     }
-    _segments = _pattern == null || wheres != null ? null : _segmentsOf(path);
+    List<String?>? segments = _segments = _pattern == null || wheres != null
+        ? null
+        : _segmentsOf(path);
+    _dotted = segments != null && segments.any(_hasDot);
+  }
+
+  static bool _hasDot(String? part) => part != null && part.contains('.');
+
+  /// A `.` in the route is regex: one char, but not a line end. It matches
+  /// like that here too, so a route like `/pkg.Service/{method}` needs no
+  /// regex and matches the same urls as before.
+  static bool _matchesDots(String path, int at, String text) {
+    for (int k = 0; k < text.length; k++) {
+      int want = text.codeUnitAt(k);
+      int got = path.codeUnitAt(at + k);
+      if (want == got) continue;
+      if (want != 0x2e) return false;
+      if (got == 0x0a || got == 0x0d || got == 0x2028 || got == 0x2029) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// the parts of [path] for [matchSegments], or null when a part is not
@@ -272,7 +310,8 @@ class RouteData {
         if (name.isEmpty || _regexMarks.hasMatch(name)) return null;
         segments.add(null);
       } else {
-        if (part.isEmpty || _regexMarks.hasMatch(part)) return null;
+        // a `.` is fine: [_matchesDots] matches it like the regex does
+        if (part.isEmpty || _textMarks.hasMatch(part)) return null;
         segments.add(part);
       }
     }
@@ -281,6 +320,9 @@ class RouteData {
 
   /// text that means more than itself in a regex, eg. `.`
   static final RegExp _regexMarks = RegExp(r'[\\^$.|?*+()\[\]{}]');
+
+  /// [_regexMarks] without `.`, for the text parts of [_segmentsOf]
+  static final RegExp _textMarks = RegExp(r'[\\^$|?*+()\[\]{}]');
 
   /// like [_paramPattern], with the regex of `Route.where` for the param
   String _wherePattern(Match match) {
