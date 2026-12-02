@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_core/http/http_cors_handler.dart';
 import 'package:dox_core/http/http_response_handler.dart';
 import 'package:dox_core/middleware/etag.dart';
+import 'package:dox_http_native/dox_http_native.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 
@@ -99,6 +101,42 @@ Future<bool> httpStaticHandler(
     if (!folder.servesHost(host)) continue;
     File? file = folder.fileFor(segments);
     if (file == null) continue;
+    if (req.response is NativeResponse) {
+      List<(String, String)> order = folder.precompressed
+          ? _packedOrder(req)
+          : const <(String, String)>[];
+      FutureOr<NativeFile?> opening;
+      NativeFile? opened;
+      try {
+        opening = NativeFile.open(
+          <String>[
+            file.path,
+            for ((String, String) one in order) '${file.path}${one.$2}',
+          ],
+          folder: folder.root,
+          request: req is NativeRequest ? req : null,
+        );
+        opened = opening is Future<NativeFile?> ? await opening : opening;
+      } on FileSystemException {
+        continue;
+      }
+      if (opened == null) continue;
+      String? coding;
+      for ((String, String) one in order) {
+        if (opened.path == '${file.path}${one.$2}') coding = one.$1;
+      }
+      _sendWith(
+        req,
+        file,
+        opened.length,
+        opened.modified,
+        folder,
+        coding == null ? null : File(opened.path),
+        coding,
+        opened,
+      );
+      return true;
+    }
 
     /// The disk calls here are the blocking ones, like in nginx. An
     /// async call of dart:io goes to another thread and back, and that
@@ -137,18 +175,21 @@ class _Packed {
 /// does not accept brotli or gzip, or no such file is next to [file].
 /// The coding with the higher `q` of `Accept-Encoding` wins, brotli when
 /// the two are equal (its files are smaller).
-_Packed? _packedFor(HttpRequest req, File file) {
+List<(String, String)> _packedOrder(HttpRequest req) {
   List<String>? accept = req.headers[HttpHeaders.acceptEncodingHeader];
-  if (accept == null) return null;
+  if (accept == null) return const <(String, String)>[];
   String header = accept.join(',');
   double br = acceptedQuality(header, 'br');
   double gzip = acceptedQuality(header, 'gzip');
-  List<(String, String)> order = <(String, String)>[
+  return <(String, String)>[
     if (br > 0 && br >= gzip) ('br', '.br'),
     if (gzip > 0) ('gzip', '.gz'),
     if (br > 0 && br < gzip) ('br', '.br'),
   ];
-  for ((String, String) one in order) {
+}
+
+_Packed? _packedFor(HttpRequest req, File file) {
+  for ((String, String) one in _packedOrder(req)) {
     File packed = File('${file.path}${one.$2}');
     FileStat stat = packed.statSync();
     if (stat.type != FileSystemEntityType.file) continue;
@@ -204,9 +245,31 @@ void _send(
   StaticFolder folder,
   _Packed? packed,
 ) {
+  if (packed != null) stat = packed.stat;
+  _sendWith(
+    req,
+    file,
+    stat.size,
+    stat.modified,
+    folder,
+    packed?.file,
+    packed?.coding,
+    null,
+  );
+}
+
+void _sendWith(
+  HttpRequest req,
+  File file,
+  int size,
+  DateTime changed,
+  StaticFolder folder,
+  File? packedFile,
+  String? coding,
+  NativeFile? opened,
+) {
   HttpResponse res = req.response;
   Duration? maxAge = folder.maxAge;
-  if (packed != null) stat = packed.stat;
 
   /// the global CORS config, so fonts and `crossorigin` scripts load
   /// from another origin
@@ -214,16 +277,16 @@ void _send(
 
   /// HTTP dates have whole seconds
   DateTime modified = DateTime.fromMillisecondsSinceEpoch(
-    stat.modified.millisecondsSinceEpoch ~/ 1000 * 1000,
+    changed.millisecondsSinceEpoch ~/ 1000 * 1000,
     isUtc: true,
   );
   res.headers.set(HttpHeaders.lastModifiedHeader, HttpDate.format(modified));
 
   /// a weak ETag from the size and the change time, like nginx
   String etag =
-      'W/"${stat.size.toRadixString(16)}-'
-      '${stat.modified.millisecondsSinceEpoch.toRadixString(16)}'
-      '${packed == null ? '' : '-${packed.coding}'}"';
+      'W/"${size.toRadixString(16)}-'
+      '${changed.millisecondsSinceEpoch.toRadixString(16)}'
+      '${coding == null ? '' : '-$coding'}"';
   res.headers.set(HttpHeaders.etagHeader, etag);
 
   /// a shared cache must not give a compressed file to a client that
@@ -246,15 +309,16 @@ void _send(
   );
   if (_notModified(req, etag, modified)) {
     res.statusCode = HttpStatus.notModified;
+    opened?.close();
     endResponse(res);
     return;
   }
 
   /// after the 304: an answer with no body has no content coding
-  if (packed != null) {
-    res.headers.set(HttpHeaders.contentEncodingHeader, packed.coding);
+  if (coding != null) {
+    res.headers.set(HttpHeaders.contentEncodingHeader, coding);
   }
-  sendStaticFile(req, packed?.file ?? file, stat.size);
+  sendStaticFile(req, packedFile ?? file, size, opened);
 }
 
 /// true when the client already has this version. `If-None-Match` wins

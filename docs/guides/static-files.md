@@ -173,7 +173,7 @@ content-type: text/javascript
 
 ## In production
 
-Put a [proxy](../digging-deeper/deployment.md#https-put-a-proxy-in-front) in front of Dox, and let it do gzip. For a big site, serve `public` from the proxy or a CDN.
+Put a [proxy](../digging-deeper/deployment.md#https-put-a-proxy-in-front) in front of Dox, and let it do gzip. For a big site, serve `public` from the proxy or a CDN. To read more files from the disk at once, raise [`fileThreads`](../reference/app-config.md).
 
 ## Next steps
 

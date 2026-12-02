@@ -156,6 +156,7 @@ class DoxServer {
     );
     server.autoCompress = config.compress;
     server.compressLevel = config.compressLevel;
+    NativeFile.threads = config.fileThreads;
 
     /// `X-XSS-Protection: 1; mode=block` (the default of dart:io) turns
     /// on an old browser filter that can make holes. OWASP says send 0.

@@ -199,6 +199,13 @@ class AppConfig {
   /// are slow and use 9 MB of memory each.
   final int compressLevel;
 
+  /// Most threads that read the files of one folder of
+  /// `Route.staticFiles`, from 1 to 64. All files that controllers return
+  /// are one folder more. The threads start with the first file that the
+  /// OS does not have in memory, and all isolates share them. More threads
+  /// help a disk that is fast with many reads at once. Native server only.
+  final int fileThreads;
+
   /// On SIGTERM or SIGINT the server stops taking new connections, and
   /// waits this long for open requests to finish. Then it closes the rest,
   /// runs `shutdown()` of every provider and exits. Default 8 seconds. Keep it
@@ -295,6 +302,7 @@ class AppConfig {
     this.trustedProxies = const <String>[],
     this.compress = false,
     this.compressLevel = 1,
+    this.fileThreads = 4,
     this.shutdownTimeout = const Duration(seconds: 8),
     this.webSocketAllowedOrigins,
     this.flags = const CoreFlags(),

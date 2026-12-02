@@ -39,6 +39,14 @@ void main() {
     Directory certs = Directory.systemTemp.createTempSync('dox_core_groups_');
     String? noCertificate =
         makeCertificate(certs, 1) ?? makeCertificate(certs, 2);
+    // files for the file pool test: 3 MB is more than one read
+    Directory files = Directory('${certs.path}/files')..createSync();
+    String big = List<String>.generate(
+      300000,
+      (int i) => '${i % 10}' * 10,
+    ).join();
+    File('${files.path}/big.bin').writeAsStringSync(big);
+    File('${files.path}/small.txt').writeAsStringSync('small file');
     StringBuffer out = StringBuffer();
     Completer<void> probed = Completer<void>();
 
@@ -59,6 +67,7 @@ void main() {
           'GROUPS_EXTRA': '$extra',
           if (noCertificate == null) 'GROUPS_TLS': '$secure',
           'GROUPS_CERTS': certs.path,
+          'GROUPS_FILES': files.path,
           'GROUPS_ISOLATES': '3',
           'GROUPS_KEY': testAppKey,
         },
@@ -143,6 +152,28 @@ void main() {
         expect(ids.length, greaterThan(1), reason: 'served by $ids');
       } else {
         expect(ids, isNotEmpty);
+      }
+    });
+
+    test('all groups send files through the one file pool', () async {
+      // at the same time, on new connections: the kernel spreads them
+      // over the groups (Linux)
+      List<(int, String, Cookie?)> got = await Future.wait(
+        <Future<(int, String, Cookie?)>>[
+          for (int i = 0; i < 10; i++) ...<Future<(int, String, Cookie?)>>[
+            get(port, '/files/big.bin'),
+            get(port, '/files/small.txt'),
+            get(port, '/download'),
+          ],
+        ],
+      );
+      for (int i = 0; i < got.length; i += 3) {
+        expect(got[i].$1, 200);
+        expect(got[i].$2, big);
+        expect(got[i + 1].$1, 200);
+        expect(got[i + 1].$2, 'small file');
+        expect(got[i + 2].$1, 200);
+        expect(got[i + 2].$2, big);
       }
     });
 

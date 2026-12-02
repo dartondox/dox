@@ -22,6 +22,7 @@ You give `AppConfig` to `Dox().initialize()` in `lib/config/app.dart`. Each fiel
 | `computeWorkers` | `int` | `AppConfig.defaultComputeWorkers` (4) | How many worker isolates run `Dox().compute`, `Hash.makeAsync` and `Hash.verifyAsync`, in one pool for the process. It must be 1 or more. See [Heavy CPU work](../digging-deeper/isolate.md#heavy-cpu-work). |
 | `compress` | `bool` | `false` | gzip the responses, but not streamed responses. It costs CPU on each response, so let a proxy do it if you have one. |
 | `compressLevel` | `int` | `1` | The gzip level of `compress`, from 1 (fast) to 12 (small). The server does not start with any other level. See [gzip](../digging-deeper/performance.md#gzip). |
+| `fileThreads` | `int` | `4` | The most threads that read the files of one static folder from the disk, from 1 to 64. All files that controllers return count as one more folder. All isolates share these threads. Raise it for a fast disk that serves many files at once. |
 | `maxBodySize` | `int` | `10 * 1024 * 1024` (10 MB) | Biggest JSON or urlencoded body in bytes. Bigger gets `413`. |
 | `maxMultipartSize` | `int` | `100 * 1024 * 1024` (100 MB) | Biggest `multipart/form-data` body (file uploads) in bytes. Bigger gets `413`. |
 | `bodyTimeout` | `Duration` | `Duration(seconds: 120)` | A client that sends no body bytes for this long gets `408`. A slow but steady upload is fine. |

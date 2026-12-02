@@ -9,7 +9,8 @@ import 'package:dox_core/session/session_memory_store.dart';
 
 /// An app that runs with `CoreFlags.isolateGroups` for the test of the
 /// isolate groups. The settings are in the environment (GROUPS_PORT,
-/// GROUPS_ISOLATES, GROUPS_KEY, GROUPS_EXTRA, GROUPS_TLS and GROUPS_CERTS),
+/// GROUPS_ISOLATES, GROUPS_KEY, GROUPS_EXTRA, GROUPS_TLS, GROUPS_CERTS and
+/// GROUPS_FILES),
 /// because the isolates do not get the arguments.
 ///
 /// The primary isolate prints what it sees from the other isolates:
@@ -86,6 +87,11 @@ class GroupsRouter extends Router {
       return 'ok';
     });
     Route.get('/name', (DoxRequest req) => Isolate.current.debugName ?? '');
+    // the files of all groups use one file pool of the process
+    if (Platform.environment['GROUPS_FILES'] case String files) {
+      Route.staticFiles('files', files);
+      Route.get('/download', (DoxRequest req) => File('$files/big.bin'));
+    }
     Route.get('/limited', <dynamic>[
       RateLimit(max: 5, per: const Duration(minutes: 5)),
       (DoxRequest req) => 'ok',
