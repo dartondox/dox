@@ -6,7 +6,8 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/json.dart' show giveBackJsonBytes, jsonBytesView;
-import 'package:dox_http_native/dox_http_native.dart' show NativeResponse;
+import 'package:dox_http_native/dox_http_native.dart'
+    show NativeFile, NativeRequest, NativeResponse;
 
 dynamic httpResponseHandler(dynamic payload, HttpRequest request) {
   /// Websocket handler will return websocket payload
@@ -364,17 +365,56 @@ bool _ifRangeMatches(HttpRequest request, HttpResponse res) {
 
 final RegExp _rangePattern = RegExp(r'^bytes=(\d*)-(\d*)$');
 
+/// Sends [file], a file of `Route.staticFiles` with [length] bytes (from
+/// its `stat`), like a `File` that a controller returns. It does not ask
+/// the disk for the size again.
+void sendStaticFile(
+  HttpRequest request,
+  File file,
+  int length, [
+  NativeFile? opened,
+]) {
+  request.response.headers.set(_noSniffHeader, 'nosniff');
+  _pipe(request, _sendFile(file, request, length, opened));
+}
+
 /// stream a file. supports a single `Range: bytes=a-b`
 /// so video players and download managers can seek and resume.
-Future<void> _sendFile(File file, HttpRequest request) async {
+/// [known] is the size of the file when the caller has it.
+Future<void> _sendFile(
+  File file,
+  HttpRequest request, [
+  int? known,
+  NativeFile? opened,
+]) async {
   HttpResponse res = request.response;
-  if (!await file.exists()) {
+  bool ours = known == null;
+  if (ours && res is NativeResponse) {
+    /// a file that is there but can not be read: 500 and a report
+    try {
+      opened = await NativeFile.open(<String>[
+        file.absolute.path,
+      ], request: request is NativeRequest ? request : null);
+    } on FileSystemException {
+      res.statusCode = HttpStatus.internalServerError;
+      rethrow;
+    }
+    if (opened == null) {
+      res.statusCode = HttpStatus.notFound;
+      res.headers.contentType = ContentType.text;
+      res.write('file not found');
+      return;
+    }
+    known = opened.length;
+  }
+  if (known == null && !await file.exists()) {
     res.statusCode = HttpStatus.notFound;
     res.headers.contentType = ContentType.text;
     res.write('file not found');
     return;
   }
-  int length = await file.length();
+  int length = known ?? await file.length();
+
   int start = 0;
   int end = length - 1;
   res.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
@@ -405,6 +445,7 @@ Future<void> _sendFile(File file, HttpRequest request) async {
       res.statusCode = HttpStatus.requestedRangeNotSatisfiable;
       res.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$length');
       res.contentLength = 0;
+      opened?.close();
       return;
     }
     res.statusCode = HttpStatus.partialContent;
@@ -415,6 +456,26 @@ Future<void> _sendFile(File file, HttpRequest request) async {
   }
 
   res.contentLength = end - start + 1;
+  if (res is NativeResponse) {
+    /// the native server reads the file itself, and only as fast as the
+    /// client takes it: no file byte comes through Dart
+    try {
+      if (opened != null) {
+        await res.addOpened(opened, start: start, length: end - start + 1);
+      } else {
+        await res.addFile(file.path, start: start, length: end - start + 1);
+      }
+    } on HttpException {
+      /// the client left before the end: nobody gets this answer
+    } on FileSystemException {
+      /// The file went away or got shorter after the checks. The native
+      /// server answered 404, or cut the answer. For a static file this
+      /// is a deploy that replaces files: not reported. For a file of a
+      /// controller it is reported.
+      if (ours) rethrow;
+    }
+    return;
+  }
   await res.addStream(file.openRead(start, end + 1));
 }
 

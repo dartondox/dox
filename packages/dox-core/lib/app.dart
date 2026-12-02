@@ -217,6 +217,9 @@ class Dox {
       'compressLevel',
     );
 
+    /// the same for the threads of the file pool
+    RangeError.checkValueInInterval(config.fileThreads, 1, 64, 'fileThreads');
+
     /// Windows has no SO_REUSEPORT: one isolate owns the native listener.
     if (Platform.isWindows && isolatesToSpawn > 1) {
       Logger.info(

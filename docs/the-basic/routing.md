@@ -461,6 +461,14 @@ Let the browser keep files that never change, with `maxAge`:
 Route.staticFiles('build', 'public/build', maxAge: Duration(days: 365));
 ```
 
+Send files that your build already compressed, with `precompressed`:
+
+```dart
+Route.staticFiles('build', 'public/build', precompressed: true);
+```
+
+For a request for `app.js`, Dox then looks for `app.js.br` (brotli) and `app.js.gz` (gzip) in the same folder. If the browser accepts one of these codings, Dox sends that file, and not `app.js`. The response is smaller, and the server does no compression work. Dox does not make these files. Your build tool makes them (for Vite, a compression plugin). A file with no `.br` or `.gz` file is sent as it is.
+
 No middleware runs for a file, so a login check does not protect this folder.
 
 !!! warning

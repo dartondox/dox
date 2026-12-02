@@ -1,19 +1,26 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_core/http/http_cors_handler.dart';
 import 'package:dox_core/http/http_response_handler.dart';
 import 'package:dox_core/middleware/etag.dart';
+import 'package:dox_http_native/dox_http_native.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 
 /// A folder of files served under a path prefix, see `Route.staticFiles`.
 class StaticFolder {
-  StaticFolder(String prefix, String folder, {this.maxAge, String? domain})
-    : domain = domain?.toLowerCase(),
-      prefix = Uri(path: prefix).pathSegments
-          .where((String s) => s.isNotEmpty)
-          .toList(),
-      root = p.normalize(p.absolute(folder));
+  StaticFolder(
+    String prefix,
+    String folder, {
+    this.maxAge,
+    String? domain,
+    this.precompressed = false,
+  }) : domain = domain?.toLowerCase(),
+       prefix = Uri(path: prefix).pathSegments
+           .where((String s) => s.isNotEmpty)
+           .toList(),
+       root = p.normalize(p.absolute(folder));
 
   /// the prefix as path segments: `/assets/` gives `['assets']`
   final List<String> prefix;
@@ -26,6 +33,10 @@ class StaticFolder {
 
   /// the host of `Route.domain` (lower case), or null for every host
   final String? domain;
+
+  /// true: when the client accepts it, send `name.br` or `name.gz` that
+  /// is next to the file, and not the file
+  final bool precompressed;
 
   /// true when the folder serves [host] (the `Host` header). The domain
   /// may have a port (`localhost:3000`) or not, like a domain route.
@@ -90,26 +101,175 @@ Future<bool> httpStaticHandler(
     if (!folder.servesHost(host)) continue;
     File? file = folder.fileFor(segments);
     if (file == null) continue;
-    FileStat stat = await file.stat();
+    if (req.response is NativeResponse) {
+      List<(String, String)> order = folder.precompressed
+          ? _packedOrder(req)
+          : const <(String, String)>[];
+      FutureOr<NativeFile?> opening;
+      NativeFile? opened;
+      try {
+        opening = NativeFile.open(
+          <String>[
+            file.path,
+            for ((String, String) one in order) '${file.path}${one.$2}',
+          ],
+          folder: folder.root,
+          request: req is NativeRequest ? req : null,
+        );
+        opened = opening is Future<NativeFile?> ? await opening : opening;
+      } on FileSystemException {
+        continue;
+      }
+      if (opened == null) continue;
+      String? coding;
+      for ((String, String) one in order) {
+        if (opened.path == '${file.path}${one.$2}') coding = one.$1;
+      }
+      _sendWith(
+        req,
+        file,
+        opened.length,
+        opened.modified,
+        folder,
+        coding == null ? null : File(opened.path),
+        coding,
+        opened,
+      );
+      return true;
+    }
+
+    /// The disk calls here are the blocking ones, like in nginx. An
+    /// async call of dart:io goes to another thread and back, and that
+    /// costs about ten times the call itself: three of them were most of
+    /// the time of a small file.
+    FileStat stat = file.statSync();
     if (stat.type != FileSystemEntityType.file) continue;
 
     /// a file that can not be read (no permission, just deleted) is a
     /// 404, not a 200 with an empty body that a cache could keep
     try {
-      await (await file.open()).close();
+      file.openSync().closeSync();
     } on FileSystemException {
       continue;
     }
-    _send(req, file, stat, folder.maxAge);
+    _Packed? packed = folder.precompressed ? _packedFor(req, file) : null;
+    _send(req, file, stat, folder, packed);
     return true;
   }
   return false;
 }
 
+/// A file that holds [file] already compressed: `name.br` (brotli) or
+/// `name.gz` (gzip), with its content coding.
+class _Packed {
+  const _Packed(this.file, this.stat, this.coding);
+
+  final File file;
+  final FileStat stat;
+
+  /// `br` or `gzip`, the value of `Content-Encoding`
+  final String coding;
+}
+
+/// The compressed file to send in place of [file], or null: the client
+/// does not accept brotli or gzip, or no such file is next to [file].
+/// The coding with the higher `q` of `Accept-Encoding` wins, brotli when
+/// the two are equal (its files are smaller).
+List<(String, String)> _packedOrder(HttpRequest req) {
+  List<String>? accept = req.headers[HttpHeaders.acceptEncodingHeader];
+  if (accept == null) return const <(String, String)>[];
+  String header = accept.join(',');
+  double br = acceptedQuality(header, 'br');
+  double gzip = acceptedQuality(header, 'gzip');
+  return <(String, String)>[
+    if (br > 0 && br >= gzip) ('br', '.br'),
+    if (gzip > 0) ('gzip', '.gz'),
+    if (br > 0 && br < gzip) ('br', '.br'),
+  ];
+}
+
+_Packed? _packedFor(HttpRequest req, File file) {
+  for ((String, String) one in _packedOrder(req)) {
+    File packed = File('${file.path}${one.$2}');
+    FileStat stat = packed.statSync();
+    if (stat.type != FileSystemEntityType.file) continue;
+
+    /// a compressed file that can not be read: the next coding, or the
+    /// file itself. Else the client would get a 404 for a file that is
+    /// there.
+    try {
+      packed.openSync().closeSync();
+    } on FileSystemException {
+      continue;
+    }
+    return _Packed(packed, stat, one.$1);
+  }
+  return null;
+}
+
+/// The `q` of [coding] (lower case) in the `Accept-Encoding` value
+/// [header]: 0 when the client does not accept it. A coding that is not
+/// in the list gets the `q` of `*`, or 0 with no `*` (RFC 9110).
+double acceptedQuality(String header, String coding) {
+  double? any;
+  for (String part in header.split(',')) {
+    List<String> fields = part.split(';');
+    String name = fields.first.trim().toLowerCase();
+
+    /// `x-gzip` is the same coding as `gzip` (RFC 9110)
+    if (name == 'x-gzip') name = 'gzip';
+    if (name != coding && name != '*') continue;
+    double q = 1;
+    for (int i = 1; i < fields.length; i++) {
+      String field = fields[i].trim().toLowerCase();
+      if (field.startsWith('q=')) {
+        /// a `q` that is not a number from 0 to 1 means "not accepted"
+        double? given = double.tryParse(field.substring(2).trim());
+        q = given != null && given >= 0 && given <= 1 ? given : 0;
+      }
+    }
+    if (name == coding) return q;
+    any = q;
+  }
+  return any ?? 0;
+}
+
 /// CORS, `ETag`, `Last-Modified` and `Cache-Control`, then 304 when
 /// the client has this version, else the file (with Range support).
-void _send(HttpRequest req, File file, FileStat stat, Duration? maxAge) {
+/// With [packed], the body is that compressed file: its size and change
+/// time make the `ETag` and `Last-Modified`.
+void _send(
+  HttpRequest req,
+  File file,
+  FileStat stat,
+  StaticFolder folder,
+  _Packed? packed,
+) {
+  if (packed != null) stat = packed.stat;
+  _sendWith(
+    req,
+    file,
+    stat.size,
+    stat.modified,
+    folder,
+    packed?.file,
+    packed?.coding,
+    null,
+  );
+}
+
+void _sendWith(
+  HttpRequest req,
+  File file,
+  int size,
+  DateTime changed,
+  StaticFolder folder,
+  File? packedFile,
+  String? coding,
+  NativeFile? opened,
+) {
   HttpResponse res = req.response;
+  Duration? maxAge = folder.maxAge;
 
   /// the global CORS config, so fonts and `crossorigin` scripts load
   /// from another origin
@@ -117,16 +277,24 @@ void _send(HttpRequest req, File file, FileStat stat, Duration? maxAge) {
 
   /// HTTP dates have whole seconds
   DateTime modified = DateTime.fromMillisecondsSinceEpoch(
-    stat.modified.millisecondsSinceEpoch ~/ 1000 * 1000,
+    changed.millisecondsSinceEpoch ~/ 1000 * 1000,
     isUtc: true,
   );
   res.headers.set(HttpHeaders.lastModifiedHeader, HttpDate.format(modified));
 
   /// a weak ETag from the size and the change time, like nginx
   String etag =
-      'W/"${stat.size.toRadixString(16)}-'
-      '${stat.modified.millisecondsSinceEpoch.toRadixString(16)}"';
+      'W/"${size.toRadixString(16)}-'
+      '${changed.millisecondsSinceEpoch.toRadixString(16)}'
+      '${coding == null ? '' : '-$coding'}"';
   res.headers.set(HttpHeaders.etagHeader, etag);
+
+  /// a shared cache must not give a compressed file to a client that
+  /// can not read it, so every file of the folder says it
+  if (folder.precompressed) {
+    res.headers.add(HttpHeaders.varyHeader, 'Accept-Encoding');
+  }
+
   if (maxAge != null) {
     res.headers.set(
       HttpHeaders.cacheControlHeader,
@@ -141,10 +309,16 @@ void _send(HttpRequest req, File file, FileStat stat, Duration? maxAge) {
   );
   if (_notModified(req, etag, modified)) {
     res.statusCode = HttpStatus.notModified;
+    opened?.close();
     endResponse(res);
     return;
   }
-  responseDataHandler(file, req);
+
+  /// after the 304: an answer with no body has no content coding
+  if (coding != null) {
+    res.headers.set(HttpHeaders.contentEncodingHeader, coding);
+  }
+  sendStaticFile(req, packedFile ?? file, size, opened);
 }
 
 /// true when the client already has this version. `If-None-Match` wins
