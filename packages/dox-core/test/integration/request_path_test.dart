@@ -135,7 +135,7 @@ void main() {
       expect(route('/users').hasSegments, isFalse);
       expect(route('/tags/{tag?}').hasSegments, isFalse);
       expect(route('/files/{path*}').hasSegments, isFalse);
-      expect(route('/a.b/{id}').hasSegments, isFalse);
+      expect(route('/a.b/{id}').hasSegments, isTrue);
       expect(route('/v{id}/x').hasSegments, isFalse);
       expect(route('/{a}{b}').hasSegments, isFalse);
       expect(route('/users/{id}/').hasSegments, isFalse);
@@ -155,6 +155,8 @@ void main() {
         '/a/{b}/c/{d}',
         '/api/v1/users/{user}/posts/{post}',
         '/{a}/{b}/{c}',
+        '/pkg.Service/{method}',
+        '/a.b/{id}/c.d',
       ];
       List<String> urls = <String>[
         '/',
@@ -187,6 +189,17 @@ void main() {
         '/1/2/3',
         '/1/2',
         '/é/about',
+        '/pkg.Service/Get',
+        '/pkgXService/Get',
+        '/pkg\nService/Get',
+        '/pkg\rService/Get',
+        '/pkg\u2028Service/Get',
+        '/pkg.Service/',
+        '/pkg.Servic/Get',
+        '/a.b/1/c.d',
+        '/a/b/1/c.d',
+        '/a-b/1/cxd',
+        '/a.b/1/c..d',
       ];
       for (String path in paths) {
         RouteData route = RouteData(
