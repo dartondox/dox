@@ -249,13 +249,41 @@ jobs:
         env:
           TEMPLATE_VERSION: v3.x
 
+  # The Autobahn WebSocket test suite against a Dox app with an echo
+  # route (ci/autobahn.sh). dox_http_native comes from its clone, like in
+  # the template job, so a native WebSocket change is tested here too.
+  autobahn:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ci/clone-siblings.sh && ci/use-siblings.sh
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+          restore-keys: pub-${{ runner.os }}-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: github.ref_type != 'tag'
+        with:
+          workspaces: |
+            ../dox-http-native/native -> target
+            ../dox-http-native/packages/dox-http-native/native -> target
+      - run: ci/use-siblings.sh build
+      - run: ci/pub-get-retry.sh
+      - run: ci/autobahn.sh
+
   # The required check on main is named "test". This job keeps that name
   # and fails when any job above fails or is cancelled. Skipped jobs pass.
   # The `examples` matrix counts as one job here: its result is `failure`
   # or `cancelled` when any entry is, and `skipped` when none is picked.
   test:
     if: always()
-    needs: [changes, lint, unit, examples, template]
+    needs: [changes, lint, unit, examples, template, autobahn]
     runs-on: ubuntu-latest
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
