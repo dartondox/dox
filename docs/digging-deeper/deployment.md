@@ -357,8 +357,8 @@ server {
   ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
   ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
 
-  # match maxMultipartSize in AppConfig
-  client_max_body_size 100m;
+  # a small limit for all routes. Only the upload routes get a big one.
+  client_max_body_size 10m;
 
   gzip on;
   gzip_types application/json text/plain text/css application/javascript;
@@ -376,6 +376,18 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
 
+  }
+
+  # upload routes: match maxMultipartSize in AppConfig
+  location /upload/ {
+    proxy_pass http://dox;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    client_max_body_size 100m;
     # stream uploads to Dox, do not buffer them in nginx first
     proxy_request_buffering off;
   }
@@ -387,6 +399,8 @@ server {
   return 301 https://$host$request_uri;
 }
 ```
+
+Do not put `proxy_request_buffering off` and a big `client_max_body_size` on `location /`. Then any client can stream a big, slow body to any path through nginx. Keep a small limit on `/`, and set the big limit only on the locations of your upload routes. Change `/upload/` to the paths of your app. The native server reads a body of more than 64 KB only when the route reads it (see [Native server](native-server.md#big-request-bodies)).
 
 ### HTTP/2 and gRPC
 

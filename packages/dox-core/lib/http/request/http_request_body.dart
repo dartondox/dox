@@ -138,9 +138,10 @@ class HttpBody {
   }
 
   /// The body, when it can be made with no wait: a JSON or urlencoded body
-  /// on the native server (it holds the whole body already), or a body
-  /// type that Dox does not read. null when it needs [read] (dart:io, or
-  /// multipart). Throws 413 like [read].
+  /// on the native server (it holds the whole body already, up to 64 KiB),
+  /// or a body type that Dox does not read. null when it needs [read]
+  /// (dart:io, a bigger body that streams, or multipart). Throws 413 like
+  /// [read].
   static RequestBody? readNow(HttpRequest request, ContentType contentType) {
     bool json = HttpBody.isJson(contentType);
     bool urlEncoded = !json && HttpBody.isUrlEncoded(contentType);
@@ -148,7 +149,7 @@ class HttpBody {
       if (HttpBody.isFormData(contentType)) return null;
       return RequestBody(<String, dynamic>{}, kind: BodyKind.other);
     }
-    if (request is! NativeRequest) return null;
+    if (request is! NativeRequest || request.isStreamed) return null;
     int max = Dox().config.maxBodySize;
     _checkContentLength(request, max);
     Uint8List bytes = request.body;
@@ -187,7 +188,8 @@ class HttpBody {
     _checkContentLength(request, max);
 
     /// the native server already holds the whole body. no stream needed.
-    if (request is NativeRequest) {
+    /// a big body streams: it is read like on dart:io.
+    if (request is NativeRequest && !request.isStreamed) {
       if (request.body.length > max) throw PayloadTooLargeException();
       return request.body;
     }
@@ -200,12 +202,20 @@ class HttpBody {
 
   /// pass the body through, but throw 413 once it passes [max] bytes.
   /// this catches clients that lie about or skip Content-Length.
+  ///
+  /// A body that stops part way (the client went away, or the native
+  /// server already answered 413 or 408 for it) is a 400: the client's
+  /// fault, so it is not reported as an app error.
   static Stream<List<int>> limit(Stream<List<int>> body, int max) async* {
     int total = 0;
-    await for (List<int> chunk in body) {
-      total += chunk.length;
-      if (total > max) throw PayloadTooLargeException();
-      yield chunk;
+    try {
+      await for (List<int> chunk in body) {
+        total += chunk.length;
+        if (total > max) throw PayloadTooLargeException();
+        yield chunk;
+      }
+    } on HttpException {
+      throw BadRequestException(message: 'The request body did not come whole');
     }
   }
 

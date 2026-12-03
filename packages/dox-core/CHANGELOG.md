@@ -1,3 +1,9 @@
+## Unreleased
+
+- Security: Dox now starts the native server with `streamBodies: true`. Thus a request body of more than 64 KiB streams, and the route runs before the server reads the body. Before, the server kept the full body in memory before routing (up to `maxMultipartSize` for a multipart body to any path). Dox reads a streamed body from the stream. `NativeRequest.body` is empty for such a body. Now a JSON, urlencoded or multipart body of any size gives the same input as before. `maxBodySize` and `maxMultipartSize` give 413 as before. This needs the `streamBodies` bind option, which comes in the next dox_http_native release. Increase the dox_http_native constraint at release.
+- Fixed: a request body that stops part way (the client went away, or the native server already answered 413 or 408) now gives a 400 `BadRequestException`. Before, it was an `HttpException`, which the exception handler reported as an app error.
+- Docs: the nginx example in Deployment no longer sets `proxy_request_buffering off` and `client_max_body_size 100m` on `location /`. It keeps a small limit on `/` and a big limit only on an upload location.
+
 ## 3.2.10
 
 - Faster: a route with a `.` in a text part (for example the gRPC route `/pkg.Service/{method}`) now finds its params with no regex. A `.` in a route is a regex mark: it matches one character, but not a line end. The new match obeys the same rule, and a URL that it does not match goes to the regex. Thus the routes match the same URLs as before.
