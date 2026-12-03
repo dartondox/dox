@@ -65,14 +65,45 @@ StorageConfig storageConfig = StorageConfig(
 );
 ```
 
-| Driver | Use for | Options |
-| --- | --- | --- |
-| `local` | a folder on the server | `root` (default `storage`), `url`, `app_key` (default: your APP_KEY), `visibility`, `atomic_writes`, `permissions` |
-| `s3` | AWS S3, Cloudflare R2, MinIO, DigitalOcean Spaces, GCS | `bucket`, `region`, `key`, `secret`, `token`, `endpoint`, `path_style` (MinIO), `url` (CDN), `visibility`, `acl`, `batch_delete`, `unsigned_payload` |
-| `azure` | Azure Blob Storage, Azurite | `account`, `key`, `container`, `endpoint` (Azurite), `url` (CDN) |
-| `memory` | tests | none |
+| Driver | Use for |
+| --- | --- |
+| local | a folder on the server |
+| s3 | AWS S3, Cloudflare R2, MinIO, DigitalOcean Spaces, GCS |
+| azure | Azure Blob Storage, Azurite |
+| memory | tests |
 
 Signed upload URLs work only on S3 and Azure.
+
+### Disk options
+
+`StorageConfig` takes `defaultDisk` (default local) and `disks`. Each disk is a map with these keys:
+
+| Driver | Option | Default | What it does |
+| --- | --- | --- | --- |
+| all | `driver` | required | local, s3, azure or memory |
+| local | `root` | `storage` | the folder of the files |
+| local | `url` | none | the base of the public URLs, like `https://app.test/files` |
+| local | `app_key` | your `APP_KEY` | the key that signs the URLs |
+| local | `visibility` | public | public or private |
+| local | `atomic_writes` | false | see [Atomic writes](#atomic-writes) |
+| local | `permissions` | off | see [Visibility on a local disk](#visibility-on-a-local-disk) |
+| s3 | `bucket` | required | the bucket name |
+| s3 | `region` | `us-east-1` | the region |
+| s3 | `key` | required | the access key id |
+| s3 | `secret` | required | the secret access key |
+| s3 | `token` | none | the session token |
+| s3 | `endpoint` | none | a custom endpoint, for R2, MinIO or Spaces |
+| s3 | `path_style` | false | use path style URLs, for MinIO |
+| s3 | `url` | none | the base of the public URLs, like a CDN |
+| s3 | `visibility` | private | public or private |
+| s3 | `acl` | true | false when the service has no ACLs |
+| s3 | `batch_delete` | true | false when the service has no batch delete |
+| s3 | `unsigned_payload` | false | see [S3](#s3) |
+| azure | `account` | required | the name of the storage account |
+| azure | `key` | required | the account key, in base64 |
+| azure | `container` | required | the blob container. It must exist |
+| azure | `endpoint` | none | the URL of the blob service, for [Azurite](#azurite) |
+| azure | `url` | none | the base of the public URLs, like a CDN |
 
 The provider in `lib/providers/` sets up these disks in every isolate:
 

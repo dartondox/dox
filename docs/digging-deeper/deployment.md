@@ -357,8 +357,8 @@ server {
   ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
   ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
 
-  # match maxMultipartSize in AppConfig
-  client_max_body_size 100m;
+  # a small limit for all routes. Only the upload routes get a big one.
+  client_max_body_size 10m;
 
   gzip on;
   gzip_types application/json text/plain text/css application/javascript;
@@ -376,6 +376,18 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
 
+  }
+
+  # upload routes: match maxMultipartSize in AppConfig
+  location /upload/ {
+    proxy_pass http://dox;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    client_max_body_size 100m;
     # stream uploads to Dox, do not buffer them in nginx first
     proxy_request_buffering off;
   }

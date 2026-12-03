@@ -48,7 +48,23 @@ class FormDataVisitor {
   /// the multipart boundary. read from the request when null.
   final String? boundary;
 
-  FormDataVisitor(this.request, this.body, {this.boundary});
+  /// the most bytes of all text fields and in-memory files of one body
+  /// together. The size limit of the body (eg. `maxMultipartSize`) counts
+  /// the bytes on disk too, so without this one a body of many small parts
+  /// could hold all of them in memory before the app checks the request.
+  /// A file that does not fit goes to a temp file. A text field that does
+  /// not fit gets 413.
+  final int memoryLimit;
+
+  /// bytes of this body in memory so far (see [memoryLimit])
+  int _inMemory = 0;
+
+  FormDataVisitor(
+    this.request,
+    this.body, {
+    this.boundary,
+    this.memoryLimit = 10 * 1024 * 1024,
+  });
 
   /// read the parts one by one. a part must be fully read before the
   /// next one arrives, so the whole body is never held in memory.
@@ -123,7 +139,7 @@ class FormDataVisitor {
       if (inputName != null) {
         Object value;
         if (data['filename'] == null || data['filename']!.isEmpty) {
-          value = await _utf8.bind(_guard(formItem)).join();
+          value = await _readText(formItem);
         } else {
           value = await _readFile(
             formItem,
@@ -139,8 +155,20 @@ class FormDataVisitor {
     }
   }
 
+  /// a text field, counted in [memoryLimit]
+  Future<String> _readText(MimeMultipart part) async {
+    BytesBuilder buffer = BytesBuilder(copy: false);
+    await for (List<int> chunk in _guard(part)) {
+      _inMemory += chunk.length;
+      if (_inMemory > memoryLimit) throw PayloadTooLargeException();
+      buffer.add(chunk);
+    }
+    return _utf8.convert(buffer.takeBytes());
+  }
+
   /// keep small files in memory. once a file passes
-  /// [multipartMemoryLimit], write it to a temp file instead.
+  /// [multipartMemoryLimit], or all parts in memory pass [memoryLimit],
+  /// write it to a temp file instead.
   /// the temp file is deleted when the request is handled (see
   /// `releaseTempFiles`).
   Future<RequestFile> _readFile(
@@ -156,7 +184,9 @@ class FormDataVisitor {
     try {
       await for (List<int> chunk in _guard(part)) {
         length += chunk.length;
-        if (raf == null && length > multipartMemoryLimit) {
+        if (raf == null &&
+            (length > multipartMemoryLimit ||
+                _inMemory + length > memoryLimit)) {
           temp = File(
             '${Directory.systemTemp.path}/dox-upload-${uuid.v4()}.tmp',
           );
@@ -176,6 +206,7 @@ class FormDataVisitor {
     } finally {
       await raf?.close();
     }
+    if (temp == null) _inMemory += length;
     return RequestFile(
       filename: filename,
       filetype: filetype,

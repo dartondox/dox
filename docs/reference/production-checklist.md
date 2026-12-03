@@ -34,7 +34,7 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | --- | --- | --- |
 | HTTPS is on | Run Caddy or nginx in front and keep the app port private. Or set `AppConfig.tls`, and Dox serves HTTPS with no proxy. | [Deployment](../digging-deeper/deployment.md) |
 | `trustedProxies` is set behind a proxy | Set `AppConfig(trustedProxies: <String>['127.0.0.1', '::1'])`, or the proxy network, like `'172.16.0.0/12'`. Without it, `req.ip()` is the proxy and `req.scheme()` is `http`. Do not use `['*']` when the app port is public. | [App config](app-config.md) |
-| Body limits are on | Keep `maxBodySize` (10 MB) and `maxMultipartSize` (100 MB), or lower them. Set the same limit in the proxy: `client_max_body_size 100m;` | [Request](../the-basic/request.md) |
+| Body limits are on | Keep `maxBodySize` (10 MB) and `maxMultipartSize` (100 MB), or lower them. Set the same limits in the proxy (see [Deployment](../digging-deeper/deployment.md)). | [Request](../the-basic/request.md) |
 | CORS has real origins | Use `CORSConfig(origin: 'https://my.app')`, or a list like `<String>['https://my.app', 'https://admin.my.app']`. | [CORS](../security/cors.md) |
 | No `credentials: true` with `origin: '*'` | The browser refuses this pair. The new project's `cors.dart` has `credentials: true` and a `localhost` origin. When you turn CORS on, put your real origins in the list. | [CORS](../security/cors.md) |
 | Rate limiting | Add `RateLimit(...)` to login and other busy routes. Use a Redis cache store, so all servers share the counts. You can also [limit at the proxy](#rate-limit-at-the-proxy). | [Rate limiting](../security/rate-limiting.md) |

@@ -109,8 +109,9 @@ class AppConfig {
   /// `lib/generated/container.g.dart`. A provider listed here runs first.
   final List<DoxProvider> providers;
 
-  /// Max size in bytes of a JSON or urlencoded body. Bigger bodies get
-  /// 413 Payload Too Large. Default 10 MB.
+  /// Max size in bytes of a JSON or urlencoded body, and the most a
+  /// multipart body keeps in memory (a bigger file goes to a temp file).
+  /// Bigger bodies get 413 Payload Too Large. Default 10 MB.
   final int maxBodySize;
 
   /// Max size in bytes of a multipart/form-data body (file uploads).

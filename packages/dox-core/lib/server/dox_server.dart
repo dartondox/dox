@@ -153,6 +153,7 @@ class DoxServer {
       http2: http2,
       maxConcurrentStreams: config.maxConcurrentStreams,
       tls: tls,
+      streamBodies: true,
     );
     server.autoCompress = config.compress;
     server.compressLevel = config.compressLevel;
