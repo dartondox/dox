@@ -85,7 +85,7 @@ Change `my_app` to the name of your app. With `debug` on, each query prints with
 | `database` | The database name. For SQLite, the file path or `:memory:`. |
 | `useSSL` | Turn on TLS. See [Postgres TLS](postgres-native.md#tls) and [MySQL](mysql-native.md). |
 | `debug` | Print each query. |
-| `printer` | The query printer: `PrettyQueryPrinter` (default), `ConsoleQueryPrinter`, `FileQueryPrinter` or your own `QueryPrinter`. |
+| `printer` | The query printer: `PrettyQueryPrinter` (default), `ConsoleQueryPrinter`, `FileQueryPrinter` or your own `QueryPrinter`. With `FileQueryPrinter(buffered: true)`, call `await printer.flush()` before the app exits. |
 | `logRedact` | Names of values to show as `***` in the log, like `['password', 'token']`. A key that ends with a name matches. |
 | `slowQueryMs` | Log queries slower than this. See [Slow query log](#slow-query-log). |
 | `extra` | Driver options. See [All extra options](#all-extra-options). |
@@ -197,6 +197,7 @@ A request is a wait for a connection, the connect and the query. A transaction w
 | Key | Database | Default | What it does |
 |---|---|---|---|
 | `maxConnectionCount` | Postgres, MySQL | 10 | Most connections in the pool. |
+| `threads` | Postgres, MySQL | 1 | Threads of the native driver. |
 | `requestTimeout` | Postgres, MySQL | 300 s | The longest time for one request. |
 | `maxConnectionAge` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection older than this, when it has no query. |
 | `idleTimeout` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection not used for this long. |
@@ -204,6 +205,7 @@ A request is a wait for a connection, the connect and the query. A transaction w
 | `preparedStatementCacheSize` | MySQL, SQLite | 100 | Prepared statements kept per connection. |
 | `sslMode` | Postgres | disable | TLS mode: disable, prefer, require, verify-ca or verify-full. |
 | `sslRootCert` | Postgres | none | PEM file with the CA certificates for verify-ca and verify-full. |
+| `sslWarning` | Postgres | true | false hides the warning for mode require. |
 | `verifyCertificate` | MySQL | true | false skips the TLS certificate check. Development only. |
 | `timeZone` | Postgres | UTC | Time zone of the session. |
 | `applicationName` | Postgres | none | Name of the app in `pg_stat_activity`. |

@@ -60,6 +60,9 @@ SocketIoConfig socketIoConfig = SocketIoConfig(
 | `options` | `ServerOptions()` | see [Options](#options) |
 | `namespaces` | `[]` | `NamespaceHandler` classes to register |
 | `adapter` | none | makes one adapter in each isolate, see [Many isolates](#many-isolates) |
+| `broadcasting` | false | turns on channels, see [Broadcasting](../digging-deeper/broadcasting.md) |
+| `whisper` | false | lets clients send events to a channel, see [Broadcasting](../digging-deeper/broadcasting.md) |
+
 
 ### 4. A namespace
 
@@ -143,9 +146,10 @@ SocketIoServer(
 | `connectTimeout` | 45 s | how long the client has to join a namespace |
 | `maxHttpBufferSize` | 1,000,000 bytes | the biggest message. A bigger websocket message closes the connection with code 1009 |
 | `maxAttachments` | `10` | the most binary parts in one packet. More closes the client |
+| `maxDepth` | 32 | the deepest nesting of lists and maps in one packet. Deeper data closes the client |
 | `transports` | `['polling', 'websocket']` | allowed transports |
 | `allowUpgrades` | true | let polling clients move to websocket |
-| `cors` | none | CORS headers for polling requests. With a list of origins, it also checks the origin of websockets |
+| `cors` | none | CORS headers for polling requests, see [CORS options](#cors-options). With a list of origins, it also checks the origin of websockets |
 | `allowedOrigins` | none | the sites that can connect, see [Allowed origins](#allowed-origins) |
 | `allowRequest` | none | accepts or refuses each request, see [Allow requests and limit sessions](#allow-requests-and-limit-sessions) |
 | `maxSessions` | none | the most open sessions per isolate. Set it in production |
@@ -155,6 +159,18 @@ SocketIoServer(
 | `ackTimeout` | none | the default timeout of `emitWithAck`. With none, it waits until the client answers or leaves |
 
 On a plain `dart:io` server, the full message is read before the size check, so also set a size limit in your proxy.
+
+### CORS options
+
+`CorsOptions` sets the CORS headers of the polling requests:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `origins` | `['*']` | the allowed origins |
+| `credentials` | false | sends `Access-Control-Allow-Credentials: true` |
+| `methods` | `['GET', 'POST']` | the allowed methods of a preflight request |
+| `allowedHeaders` | the requested headers | the allowed request headers |
+| `maxAge` | none | how long a browser keeps the preflight answer |
 
 ## Namespaces
 
