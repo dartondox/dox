@@ -390,5 +390,62 @@ void main() {
       expect(res.statusCode, 400);
       await gone(before);
     });
+
+    /// the parts in memory of one body: at most `maxBodySize` (10 MB)
+    List<int> parts(int count, int size, {bool files = true}) {
+      List<int> out = <int>[];
+      for (int i = 0; i < count; i++) {
+        String name = files ? '; filename="$i.bin"' : '';
+        out.addAll(
+          '--$boundary\r\n'
+                  'Content-Disposition: form-data; name="p$i"$name\r\n\r\n'
+              .codeUnits,
+        );
+        out.addAll(List<int>.filled(size, 65));
+        out.addAll('\r\n'.codeUnits);
+      }
+      out.addAll('--$boundary--\r\n'.codeUnits);
+      return out;
+    }
+
+    test('text fields over maxBodySize in all give 413', () async {
+      bool ran = false;
+      Route.post('/up/text', (DoxRequest req) {
+        ran = true;
+        return 'ok';
+      });
+      http.Response res = await http.post(
+        Uri.parse('${baseUrl()}/up/text'),
+        headers: <String, String>{
+          'content-type': 'multipart/form-data; boundary=$boundary',
+        },
+        body: parts(11, 1 << 20, files: false),
+      );
+      expect(res.statusCode, 413);
+      expect(ran, isFalse);
+    });
+
+    test('small files over maxBodySize in all go to temp files', () async {
+      List<bool> onDisk = <bool>[];
+      Route.post('/up/many', (DoxRequest req) {
+        for (int i = 0; i < 12; i++) {
+          RequestFile f = req.file('p$i')!;
+          expect(f.length, 1000 * 1000);
+          onDisk.add(f.file != null);
+        }
+        return 'ok';
+      });
+      http.Response res = await http.post(
+        Uri.parse('${baseUrl()}/up/many'),
+        headers: <String, String>{
+          'content-type': 'multipart/form-data; boundary=$boundary',
+        },
+        body: parts(12, 1000 * 1000),
+      );
+      expect(res.statusCode, 200);
+      expect(onDisk.take(10), everyElement(isFalse));
+      expect(onDisk.skip(10), everyElement(isTrue));
+      await gone(before);
+    });
   });
 }

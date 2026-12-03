@@ -34,7 +34,9 @@ A big upload must not use the memory of the server before your app accepts it. T
 - A body of 64 KB or less comes whole with the request, before the route runs. Most JSON bodies are this size.
 - A bigger body streams. This applies to a `Content-Length` of more than 64 KB, and to a chunked body after its first 64 KB. The route runs first, then Dox reads the body. HTTP/1.1 and HTTP/2 work the same.
 - The server keeps a maximum of 1 MB of a body that your app did not read. Then it stops the read from the client until your app reads more.
-- If the answer comes before the body is read (for example a 404 for an unknown route, or a 401 from a middleware), the server does not keep the rest. On HTTP/1.1, it reads and drops the rest, and the connection stays open. On HTTP/2, it stops the stream.
+- Dox reads the body when the route matches, before the middleware of the route runs. Thus a 404 for an unknown route reads no body, but a 401 from a middleware comes after the read.
+- Dox keeps a maximum of `maxBodySize` of a multipart body in memory. This limit applies to all the text fields and small files of the body together. A file that goes over the limit goes to a temp file. Text fields that go over the limit get 413.
+- If the answer comes before the body is read (for example a 404 for an unknown route), the server does not keep the rest. On HTTP/1.1, it reads and drops the rest, and the connection stays open. On HTTP/2, it stops the stream.
 
 The limits in the table above also apply to a body that streams. A body that goes over its limit gets 413. A body that stops for `bodyTimeout` gets 408. While the server waits for your app to read, `bodyTimeout` does not count.
 

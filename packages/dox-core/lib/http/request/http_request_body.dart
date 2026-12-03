@@ -125,6 +125,7 @@ class HttpBody {
         request,
         limit(request, max),
         boundary: contentType.parameters['boundary'],
+        memoryLimit: Dox().config.maxBodySize,
       );
       await visitor.process();
       return RequestBody(
