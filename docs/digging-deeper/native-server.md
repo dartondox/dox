@@ -27,19 +27,6 @@ Build with `dox build` or `dart build cli`. `dart compile exe` does not run buil
 
 These are the defaults of `AppConfig`, where you can change them. See [App config](../reference/app-config.md).
 
-### Big request bodies
-
-A big upload must not use the memory of the server before your app accepts it. Thus the server reads a big body only when your route reads it. Dox starts the native server with `streamBodies: true`, which turns on this behavior. You do not set it.
-
-- A body of 64 KB or less comes whole with the request, before the route runs. Most JSON bodies are this size.
-- A bigger body streams. This applies to a `Content-Length` of more than 64 KB, and to a chunked body after its first 64 KB. The route runs first, then Dox reads the body. HTTP/1.1 and HTTP/2 work the same.
-- The server keeps a maximum of 1 MB of a body that your app did not read. Then it stops the read from the client until your app reads more.
-- Dox reads the body when the route matches, before the middleware of the route runs. Thus a 404 for an unknown route reads no body, but a 401 from a middleware comes after the read.
-- Dox keeps a maximum of `maxBodySize` of a multipart body in memory. This limit applies to all the text fields and small files of the body together. A file that goes over the limit goes to a temp file. Text fields that go over the limit get 413.
-- If the answer comes before the body is read (for example a 404 for an unknown route), the server does not keep the rest. On HTTP/1.1, it reads and drops the rest, and the connection stays open. On HTTP/2, it stops the stream.
-
-The limits in the table above also apply to a body that streams. A body that goes over its limit gets 413. A body that stops for `bodyTimeout` gets 408. While the server waits for your app to read, `bodyTimeout` does not count.
-
 ## Writing handlers
 
 The server has the same API as the `dart:io` `HttpServer`, so code for `dart:io` keeps working. Each isolate runs the server on its own thread, so a slow synchronous handler blocks all the sockets of its isolate. An `await` gives the isolate back.

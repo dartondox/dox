@@ -400,8 +400,6 @@ server {
 }
 ```
 
-Do not put `proxy_request_buffering off` and a big `client_max_body_size` on `location /`. Then any client can stream a big, slow body to any path through nginx. Keep a small limit on `/`, and set the big limit only on the locations of your upload routes. Change `/upload/` to the paths of your app. The native server reads a body of more than 64 KB only when the route reads it (see [Native server](native-server.md#big-request-bodies)).
-
 ### HTTP/2 and gRPC
 
 gRPC needs HTTP/2 between the proxy and Dox. Set `http2: true` in `AppConfig` (see [HTTP/2](http2.md)). Without `tls`, Dox speaks h2c, so the proxy keeps the TLS. HTTP/1.1 and HTTP/2 use the same port.
