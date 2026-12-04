@@ -397,18 +397,11 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   int now = 0;
 
   String? _date;
-  int _dateAt = -1000;
 
-  /// the `Date` header value, made at most once a second
-  String get dateHeader {
-    // the real clock: an answer can come long after the last tick
-    int t = _clock.elapsedMilliseconds;
-    if (t - _dateAt >= 1000 || _date == null) {
-      _date = HttpDate.format(DateTime.now());
-      _dateAt = t;
-    }
-    return _date!;
-  }
+  /// the `Date` header value, made at most once a second: the sweeper
+  /// (it runs while a connection is open) drops it each second, so no
+  /// clock read per answer
+  String get dateHeader => _date ??= HttpDate.format(DateTime.now());
 
   Map<String, List<String>>? _defaultsOf;
   Uint8List _defaultLines = Uint8List(0);
@@ -432,6 +425,38 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   }
 
   Uint8List _dateLine = Uint8List(0);
+
+  Uint8List? _pStatus;
+  String? _pType;
+  Map<String, List<String>>? _pLines;
+  Uint8List? _pDate;
+  Uint8List _prefix = Uint8List(0);
+
+  /// For an answer with the default headers: the status line, the type
+  /// line, the default lines and the date line as one copy. Made again
+  /// when one of them changes (the date: once a second).
+  Uint8List headPrefix(
+    Uint8List status,
+    String? type,
+    Map<String, List<String>> lines,
+  ) {
+    Uint8List date = dateLine;
+    if (identical(status, _pStatus) &&
+        type == _pType &&
+        identical(lines, _pLines) &&
+        identical(date, _pDate)) {
+      return _prefix;
+    }
+    BytesBuilder b = BytesBuilder(copy: false)..add(status);
+    if (type != null) b.add('content-type: $type\r\n'.codeUnits);
+    b.add(defaultLines(lines));
+    if (lines[HttpHeaders.dateHeader] == null) b.add(date);
+    _pStatus = status;
+    _pType = type;
+    _pLines = lines;
+    _pDate = date;
+    return _prefix = b.takeBytes();
+  }
 
   // ---- out buffers ----
 
@@ -662,11 +687,13 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
     if (_conns.isEmpty) {
       _sweeper?.cancel();
       _sweeper = null;
+      _date = null;
       if (closing) _shutdown();
     }
   }
 
   void _sweep(Timer _) {
+    _date = null;
     int t = now = _clock.elapsedMilliseconds;
     for (Connection conn in List<Connection>.of(_conns.values)) {
       conn.sweep(t);

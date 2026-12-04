@@ -25,7 +25,25 @@ class DartRequest extends Stream<Uint8List> implements HttpRequest {
     this.headers,
     this.protocolVersion, {
     this.expectsContinue = false,
-  });
+    int plain = _unknown,
+    // a private field: a named parameter can not be an initializing formal
+    // ignore: prefer_initializing_formals
+  }) : _plain = plain;
+
+  static const int _unknown = -2;
+
+  /// a [plainScan] of the target by the parser, or [_unknown]
+  int _plain;
+
+  int get _plainOf {
+    if (_plain == _unknown) {
+      int end = plainPathEnd(_target);
+      _plain = end < 0 || plainQueryOf(_target) == null
+          ? end
+          : end | plainQueryBit;
+    }
+    return _plain;
+  }
 
   final Exchange connection;
 
@@ -55,11 +73,23 @@ class DartRequest extends Stream<Uint8List> implements HttpRequest {
 
   /// The path, with no query. The same as `uri.path`, but a plain target
   /// makes no [Uri].
-  late final String path = plainPath(_target) ?? uri.path;
+  late final String path = _plainPath();
+
+  String _plainPath() {
+    int plain = _plainOf;
+    if (plain < 0) return uri.path;
+    int end = plain & ~plainQueryBit;
+    return end == _target.length ? _target : _target.substring(0, end);
+  }
 
   /// The query text as it came, when it is the same as `uri.query`. Else
   /// null: read [uri].
-  String? plainQuery() => plainQueryOf(_target);
+  String? plainQuery() {
+    int plain = _plainOf;
+    if (plain < 0 || plain & plainQueryBit == 0) return null;
+    int end = plain & ~plainQueryBit;
+    return end == _target.length ? '' : _target.substring(end + 1);
+  }
 
   @override
   Uri get requestedUri {

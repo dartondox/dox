@@ -9,6 +9,7 @@ import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/gzip.dart';
 import 'package:dox_http_server/src/h2/hpack.dart';
 import 'package:dox_http_server/src/headers.dart';
+import 'package:dox_http_server/src/target.dart';
 import 'package:dox_http_server/src/libc.dart' as c;
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/response.dart';
@@ -425,7 +426,10 @@ class Connection implements Exchange {
       }
       // one request at a time: the next waits for this answer
       if (_req != null || at >= end) return at;
-      int headEnd = _findHeadEnd(buf, at, end);
+      // one pass: the lines are checked as they come, -1 while the empty
+      // line that ends the head is not here yet
+      int headEnd = _head(buf, at, end);
+      if (headEnd == _failed) return end;
       if (headEnd < 0) {
         if (end - at > maxHead) {
           _fail(HttpStatus.requestHeaderFieldsTooLarge);
@@ -439,35 +443,67 @@ class Connection implements Exchange {
         if (_headStart < 0) _headStart = server.now;
         return at;
       }
-      if (headEnd - at > maxHead) {
-        _fail(HttpStatus.requestHeaderFieldsTooLarge);
-        return end;
-      }
       _headStart = -1;
       _firstHead = false;
-      _head(buf, at, headEnd);
       at = headEnd;
     }
     return at;
   }
 
-  /// the index after the empty line that ends the head, -1 if not there
-  static int _findHeadEnd(Uint8List b, int at, int end) {
-    for (int i = at; i < end; i++) {
-      if (b[i] != 10) continue;
-      if (i + 1 < end && b[i + 1] == 10) return i + 2;
-      if (i + 2 < end && b[i + 1] == 13 && b[i + 2] == 10) return i + 3;
+  /// the end of the line that starts at [at] (the index of `\n`), the
+  /// line is buf[at, end of text) without the `\r`
+  static int _lineEnd(Uint8List b, int at, int end) {
+    int i = _newline(b, _dataOf(b), at, end);
+    return i < 0 ? end : i;
+  }
+
+  // ---- 8 bytes per step (SWAR): a byte loop is ~8x slower ----
+
+  static const int _ones = 0x0101010101010101;
+  static const int _highs = 0x8080808080808080;
+
+  /// the index of the first `\n` in b[at, end), or -1
+  static int _newline(Uint8List b, ByteData d, int at, int end) {
+    int i = at;
+    while (i + 8 <= end) {
+      int x = d.getUint64(i, Endian.little) ^ 0x0a0a0a0a0a0a0a0a;
+      if ((x - _ones) & ~x & _highs != 0) break;
+      i += 8;
+    }
+    for (; i < end; i++) {
+      if (b[i] == 10) return i;
     }
     return -1;
   }
 
-  /// the end of the line that starts at [at] (the index of `\n`), the
-  /// line is buf[at, end of text) without the `\r`
-  static int _lineEnd(Uint8List b, int at, int end) {
-    for (int i = at; i < end; i++) {
-      if (b[i] == 10) return i;
+  /// a header value b[at, end) has no control byte but tab (and no DEL)
+  static bool _cleanValue(Uint8List b, ByteData d, int at, int end) {
+    int i = at;
+    while (i + 8 <= end) {
+      int x = d.getUint64(i, Endian.little);
+      int del = x ^ 0x7f7f7f7f7f7f7f7f;
+      // a byte < 0x20, or a 0x7f: the byte loop below decides (tab is fine)
+      if (((x - 0x2020202020202020) & ~x | (del - _ones) & ~del) & _highs !=
+          0) {
+        break;
+      }
+      i += 8;
     }
-    return end;
+    for (; i < end; i++) {
+      int ch = b[i];
+      if ((ch < 32 && ch != 9) || ch == 127) return false;
+    }
+    return true;
+  }
+
+  static Uint8List? _lastBuf;
+  static ByteData _lastData = ByteData(0);
+
+  /// a ByteData of [b], kept for the next call (the read buffer mostly)
+  static ByteData _dataOf(Uint8List b) {
+    if (identical(b, _lastBuf)) return _lastData;
+    _lastBuf = b;
+    return _lastData = ByteData.sublistView(b);
   }
 
   /// 1 for a token byte (RFC 9110): one lookup, no scan per byte
@@ -486,61 +522,40 @@ class Connection implements Exchange {
 
   static bool _isToken(int ch) => _token[ch & 0xff] == 1;
 
-  /// Common header names, by length: a name in any case gives back the same
-  /// lower-case string, with no new string per request.
-  static final List<List<String>?> _known = _knownTable();
-
-  static List<List<String>?> _knownTable() {
-    List<List<String>?> t = List<List<String>?>.filled(32, null);
-    for (String name in const <String>[
-      'host',
-      'accept',
-      'cookie',
-      'expect',
-      'origin',
-      'pragma',
-      'referer',
-      'upgrade',
-      'connection',
-      'user-agent',
-      'content-type',
-      'authorization',
-      'cache-control',
-      'if-none-match',
-      'content-length',
-      'accept-encoding',
-      'accept-language',
-      'x-forwarded-for',
-      'transfer-encoding',
-      'if-modified-since',
-      'x-forwarded-proto',
-      'x-requested-with',
-    ]) {
-      (t[name.length] ??= <String>[]).add(name);
+  /// the headers [_head] acts on, by their name b[at, end) in any case:
+  /// 1 content-length, 2 transfer-encoding, 3 expect, 4 content-type,
+  /// 5 connection, 0 any other. The length picks the one to compare.
+  static int _special(Uint8List b, int at, int end) {
+    switch (end - at) {
+      case 14:
+        return _bytesAre(b, at, end, 'content-length') ? 1 : 0;
+      case 17:
+        return _bytesAre(b, at, end, 'transfer-encoding') ? 2 : 0;
+      case 6:
+        return _bytesAre(b, at, end, 'expect') ? 3 : 0;
+      case 12:
+        return _bytesAre(b, at, end, 'content-type') ? 4 : 0;
+      case 10:
+        return _bytesAre(b, at, end, 'connection') ? 5 : 0;
     }
-    return t;
+    return 0;
   }
 
-  /// the lower-case [_known] name of b[at, end), or null. The bytes are
-  /// tokens already, so `| 0x20` only folds A-Z.
-  static String? _knownName(Uint8List b, int at, int end) {
-    int n = end - at;
-    if (n >= 32) return null;
-    List<String>? names = _known[n];
-    if (names == null) return null;
-    for (String name in names) {
-      int k = 0;
-      while (k < n && (b[at + k] | 0x20) == name.codeUnitAt(k)) {
-        k++;
-      }
-      if (k == n) return name;
-    }
-    return null;
+  /// [_head] failed: the error answer is queued
+  static const int _failed = -2;
+
+  int _bad(int status) {
+    _fail(status);
+    return _failed;
   }
 
-  void _head(Uint8List b, int at, int end) {
+  /// Parses the head at b[at]: the index after it, -1 when its end is not
+  /// in b[at, end) yet, or [_failed]. b[end] on may be more requests.
+  int _head(Uint8List b, int at, int end) {
+    ByteData d = _dataOf(b);
     // request line
-    int lineEnd = _lineEnd(b, at, end);
+    int lineEnd = _newline(b, d, at, end);
+    if (lineEnd < 0) return -1;
     int textEnd = lineEnd > at && b[lineEnd - 1] == 13 ? lineEnd - 1 : lineEnd;
     int sp1 = -1;
     for (int i = at; i < textEnd; i++) {
@@ -548,9 +563,9 @@ class Connection implements Exchange {
         sp1 = i;
         break;
       }
-      if (!_isToken(b[i])) return _fail(HttpStatus.badRequest);
+      if (!_isToken(b[i])) return _bad(HttpStatus.badRequest);
     }
-    if (sp1 <= at) return _fail(HttpStatus.badRequest);
+    if (sp1 <= at) return _bad(HttpStatus.badRequest);
     int sp2 = -1;
     for (int i = textEnd - 1; i > sp1; i--) {
       if (b[i] == 32) {
@@ -559,7 +574,7 @@ class Connection implements Exchange {
       }
     }
     if (sp2 <= sp1 + 1 || textEnd - sp2 != 9) {
-      return _fail(HttpStatus.badRequest);
+      return _bad(HttpStatus.badRequest);
     }
     bool http10;
     if (_bytesExact(b, sp2 + 1, textEnd, 'HTTP/1.1')) {
@@ -567,7 +582,7 @@ class Connection implements Exchange {
     } else if (_bytesExact(b, sp2 + 1, textEnd, 'HTTP/1.0')) {
       http10 = true;
     } else {
-      return _fail(
+      return _bad(
         _bytesExact(b, sp2 + 1, sp2 + 6, 'HTTP/')
             ? HttpStatus.httpVersionNotSupported
             : HttpStatus.badRequest,
@@ -575,7 +590,7 @@ class Connection implements Exchange {
     }
     String method = _method(b, at, sp1);
     String? target = _target(b, sp1 + 1, sp2);
-    if (target == null) return _fail(HttpStatus.badRequest);
+    if (target == null) return _bad(HttpStatus.badRequest);
 
     // headers: offsets only, no strings
     Uint16List offs = _offsetScratch;
@@ -588,13 +603,22 @@ class Connection implements Exchange {
     bool expect = false;
     bool form = false;
     int i = lineEnd + 1;
-    while (i < end) {
-      int le = _lineEnd(b, i, end);
+    int headEnd;
+    while (true) {
+      int le = _newline(b, d, i, end);
+      if (le < 0) return -1;
+      // offsets are 16 bit: the limit holds them
+      if (le - at > maxHead) {
+        return _bad(HttpStatus.requestHeaderFieldsTooLarge);
+      }
       int te = le > i && b[le - 1] == 13 ? le - 1 : le;
-      if (te == i) break; // the empty line
-      if (b[i] == 32 || b[i] == 9) return _fail(HttpStatus.badRequest);
+      if (te == i) {
+        headEnd = le + 1; // the empty line
+        break;
+      }
+      if (b[i] == 32 || b[i] == 9) return _bad(HttpStatus.badRequest);
       if (++count > maxHeaders) {
-        return _fail(HttpStatus.requestHeaderFieldsTooLarge);
+        return _bad(HttpStatus.requestHeaderFieldsTooLarge);
       }
       int colon = -1;
       for (int k = i; k < te; k++) {
@@ -603,9 +627,9 @@ class Connection implements Exchange {
           colon = k;
           break;
         }
-        if (!_isToken(ch)) return _fail(HttpStatus.badRequest);
+        if (!_isToken(ch)) return _bad(HttpStatus.badRequest);
       }
-      if (colon <= i) return _fail(HttpStatus.badRequest);
+      if (colon <= i) return _bad(HttpStatus.badRequest);
       int vs = colon + 1;
       int ve = te;
       while (vs < ve && (b[vs] == 32 || b[vs] == 9)) {
@@ -614,33 +638,28 @@ class Connection implements Exchange {
       while (ve > vs && (b[ve - 1] == 32 || b[ve - 1] == 9)) {
         ve--;
       }
-      for (int k = vs; k < ve; k++) {
-        int ch = b[k];
-        if ((ch < 32 && ch != 9) || ch == 127) {
-          return _fail(HttpStatus.badRequest);
-        }
-      }
+      if (!_cleanValue(b, d, vs, ve)) return _bad(HttpStatus.badRequest);
       int o = (count - 1) * 4;
       offs[o] = i - at;
       offs[o + 1] = colon - at;
       offs[o + 2] = vs - at;
       offs[o + 3] = ve - at;
-      switch (_knownName(b, i, colon)) {
-        case 'content-length':
+      switch (_special(b, i, colon)) {
+        case 1: // content-length
           int? n = _digitsOf(b, vs, ve);
           if (n == null || (contentLength >= 0 && n != contentLength)) {
-            return _fail(HttpStatus.badRequest);
+            return _bad(HttpStatus.badRequest);
           }
           contentLength = n;
-        case 'transfer-encoding':
-          if (http10 || chunked) return _fail(HttpStatus.badRequest);
+        case 2: // transfer-encoding
+          if (http10 || chunked) return _bad(HttpStatus.badRequest);
           if (!_bytesAre(b, vs, ve, 'chunked')) {
-            return _fail(HttpStatus.notImplemented);
+            return _bad(HttpStatus.notImplemented);
           }
           chunked = true;
-        case 'expect':
+        case 3: // expect
           expect |= _bytesAre(b, vs, ve, '100-continue');
-        case 'content-type':
+        case 4: // content-type
           int semi = vs;
           while (semi < ve && b[semi] != 59) {
             semi++;
@@ -649,7 +668,7 @@ class Connection implements Exchange {
             semi--;
           }
           form = _bytesAre(b, vs, semi, 'multipart/form-data');
-        case 'connection':
+        case 5: // connection
           sawConnection = true;
           sawClose |= _hasBytes(b, vs, ve, 'close');
           sawKeepAlive |= _hasBytes(b, vs, ve, 'keep-alive');
@@ -657,18 +676,18 @@ class Connection implements Exchange {
       i = le + 1;
     }
     // two lengths: a request smuggling try
-    if (chunked && contentLength >= 0) return _fail(HttpStatus.badRequest);
+    if (chunked && contentLength >= 0) return _bad(HttpStatus.badRequest);
 
     _bodyLimit = form ? server.maxMultipartSize : server.maxBodySize;
     if (contentLength > _bodyLimit) {
-      return _fail(HttpStatus.requestEntityTooLarge);
+      return _bad(HttpStatus.requestEntityTooLarge);
     }
     DartRequest req = DartRequest(
       this,
       method,
       target,
       DartHeaders.raw(
-        b.sublist(at, end),
+        b.sublist(at, headEnd),
         offs.sublist(0, count * 4),
         count,
         http10: http10,
@@ -678,10 +697,13 @@ class Connection implements Exchange {
       ),
       http10 ? '1.0' : '1.1',
       expectsContinue: expect,
+      // a non-ASCII target was %-escaped: not plain, and its bytes say so
+      plain: plainScan(b, sp1 + 1, sp2),
     );
     if (!chunked && contentLength <= 0) {
       req.fullBody = _none;
-      return _dispatch(req);
+      _dispatch(req);
+      return headEnd;
     }
     _inBody = true;
     _chunked = chunked;
@@ -701,6 +723,7 @@ class Connection implements Exchange {
         _fixedLen = 0;
       }
     }
+    return headEnd;
   }
 
   /// the target as text: non-ASCII bytes are %-escaped, controls and
@@ -1053,8 +1076,11 @@ class Connection implements Exchange {
   }
 
   @override
-  void streamPart(DartResponse res, List<int> data) {
-    if (!_owns(res) || _headOnly || data.isEmpty) return;
+  void streamPart(DartResponse res, List<int> part) {
+    if (!_owns(res) || _headOnly || part.isEmpty) return;
+    // a typed copy: the plain List case is rare, and setRange from a
+    // Uint8List is a memmove
+    Uint8List data = part is Uint8List ? part : Uint8List.fromList(part);
     if (_outChunked) {
       _addAscii('${data.length.toRadixString(16)}\r\n');
       _add(data);
@@ -1122,7 +1148,9 @@ class Connection implements Exchange {
       }
     }
     _outEnd = at;
-    if (n > 0) _add(payload);
+    if (n > 0) {
+      _add(payload is Uint8List ? payload : Uint8List.fromList(payload));
+    }
     server.markDirty(this);
   }
 
@@ -1300,16 +1328,19 @@ class Connection implements Exchange {
         res.persistentConnection &&
         !(_inBody || (req.isStreamed && !req.bodyEnded));
     if (!keep) _closeAfter = true;
-    _add(_statusLine(res));
     DartHeaders headers = res.headers;
     String? type = headers.type;
-    if (type != null) _add(_typeLine(type));
     if (headers.shared) {
-      _add(server.defaultLines(headers.lines));
+      // status, type, default lines and date: one cached copy
+      _add(server.headPrefix(_statusLine(res), type, headers.lines));
     } else {
+      _add(_statusLine(res));
+      if (type != null) _add(_typeLine(type));
       _addLines(headers.lines);
+      if (headers.lines[HttpHeaders.dateHeader] == null) {
+        _add(server.dateLine);
+      }
     }
-    if (headers.lines[HttpHeaders.dateHeader] == null) _add(server.dateLine);
     String? serverHeader = server.serverHeader;
     if (serverHeader != null) _addAscii('server: $serverHeader\r\n');
     if (res.hasCookies) {
@@ -1471,11 +1502,16 @@ class Connection implements Exchange {
   /// reason
   static final Map<int, Uint8List> _status = <int, Uint8List>{};
 
+  static int _lastCode = -1;
+  static Uint8List _lastStatus = Uint8List(0);
+
   static Uint8List _statusLine(DartResponse res) {
     int code = res.statusCode;
     String reason = res.reasonPhrase;
+    if (reason.isEmpty && code == _lastCode) return _lastStatus;
     if (reason.isEmpty || reason == _reason(code)) {
-      return _status[code] ??= Uint8List.fromList(
+      _lastCode = code;
+      return _lastStatus = _status[code] ??= Uint8List.fromList(
         'HTTP/1.1 $code ${_reason(code)}\r\n'.codeUnits,
       );
     }
@@ -1502,10 +1538,20 @@ class Connection implements Exchange {
     _outEnd = at + digits;
   }
 
-  void _add(List<int> data) {
-    _ensureOut(data.length);
-    _out.setRange(_outEnd, _outEnd + data.length, data);
-    _outEnd += data.length;
+  void _add(Uint8List data) {
+    int n = data.length;
+    _ensureOut(n);
+    Uint8List out = _out;
+    int at = _outEnd;
+    if (n <= 16) {
+      // a byte loop: setRange costs more for a few bytes
+      for (int i = 0; i < n; i++) {
+        out[at + i] = data[i];
+      }
+    } else {
+      out.setRange(at, at + n, data);
+    }
+    _outEnd = at + n;
   }
 
   void _addAscii(String s) {
