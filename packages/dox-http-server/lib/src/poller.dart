@@ -122,22 +122,27 @@ final class Poller {
     _kevent(fd, _change.address, 1, nullptr, 0, nullptr);
   }
 
+  /// most ids one [waitBlocking] gives (the servers of an isolate, and the
+  /// stop)
+  static const int waitMax = 16;
+
   /// For the waker isolate: waits up to 1 s on poller [fd] and writes the
   /// ids of what came (files, or the stop id) to [ids]: their count, or -1
   /// on an error. Not a leaf call: the VM runs on while it waits.
-  /// [buf] is native memory of [bufSize] bytes, [ids] holds 2.
+  /// [buf] is native memory of [bufSize] bytes, [ids] holds [waitMax].
   static int waitBlocking(int fd, Pointer<Uint8> buf, Pointer<Int64> ids) {
     if (!c.isMac) {
-      int n = c.epollWaitBlocking(fd, buf, 2, 1000);
+      int n = c.epollWaitBlocking(fd, buf, waitMax, 1000);
       for (int i = 0; i < n; i++) {
         ids[i] = (buf + i * c.eventSize + c.eventDataAt).cast<Int32>().value;
       }
       return n;
     }
-    Pointer<Int64> second = buf.cast<Int64>() + 8; // a timespec after 2 kevents
+    // a timespec after the kevents
+    Pointer<Int64> second = buf.cast<Int64>() + waitMax * _kevSize ~/ 8;
     second[0] = 1;
     second[1] = 0;
-    int n = _keventBlocking(fd, nullptr, 0, buf, 2, second.cast());
+    int n = _keventBlocking(fd, nullptr, 0, buf, waitMax, second.cast());
     for (int i = 0; i < n; i++) {
       ids[i] = (buf + i * _kevSize).cast<Int64>().value;
     }
@@ -145,7 +150,7 @@ final class Poller {
   }
 
   /// bytes for [waitBlocking]'s buf
-  static const int bufSize = 2 * _kevSize + 16;
+  static const int bufSize = waitMax * _kevSize + 16;
 
   void close() {
     if (c.isWindows) {

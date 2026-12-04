@@ -9,7 +9,9 @@ import 'package:ffi/ffi.dart';
 ///
 /// An outer poller holds the server's poller fd one-shot (epoll's
 /// `EPOLLONESHOT`, kqueue's `EV_ONESHOT`), and a stop event. A helper
-/// isolate sleeps in a blocking (non-leaf) wait on the outer poller. When
+/// isolate sleeps in a blocking (non-leaf) wait on the outer poller (one
+/// helper and outer poller for all servers of an isolate, see
+/// [_SharedWaker]). When
 /// the server's poller has events, the helper posts one message and the
 /// one-shot disarms itself, so the helper sleeps again with no message per
 /// event and no message back. The server [arm]s it again (one leaf call)
@@ -21,8 +23,8 @@ import 'package:ffi/ffi.dart';
 /// blocked in native, 4 more isolates still ran at full speed).
 class Waker {
   Waker(this._inner, void Function() onWake) {
-    _port = RawReceivePort((Object? _) => onWake(), 'dox_http_server');
     if (c.isWindows) {
+      _port = RawReceivePort((Object? _) => onWake(), 'dox_http_server');
       // the server's event is set by every socket; arm and stop are two
       // more events
       _arm = c.createEvent(nullptr, 0, 0, nullptr);
@@ -34,20 +36,14 @@ class Waker {
       ).ignore();
       return;
     }
-    _outer.oneShot(_inner, add: true);
-    _outer.addStop();
-    Isolate.spawn(
-      _wait,
-      _Args(_outer.fd, _outer.stopId, _port.sendPort),
-      debugName: 'dox_http_server waker',
-    ).ignore();
+    _shared = _SharedWaker.join(_inner, onWake);
   }
 
   final int _inner;
-  late final Poller _outer = Poller();
   int _arm = 0;
   int _stopEvent = 0;
   late final RawReceivePort _port;
+  late final _SharedWaker _shared;
   bool _stopped = false;
 
   /// Wake the server on the next event of its poller.
@@ -57,20 +53,21 @@ class Waker {
       c.setWinEvent(_arm);
       return;
     }
-    _outer.oneShot(_inner);
+    _shared.outer.oneShot(_inner);
   }
 
-  /// Ends the helper. It closes the outer poller and the stop fd itself,
-  /// so no fd is closed under its wait (and reused by someone else).
+  /// Ends the helper (the last server of the isolate does). It closes the
+  /// outer poller and the stop fd itself, so no fd is closed under its wait
+  /// (and reused by someone else).
   void stop() {
     if (_stopped) return;
     _stopped = true;
     if (c.isWindows) {
       c.setWinEvent(_stopEvent);
+      _port.close();
     } else {
-      _outer.stop();
+      _shared.leave(_inner);
     }
-    _port.close();
   }
 
   static void _wait(_Args args) {
@@ -91,12 +88,10 @@ class Waker {
           continue;
         }
         errors = 0;
-        bool wake = false;
         for (int i = 0; i < n; i++) {
           if (ids[i] == args.stop) return;
-          wake = true;
+          args.port.send(ids[i]);
         }
-        if (wake) args.port.send(null);
       }
     } finally {
       calloc.free(buf);
@@ -132,6 +127,53 @@ class Waker {
       c.close(args.stop);
       c.close(args.outer); // the server's event (Poller.close leaves it)
     }
+  }
+}
+
+/// Linux/macOS: one helper isolate for all servers (ports) of an isolate.
+/// Each helper isolate is one more mutator in the group, and with 2+ the VM
+/// grows the group's new space from 2 MB to 8 MB.
+class _SharedWaker {
+  _SharedWaker() {
+    outer.addStop();
+    _port = RawReceivePort(_onMessage, 'dox_http_server');
+    Isolate.spawn(
+      Waker._wait,
+      _Args(outer.fd, outer.stopId, _port.sendPort),
+      debugName: 'dox_http_server waker',
+    ).ignore();
+  }
+
+  /// the helper of this isolate (statics are per isolate), or null
+  static _SharedWaker? _current;
+
+  final Poller outer = Poller();
+  late final RawReceivePort _port;
+
+  /// the servers' poller fds and their wake calls
+  final Map<int, void Function()> _wakes = <int, void Function()>{};
+
+  static _SharedWaker join(int inner, void Function() onWake) {
+    _SharedWaker shared = _current ??= _SharedWaker();
+    shared._wakes[inner] = onWake;
+    shared.outer.oneShot(inner, add: true);
+    return shared;
+  }
+
+  /// The last server out ends the helper. The server closes its poller fd
+  /// next, which drops it from [outer].
+  void leave(int inner) {
+    _wakes.remove(inner);
+    if (_wakes.isNotEmpty) return;
+    outer.stop();
+    _port.close();
+    _current = null;
+  }
+
+  void _onMessage(Object? inner) {
+    // a late message for a closed server finds nothing (or a server that
+    // got the same fd: one extra poll, harmless)
+    _wakes[inner]?.call();
   }
 }
 

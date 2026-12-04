@@ -503,6 +503,38 @@ void main() {
     idle.destroy();
   }, skip: Platform.isWindows ? 'no CPU time API on Windows' : false);
 
+  test('two servers in one isolate share the waker', () async {
+    handler = (HttpRequest req) async {
+      req.response.write('one');
+      await req.response.close();
+    };
+    // added while the waker of the first server already runs
+    DartHttpServer second = await DartHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+    );
+    second.listen((HttpRequest req) {
+      req.response.write('two');
+      req.response.close();
+    });
+    HttpClient client = HttpClient();
+    Future<String> get(int port) async {
+      // idle first, so only the waker can start the tick
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      HttpClientRequest r = await client.get('127.0.0.1', port, '/');
+      HttpClientResponse res = await r.close().timeout(
+        const Duration(seconds: 3),
+      );
+      return utf8.decodeStream(res);
+    }
+
+    expect(await get(server.port), 'one');
+    expect(await get(second.port), 'two');
+    await second.close(force: true);
+    expect(await get(server.port), 'one');
+    client.close(force: true);
+  });
+
   test('idle timeout closes a quiet connection', () async {
     Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
     Stopwatch sw = Stopwatch()..start();
