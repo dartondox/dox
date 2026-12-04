@@ -10,6 +10,7 @@ import 'package:dox_http_server/src/headers.dart';
 import 'package:dox_http_server/src/libc.dart' as c;
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/tls.dart';
+import 'package:dox_http_server/src/uring.dart';
 import 'package:dox_http_server/src/waker.dart';
 
 /// HTTP/1.1 server in pure Dart on Linux epoll (libc through dart:ffi).
@@ -496,6 +497,49 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// once are copied to the connection
   final Uint8List readBuffer = Uint8List(64 * 1024);
 
+  // ---- io_uring batching (experiment, DOX_IO_URING=1; see Uring) ----
+
+  /// null: plain recv and send calls
+  final Uring? _ring = Platform.environment['DOX_IO_URING'] == '1'
+      ? Uring.open(_batch)
+      : null;
+  static const int _batch = 64;
+  static const int _recvSize = 16 * 1024;
+
+  /// the recv buffers of one tick: [_batch] slots of [_recvSize] bytes
+  late final Uint8List _slab = nativeBytes(_batch * _recvSize);
+  late final int _slabAt = c.nativeAddress(_slab);
+  final List<Connection> _reading = <Connection>[];
+
+  /// true while [_flush] runs: sends wait in the ring
+  bool _sendBatch = false;
+  final List<Connection> _sending = <Connection>[];
+
+  /// For a connection in [_flush]: queue the send of its out buffer.
+  /// false: send it now (no ring, or the ring is full).
+  bool queueSend(Connection conn, int addr, int len) {
+    Uring? ring = _ring;
+    if (!_sendBatch || ring == null || ring.full) return false;
+    ring.queue(Uring.opSend, conn.fd, addr, len, _sending.length);
+    _sending.add(conn);
+    return true;
+  }
+
+  /// the queued sends go now (a connection must change its out buffer)
+  void sendQueued() {
+    Uring? ring = _ring;
+    if (ring == null || _sending.isEmpty) return;
+    ring.submit(_sent);
+    _sending.clear();
+  }
+
+  void _sent(int tag, int res) => _sending[tag].sendDone(res);
+
+  void _readDone(int tag, int res) => _reading[tag].recvDone(
+    Uint8List.sublistView(_slab, tag * _recvSize, tag * _recvSize + _recvSize),
+    res,
+  );
+
   static const int _maxEvents = 256;
   final Uint8List _events = Uint8List(_maxEvents * 16);
   final Uint8List _ctlEvent = Uint8List(16);
@@ -543,10 +587,30 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
       if (fd == _listenFd) {
         _accept();
       } else {
-        _conns[fd]?.onEvents(events);
+        Connection? conn = _conns[fd];
+        if (conn == null) continue;
+        Uring? ring = _ring;
+        if (ring != null &&
+            events == c.epollIn &&
+            conn.ssl == nullptr &&
+            // h2 brings up to 100 requests a read: read one at a time, under
+            // the tick budget
+            conn.h2 == null &&
+            !ring.full) {
+          int i = _reading.length;
+          ring.queue(Uring.opRecv, fd, _slabAt + i * _recvSize, _recvSize, i);
+          _reading.add(conn);
+        } else {
+          conn.onEvents(events);
+        }
       }
       if (_closed) return;
       if (_dispatched >= _tickBudget) break;
+    }
+    if (_reading.isNotEmpty) {
+      _ring!.submit(_readDone);
+      _reading.clear();
+      if (_closed) return;
     }
     // events came: under load more come soon, so poll again after the
     // event loop had a turn (the flush microtask sends first). Only an
@@ -689,11 +753,14 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
     List<Connection> list = _dirty;
     _dirty = _spare;
     _spare = list;
+    _sendBatch = _ring != null;
     for (Connection conn in list) {
       conn.queued = false;
       conn.flush();
     }
+    _sendBatch = false;
     list.clear();
+    sendQueued();
   }
 
   // ---- close ----

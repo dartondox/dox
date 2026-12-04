@@ -127,6 +127,44 @@ class Connection implements Exchange {
 
   /// in the dirty list of the server
   bool queued = false;
+
+  /// a send of the out buffer waits in the server's io_uring
+  bool _sendQueued = false;
+
+  /// io_uring: the queued send is done (bytes, or -errno). The rest of
+  /// [_send] (more bytes, the end of an answer) runs in the next flush.
+  void sendDone(int res) {
+    _sendQueued = false;
+    if (destroyed) return;
+    if (res >= 0) {
+      _outStart += res;
+      lastActive = server.now;
+    } else if (res == -c.eAgain) {
+      _blocked = true;
+      _updateInterest();
+      return;
+    } else if (res != -c.eIntr) {
+      return destroy();
+    }
+    server.markDirty(this);
+  }
+
+  /// io_uring: a batched recv into [buf] is done (bytes, or -errno)
+  void recvDone(Uint8List buf, int n) {
+    if (destroyed) return;
+    if (n < 0) {
+      if (n != -c.eAgain && n != -c.eIntr) destroy();
+    } else if (n == 0) {
+      _eof();
+    } else {
+      lastActive = server.now;
+      if (!_lingering) _take(buf, n);
+      // more may wait: the plain reads take it
+      if (!destroyed && n == buf.length && _wantRead()) read();
+    }
+    if (!destroyed) _updateInterest();
+  }
+
   int _hops = 0;
 
   static final Uint8List _none = Uint8List(0);
@@ -1385,6 +1423,8 @@ class Connection implements Exchange {
 
   void _ensureOut(int extra) {
     if (_outEnd + extra <= _out.length) return;
+    // a queued send reads the buffer: it goes before the buffer moves
+    if (_sendQueued) server.sendQueued();
     // an idle connection holds no buffer: take one from the server pool
     if (_out.isEmpty) {
       _out = server.takeBuffer();
@@ -1536,6 +1576,17 @@ class Connection implements Exchange {
       }
       if (destroyed) return;
     }
+    if (_sendQueued) return; // its completion flushes again
+    if (_outEnd > _outStart &&
+        ssl == nullptr &&
+        server.queueSend(
+          this,
+          c.nativeAddress(_out) + _outStart,
+          _outEnd - _outStart,
+        )) {
+      _sendQueued = true;
+      return;
+    }
     while (_outEnd > _outStart && ssl == nullptr) {
       int n = c.send(
         fd,
@@ -1682,6 +1733,7 @@ class Connection implements Exchange {
 
   void destroy() {
     if (destroyed) return;
+    if (_sendQueued) server.sendQueued(); // before the fd and buffer go
     destroyed = true;
     if (ssl != nullptr) {
       Tls.free(ssl);

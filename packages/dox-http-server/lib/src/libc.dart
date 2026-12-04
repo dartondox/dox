@@ -207,3 +207,56 @@ external int setenv(Pointer<Uint8> name, Pointer<Uint8> value, int overwrite);
 
 @Native<Pointer<Uint8> Function(Pointer<Uint8>)>(symbol: 'getenv')
 external Pointer<Uint8> getenv(Pointer<Uint8> name);
+
+// ---- io_uring (raw syscalls: 425 and 426 on every arch since 5.1) ----
+
+@Native<Long Function(Long, VarArgs<(Uint32, Pointer<Uint8>)>)>(
+  symbol: 'syscall',
+  isLeaf: true,
+)
+external int _syscall2(int nr, int a, Pointer<Uint8> b);
+
+@Native<
+  Long Function(
+    Long,
+    VarArgs<(Int32, Uint32, Uint32, Uint32, Pointer<Void>, Size)>,
+  )
+>(symbol: 'syscall', isLeaf: true)
+external int _syscall6(
+  int nr,
+  int fd,
+  int submit,
+  int min,
+  int flags,
+  Pointer<Void> sig,
+  int size,
+);
+
+int ioUringSetup(int entries, Pointer<Uint8> params) =>
+    _syscall2(425, entries, params);
+
+/// never blocks here: min_complete is 0
+int ioUringEnter(int fd, int submit, int flags) =>
+    _syscall6(426, fd, submit, 0, flags, nullptr, 0);
+
+@Native<
+  Pointer<Uint8> Function(Pointer<Void>, Size, Int32, Int32, Int32, Int64)
+>(symbol: 'mmap', isLeaf: true)
+external Pointer<Uint8> mmap(
+  Pointer<Void> addr,
+  int length,
+  int prot,
+  int flags,
+  int fd,
+  int offset,
+);
+
+/// the address of native memory under a typed list (memmove with 0 bytes
+/// returns its first argument). Only for malloc'd lists: Dart memory moves.
+@Native<IntPtr Function(Pointer<Uint8>, Pointer<Uint8>, Size)>(
+  symbol: 'memmove',
+  isLeaf: true,
+)
+external int _memmove(Pointer<Uint8> to, Pointer<Uint8> from, int n);
+
+int nativeAddress(Uint8List b) => _memmove(b.address, b.address, 0);

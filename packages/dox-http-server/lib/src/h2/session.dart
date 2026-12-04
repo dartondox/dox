@@ -986,6 +986,7 @@ final class H2Stream implements Exchange {
     _pooled = null;
     server.giveBuffer(b);
   }
+
   Completer<void>? _roomWait;
 
   // a file answer
