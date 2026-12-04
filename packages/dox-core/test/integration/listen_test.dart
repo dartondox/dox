@@ -2,10 +2,10 @@ import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/server/dox_server.dart';
-import 'package:dox_http_native/dox_http_native.dart';
 import 'package:test/test.dart';
 
 import '../utils/free_port.dart';
+import '../utils/backend.dart';
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
 
@@ -58,10 +58,11 @@ void main() {
       int port = await freePort();
       Env().env['PORT'] = '$port';
       Route.get('/listen', (DoxRequest req) => 'ok');
-      await startHttpServer(AppConfig(appKey: testAppKey, totalIsolate: 1));
+      AppConfig config = AppConfig(appKey: testAppKey, totalIsolate: 1);
+      await startHttpServer(config);
       try {
         HttpServer server = Dox().server.httpServer;
-        expect(server, isA<NativeHttpServer>());
+        expect(server, isBackendServer(config));
         expect(server.port, port);
         expect(server.address, InternetAddress.loopbackIPv4);
         HttpClient client = HttpClient();

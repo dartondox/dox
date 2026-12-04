@@ -45,8 +45,21 @@ Future<String> raw(Object data, {List<int>? split}) async {
 
 int count(String text, String part) => part.allMatches(text).length;
 
-/// CPU ticks (utime + stime) of this process
+/// CPU ticks (utime + stime, 100 a second) of this process
 int cpuTicks() {
+  if (Platform.isMacOS) {
+    // no /proc: ps gives the CPU time as [h:]m:ss.cc
+    String t =
+        (Process.runSync('ps', <String>['-o', 'time=', '-p', '$pid']).stdout
+                as String)
+            .trim();
+    List<String> parts = t.split(':');
+    double seconds = 0;
+    for (String part in parts) {
+      seconds = seconds * 60 + double.parse(part);
+    }
+    return (seconds * 100).round();
+  }
   List<String> f = File('/proc/self/stat')
       .readAsStringSync()
       .split(') ')[1]
@@ -520,12 +533,15 @@ void main() {
       req.response.write(req.uri.path);
       await req.response.close();
     };
+    // macOS caps the listen queue at 128 (kern.ipc.somaxconn) and resets
+    // the rest on loopback
+    int n = Platform.isMacOS ? 100 : 300;
     List<Future<String>> all = <Future<String>>[
-      for (int i = 0; i < 300; i++)
+      for (int i = 0; i < n; i++)
         raw('GET /$i HTTP/1.1\r\nConnection: close\r\n\r\n'),
     ];
     List<String> out = await Future.wait(all);
-    for (int i = 0; i < 300; i++) {
+    for (int i = 0; i < n; i++) {
       expect(out[i], endsWith('/$i'));
     }
   });

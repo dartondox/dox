@@ -6,11 +6,11 @@ import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/utils/json.dart' show jsonBytesLent;
-import 'package:dox_http_native/dox_http_native.dart';
 import 'package:test/test.dart';
 
 import '../dtos/dtos.dart';
 import '../dtos/response.dto.dart';
+import '../utils/backend.dart';
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
 
@@ -305,7 +305,7 @@ void main() {
 
   test('300 responses at the same time, each has its own body', () async {
     await startHttpServer(_config());
-    expect(Dox().server.httpServer, isA<NativeHttpServer>());
+    expect(Dox().server.httpServer, isBackendServer(_config()));
     await _manyAtOnce();
   });
 

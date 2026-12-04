@@ -1,5 +1,5 @@
 // Ships libdox_tls.so (BoringSSL, see tool/build_tls.sh) as a code asset,
-// for the TLS of DartHttpServer. Linux only, like the server.
+// for the TLS of DartHttpServer: Linux (.so) and macOS (.dylib).
 //
 // Where the library comes from, first match wins:
 // 1. The `lib_path` user define (for dev). In the root pubspec.yaml:
@@ -19,7 +19,8 @@ import 'package:hooks/hooks.dart';
 void main(List<String> args) async {
   await build(args, (BuildInput input, BuildOutputBuilder output) async {
     if (!input.config.buildCodeAssets) return;
-    if (input.config.code.targetOS != OS.linux) return;
+    OS os = input.config.code.targetOS;
+    if (os != OS.linux && os != OS.macOS) return;
     Uri? lib = _given(input) ?? _local(input);
     if (lib == null) return;
     output.dependencies.add(lib);
@@ -45,6 +46,9 @@ Uri? _given(BuildInput input) {
 }
 
 Uri? _local(BuildInput input) {
-  Uri lib = input.packageRoot.resolve('build/tls/libdox_tls.so');
+  String file = input.config.code.targetOS == OS.macOS
+      ? 'libdox_tls.dylib'
+      : 'libdox_tls.so';
+  Uri lib = input.packageRoot.resolve('build/tls/$file');
   return File.fromUri(lib).existsSync() ? lib : null;
 }

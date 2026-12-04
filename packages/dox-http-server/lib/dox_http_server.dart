@@ -1,4 +1,5 @@
-/// Pure Dart HTTP/1.1 server on Linux epoll, through dart:ffi (libc only).
+/// Pure Dart HTTP server on epoll (Linux) or kqueue (macOS), through
+/// dart:ffi.
 /// It has the `dart:io` [HttpServer] API. Prototype.
 library;
 

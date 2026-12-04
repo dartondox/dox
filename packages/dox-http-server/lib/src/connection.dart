@@ -1179,7 +1179,7 @@ class Connection implements Exchange {
       int n = c.sendfile(
         fd,
         _fileFd,
-        offset.address,
+        offset,
         _fileLeft < 1 << 20 ? _fileLeft : 1 << 20,
       );
       if (n < 0) {

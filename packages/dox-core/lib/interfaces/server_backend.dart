@@ -4,8 +4,9 @@ enum ServerBackend {
   /// WebSocket, native file sending. The default.
   native,
 
-  /// dox_http_server: pure Dart on Linux epoll. HTTP/1.1, HTTP/2,
-  /// WebSocket, sendfile for files, and TLS through BoringSSL. Linux only.
+  /// dox_http_server: pure Dart on epoll (Linux) or kqueue (macOS).
+  /// HTTP/1.1, HTTP/2, gRPC, WebSocket, sendfile for files, and TLS
+  /// through BoringSSL. Not on Windows.
   /// A prototype.
   dart,
 }

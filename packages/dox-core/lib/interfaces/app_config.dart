@@ -265,7 +265,7 @@ class AppConfig {
 
   /// The HTTP server under Dox. Default [ServerBackend.native]. The env
   /// `DOX_SERVER=dart` (or `native`) wins over it. [ServerBackend.dart]
-  /// runs on Linux only.
+  /// runs on Linux and macOS.
   final ServerBackend serverBackend;
 
   AppConfig({

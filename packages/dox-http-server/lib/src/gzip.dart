@@ -83,6 +83,11 @@ typedef _GzipD = int Function(
   int,
 );
 
+/// a system library: lib.so.N on Linux, lib.N.dylib on macOS (zlib is in
+/// the system, libdeflate comes from Homebrew)
+String _name(String lib, String n) =>
+    Platform.isMacOS ? '$lib.$n.dylib' : '$lib.so.$n';
+
 /// libdeflate: one call with the in and out buffers, no state.
 final class _Deflate extends _Lib {
   _Deflate(DynamicLibrary lib)
@@ -101,7 +106,7 @@ final class _Deflate extends _Lib {
 
   static _Deflate? load() {
     try {
-      return _Deflate(DynamicLibrary.open('libdeflate.so.0'));
+      return _Deflate(DynamicLibrary.open(_name('libdeflate', '0')));
     } on Object {
       return null;
     }
@@ -177,7 +182,7 @@ final class _Zlib extends _Lib {
 
   static _Zlib? load() {
     try {
-      return _Zlib(DynamicLibrary.open('libz.so.1'));
+      return _Zlib(DynamicLibrary.open(_name('libz', '1')));
     } on Object {
       return null;
     }

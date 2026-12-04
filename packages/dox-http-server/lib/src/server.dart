@@ -8,16 +8,17 @@ import 'package:ffi/ffi.dart' show malloc;
 import 'package:dox_http_server/src/connection.dart';
 import 'package:dox_http_server/src/headers.dart';
 import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_http_server/src/poller.dart';
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/tls.dart';
 import 'package:dox_http_server/src/waker.dart';
 
-/// HTTP/1.1 server in pure Dart on Linux epoll (libc through dart:ffi).
-/// It has the `dart:io` [HttpServer] API.
+/// HTTP/1.1 and HTTP/2 server in pure Dart on epoll (Linux) or kqueue
+/// (macOS), libc through dart:ffi. It has the `dart:io` [HttpServer] API.
 ///
-/// The isolate's own thread does all socket work: an epoll_wait with a
-/// timeout of 0, accept, recv and send, all non-blocking leaf calls on
-/// Dart memory. A waker isolate sleeps in a blocking epoll_wait and posts
+/// The isolate's own thread does all socket work: a poll with a timeout
+/// of 0 ([Poller]), accept, recv and send, all non-blocking leaf calls on
+/// Dart memory. A waker isolate sleeps in a blocking poll and posts
 /// one message when a socket is ready while this isolate is idle (see
 /// [Waker]). Answers made later (after an await) go out in one flush
 /// microtask per turn of the event loop.
@@ -27,7 +28,7 @@ import 'package:dox_http_server/src/waker.dart';
 class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   DartHttpServer._(
     this._listenFd,
-    this._epfd,
+    this._poller,
     this.port,
     this.address, {
     required this.maxBodySize,
@@ -36,7 +37,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
     required this._idleTimeout,
     required this.maxConnections,
   }) : bodyMs = bodyTimeout.inMilliseconds {
-    _waker = Waker(_epfd, _tick);
+    _waker = Waker(_poller.fd, _tick);
   }
 
   /// Opens [port] with SO_REUSEPORT, so each isolate can bind its own
@@ -54,7 +55,9 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// [http2] is on). A bad certificate or key file throws a
   /// [TlsException]. [reloadCertificate] reads the files again.
   ///
-  /// Linux only: other systems throw an [UnsupportedError].
+  /// Linux and macOS: other systems throw an [UnsupportedError]. On macOS
+  /// the isolates of one port do not share the clients (BSD
+  /// `SO_REUSEPORT` gives them all to one socket): fine for development.
   static Future<DartHttpServer> bind(
     int port, {
     Object? address,
@@ -66,9 +69,9 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
     int backlog = 1024,
     DartTlsOptions? tls,
   }) async {
-    if (!c.isLinux) {
+    if (!c.isSupported) {
       throw UnsupportedError(
-        'dox_http_server runs on Linux only (it uses epoll). '
+        'dox_http_server runs on Linux and macOS. '
         'Use dox_http_native on ${Platform.operatingSystem}.',
       );
     }
@@ -126,6 +129,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
       context?.free();
       throw _error('socket', ip, port);
     }
+    c.nonBlocking(fd);
     Uint8List one = Uint8List(4)..[0] = 1;
     Uint8List addr = Uint8List(28);
     ByteData d = ByteData.sublistView(addr);
@@ -134,7 +138,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
       _check(c.setsockopt(fd, c.solSocket, c.soReusePort, one.address, 4));
       int length;
       if (v4) {
-        d.setUint16(0, c.afInet, Endian.host);
+        c.setFamily(d, c.afInet, 16);
         d.setUint16(2, port);
         addr.setRange(4, 8, ip.rawAddress);
         length = 16;
@@ -142,7 +146,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
         // all interfaces, or IPv6: v4 clients come in too
         Uint8List zero = Uint8List(4);
         _check(c.setsockopt(fd, c.ipprotoIpv6, c.ipv6V6Only, zero.address, 4));
-        d.setUint16(0, c.afInet6, Endian.host);
+        c.setFamily(d, c.afInet6, 28);
         d.setUint16(2, port);
         if (ip != null) addr.setRange(8, 24, ip.rawAddress);
         length = 28;
@@ -157,15 +161,17 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
       context?.free();
       rethrow;
     }
-    int epfd = c.epollCreate1(c.sockCloExec);
-    if (epfd < 0) {
+    Poller poller;
+    try {
+      poller = Poller();
+    } catch (_) {
       c.close(fd);
       context?.free();
-      throw _error('epoll_create1', ip, port);
+      rethrow;
     }
     DartHttpServer server = DartHttpServer._(
       fd,
-      epfd,
+      poller,
       d.getUint16(2),
       ip ?? InternetAddress.anyIPv6,
       maxBodySize: maxBodySize,
@@ -179,7 +185,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
     server._slot = slot;
     server._seen = pem;
     server._h2Flag = flag;
-    server._ctl(c.epollCtlAdd, fd, c.epollIn);
+    server._poller.set(fd, c.epollIn, add: true);
     server._waker.arm();
     return server;
   }
@@ -209,7 +215,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   }
 
   int _listenFd;
-  final int _epfd;
+  final Poller _poller;
   late final Waker _waker;
 
   final int maxBodySize;
@@ -496,9 +502,6 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// once are copied to the connection
   final Uint8List readBuffer = Uint8List(64 * 1024);
 
-  static const int _maxEvents = 256;
-  final Uint8List _events = Uint8List(_maxEvents * 16);
-  final Uint8List _ctlEvent = Uint8List(16);
   bool _accepting = true;
 
   /// true once [close] was called
@@ -507,13 +510,8 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   Completer<void>? _drained;
   Timer? _sweeper;
 
-  void _ctl(int op, int fd, int events) {
-    c.setEvent(_ctlEvent, events, fd);
-    c.epollCtl(_epfd, op, fd, _ctlEvent.address);
-  }
-
-  /// For a connection: its epoll interest changed.
-  void modify(int fd, int events) => _ctl(c.epollCtlMod, fd, events);
+  /// For a connection: its interest changed (epoll bits).
+  void modify(int fd, int events) => _poller.set(fd, events);
 
   /// One tick: the ready sockets, without waiting. When the batch was
   /// full there may be more: the next tick runs after the event loop had
@@ -533,13 +531,11 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
     if (_closed) return;
     now = _clock.elapsedMilliseconds;
     _dispatched = 0;
-    int n = c.epollWaitNow(_epfd, _events.address, _maxEvents, 0);
-    ByteData d = ByteData.sublistView(_events);
-    int size = c.eventSize;
-    int at = c.eventDataAt;
+    Poller poller = _poller;
+    int n = poller.waitNow();
     for (int i = 0; i < n; i++) {
-      int events = d.getUint32(i * size, Endian.host);
-      int fd = d.getInt32(i * size + at, Endian.host);
+      int events = poller.eventsAt(i);
+      int fd = poller.fdAt(i);
       if (fd == _listenFd) {
         _accept();
       } else {
@@ -567,23 +563,18 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
       if (max != null && _conns.length >= max) {
         // new clients wait in the listen queue of the kernel
         _accepting = false;
-        _ctl(c.epollCtlMod, _listenFd, 0);
+        _poller.set(_listenFd, 0);
         return;
       }
       _peerLen[0] = 128;
-      int fd = c.accept4(
-        _listenFd,
-        _peer.address,
-        _peerLen.address,
-        c.sockNonBlock | c.sockCloExec,
-      );
+      int fd = c.accept(_listenFd, _peer, _peerLen);
       if (fd < 0) {
         int err = c.errno();
         if (err == c.eMFile || err == c.eNFile) {
           // out of files: wait a little, else the listen fd stays ready
           // and the loop spins. ponytail: fixed 100 ms pause.
           _accepting = false;
-          _ctl(c.epollCtlMod, _listenFd, 0);
+          _poller.set(_listenFd, 0);
           Timer(const Duration(milliseconds: 100), _resumeAccept);
         }
         return; // EAGAIN, or a client that left (ECONNABORTED)
@@ -603,7 +594,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
         conn.shaking = true;
       }
       _conns[fd] = conn;
-      _ctl(c.epollCtlAdd, fd, c.epollIn);
+      _poller.set(fd, c.epollIn, add: true);
       _sweeper ??= Timer.periodic(const Duration(seconds: 1), _sweep);
       // the request often came with the connection: read it now, unless
       // this tick did its share (else a wave of new h2 connections brings
@@ -618,7 +609,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// dual-stack socket (::ffff:a.b.c.d) becomes plain v4.
   Uint8List _peerAddress() {
     Uint8List out = Uint8List(24);
-    int family = _peer[0] | _peer[1] << 8;
+    int family = c.familyOf(_peer);
     out[2] = _peer[2];
     out[3] = _peer[3];
     if (family == c.afInet) {
@@ -645,7 +636,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
     int? max = maxConnections;
     if (max != null && _conns.length >= max) return;
     _accepting = true;
-    _ctl(c.epollCtlMod, _listenFd, c.epollIn);
+    _poller.set(_listenFd, c.epollIn);
   }
 
   /// For a connection: it closed.
@@ -744,7 +735,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
     _sweeper?.cancel();
     _sweeper = null;
     _waker.stop();
-    c.close(_epfd);
+    _poller.close();
     _tls?.free();
     _tls = null;
     unawaited(_requests.close());
