@@ -439,6 +439,7 @@ final Uint8List _stat = Uint8List(statSize);
 ({int fd, int size, int ms})? _openWindows(String path) {
   Uint16List name = Uint16List(path.length + 1)
     ..setRange(0, path.length, path.codeUnits);
+  _warmLastError();
   int h = _createFile(
     name.address,
     0x80000000, // GENERIC_READ
@@ -485,7 +486,20 @@ void _wsStartup() {
   _wsStarted = true;
   Uint8List data = Uint8List(512); // WSADATA
   _wsaStartup(0x0202, data.address);
+  _warmLastError();
 }
+
+/// The VM looks up a native symbol on its first call, and a failed lookup
+/// sets the last error (127, ERROR_PROC_NOT_FOUND). So GetLastError and
+/// WSAGetLastError are called once before they must read a real error.
+void _warmLastError() {
+  if (_warm) return;
+  _warm = true;
+  _getLastError();
+  _wsaGetLastError();
+}
+
+bool _warm = false;
 
 void _wsNonBlocking(int fd) {
   Uint32List on = Uint32List(1)..[0] = 1;
