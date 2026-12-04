@@ -139,7 +139,7 @@ class HttpBody {
   }
 
   /// The body, when it can be made with no wait: a JSON or urlencoded body
-  /// on the native server (it holds the whole body already, up to 64 KiB),
+  /// on the native server (it holds the whole body already, up to 1 MiB),
   /// or a body type that Dox does not read. null when it needs [read]
   /// (dart:io, a bigger body that streams, or multipart). Throws 413 like
   /// [read].
@@ -188,11 +188,19 @@ class HttpBody {
   static Future<Uint8List> readBytes(HttpRequest request, int max) async {
     _checkContentLength(request, max);
 
-    /// the native server already holds the whole body. no stream needed.
-    /// a big body streams: it is read like on dart:io.
-    if (request is NativeRequest && !request.isStreamed) {
-      if (request.body.length > max) throw PayloadTooLargeException();
-      return request.body;
+    /// the native server holds the whole body already, or streams a big
+    /// one: [NativeRequest.readBody] puts its parts in one buffer of
+    /// native memory, so a big body is no big list on the Dart heap.
+    if (request is NativeRequest) {
+      try {
+        return await request.readBody(max: max);
+      } on BodyTooLargeException {
+        throw PayloadTooLargeException();
+      } on HttpException {
+        throw BadRequestException(
+          message: 'The request body did not come whole',
+        );
+      }
     }
     BytesBuilder builder = BytesBuilder(copy: false);
     await for (List<int> chunk in limit(request, max)) {
