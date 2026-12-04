@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
+import 'package:dox_http_server/src/exchange.dart';
 import 'package:test/test.dart';
 
 late DartHttpServer server;
@@ -327,6 +328,88 @@ void main() {
     expect(await utf8.decodeStream(res), 'ab');
     client.close();
   });
+
+  test('chunks made in a row go out before the answer ends', () async {
+    // each chunk is one microtask hop: they wait for the end of the event
+    // loop turn, then go out with no other write to push them
+    String want = <String>[for (int i = 0; i < 50; i++) 'p$i,'].join();
+    Completer<void> seen = Completer<void>();
+    handler = (HttpRequest req) async {
+      for (int i = 0; i < 50; i++) {
+        req.response.write('p$i,');
+        await req.response.flush();
+      }
+      await seen.future;
+      req.response.write('end');
+      await req.response.close();
+    };
+    HttpClient client = HttpClient();
+    HttpClientResponse res = await (await client.get(
+      '127.0.0.1',
+      server.port,
+      '/',
+    )).close();
+    StringBuffer got = StringBuffer();
+    await for (List<int> part in res) {
+      got.write(ascii.decode(part));
+      if (!seen.isCompleted && got.toString() == want) seen.complete();
+    }
+    expect(got.toString(), '${want}end');
+    client.close();
+  }, timeout: const Timeout(Duration(seconds: 5)));
+
+  test('a big answer made in one turn goes out from 64 KiB on', () async {
+    // parts in microtask hops only: past the threshold a send must run
+    // before the turn ends, so the unsent bytes drop at some hop
+    bool dropped = false;
+    handler = (HttpRequest req) async {
+      Exchange conn = (req as DartRequest).connection;
+      Uint8List part = Uint8List(1024);
+      int last = 0;
+      for (int i = 0; i < 256; i++) {
+        req.response.add(part);
+        await req.response.flush();
+        if (conn.unsent < last) dropped = true;
+        last = conn.unsent;
+      }
+      await req.response.close();
+    };
+    HttpClient client = HttpClient();
+    HttpClientResponse res = await (await client.get(
+      '127.0.0.1',
+      server.port,
+      '/',
+    )).close();
+    int got = 0;
+    await for (List<int> part in res) {
+      got += part.length;
+    }
+    expect(got, 256 * 1024);
+    expect(dropped, isTrue);
+    client.close();
+  }, timeout: const Timeout(Duration(seconds: 5)));
+
+  test('flush with no body sends the head at once (SSE)', () async {
+    Completer<void> go = Completer<void>();
+    handler = (HttpRequest req) async {
+      req.response.headers.contentType = ContentType('text', 'event-stream');
+      await req.response.flush();
+      await go.future;
+      req.response.write('data: 1\n\n');
+      await req.response.close();
+    };
+    HttpClient client = HttpClient();
+    // the head comes before any body part is written
+    HttpClientResponse res = await (await client.get(
+      '127.0.0.1',
+      server.port,
+      '/',
+    )).close().timeout(const Duration(seconds: 2));
+    expect(res.headers.contentType?.mimeType, 'text/event-stream');
+    go.complete();
+    expect(await utf8.decodeStream(res), 'data: 1\n\n');
+    client.close();
+  }, timeout: const Timeout(Duration(seconds: 5)));
 
   test('big request body streams to the handler', () async {
     int got = 0;

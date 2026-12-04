@@ -192,6 +192,37 @@ void main() {
     await c.finish();
   });
 
+  test('parts made in a row go out before the answer ends', () async {
+    // each part is one microtask hop (a gRPC stream): they wait for the end
+    // of the event loop turn, then go out with no other write to push them
+    String want = <String>[for (int i = 0; i < 50; i++) 'p$i,'].join();
+    Completer<void> seen = Completer<void>();
+    handler = (HttpRequest req) async {
+      for (int i = 0; i < 50; i++) {
+        req.response.write('p$i,');
+        await req.response.flush();
+      }
+      await seen.future;
+      req.response.write('end');
+      await req.response.close();
+    };
+    ClientTransportConnection c = await connect();
+    ClientTransportStream stream = c.makeRequest(<Header>[
+      Header.ascii(':method', 'GET'),
+      Header.ascii(':scheme', 'http'),
+      Header.ascii(':path', '/s'),
+      Header.ascii(':authority', 'example.test'),
+    ], endStream: true);
+    StringBuffer got = StringBuffer();
+    await for (StreamMessage m in stream.incomingMessages) {
+      if (m is! DataStreamMessage) continue;
+      got.write(ascii.decode(m.bytes));
+      if (!seen.isCompleted && got.toString() == want) seen.complete();
+    }
+    expect(got.toString(), '${want}end');
+    await c.finish();
+  }, timeout: const Timeout(Duration(seconds: 5)));
+
   test('gzip over h2', () async {
     server.autoCompress = true;
     handler = (HttpRequest req) async {

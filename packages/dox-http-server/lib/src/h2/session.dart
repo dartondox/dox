@@ -60,7 +60,7 @@ const int _wholeBody = 64 * 1024;
 
 /// answer bytes in the out buffer before more DATA frames are added: the
 /// rest waits in its stream, so streams take turns
-const int _hold = 64 * 1024;
+const int _hold = DartHttpServer.sendNow;
 
 /// floods: per second, and frames in a row that carry no work
 const int _maxSettings = 100;
@@ -871,8 +871,10 @@ final class H2Session {
   }
 
   /// Adds DATA frames of the streams in turn, under the windows, while
-  /// the out buffer holds less than [_hold] bytes.
-  void _pump() {
+  /// the out buffer holds less than [_hold] bytes. With [later] the send
+  /// waits for the end of the event loop turn (see
+  /// DartHttpServer.markDirtyLater).
+  void _pump({bool later = false}) {
     while (_ready.isNotEmpty && conn.unsent < _hold && !conn.destroyed) {
       H2Stream s = _ready.removeFirst();
       s._inTurn = false;
@@ -909,7 +911,15 @@ final class H2Session {
     }
     // nothing to send (all blocked by windows): no flush, else the flush
     // calls drained() and this again, a microtask loop
-    if (conn.unsent > 0) server.markDirty(conn);
+    if (conn.unsent <= 0) return;
+    // Parts of one turn go out together; a full buffer goes out at once,
+    // else many streams pile up tens of MB and the server idles. Cost: a
+    // lone part under heavy stream load waits for the turn end (~0.5 ms).
+    if (later && conn.unsent < _hold) {
+      server.markDirtyLater(conn);
+    } else {
+      server.markDirty(conn);
+    }
   }
 
   /// For the connection: the out buffer was sent
@@ -1228,7 +1238,7 @@ final class H2Stream implements Exchange {
     if (!_owns(res) || data.isEmpty || _endQueued) return;
     _queue(Uint8List.fromList(data));
     session._wake(this);
-    session._pump();
+    session._pump(later: true);
   }
 
   @override

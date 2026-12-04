@@ -1072,7 +1072,13 @@ class Connection implements Exchange {
     // HTTP/1.0 with no length: the end of the body is the close
     if (!noBody && length < 0 && http10) _closeAfter = true;
     _writeHead(res, noBody ? -2 : length, chunked: _outChunked);
-    streamPart(res, first);
+    // with a first part the head goes out with it (and the parts that
+    // follow in this turn); with none it goes now (SSE, HEAD, 204)
+    if (_headOnly || first.isEmpty) {
+      server.markDirty(this);
+    } else {
+      streamPart(res, first);
+    }
   }
 
   @override
@@ -1088,7 +1094,14 @@ class Connection implements Exchange {
     } else {
       _add(data);
     }
-    server.markDirty(this);
+    // Parts of one turn go out together; a full buffer goes out at once,
+    // else many streams pile up tens of MB and the server idles. Cost: a
+    // lone part under heavy stream load waits for the turn end (~0.5 ms).
+    if (unsent < DartHttpServer.sendNow) {
+      server.markDirtyLater(this);
+    } else {
+      server.markDirty(this);
+    }
   }
 
   @override

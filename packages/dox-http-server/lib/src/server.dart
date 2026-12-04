@@ -466,6 +466,11 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// The size of a pooled out buffer: a head and a common body fit.
   static const int outSize = 16 * 1024;
 
+  /// Unsent bytes from which a streamed answer is sent at once, not at the
+  /// end of the turn (see [markDirtyLater]). HTTP/2 also adds no more DATA
+  /// frames to the out buffer from here.
+  static const int sendNow = 64 * 1024;
+
   /// Out buffers of idle connections. Only a connection with unsent bytes
   /// holds one, so 4096 idle connections cost no memory.
   final List<Uint8List> _outPool = <Uint8List>[];
@@ -712,12 +717,34 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// For a connection: it has bytes to send or requests to go on with.
   /// All such connections flush in one microtask.
   void markDirty(Connection conn) {
-    if (conn.queued) return;
-    conn.queued = true;
-    _dirty.add(conn);
+    if (!conn.queued) {
+      conn.queued = true;
+      _dirty.add(conn);
+    }
+    // a connection queued by [markDirtyLater] still needs the microtask
     if (_flushQueued) return;
     _flushQueued = true;
     scheduleMicrotask(_flush);
+  }
+
+  bool _flushTimed = false;
+
+  /// For a part of a streamed answer: the send waits for the end of this
+  /// event loop turn. A handler that makes parts in a row (a gRPC stream)
+  /// gets one microtask hop per part, and a flush microtask would send
+  /// each part alone: one syscall per part.
+  void markDirtyLater(Connection conn) {
+    if (conn.queued) return;
+    conn.queued = true;
+    _dirty.add(conn);
+    if (_flushQueued || _flushTimed) return;
+    _flushTimed = true;
+    Timer.run(_flushLater);
+  }
+
+  void _flushLater() {
+    _flushTimed = false;
+    if (!_flushQueued) _flush();
   }
 
   void _flush() {
