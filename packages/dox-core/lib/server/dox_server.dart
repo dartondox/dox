@@ -6,7 +6,7 @@ import 'package:dox_core/http/http_request_handler.dart';
 import 'package:dox_core/http/request/trusted_proxy.dart';
 import 'package:dox_core/utils/log_buffer.dart';
 import 'package:dox_core/utils/strict_mode.dart';
-import 'package:dox_http_epoll/dox_http_epoll.dart';
+import 'package:dox_http_server/dox_http_server.dart';
 import 'package:dox_http_native/dox_http_native.dart';
 
 class DoxServer {
@@ -16,8 +16,8 @@ class DoxServer {
   DoxServer._internal();
 
   /// the http server: a `NativeHttpServer` (dox_http_native, Rust owns
-  /// the sockets), or an `EpollHttpServer` (dox_http_epoll, pure Dart)
-  /// with `ServerBackend.epoll`. Both have the `dart:io` `HttpServer` API.
+  /// the sockets), or an `DartHttpServer` (dox_http_server, pure Dart)
+  /// with `ServerBackend.dart`. Both have the `dart:io` `HttpServer` API.
   late HttpServer httpServer;
 
   /// the server of [listen], null before it and after a close
@@ -27,40 +27,41 @@ class DoxServer {
   /// port and the `additionalPorts`, of each call
   List<HttpServer> _open = <HttpServer>[];
 
-  /// The backend of [config]: the env `DOX_SERVER` (`epoll` or `native`)
+  /// The backend of [config]: the env `DOX_SERVER` (`dart` or `native`)
   /// wins over `AppConfig.serverBackend`.
   static ServerBackend backendFor(AppConfig config) {
     String env = Env.get<String>('DOX_SERVER').trim().toLowerCase();
     return switch (env) {
       '' => config.serverBackend,
       'native' => ServerBackend.native,
-      'epoll' => ServerBackend.epoll,
+      'dart' => ServerBackend.dart,
       _ => throw ArgumentError.value(
         env,
         'DOX_SERVER',
-        'must be native or epoll',
+        'must be native or dart',
       ),
     };
   }
 
-  /// Throws an `UnsupportedError` when [config] asks the epoll backend for
-  /// what it does not have (TLS, HTTP/2). Runs before any isolate starts.
-  static void checkBackend(AppConfig config) {
-    if (backendFor(config) != ServerBackend.epoll) return;
-    bool tls = config.tls != null || config.ports.any(_hasTls);
-    bool http2 = config.http2 || config.ports.any(_hasHttp2);
-    if (tls || http2) {
-      throw UnsupportedError(
-        'ServerBackend.epoll (DOX_SERVER=epoll) speaks HTTP/1.1 with no '
-        'TLS: remove ${tls ? 'tls' : 'http2'} from the config, or use '
-        'ServerBackend.native.',
-      );
+  /// true when [server] speaks HTTPS
+  static bool isTls(HttpServer server) =>
+      server is NativeHttpServer && server.tls != null ||
+      server is DartHttpServer && server.tls != null;
+
+  /// [tls] for the pure Dart server
+  static DartTlsOptions _dartTls(TlsOptions tls) => DartTlsOptions(
+    certificatePath: tls.certificatePath,
+    keyPath: tls.keyPath,
+  );
+
+  /// checks the files of [tls] with the library of the backend
+  static void _checkTls(TlsOptions tls) {
+    if (backendFor(Dox().config) == ServerBackend.dart) {
+      _dartTls(tls).check();
+    } else {
+      tls.check();
     }
   }
-
-  static bool _hasTls(PortConfig port) => port.tls != null;
-
-  static bool _hasHttp2(PortConfig port) => port.http2;
 
   /// set responseHandler
   ResponseHandlerInterface? responseHandler;
@@ -120,8 +121,7 @@ class DoxServer {
     _main = server;
 
     /// for a request object that did not come from a server (unit tests)
-    bool tls = server is NativeHttpServer && server.tls != null;
-    TrustedProxy.directScheme = tls ? 'https' : 'http';
+    TrustedProxy.directScheme = isTls(server) ? 'https' : 'http';
     // a second listen keeps the servers of the first one, so close()
     // and shutdown() still close them
     _open = <HttpServer>[..._open, server, ...more];
@@ -172,8 +172,8 @@ class DoxServer {
       12,
       'compressLevel',
     );
-    if (backendFor(config) == ServerBackend.epoll) {
-      return _bindEpoll(port, address, http2, tls);
+    if (backendFor(config) == ServerBackend.dart) {
+      return _bindDart(port, address, http2, tls);
     }
 
     /// Rust stops a multipart form over maxMultipartSize and any other
@@ -201,21 +201,25 @@ class DoxServer {
     return server;
   }
 
-  /// [_bind] with `ServerBackend.epoll`: pure Dart, HTTP/1.1 only
-  Future<HttpServer> _bindEpoll(
+  /// [_bind] with `ServerBackend.dart`: pure Dart, HTTP/1.1 and HTTP/2,
+  /// TLS through BoringSSL
+  Future<HttpServer> _bindDart(
     int port,
     Object? address,
     bool http2,
     TlsOptions? tls,
   ) async {
     AppConfig config = Dox().config;
-    if (tls != null || http2) {
-      throw UnsupportedError(
-        'ServerBackend.epoll (DOX_SERVER=epoll) speaks HTTP/1.1 with no '
-        'TLS: port $port asks for ${tls != null ? 'tls' : 'http2'}.',
+    int streams = config.maxConcurrentStreams;
+    if (http2 && (streams < 1 || streams > 0x7fffffff)) {
+      /// before the port opens, like the native server
+      throw ArgumentError.value(
+        streams,
+        'maxConcurrentStreams',
+        'must be 1 to 2^31 - 1',
       );
     }
-    EpollHttpServer server = await EpollHttpServer.bind(
+    DartHttpServer server = await DartHttpServer.bind(
       port,
       address: address,
       maxBodySize: config.maxBodySize,
@@ -223,8 +227,12 @@ class DoxServer {
       bodyTimeout: config.bodyTimeout,
       idleTimeout: config.idleTimeout,
       maxConnections: config.maxConnections,
+      tls: tls == null ? null : _dartTls(tls),
     );
     server.autoCompress = config.compress;
+    server.compressLevel = config.compressLevel;
+    server.http2 = http2;
+    server.maxConcurrentStreams = config.maxConcurrentStreams;
     server.defaultResponseHeaders.set('X-XSS-Protection', '0');
     return server;
   }
@@ -286,9 +294,11 @@ class DoxServer {
   /// does nothing when no port has `tls`.
   Future<void> checkCertificate() async {
     AppConfig config = Dox().config;
-    config.tls?.check();
+    TlsOptions? main = config.tls;
+    if (main != null) _checkTls(main);
     for (PortConfig port in config.ports) {
-      port.tls?.check();
+      TlsOptions? tls = port.tls;
+      if (tls != null) _checkTls(tls);
     }
   }
 
@@ -336,33 +346,43 @@ class DoxServer {
     if (main == null) {
       throw StateError('reloadCertificate: the server does not run');
     }
-    if (main is! NativeHttpServer) {
-      throw StateError('reloadCertificate: the server has no tls');
-    }
-    NativeHttpServer server = main;
 
     /// one server for each pair of files: the ports (and isolates) with
     /// the same files share the certificate
-    Map<String, NativeHttpServer> secure = <String, NativeHttpServer>{};
-    for (NativeHttpServer s in _open.whereType<NativeHttpServer>()) {
-      TlsOptions? tls = s.tls;
-      if (tls == null) continue;
-      secure.putIfAbsent('${tls.certificatePath}\n${tls.keyPath}', () => s);
+    Map<String, HttpServer> secure = <String, HttpServer>{};
+    for (HttpServer s in _open) {
+      (String, String)? files = _files(s);
+      if (files == null) continue;
+      secure.putIfAbsent('${files.$1}\n${files.$2}', () => s);
     }
-
-    /// no TLS port: the server of the main port throws the StateError
-    if (secure.isEmpty) return server.reloadCertificate();
+    if (secure.isEmpty) {
+      throw StateError('reloadCertificate: the server has no tls');
+    }
 
     /// all the files first: a bad file must not leave one port with the
     /// new certificate and one with the old
     if (secure.length > 1) {
-      for (NativeHttpServer s in secure.values) {
-        s.tls!.check();
+      for (HttpServer s in secure.values) {
+        (String, String) files = _files(s)!;
+        _checkTls(TlsOptions(certificatePath: files.$1, keyPath: files.$2));
       }
     }
-    for (NativeHttpServer s in secure.values) {
-      await s.reloadCertificate();
+    for (HttpServer s in secure.values) {
+      if (s is NativeHttpServer) await s.reloadCertificate();
+      if (s is DartHttpServer) await s.reloadCertificate();
     }
+  }
+
+  /// the certificate and key paths of a TLS [server], else null
+  static (String, String)? _files(HttpServer server) {
+    if (server is NativeHttpServer) {
+      TlsOptions? tls = server.tls;
+      if (tls != null) return (tls.certificatePath, tls.keyPath);
+    } else if (server is DartHttpServer) {
+      DartTlsOptions? tls = server.tls;
+      if (tls != null) return (tls.certificatePath, tls.keyPath);
+    }
+    return null;
   }
 
   /// set response handler

@@ -1,0 +1,552 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dox_http_server/dox_http_server.dart';
+import 'package:test/test.dart';
+
+late DartHttpServer server;
+
+/// the handler of the current test
+late Future<void> Function(HttpRequest req) handler;
+
+Future<void> _echo(HttpRequest req) async {
+  BytesBuilder body = BytesBuilder();
+  await for (List<int> part in req) {
+    body.add(part);
+  }
+  req.response.headers.set('x-method', req.method);
+  req.response.add(body.takeBytes());
+  await req.response.close();
+}
+
+/// Sends [data] (String or bytes, maybe in [parts] with a pause) on a raw
+/// socket and returns all it reads until the server closes.
+Future<String> raw(Object data, {List<int>? split}) async {
+  Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+  List<int> bytes = data is String ? latin1.encode(data) : data as List<int>;
+  if (split == null) {
+    s.add(bytes);
+  } else {
+    int at = 0;
+    for (int cut in <int>[...split, bytes.length]) {
+      s.add(bytes.sublist(at, cut));
+      await s.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      at = cut;
+    }
+  }
+  BytesBuilder out = BytesBuilder();
+  await s.listen(out.add).asFuture<void>().timeout(const Duration(seconds: 10));
+  s.destroy();
+  return latin1.decode(out.takeBytes());
+}
+
+int count(String text, String part) => part.allMatches(text).length;
+
+/// CPU ticks (utime + stime) of this process
+int cpuTicks() {
+  List<String> f = File('/proc/self/stat')
+      .readAsStringSync()
+      .split(') ')[1]
+      .split(' ');
+  return int.parse(f[11]) + int.parse(f[12]);
+}
+
+void main() {
+  setUp(() async {
+    handler = _echo;
+    server = await DartHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+      maxBodySize: 1024 * 1024,
+      idleTimeout: const Duration(seconds: 2),
+      bodyTimeout: const Duration(seconds: 2),
+    );
+    server.listen((HttpRequest req) => handler(req));
+  });
+
+  tearDown(() => server.close(force: true));
+
+  test('GET with HttpClient', () async {
+    handler = (HttpRequest req) async {
+      req.response.headers.set('x-path', req.uri.path);
+      req.response.write('hi ${req.uri.queryParameters['a']}');
+      await req.response.close();
+    };
+    HttpClient client = HttpClient();
+    HttpClientRequest r = await client.get('127.0.0.1', server.port, '/x?a=1');
+    HttpClientResponse res = await r.close();
+    expect(res.statusCode, 200);
+    expect(await utf8.decodeStream(res), 'hi 1');
+    expect(res.headers.value('x-path'), '/x');
+    expect(res.headers.value('date'), isNotNull);
+    expect(res.headers.value('x-frame-options'), 'SAMEORIGIN');
+    expect(res.headers.contentLength, 4);
+    client.close();
+  });
+
+  test('a head in split reads', () async {
+    String out = await raw(
+      'POST /a HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n'
+      'Connection: close\r\n\r\nhello',
+      split: <int>[3, 10, 20, 40, 60, 70],
+    );
+    expect(out, startsWith('HTTP/1.1 200 OK'));
+    expect(out, endsWith('hello'));
+  });
+
+  test('pipelined requests answer in order', () async {
+    String out = await raw(
+      'GET /1 HTTP/1.1\r\nHost: x\r\n\r\n'
+      'POST /2 HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\n\r\ntwo'
+      'GET /3 HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n',
+    );
+    expect(count(out, 'HTTP/1.1 200'), 3);
+    expect(out.indexOf('x-method: GET'), lessThan(out.indexOf('two')));
+    expect(out, contains('connection: close'));
+  });
+
+  test('pipelined requests with an async handler', () async {
+    int n = 0;
+    handler = (HttpRequest req) async {
+      await Future<void>.delayed(Duration(milliseconds: 5 - n++ % 5));
+      req.response.write(req.uri.path);
+      await req.response.close();
+    };
+    StringBuffer sb = StringBuffer();
+    for (int i = 0; i < 20; i++) {
+      sb.write('GET /$i HTTP/1.1\r\nHost: x\r\n\r\n');
+    }
+    sb.write('GET /end HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+    String out = await raw(sb.toString());
+    expect(count(out, 'HTTP/1.1 200'), 21);
+    int last = -1;
+    for (int i = 0; i < 20; i++) {
+      int at = out.indexOf('\r\n\r\n/$i');
+      expect(at, greaterThan(last));
+      last = at;
+    }
+  });
+
+  test('chunked request body', () async {
+    String out = await raw(
+      'POST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n'
+      'Connection: close\r\n\r\n'
+      '5\r\nhello\r\n6;ext=1\r\n world\r\n0\r\nTrailer: x\r\n\r\n',
+      split: <int>[80, 95, 100],
+    );
+    expect(out, startsWith('HTTP/1.1 200'));
+    expect(out, endsWith('hello world'));
+  });
+
+  test('bad requests', () async {
+    expect(await raw('GARBAGE\r\n\r\n'), startsWith('HTTP/1.1 400'));
+    expect(
+      await raw('GET / HTTP/1.1\r\nBad Header: x\r\n\r\n'),
+      startsWith('HTTP/1.1 400'),
+    );
+    expect(
+      await raw(
+        'POST / HTTP/1.1\r\nContent-Length: 3\r\n'
+        'Transfer-Encoding: chunked\r\n\r\n',
+      ),
+      startsWith('HTTP/1.1 400'),
+    );
+    expect(
+      await raw('POST / HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n'),
+      startsWith('HTTP/1.1 501'),
+    );
+    expect(
+      await raw('POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n'),
+      startsWith('HTTP/1.1 400'),
+    );
+    expect(await raw('GET / HTTP/2.0\r\n\r\n'), startsWith('HTTP/1.1 505'));
+  });
+
+  test('limits: head size, header count, body size', () async {
+    expect(
+      await raw('GET / HTTP/1.1\r\nX: ${'a' * 20000}\r\n\r\n'),
+      startsWith('HTTP/1.1 431'),
+    );
+    StringBuffer many = StringBuffer('GET / HTTP/1.1\r\n');
+    for (int i = 0; i < 101; i++) {
+      many.write('x$i: y\r\n');
+    }
+    many.write('\r\n');
+    expect(await raw(many.toString()), startsWith('HTTP/1.1 431'));
+    expect(
+      await raw('POST / HTTP/1.1\r\nContent-Length: 2000000\r\n\r\nabc'),
+      startsWith('HTTP/1.1 413'),
+    );
+  });
+
+  test('chunked body over the limit fails the stream', () async {
+    Object? error;
+    handler = (HttpRequest req) async {
+      try {
+        await req.drain<void>();
+      } catch (e) {
+        error = e;
+      }
+      req.response.statusCode = 413;
+      await req.response.close();
+    };
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    s.write('POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n');
+    Uint8List part = Uint8List(100000);
+    Future<void> done = s.drain<void>();
+    for (int i = 0; i < 12; i++) {
+      s.write('${part.length.toRadixString(16)}\r\n');
+      s.add(part);
+      s.write('\r\n');
+    }
+    await done.timeout(const Duration(seconds: 5));
+    s.destroy();
+    expect(error, isA<HttpException>());
+  });
+
+  test('keep-alive: two requests on one connection', () async {
+    HttpClient client = HttpClient();
+    Set<int> ports = <int>{};
+    handler = (HttpRequest req) async {
+      ports.add(req.connectionInfo!.remotePort);
+      req.response.write('ok');
+      await req.response.close();
+    };
+    for (int i = 0; i < 3; i++) {
+      HttpClientResponse res = await (await client.get(
+        '127.0.0.1',
+        server.port,
+        '/',
+      )).close();
+      expect(await utf8.decodeStream(res), 'ok');
+    }
+    expect(ports.length, 1);
+    client.close();
+  });
+
+  test('HTTP/1.0 closes unless keep-alive', () async {
+    String out = await raw('GET / HTTP/1.0\r\n\r\n');
+    expect(out, startsWith('HTTP/1.1 200'));
+    expect(out, contains('connection: close'));
+  });
+
+  test('request headers: lookups on the raw head', () async {
+    late HttpHeaders seen;
+    late Map<String, List<String>> all;
+    handler = (HttpRequest req) async {
+      seen = req.headers;
+      all = <String, List<String>>{};
+      req.headers.forEach((String n, List<String> v) => all[n] = v);
+      req.response.write(req.method);
+      await req.response.close();
+    };
+    String out = await raw(
+      'GET / HTTP/1.1\r\nHost: a.test:81\r\nX-Two: 1\r\n'
+      'x-two: 2\r\nAccept:  text/html \r\nConnection: Close\r\n\r\n',
+    );
+    expect(out, startsWith('HTTP/1.1 200'));
+    expect(out, endsWith('GET'));
+    expect(seen.value('HOST'), 'a.test:81');
+    expect(seen.host, 'a.test');
+    expect(seen.port, 81);
+    expect(seen.value('accept'), 'text/html');
+    expect(seen['x-two'], <String>['1', '2']);
+    expect(() => seen.value('x-two'), throwsA(isA<HttpException>()));
+    expect(seen.value('missing'), isNull);
+    expect(seen.persistentConnection, isFalse);
+    expect(all['x-two'], <String>['1', '2']);
+    expect(all.keys, containsAll(<String>['host', 'accept', 'connection']));
+  });
+
+  test('streamed answer: chunked and with a length', () async {
+    Uint8List big = Uint8List(3 * 1024 * 1024);
+    for (int i = 0; i < big.length; i++) {
+      big[i] = i % 251;
+    }
+    handler = (HttpRequest req) async {
+      if (req.uri.path == '/len') req.response.contentLength = big.length;
+      await req.response.addStream(
+        Stream<List<int>>.fromIterable(<List<int>>[
+          for (int i = 0; i < big.length; i += 100000)
+            big.sublist(i, i + 100000 > big.length ? big.length : i + 100000),
+        ]),
+      );
+      await req.response.close();
+    };
+    HttpClient client = HttpClient();
+    for (String path in <String>['/chunked', '/len']) {
+      HttpClientResponse res = await (await client.get(
+        '127.0.0.1',
+        server.port,
+        path,
+      )).close();
+      BytesBuilder got = BytesBuilder();
+      await res.forEach(got.add);
+      expect(got.takeBytes(), big);
+      expect(
+        res.headers.chunkedTransferEncoding,
+        path == '/chunked' ? isTrue : isFalse,
+      );
+    }
+    client.close();
+  });
+
+  test('flush sends the head early', () async {
+    Completer<void> go = Completer<void>();
+    handler = (HttpRequest req) async {
+      req.response.write('a');
+      await req.response.flush();
+      await go.future;
+      req.response.write('b');
+      await req.response.close();
+    };
+    HttpClient client = HttpClient();
+    HttpClientResponse res = await (await client.get(
+      '127.0.0.1',
+      server.port,
+      '/',
+    )).close();
+    expect(res.statusCode, 200);
+    go.complete();
+    expect(await utf8.decodeStream(res), 'ab');
+    client.close();
+  });
+
+  test('big request body streams to the handler', () async {
+    int got = 0;
+    handler = (HttpRequest req) async {
+      expect((req as DartRequest).isStreamed, isTrue);
+      await for (List<int> part in req) {
+        got += part.length;
+        await Future<void>.delayed(Duration.zero);
+      }
+      req.response.write('$got');
+      await req.response.close();
+    };
+    HttpClient client = HttpClient();
+    HttpClientRequest r = await client.post('127.0.0.1', server.port, '/');
+    r.contentLength = 900000;
+    r.add(Uint8List(900000));
+    HttpClientResponse res = await r.close();
+    expect(await utf8.decodeStream(res), '900000');
+    client.close();
+  });
+
+  test('async handler answers after an await', () async {
+    handler = (HttpRequest req) async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      req.response.write('late');
+      await req.response.close();
+    };
+    Stopwatch sw = Stopwatch()..start();
+    String out = await raw('GET / HTTP/1.1\r\nConnection: close\r\n\r\n');
+    expect(out, endsWith('late'));
+    expect(sw.elapsedMilliseconds, lessThan(1000));
+  });
+
+  test('HEAD, 204 and 100-continue', () async {
+    handler = (HttpRequest req) async {
+      if (req.uri.path == '/204') req.response.statusCode = 204;
+      if (req.method == 'POST') {
+        int n = 0;
+        await for (List<int> p in req) {
+          n += p.length;
+        }
+        req.response.write('got $n');
+      } else if (req.uri.path != '/204') {
+        req.response.write('body');
+      }
+      await req.response.close();
+    };
+    String head = await raw('HEAD / HTTP/1.1\r\nConnection: close\r\n\r\n');
+    expect(head, contains('content-length: 4'));
+    expect(head, endsWith('\r\n\r\n'));
+    String no = await raw('GET /204 HTTP/1.1\r\nConnection: close\r\n\r\n');
+    expect(no, startsWith('HTTP/1.1 204'));
+    expect(no, isNot(contains('content-length')));
+
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    StringBuffer sb = StringBuffer();
+    Completer<void> cont = Completer<void>();
+    Future<void> done = s.listen((List<int> b) {
+      sb.write(latin1.decode(b));
+      if (sb.toString().contains('100 Continue') && !cont.isCompleted) {
+        cont.complete();
+      }
+    }).asFuture<void>();
+    s.write(
+      'POST / HTTP/1.1\r\nExpect: 100-continue\r\nContent-Length: 3\r\n'
+      'Connection: close\r\n\r\n',
+    );
+    await cont.future.timeout(const Duration(seconds: 5));
+    s.write('abc');
+    await done.timeout(const Duration(seconds: 5));
+    expect(sb.toString(), endsWith('got 3'));
+  });
+
+  test('gzip: every level gives the body back', () {
+    Uint8List body = Uint8List.fromList(
+      List<int>.generate(100000, (int i) => 'abcdefgh'.codeUnitAt(i % 7)),
+    );
+    for (int level = 1; level <= 12; level++) {
+      Uint8List zipped = Uint8List.fromList(Gzip.compress(body, level));
+      expect(gzip.decode(zipped), body, reason: '${Gzip.library} $level');
+      expect(zipped.length, lessThan(body.length ~/ 10));
+    }
+    // the buffer is reused: a small body after a big one
+    expect(gzip.decode(Gzip.compress(Uint8List(5), 1)), Uint8List(5));
+  });
+
+  test('autoCompress gzips a text body', () async {
+    server.autoCompress = true;
+    handler = (HttpRequest req) async {
+      req.response.write('x' * 5000);
+      await req.response.close();
+    };
+    HttpClient client = HttpClient();
+    HttpClientResponse res = await (await client.get(
+      '127.0.0.1',
+      server.port,
+      '/',
+    )).close();
+    expect(res.headers.value('content-encoding'), 'gzip');
+    expect(await utf8.decodeStream(res), 'x' * 5000);
+    client.close();
+  });
+
+  test('cookies, status and errors after close', () async {
+    Object? error;
+    handler = (HttpRequest req) async {
+      expect(req.cookies.single.name, 'a');
+      req.response.statusCode = 201;
+      req.response.cookies.add(Cookie('s', 'v'));
+      await req.response.close();
+      try {
+        req.response.write('more');
+      } catch (e) {
+        error = e;
+      }
+    };
+    String out = await raw(
+      'GET / HTTP/1.1\r\nCookie: a=1\r\nConnection: close\r\n\r\n',
+    );
+    expect(out, startsWith('HTTP/1.1 201 Created'));
+    expect(out, contains('set-cookie: s=v'));
+    expect(error, isA<StateError>());
+  });
+
+  test('idle: no CPU while waiting, wakes on a request', () async {
+    // an idle keep-alive connection is open too
+    Socket idle = await Socket.connect(
+      InternetAddress.loopbackIPv4,
+      server.port,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    int before = cpuTicks();
+    await Future<void>.delayed(const Duration(seconds: 2));
+    int used = cpuTicks() - before;
+    // 100 ticks a second: a busy poll would use about 200
+    expect(used, lessThan(10), reason: 'CPU ticks in 2 s idle: $used');
+    Stopwatch sw = Stopwatch()..start();
+    String out = await raw('GET / HTTP/1.1\r\nConnection: close\r\n\r\n');
+    expect(out, startsWith('HTTP/1.1 200'));
+    expect(sw.elapsedMilliseconds, lessThan(200));
+    idle.destroy();
+  });
+
+  test('idle timeout closes a quiet connection', () async {
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    Stopwatch sw = Stopwatch()..start();
+    await s.drain<void>().timeout(const Duration(seconds: 6));
+    expect(sw.elapsedMilliseconds, greaterThan(1500));
+    s.destroy();
+  });
+
+  test('a slow head (slowloris) is cut', () async {
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    Future<void> done = s.drain<void>();
+    Timer t = Timer.periodic(const Duration(milliseconds: 300), (_) {
+      s.write('X-A: b\r\n');
+    });
+    s.write('GET / HTTP/1.1\r\n');
+    await done.timeout(const Duration(seconds: 6));
+    t.cancel();
+    s.destroy();
+  });
+
+  test('body timeout gets 408', () async {
+    String out = await raw('POST / HTTP/1.1\r\nContent-Length: 10\r\n\r\nabc');
+    expect(out, startsWith('HTTP/1.1 408'));
+  });
+
+  test('graceful close waits for the open answer', () async {
+    Completer<void> started = Completer<void>();
+    handler = (HttpRequest req) async {
+      started.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      req.response.write('done');
+      await req.response.close();
+    };
+    Future<String> out = raw('GET / HTTP/1.1\r\n\r\n');
+    await started.future;
+    await server.close();
+    expect(await out, endsWith('done'));
+    await expectLater(
+      Socket.connect(InternetAddress.loopbackIPv4, server.port),
+      throwsA(isA<SocketException>()),
+    );
+  });
+
+  test('force close ends open answers', () async {
+    Completer<void> started = Completer<void>();
+    late HttpResponse res;
+    handler = (HttpRequest req) async {
+      res = req.response;
+      started.complete();
+    };
+    Future<String> out = raw('GET / HTTP/1.1\r\n\r\n');
+    await started.future;
+    await server.close(force: true);
+    expect(await out, '');
+    await res.done.timeout(const Duration(seconds: 1));
+  });
+
+  test('many connections at once', () async {
+    handler = (HttpRequest req) async {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      req.response.write(req.uri.path);
+      await req.response.close();
+    };
+    List<Future<String>> all = <Future<String>>[
+      for (int i = 0; i < 300; i++)
+        raw('GET /$i HTTP/1.1\r\nConnection: close\r\n\r\n'),
+    ];
+    List<String> out = await Future.wait(all);
+    for (int i = 0; i < 300; i++) {
+      expect(out[i], endsWith('/$i'));
+    }
+  });
+
+  test('maxConnections holds new clients back', () async {
+    await server.close(force: true);
+    server = await DartHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+      maxConnections: 1,
+    );
+    server.listen((HttpRequest req) => handler(req));
+    Socket first = await Socket.connect(
+      InternetAddress.loopbackIPv4,
+      server.port,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    Future<String> second = raw('GET / HTTP/1.1\r\nConnection: close\r\n\r\n');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(server.connectionsInfo().total, 1);
+    first.destroy();
+    expect(await second, startsWith('HTTP/1.1 200'));
+  });
+}

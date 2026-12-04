@@ -264,9 +264,8 @@ class AppConfig {
   final StrictConfig strict;
 
   /// The HTTP server under Dox. Default [ServerBackend.native]. The env
-  /// `DOX_SERVER=epoll` (or `native`) wins over it. [ServerBackend.epoll]
-  /// is HTTP/1.1 on Linux only: with [tls], [http2] or a port of [ports]
-  /// with them, the server does not start.
+  /// `DOX_SERVER=dart` (or `native`) wins over it. [ServerBackend.dart]
+  /// runs on Linux only.
   final ServerBackend serverBackend;
 
   AppConfig({

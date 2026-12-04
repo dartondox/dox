@@ -4,11 +4,11 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/http/open_file.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/json.dart' show giveBackJsonBytes, jsonBytesView;
-import 'package:dox_http_epoll/dox_http_epoll.dart' show EpollResponse;
-import 'package:dox_http_native/dox_http_native.dart'
-    show NativeFile, NativeRequest, NativeResponse;
+import 'package:dox_http_server/dox_http_server.dart' show DartResponse;
+import 'package:dox_http_native/dox_http_native.dart' show NativeResponse;
 
 dynamic httpResponseHandler(dynamic payload, HttpRequest request) {
   /// Websocket handler will return websocket payload
@@ -199,8 +199,9 @@ void responseDataHandler(dynamic payload, HttpRequest request) {
   List<int> bytes;
 
   /// the response, when [bytes] is a part of the buffer of the JSON
-  /// encoder
-  NativeResponse? view;
+  /// encoder: a NativeResponse or an DartResponse. Both copy the body
+  /// when it ends.
+  HttpResponse? view;
 
   /// if payload is Map or List, parse into json
   /// and response as json
@@ -222,7 +223,7 @@ void responseDataHandler(dynamic payload, HttpRequest request) {
     // The native response copies the body into the memory of the server
     // when it ends, a few lines down. So the encoder does not make its
     // own copy first.
-    if (res is NativeResponse) {
+    if (res is NativeResponse || res is DartResponse) {
       bytes = jsonBytesView(payload);
       view = res;
     } else {
@@ -252,7 +253,11 @@ void responseDataHandler(dynamic payload, HttpRequest request) {
     res.add(bytes);
     endResponse(res);
   } finally {
-    view.takeBody();
+    if (view is NativeResponse) {
+      view.takeBody();
+    } else if (view is DartResponse) {
+      view.takeBody();
+    }
     giveBackJsonBytes(bytes);
   }
 }
@@ -271,10 +276,10 @@ void _sendText(String text, HttpResponse res) {
 /// true when the head of [res] already went out (a flush or a streamed
 /// body). Then the status and headers are fixed and the body is running.
 /// Needs a server that tells it: `NativeResponse.headSent` or
-/// `EpollResponse.headSent`.
+/// `DartResponse.headSent`.
 bool headSent(HttpResponse res) =>
     (res is NativeResponse && res.headSent) ||
-    (res is EpollResponse && res.headSent);
+    (res is DartResponse && res.headSent);
 
 /// Sends [res] when nothing waits for it. The native server sends with no
 /// Future: the Future of `close()` would only keep the request alive until
@@ -283,6 +288,8 @@ bool headSent(HttpResponse res) =>
 /// unused `close()`.
 void endResponse(HttpResponse res) {
   if (res is NativeResponse) {
+    res.end();
+  } else if (res is DartResponse) {
     res.end();
   } else {
     res.close();
@@ -376,7 +383,7 @@ void sendStaticFile(
   HttpRequest request,
   File file,
   int length, [
-  NativeFile? opened,
+  OpenFile? opened,
 ]) {
   request.response.headers.set(_noSniffHeader, 'nosniff');
   _pipe(request, _sendFile(file, request, length, opened));
@@ -389,16 +396,14 @@ Future<void> _sendFile(
   File file,
   HttpRequest request, [
   int? known,
-  NativeFile? opened,
+  OpenFile? opened,
 ]) async {
   HttpResponse res = request.response;
   bool ours = known == null;
-  if (ours && res is NativeResponse) {
+  if (ours && OpenFile.supports(res)) {
     /// a file that is there but can not be read: 500 and a report
     try {
-      opened = await NativeFile.open(<String>[
-        file.absolute.path,
-      ], request: request is NativeRequest ? request : null);
+      opened = await OpenFile.open(request, <String>[file.absolute.path]);
     } on FileSystemException {
       res.statusCode = HttpStatus.internalServerError;
       rethrow;
@@ -460,13 +465,13 @@ Future<void> _sendFile(
   }
 
   res.contentLength = end - start + 1;
-  if (res is NativeResponse) {
-    /// the native server reads the file itself, and only as fast as the
-    /// client takes it: no file byte comes through Dart
+  if (opened != null || res is NativeResponse) {
+    /// the server reads the file itself, and only as fast as the client
+    /// takes it: no file byte comes through Dart
     try {
       if (opened != null) {
-        await res.addOpened(opened, start: start, length: end - start + 1);
-      } else {
+        await opened.send(res, start, end - start + 1);
+      } else if (res is NativeResponse) {
         await res.addFile(file.path, start: start, length: end - start + 1);
       }
     } on HttpException {
@@ -486,7 +491,7 @@ Future<void> _sendFile(
 /// true when the answer of [req] is already started or ended by its
 /// handler: the head is sent or the response is closed
 bool answerStarted(HttpResponse res) {
-  if (res is EpollResponse) return res.headSent || res.isClosed;
+  if (res is DartResponse) return res.headSent || res.isClosed;
   return res is! NativeResponse || res.headSent || res.isClosed;
 }
 

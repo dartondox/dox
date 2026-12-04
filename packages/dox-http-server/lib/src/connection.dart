@@ -1,0 +1,1722 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:dox_http_server/src/exchange.dart';
+import 'package:dox_http_server/src/gzip.dart';
+import 'package:dox_http_server/src/h2/hpack.dart';
+import 'package:dox_http_server/src/headers.dart';
+import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_http_server/src/request.dart';
+import 'package:dox_http_server/src/response.dart';
+import 'package:dox_http_server/src/server.dart';
+import 'package:dox_http_server/src/tls.dart';
+import 'package:dox_http_server/src/websocket.dart';
+
+part 'h2/session.dart';
+
+/// Max size of the request line plus headers. Bigger gets 431.
+const int maxHead = 16 * 1024;
+
+/// Most headers of one request. More gets 431.
+const int maxHeaders = 100;
+
+/// A body up to this size is read before the handler runs.
+const int bufferBody = 64 * 1024;
+
+/// Pipelined bytes kept while a request is in flight. Then the server
+/// stops reading the connection until the answer is done.
+const int maxPipelined = 64 * 1024;
+
+/// How long a closing connection reads and drops what the client still
+/// sends, so the client sees the last answer and not a reset.
+const int lingerMs = 2000;
+
+/// a WebSocket whose writes make no progress this long is dropped
+const int wsStallMs = 30 * 1000;
+
+/// One HTTP/1.1 connection. The isolate's own thread reads, parses and
+/// writes it, in the ticks of the server and in its flush microtask.
+///
+/// Requests on one connection run one at a time, like dart:io: the next
+/// pipelined request is parsed when the answer of the one before is done.
+class Connection implements Exchange {
+  Connection(this.server, this.fd, Uint8List address, this.lastActive)
+    : _address = address;
+
+  @override
+  final DartHttpServer server;
+  final int fd;
+  final Uint8List _address;
+
+  // ---- HttpConnectionInfo ----
+
+  @override
+  late final InternetAddress remoteAddress = InternetAddress.fromRawAddress(
+    _address[0] == c.afInet
+        ? Uint8List.sublistView(_address, 4, 8)
+        : Uint8List.sublistView(_address, 8, 24),
+  );
+
+  @override
+  int get remotePort => _address[2] << 8 | _address[3];
+
+  @override
+  int get localPort => server.port;
+
+  // ---- state ----
+
+  /// ms of the server clock of the last read or write progress
+  int lastActive;
+
+  /// when the first byte of the current head came, -1: no partial head
+  int _headStart = -1;
+
+  /// ms of the last body byte while a body is read
+  int _bodyActive = 0;
+  int _lingerStart = 0;
+
+  /// bytes read and not parsed yet
+  Uint8List _pending = _none;
+  int _pendingLen = 0;
+
+  /// the request whose answer is not done yet
+  DartRequest? _req;
+
+  /// after a WebSocket upgrade: the socket that reads the frames
+  DartWebSocket? ws;
+
+  /// the head of a request whose body is read before the handler runs
+  DartRequest? _collecting;
+  BytesBuilder? _collected;
+
+  /// a body of known length, read into one list of its size
+  Uint8List? _fixed;
+  int _fixedLen = 0;
+
+  // the body of the request being read
+  bool _inBody = false;
+  int _bodyLeft = 0; // content-length bytes still to come
+  bool _chunked = false;
+  int _chunkState = 0; // 0 size line, 1 data, 2 CRLF after data, 3 trailers
+  int _chunkLeft = 0;
+  int _bodyTotal = 0;
+  int _bodyLimit = 0;
+
+  bool _readClosed = false;
+  bool _closeAfter = false;
+  bool _lingering = false;
+  bool destroyed = false;
+
+  // the answer being written
+  bool _outChunked = false;
+  bool _headOnly = false;
+
+  Uint8List _out = _none;
+  int _outStart = 0;
+  int _outEnd = 0;
+  Completer<void>? _room;
+
+  int _interest = c.epollIn;
+
+  /// the last send got EAGAIN: wait for EPOLLOUT
+  bool _blocked = false;
+
+  /// in the dirty list of the server
+  bool queued = false;
+  int _hops = 0;
+
+  static final Uint8List _none = Uint8List(0);
+
+  /// the HTTP/2 session, once the client sent the preface
+  H2Session? h2;
+
+  /// the BoringSSL connection of an HTTPS port, else nullptr
+  Pointer<Void> ssl = nullptr;
+
+  /// the TLS handshake is not done yet
+  bool shaking = false;
+
+  /// true until the first bytes show HTTP/1.1 or the HTTP/2 preface
+  bool _fresh = true;
+
+  /// no request head came yet (later bytes may be WebSocket frames that
+  /// wait for the upgrade)
+  bool _firstHead = true;
+
+  /// true when nothing is in flight and nothing waits: a graceful close
+  /// can close it now
+  bool get isIdle =>
+      ws == null &&
+      (h2?.isEmpty ?? true) &&
+      _req == null &&
+      _collecting == null &&
+      _pendingLen == 0 &&
+      unsent == 0;
+
+  /// bytes of the answer not sent yet
+  @override
+  int get unsent => _outEnd - _outStart + _cipherEnd - _cipherStart;
+
+  // ---- events ----
+
+  void onEvents(int events) {
+    if (destroyed) return;
+    if (events & c.epollErr != 0) return destroy();
+    if (events & c.epollOut != 0) _send();
+    if (destroyed) return;
+    if (events & (c.epollIn | c.epollHup) != 0) read();
+    if (!destroyed) _updateInterest();
+  }
+
+  /// Reads what the socket has (at most 4 reads, so one busy client does
+  /// not hold the isolate) and parses it.
+  void read() {
+    if (ssl != nullptr) return _readTls();
+    Uint8List buf = server.readBuffer;
+    for (int turn = 0; turn < 4 && !destroyed; turn++) {
+      int n = c.recv(fd, buf.address, buf.length, 0);
+      if (n < 0) {
+        int err = c.errno();
+        if (err == c.eAgain) return;
+        if (err == c.eIntr) continue;
+        return destroy();
+      }
+      if (n == 0) return _eof();
+      lastActive = server.now;
+      if (_lingering) continue;
+      _take(buf, n);
+      if (!_wantRead()) return;
+      if (n < buf.length) return;
+    }
+  }
+
+  /// parses buf[0, n), after the bytes left over from before
+  void _take(Uint8List buf, int n) {
+    if (_pendingLen == 0) {
+      _parseAndKeep(buf, n);
+    } else {
+      _addPending(buf, 0, n);
+      _parseAndKeep(_pending, _pendingLen);
+    }
+  }
+
+  // ---- TLS ----
+
+  /// [read] for TLS: one recv of records, then all of them decrypted (the
+  /// in BIO of the isolate must be empty when this returns)
+  void _readTls() {
+    Uint8List raw = server.tlsIn;
+    Uint8List buf = server.readBuffer;
+    try {
+      for (int turn = 0; turn < 4 && !destroyed; turn++) {
+        int n = c.recv(fd, raw.address, raw.length, 0);
+        if (n < 0) {
+          int err = c.errno();
+          if (err == c.eAgain) return;
+          if (err == c.eIntr) continue;
+          return destroy();
+        }
+        if (n == 0) return _eof();
+        lastActive = server.now;
+        Tls.feed(raw, n);
+        if (shaking) {
+          int rc = Tls.handshake(ssl);
+          _tlsFlush();
+          if (destroyed) return;
+          if (rc != 1 && rc != Tls.wait) return destroy();
+          if (rc == Tls.wait) continue;
+          shaking = false;
+        }
+        while (!destroyed) {
+          int got = Tls.read(ssl, buf, buf.length);
+          if (got == Tls.wait) break;
+          if (got <= 0) {
+            _tlsFlush();
+            return got == Tls.closed ? _eof() : destroy();
+          }
+          if (!_lingering) _take(buf, got);
+        }
+        // a key update or a ticket may want an answer
+        _tlsFlush();
+        if (!_wantRead() || n < raw.length) return;
+      }
+    } finally {
+      Tls.dropIn();
+    }
+  }
+
+  /// encrypted bytes not sent yet (the socket was full): they go before
+  /// any new record
+  Uint8List _cipher = _none;
+  int _cipherStart = 0;
+  int _cipherEnd = 0;
+
+  /// Sends the records in the out BIO of the isolate (it is empty after).
+  /// What the socket does not take waits in [_cipher].
+  void _tlsFlush() {
+    int n = Tls.outLength;
+    if (n == 0) return;
+    Pointer<Uint8> data = Tls.outData;
+    int at = 0;
+    bool failed = false;
+    if (_cipherEnd == _cipherStart) {
+      while (at < n) {
+        int sent = c.send(fd, data + at, n - at, c.msgNoSignal);
+        if (sent < 0) {
+          int err = c.errno();
+          if (err == c.eIntr) continue;
+          if (err != c.eAgain) failed = true;
+          break;
+        }
+        at += sent;
+        lastActive = server.now;
+      }
+    }
+    if (!failed && at < n) {
+      _blocked = true;
+      _keepCipher(data.asTypedList(n), at, n);
+    }
+    Tls.outClear(); // the BIO must be empty for the next connection
+    if (failed) destroy();
+  }
+
+  void _keepCipher(Uint8List src, int from, int to) {
+    int n = to - from;
+    if (_cipher.isEmpty) _cipher = server.takeBuffer();
+    if (_cipherEnd + n > _cipher.length) {
+      int live = _cipherEnd - _cipherStart;
+      Uint8List grown = live + n > _cipher.length
+          ? server.grownBuffer(_cipher.length, live + n)
+          : _cipher;
+      grown.setRange(0, live, _cipher, _cipherStart);
+      if (!identical(grown, _cipher)) server.giveBuffer(_cipher);
+      _cipher = grown;
+      _cipherStart = 0;
+      _cipherEnd = live;
+    }
+    _cipher.setRange(_cipherEnd, _cipherEnd + n, src, from);
+    _cipherEnd += n;
+  }
+
+  /// sends [_cipher]: true when it is all out
+  bool _sendCipher() {
+    while (_cipherEnd > _cipherStart) {
+      int n = c.send(
+        fd,
+        Uint8List.sublistView(_cipher, _cipherStart, _cipherEnd).address,
+        _cipherEnd - _cipherStart,
+        c.msgNoSignal,
+      );
+      if (n < 0) {
+        int err = c.errno();
+        if (err == c.eIntr) continue;
+        if (err == c.eAgain) {
+          _blocked = true;
+          return false;
+        }
+        destroy();
+        return false;
+      }
+      _cipherStart += n;
+      lastActive = server.now;
+    }
+    _cipherStart = _cipherEnd = 0;
+    if (_cipher.isNotEmpty) {
+      server.giveBuffer(_cipher);
+      _cipher = _none;
+    }
+    return true;
+  }
+
+  /// Encrypts [bytes] and sends the records: false when the connection
+  /// failed or the socket is full (the rest waits in [_cipher]).
+  bool _tlsWrite(Uint8List bytes) {
+    if (!Tls.write(ssl, bytes)) {
+      _tlsFlush();
+      destroy();
+      return false;
+    }
+    _tlsFlush();
+    return !destroyed && _cipherEnd == _cipherStart;
+  }
+
+  void _eof() {
+    if (ws != null || h2 != null) return destroy();
+    if (_lingering || isIdle) return destroy();
+    _readClosed = true;
+    if (_inBody) _bodyFailed(400, 'the client closed the connection');
+    // a half close: the answer still goes out, then the connection closes
+    _closeAfter = true;
+    if (_req == null) server.markDirty(this);
+  }
+
+  void _addPending(Uint8List src, int from, int to) {
+    int n = to - from;
+    // only a connection with bytes left over holds a buffer (lent)
+    if (_pending.isEmpty) _pending = server.takeBuffer();
+    if (_pendingLen + n > _pending.length) {
+      Uint8List grown = server.grownBuffer(_pending.length, _pendingLen + n)
+        ..setRange(0, _pendingLen, _pending);
+      server.giveBuffer(_pending);
+      _pending = grown;
+    }
+    _pending.setRange(_pendingLen, _pendingLen + n, src, from);
+    _pendingLen += n;
+  }
+
+  /// parses buf[0, end) and keeps what is left in [_pending]
+  void _parseAndKeep(Uint8List buf, int end) {
+    int at = _parse(buf, 0, end);
+    if (destroyed) return;
+    if (identical(buf, _pending)) {
+      if (at > 0) {
+        _pending.setRange(0, end - at, _pending, at);
+        _pendingLen = end - at;
+      }
+      if (_pendingLen == 0) _releasePending();
+    } else if (at < end) {
+      _addPending(buf, at, end);
+    }
+  }
+
+  /// false when the bytes of a head that is not whole yet can not start
+  /// a request: the method (up to the first space) has a non-token byte.
+  /// Empty lines before the request line are allowed (RFC 9112 2.2).
+  static bool _methodSoFar(Uint8List buf, int at, int end) {
+    while (at < end && (buf[at] == 13 || buf[at] == 10)) {
+      at++;
+    }
+    for (; at < end && buf[at] != 32; at++) {
+      if (!_isToken(buf[at])) return false;
+    }
+    return true;
+  }
+
+  /// Parses heads and bodies from buf[at, end). Returns where it stopped.
+  int _parse(Uint8List buf, int at, int end) {
+    DartWebSocket? socket = ws;
+    if (socket != null) return _closeAfter ? end : socket.parse(buf, at, end);
+    if (_fresh && server.http2) {
+      // prior knowledge h2c: the client preface picks HTTP/2
+      int n = end - at < _preface.length ? end - at : _preface.length;
+      for (int i = 0; i < n; i++) {
+        if (buf[at + i] != _preface[i]) {
+          _fresh = false;
+          break;
+        }
+      }
+      if (_fresh) {
+        if (n < _preface.length) return at;
+        _fresh = false;
+        h2 = H2Session(this);
+        at += _preface.length;
+      }
+    }
+    _fresh = false;
+    H2Session? session = h2;
+    if (session != null) return _closeAfter ? end : session.parse(buf, at, end);
+    while (!destroyed && !_closeAfter) {
+      if (_inBody) {
+        at = _readBody(buf, at, end);
+        if (_inBody || destroyed) return at;
+        continue;
+      }
+      // one request at a time: the next waits for this answer
+      if (_req != null || at >= end) return at;
+      int headEnd = _findHeadEnd(buf, at, end);
+      if (headEnd < 0) {
+        if (end - at > maxHead) {
+          _fail(HttpStatus.requestHeaderFieldsTooLarge);
+          return end;
+        }
+        if (_firstHead && !_methodSoFar(buf, at, end)) {
+          // eg. a TLS hello on a plain port: no head ever comes, say so now
+          _fail(HttpStatus.badRequest);
+          return end;
+        }
+        if (_headStart < 0) _headStart = server.now;
+        return at;
+      }
+      if (headEnd - at > maxHead) {
+        _fail(HttpStatus.requestHeaderFieldsTooLarge);
+        return end;
+      }
+      _headStart = -1;
+      _firstHead = false;
+      _head(buf, at, headEnd);
+      at = headEnd;
+    }
+    return at;
+  }
+
+  /// the index after the empty line that ends the head, -1 if not there
+  static int _findHeadEnd(Uint8List b, int at, int end) {
+    for (int i = at; i < end; i++) {
+      if (b[i] != 10) continue;
+      if (i + 1 < end && b[i + 1] == 10) return i + 2;
+      if (i + 2 < end && b[i + 1] == 13 && b[i + 2] == 10) return i + 3;
+    }
+    return -1;
+  }
+
+  /// the end of the line that starts at [at] (the index of `\n`), the
+  /// line is buf[at, end of text) without the `\r`
+  static int _lineEnd(Uint8List b, int at, int end) {
+    for (int i = at; i < end; i++) {
+      if (b[i] == 10) return i;
+    }
+    return end;
+  }
+
+  /// 1 for a token byte (RFC 9110): one lookup, no scan per byte
+  static final Uint8List _token = _tokenTable();
+
+  static Uint8List _tokenTable() {
+    Uint8List t = Uint8List(256);
+    for (int ch = 33; ch < 127; ch++) {
+      t[ch] = 1;
+    }
+    for (int ch in '"(),/:;<=>?@[\\]{}'.codeUnits) {
+      t[ch] = 0;
+    }
+    return t;
+  }
+
+  static bool _isToken(int ch) => _token[ch & 0xff] == 1;
+
+  /// Common header names, by length: a name in any case gives back the same
+  /// lower-case string, with no new string per request.
+  static final List<List<String>?> _known = _knownTable();
+
+  static List<List<String>?> _knownTable() {
+    List<List<String>?> t = List<List<String>?>.filled(32, null);
+    for (String name in const <String>[
+      'host',
+      'accept',
+      'cookie',
+      'expect',
+      'origin',
+      'pragma',
+      'referer',
+      'upgrade',
+      'connection',
+      'user-agent',
+      'content-type',
+      'authorization',
+      'cache-control',
+      'if-none-match',
+      'content-length',
+      'accept-encoding',
+      'accept-language',
+      'x-forwarded-for',
+      'transfer-encoding',
+      'if-modified-since',
+      'x-forwarded-proto',
+      'x-requested-with',
+    ]) {
+      (t[name.length] ??= <String>[]).add(name);
+    }
+    return t;
+  }
+
+  /// the lower-case [_known] name of b[at, end), or null. The bytes are
+  /// tokens already, so `| 0x20` only folds A-Z.
+  static String? _knownName(Uint8List b, int at, int end) {
+    int n = end - at;
+    if (n >= 32) return null;
+    List<String>? names = _known[n];
+    if (names == null) return null;
+    for (String name in names) {
+      int k = 0;
+      while (k < n && (b[at + k] | 0x20) == name.codeUnitAt(k)) {
+        k++;
+      }
+      if (k == n) return name;
+    }
+    return null;
+  }
+
+  void _head(Uint8List b, int at, int end) {
+    // request line
+    int lineEnd = _lineEnd(b, at, end);
+    int textEnd = lineEnd > at && b[lineEnd - 1] == 13 ? lineEnd - 1 : lineEnd;
+    int sp1 = -1;
+    for (int i = at; i < textEnd; i++) {
+      if (b[i] == 32) {
+        sp1 = i;
+        break;
+      }
+      if (!_isToken(b[i])) return _fail(HttpStatus.badRequest);
+    }
+    if (sp1 <= at) return _fail(HttpStatus.badRequest);
+    int sp2 = -1;
+    for (int i = textEnd - 1; i > sp1; i--) {
+      if (b[i] == 32) {
+        sp2 = i;
+        break;
+      }
+    }
+    if (sp2 <= sp1 + 1 || textEnd - sp2 != 9) {
+      return _fail(HttpStatus.badRequest);
+    }
+    bool http10;
+    if (_bytesExact(b, sp2 + 1, textEnd, 'HTTP/1.1')) {
+      http10 = false;
+    } else if (_bytesExact(b, sp2 + 1, textEnd, 'HTTP/1.0')) {
+      http10 = true;
+    } else {
+      return _fail(
+        _bytesExact(b, sp2 + 1, sp2 + 6, 'HTTP/')
+            ? HttpStatus.httpVersionNotSupported
+            : HttpStatus.badRequest,
+      );
+    }
+    String method = _method(b, at, sp1);
+    String? target = _target(b, sp1 + 1, sp2);
+    if (target == null) return _fail(HttpStatus.badRequest);
+
+    // headers: offsets only, no strings
+    Uint16List offs = _offsetScratch;
+    int count = 0;
+    bool sawConnection = false;
+    bool sawClose = false;
+    bool sawKeepAlive = false;
+    int contentLength = -1;
+    bool chunked = false;
+    bool expect = false;
+    bool form = false;
+    int i = lineEnd + 1;
+    while (i < end) {
+      int le = _lineEnd(b, i, end);
+      int te = le > i && b[le - 1] == 13 ? le - 1 : le;
+      if (te == i) break; // the empty line
+      if (b[i] == 32 || b[i] == 9) return _fail(HttpStatus.badRequest);
+      if (++count > maxHeaders) {
+        return _fail(HttpStatus.requestHeaderFieldsTooLarge);
+      }
+      int colon = -1;
+      for (int k = i; k < te; k++) {
+        int ch = b[k];
+        if (ch == 58) {
+          colon = k;
+          break;
+        }
+        if (!_isToken(ch)) return _fail(HttpStatus.badRequest);
+      }
+      if (colon <= i) return _fail(HttpStatus.badRequest);
+      int vs = colon + 1;
+      int ve = te;
+      while (vs < ve && (b[vs] == 32 || b[vs] == 9)) {
+        vs++;
+      }
+      while (ve > vs && (b[ve - 1] == 32 || b[ve - 1] == 9)) {
+        ve--;
+      }
+      for (int k = vs; k < ve; k++) {
+        int ch = b[k];
+        if ((ch < 32 && ch != 9) || ch == 127) {
+          return _fail(HttpStatus.badRequest);
+        }
+      }
+      int o = (count - 1) * 4;
+      offs[o] = i - at;
+      offs[o + 1] = colon - at;
+      offs[o + 2] = vs - at;
+      offs[o + 3] = ve - at;
+      switch (_knownName(b, i, colon)) {
+        case 'content-length':
+          int? n = _digitsOf(b, vs, ve);
+          if (n == null || (contentLength >= 0 && n != contentLength)) {
+            return _fail(HttpStatus.badRequest);
+          }
+          contentLength = n;
+        case 'transfer-encoding':
+          if (http10 || chunked) return _fail(HttpStatus.badRequest);
+          if (!_bytesAre(b, vs, ve, 'chunked')) {
+            return _fail(HttpStatus.notImplemented);
+          }
+          chunked = true;
+        case 'expect':
+          expect |= _bytesAre(b, vs, ve, '100-continue');
+        case 'content-type':
+          int semi = vs;
+          while (semi < ve && b[semi] != 59) {
+            semi++;
+          }
+          while (semi > vs && (b[semi - 1] == 32 || b[semi - 1] == 9)) {
+            semi--;
+          }
+          form = _bytesAre(b, vs, semi, 'multipart/form-data');
+        case 'connection':
+          sawConnection = true;
+          sawClose |= _hasBytes(b, vs, ve, 'close');
+          sawKeepAlive |= _hasBytes(b, vs, ve, 'keep-alive');
+      }
+      i = le + 1;
+    }
+    // two lengths: a request smuggling try
+    if (chunked && contentLength >= 0) return _fail(HttpStatus.badRequest);
+
+    _bodyLimit = form ? server.maxMultipartSize : server.maxBodySize;
+    if (contentLength > _bodyLimit) {
+      return _fail(HttpStatus.requestEntityTooLarge);
+    }
+    DartRequest req = DartRequest(
+      this,
+      method,
+      target,
+      DartHeaders.raw(
+        b.sublist(at, end),
+        offs.sublist(0, count * 4),
+        count,
+        http10: http10,
+        persistent: sawConnection
+            ? !sawClose && (!http10 || sawKeepAlive)
+            : !http10,
+      ),
+      http10 ? '1.0' : '1.1',
+      expectsContinue: expect,
+    );
+    if (!chunked && contentLength <= 0) {
+      req.fullBody = _none;
+      return _dispatch(req);
+    }
+    _inBody = true;
+    _chunked = chunked;
+    _chunkState = 0;
+    _bodyLeft = chunked ? 0 : contentLength;
+    _bodyTotal = 0;
+    _bodyActive = server.now;
+    if (expect || contentLength > bufferBody) {
+      // streams from the start
+      _dispatch(req);
+    } else {
+      _collecting = req;
+      if (chunked) {
+        _collected = BytesBuilder();
+      } else {
+        _fixed = Uint8List(contentLength);
+        _fixedLen = 0;
+      }
+    }
+  }
+
+  /// the target as text: non-ASCII bytes are %-escaped, controls and
+  /// spaces are an error (null)
+  static String? _target(Uint8List b, int at, int end) {
+    StringBuffer? escaped;
+    for (int i = at; i < end; i++) {
+      int ch = b[i];
+      if (ch <= 32 || ch == 127) return null;
+      if (ch >= 128) escaped ??= StringBuffer();
+    }
+    if (escaped == null) return String.fromCharCodes(b, at, end);
+    for (int i = at; i < end; i++) {
+      int ch = b[i];
+      if (ch < 128) {
+        escaped.writeCharCode(ch);
+      } else {
+        escaped.write('%${ch.toRadixString(16).toUpperCase().padLeft(2, '0')}');
+      }
+    }
+    return escaped.toString();
+  }
+
+  /// a content length: digits only
+  static int? _digitsOf(Uint8List b, int at, int end) {
+    if (end <= at || end - at > 15) return null;
+    int n = 0;
+    for (int i = at; i < end; i++) {
+      int d = b[i] - 48;
+      if (d < 0 || d > 9) return null;
+      n = n * 10 + d;
+    }
+    return n;
+  }
+
+  /// 4 offsets per header line, for [DartHeaders.raw]
+  static final Uint16List _offsetScratch = Uint16List(maxHeaders * 4);
+
+  /// b[at, end) is [lower], in any case
+  static bool _bytesAre(Uint8List b, int at, int end, String lower) {
+    if (end - at != lower.length) return false;
+    for (int k = 0; k < lower.length; k++) {
+      int ch = b[at + k];
+      if (ch >= 65 && ch <= 90) ch += 32;
+      if (ch != lower.codeUnitAt(k)) return false;
+    }
+    return true;
+  }
+
+  /// b[at, end) is [text], case sensitive
+  static bool _bytesExact(Uint8List b, int at, int end, String text) {
+    if (end - at != text.length) return false;
+    for (int k = 0; k < text.length; k++) {
+      if (b[at + k] != text.codeUnitAt(k)) return false;
+    }
+    return true;
+  }
+
+  /// b[at, end) holds [lower], in any case
+  static bool _hasBytes(Uint8List b, int at, int end, String lower) {
+    for (int i = at; i + lower.length <= end; i++) {
+      if (_bytesAre(b, i, i + lower.length, lower)) return true;
+    }
+    return false;
+  }
+
+  static const List<String> _methods = <String>[
+    'GET',
+    'POST',
+    'PUT',
+    'DELETE',
+    'HEAD',
+    'PATCH',
+    'OPTIONS',
+  ];
+
+  /// the method: the same string for a common one (methods are case
+  /// sensitive, so no folding)
+  static String _method(Uint8List b, int at, int end) {
+    for (String m in _methods) {
+      if (end - at != m.length) continue;
+      int k = 0;
+      while (k < m.length && b[at + k] == m.codeUnitAt(k)) {
+        k++;
+      }
+      if (k == m.length) return m;
+    }
+    return String.fromCharCodes(b, at, end);
+  }
+
+  void _dispatch(DartRequest req) {
+    _req = req;
+    server.dispatch(req);
+  }
+
+  // ---- the body ----
+
+  /// Reads body bytes from buf[at, end). Returns where it stopped.
+  int _readBody(Uint8List b, int at, int end) {
+    DartRequest? streaming = _collecting == null ? _req : null;
+    while (at < end && _inBody) {
+      if (streaming != null && !streaming.wantsBody) return at;
+      if (!_chunked) {
+        int n = end - at < _bodyLeft ? end - at : _bodyLeft;
+        _bodyData(Uint8List.sublistView(b, at, at + n));
+        at += n;
+        _bodyLeft -= n;
+        if (_bodyLeft == 0) _bodyEnd();
+        continue;
+      }
+      switch (_chunkState) {
+        case 0 || 2 || 3:
+          int le = _lineEnd(b, at, end);
+          if (le == end) {
+            // a line that does not end: too long is an error
+            if (end - at > 1024) {
+              _bodyFailed(400, 'bad chunk');
+              return end;
+            }
+            return at;
+          }
+          int te = le > at && b[le - 1] == 13 ? le - 1 : le;
+          if (_chunkState == 2) {
+            if (te != at) {
+              _bodyFailed(400, 'bad chunk');
+              return end;
+            }
+            _chunkState = 0;
+          } else if (_chunkState == 3) {
+            // trailers are dropped, the empty line ends the body
+            if (te == at) _bodyEnd();
+          } else {
+            int size = 0;
+            int k = at;
+            for (; k < te; k++) {
+              int ch = b[k];
+              int d = ch >= 48 && ch <= 57
+                  ? ch - 48
+                  : (ch | 32) >= 97 && (ch | 32) <= 102
+                  ? (ch | 32) - 87
+                  : -1;
+              if (d < 0) break;
+              size = size * 16 + d;
+              if (size > 0xffffffffff) {
+                _bodyFailed(400, 'bad chunk');
+                return end;
+              }
+            }
+            if (k == at || (k < te && b[k] != 59 && b[k] != 32)) {
+              _bodyFailed(400, 'bad chunk');
+              return end;
+            }
+            if (size == 0) {
+              _chunkState = 3;
+            } else {
+              _chunkLeft = size;
+              _chunkState = 1;
+            }
+          }
+          at = le + 1;
+        case 1:
+          int n = end - at < _chunkLeft ? end - at : _chunkLeft;
+          _bodyData(Uint8List.sublistView(b, at, at + n));
+          if (!_inBody) return end;
+          at += n;
+          _chunkLeft -= n;
+          if (_chunkLeft == 0) _chunkState = 2;
+      }
+    }
+    return at;
+  }
+
+  void _bodyData(Uint8List view) {
+    if (view.isEmpty) return;
+    _bodyActive = server.now;
+    _bodyTotal += view.length;
+    if (_bodyTotal > _bodyLimit) {
+      return _bodyFailed(HttpStatus.requestEntityTooLarge, 'body too big');
+    }
+    Uint8List? fixed = _fixed;
+    if (fixed != null) {
+      // the length is known and fits (_bodyLeft stops at its end)
+      fixed.setRange(_fixedLen, _fixedLen + view.length, view);
+      _fixedLen += view.length;
+      return;
+    }
+    BytesBuilder? collected = _collected;
+    if (collected != null) {
+      collected.add(view);
+      if (collected.length > bufferBody) {
+        // too big to wait for: the handler runs, the body streams
+        DartRequest req = _collecting!;
+        _collecting = null;
+        _collected = null;
+        req.bodyPart(collected.takeBytes());
+        _dispatch(req);
+      }
+      return;
+    }
+    _req?.bodyPart(Uint8List.fromList(view));
+  }
+
+  void _bodyEnd() {
+    _inBody = false;
+    DartRequest? collecting = _collecting;
+    if (collecting != null) {
+      _collecting = null;
+      collecting.fullBody = _fixed ?? _collected!.takeBytes();
+      _collected = null;
+      _fixed = null;
+      _dispatch(collecting);
+      return;
+    }
+    _req?.bodyEnd();
+  }
+
+  /// the body failed: before the handler runs the client gets [status],
+  /// after it the body stream gets an error. The connection closes.
+  void _bodyFailed(int status, String why) {
+    _inBody = false;
+    if (_collecting != null) {
+      _collecting = null;
+      _collected = null;
+      _fixed = null;
+      return _fail(status);
+    }
+    DartRequest? req = _req;
+    _closeAfter = true;
+    if (req == null) return;
+    DartResponse res = req.response;
+    if (status != HttpStatus.badRequest && !res.headSent && !res.isClosed) {
+      // like dox_http_native: the server answers 413 or 408 itself, and a
+      // later answer of the handler is dropped
+      _req = null;
+      res.markGone();
+      _fail(status);
+    }
+    req.bodyEnd(HttpException(why, uri: req.uri));
+  }
+
+  /// The listener took body bytes (or left): read again.
+  @override
+  void bodyTaken() {
+    if (!destroyed) server.markDirty(this);
+  }
+
+  /// `100 Continue` for a client that waits for it
+  @override
+  void sendContinue() {
+    if (destroyed || !_inBody) return;
+    _addAscii('HTTP/1.1 100 Continue\r\n\r\n');
+    server.markDirty(this);
+  }
+
+  // ---- answers ----
+
+  /// Answers with [status] and no body, then closes: a bad request.
+  void _fail(int status) {
+    _inBody = false;
+    _closeAfter = true;
+    _pendingLen = 0;
+    if (_req != null) return; // an answer is in flight: just close after
+    _addAscii(
+      'HTTP/1.1 $status ${_reason(status)}\r\n'
+      'content-length: 0\r\nconnection: close\r\n'
+      'date: ${server.dateHeader}\r\n\r\n',
+    );
+    server.markDirty(this);
+  }
+
+  static String _reason(int status) => switch (status) {
+    100 => 'Continue',
+    101 => 'Switching Protocols',
+    200 => 'OK',
+    201 => 'Created',
+    202 => 'Accepted',
+    204 => 'No Content',
+    206 => 'Partial Content',
+    301 => 'Moved Permanently',
+    302 => 'Found',
+    303 => 'See Other',
+    304 => 'Not Modified',
+    307 => 'Temporary Redirect',
+    308 => 'Permanent Redirect',
+    400 => 'Bad Request',
+    401 => 'Unauthorized',
+    403 => 'Forbidden',
+    404 => 'Not Found',
+    405 => 'Method Not Allowed',
+    408 => 'Request Timeout',
+    409 => 'Conflict',
+    413 => 'Payload Too Large',
+    415 => 'Unsupported Media Type',
+    416 => 'Range Not Satisfiable',
+    422 => 'Unprocessable Entity',
+    429 => 'Too Many Requests',
+    431 => 'Request Header Fields Too Large',
+    500 => 'Internal Server Error',
+    501 => 'Not Implemented',
+    502 => 'Bad Gateway',
+    503 => 'Service Unavailable',
+    505 => 'HTTP Version Not Supported',
+    _ => 'Status',
+  };
+
+  /// true when [res] is the answer this connection waits for
+  bool _owns(DartResponse res) => !destroyed && identical(_req, res.request);
+
+  /// A whole answer (not streamed).
+  @override
+  void finish(DartResponse res) {
+    if (!_owns(res)) return;
+    Uint8List body = res.takeBody();
+    int status = res.statusCode;
+    bool noBody =
+        (status >= 100 && status < 200) || status == 204 || status == 304;
+    bool head = res.request.method == 'HEAD';
+    if (server.autoCompress &&
+        body.length > 256 &&
+        !noBody &&
+        _gzip(res.request, res)) {
+      // a view of the gzip buffer: copied into the out buffer below
+      body = Gzip.compress(body, server.compressLevel);
+    }
+    int length = body.length;
+    // a HEAD answer keeps the length the handler set
+    if (head && length == 0 && res.headers.contentLength > 0) {
+      length = res.headers.contentLength;
+    }
+    _writeHead(res, noBody ? -2 : length);
+    if (!head && !noBody) _add(body);
+    _answered();
+  }
+
+  /// The head of a streamed answer, and its first part.
+  @override
+  void startStream(DartResponse res, Uint8List first) {
+    if (!_owns(res)) return;
+    int status = res.statusCode;
+    bool noBody =
+        (status >= 100 && status < 200) || status == 204 || status == 304;
+    _headOnly = noBody || res.request.method == 'HEAD';
+    int length = res.headers.contentLength;
+    bool http10 = res.request.protocolVersion == '1.0';
+    _outChunked = !noBody && length < 0 && !http10;
+    // HTTP/1.0 with no length: the end of the body is the close
+    if (!noBody && length < 0 && http10) _closeAfter = true;
+    _writeHead(res, noBody ? -2 : length, chunked: _outChunked);
+    streamPart(res, first);
+  }
+
+  @override
+  void streamPart(DartResponse res, List<int> data) {
+    if (!_owns(res) || _headOnly || data.isEmpty) return;
+    if (_outChunked) {
+      _addAscii('${data.length.toRadixString(16)}\r\n');
+      _add(data);
+      _addAscii('\r\n');
+    } else {
+      _add(data);
+    }
+    server.markDirty(this);
+  }
+
+  @override
+  void endStream(DartResponse res, {required bool ok}) {
+    if (!_owns(res)) return;
+    if (!ok) {
+      // the client must see that the body is not whole: close
+      _closeAfter = true;
+    } else if (_outChunked && !_headOnly) {
+      _addAscii('0\r\n\r\n');
+    }
+    _outChunked = false;
+    _headOnly = false;
+    _answered();
+  }
+
+  /// Accepts the WebSocket upgrade of [req]: the `101` answer goes out
+  /// and the bytes from now on are frames for [socket].
+  void upgrade(
+    DartRequest req,
+    DartWebSocket socket,
+    String accept,
+    String? protocol,
+  ) {
+    if (destroyed || !identical(_req, req)) return socket.gone();
+    _addAscii(
+      'HTTP/1.1 101 Switching Protocols\r\n'
+      'upgrade: websocket\r\n'
+      'connection: Upgrade\r\n'
+      'sec-websocket-accept: $accept\r\n'
+      '${protocol == null ? '' : 'sec-websocket-protocol: $protocol\r\n'}'
+      '\r\n',
+    );
+    _req = null;
+    ws = socket;
+    server.markDirty(this);
+  }
+
+  /// One unmasked WebSocket frame with fin set.
+  void wsFrame(int opcode, List<int> payload) {
+    if (destroyed) return;
+    int n = payload.length;
+    _ensureOut(10);
+    Uint8List o = _out;
+    int at = _outEnd;
+    o[at++] = 0x80 | opcode;
+    if (n < 126) {
+      o[at++] = n;
+    } else if (n < 65536) {
+      o[at++] = 126;
+      o[at++] = n >> 8;
+      o[at++] = n & 0xff;
+    } else {
+      o[at++] = 127;
+      for (int shift = 56; shift >= 0; shift -= 8) {
+        o[at++] = (n >> shift) & 0xff;
+      }
+    }
+    _outEnd = at;
+    if (n > 0) _add(payload);
+    server.markDirty(this);
+  }
+
+  // ---- a file answer ----
+
+  /// the file being sent after the out buffer, -1: none
+  int _fileFd = -1;
+  int _filePos = 0;
+  int _fileLeft = 0;
+  String _filePath = '';
+  Completer<void>? _fileSent;
+  static final Int64List _offset = Int64List(1);
+
+  /// The head of [res], then [length] bytes of the file [fd] from [start]
+  /// with sendfile. [sent] completes when all is sent.
+  @override
+  void sendFile(
+    DartResponse res,
+    int fd,
+    String path,
+    int start,
+    int length,
+    Completer<void> sent,
+  ) {
+    if (!_owns(res)) {
+      c.close(fd);
+      sent.completeError(
+        const HttpException('The client is gone before the file was sent'),
+      );
+      return;
+    }
+    int status = res.statusCode;
+    bool noBody =
+        (status >= 100 && status < 200) || status == 204 || status == 304;
+    _writeHead(res, noBody ? -2 : length);
+    _fileFd = fd;
+    _filePath = path;
+    _filePos = start;
+    _fileLeft = noBody || res.request.method == 'HEAD' ? 0 : length;
+    _fileSent = sent;
+    if (_fileLeft == 0) _fileDone(null);
+    server.markDirty(this);
+  }
+
+  /// Sends file bytes until the socket is full. true when the file is
+  /// all sent (or failed): the answer is done.
+  bool _pumpFile() {
+    if (ssl != nullptr) return _pumpFileTls();
+    Int64List offset = _offset;
+    while (_fileLeft > 0) {
+      offset[0] = _filePos;
+      int n = c.sendfile(
+        fd,
+        _fileFd,
+        offset.address,
+        _fileLeft < 1 << 20 ? _fileLeft : 1 << 20,
+      );
+      if (n < 0) {
+        int err = c.errno();
+        if (err == c.eIntr) continue;
+        if (err == c.eAgain) {
+          _blocked = true;
+          return false;
+        }
+        destroy();
+        return false;
+      }
+      if (n == 0) {
+        // the file got shorter: the client must see a cut answer
+        _closeAfter = true;
+        _fileDone(FileSystemException('The file could not be sent', _filePath));
+        return true;
+      }
+      _filePos += n;
+      _fileLeft -= n;
+      lastActive = server.now;
+    }
+    _fileDone(null);
+    return true;
+  }
+
+  /// [_pumpFile] for TLS: no sendfile, the bytes go through BoringSSL
+  bool _pumpFileTls() {
+    Uint8List buf = server.fileBuffer;
+    while (_fileLeft > 0) {
+      int want = _fileLeft < buf.length ? _fileLeft : buf.length;
+      int n = c.pread(_fileFd, buf.address, want, _filePos);
+      if (n < 0 && c.errno() == c.eIntr) continue;
+      if (n <= 0) {
+        // the file got shorter or can not be read: a cut answer
+        _closeAfter = true;
+        _fileDone(FileSystemException('The file could not be sent', _filePath));
+        return true;
+      }
+      _filePos += n;
+      _fileLeft -= n;
+      lastActive = server.now;
+      // the socket is full: the next EPOLLOUT sends the rest
+      if (!_tlsWrite(Uint8List.sublistView(buf, 0, n))) return false;
+    }
+    _fileDone(null);
+    return true;
+  }
+
+  void _fileDone(Object? error) {
+    if (_fileFd >= 0) c.close(_fileFd);
+    _fileFd = -1;
+    _fileLeft = 0;
+    Completer<void>? sent = _fileSent;
+    _fileSent = null;
+    if (sent != null) {
+      if (error == null) {
+        sent.complete();
+      } else {
+        sent.completeError(error);
+      }
+    }
+    if (_req != null) _answered();
+  }
+
+  /// Closes once all is sent (a WebSocket close).
+  void closeAfterSend() {
+    _closeAfter = true;
+    server.markDirty(this);
+  }
+
+  /// the answer of [_req] is all in the out buffer
+  void _answered() {
+    DartRequest req = _req!;
+    _req = null;
+    if (_inBody || !req.bodyEnded && req.isStreamed) {
+      // the rest of the body is not read: drop it with the connection
+      _inBody = false;
+      _closeAfter = true;
+      req.bodyEnd(
+        HttpException('answer sent before the body was read', uri: req.uri),
+      );
+    }
+    server.markDirty(this);
+  }
+
+  /// [length] -1: none (chunked or close), -2: no body at all
+  void _writeHead(DartResponse res, int length, {bool chunked = false}) {
+    DartRequest req = res.request;
+    bool keep =
+        !_closeAfter &&
+        !_readClosed &&
+        !server.closing &&
+        req.persistentConnection &&
+        res.persistentConnection &&
+        !(_inBody || (req.isStreamed && !req.bodyEnded));
+    if (!keep) _closeAfter = true;
+    _add(_statusLine(res));
+    DartHeaders headers = res.headers;
+    String? type = headers.type;
+    if (type != null) _add(_typeLine(type));
+    if (headers.shared) {
+      _add(server.defaultLines(headers.lines));
+    } else {
+      _addLines(headers.lines);
+    }
+    if (headers.lines[HttpHeaders.dateHeader] == null) _add(server.dateLine);
+    String? serverHeader = server.serverHeader;
+    if (serverHeader != null) _addAscii('server: $serverHeader\r\n');
+    if (res.hasCookies) {
+      for (Cookie cookie in res.cookies) {
+        _addAscii('set-cookie: $cookie\r\n');
+      }
+    }
+    if (length >= 0) {
+      _add(_lengthName);
+      _addDecimal(length);
+      _add(_crlf);
+    }
+    if (chunked) _add(_chunkedLine);
+    if (!keep) {
+      _add(_closeLine);
+    } else if (req.protocolVersion == '1.0') {
+      _add(_keepAliveLine);
+    }
+    _add(_crlf);
+    headers.sent = true;
+  }
+
+  /// true when the client takes gzip and the body may be gzipped. Adds
+  /// `vary` and `content-encoding`, like dox_http_native.
+  /// For a file answer: true when it gets gzip, so it is read and sent
+  /// like a buffered body. Adds `vary` like a buffered body.
+  @override
+  bool gzipFile(DartResponse res) => _gzipWanted(res.request, res);
+
+  static bool _gzip(DartRequest req, DartResponse res) {
+    if (!_gzipWanted(req, res)) return false;
+    res.headers.set(HttpHeaders.contentEncodingHeader, 'gzip');
+    return true;
+  }
+
+  /// true when [res] may get gzip; adds `vary` when its type could
+  static bool _gzipWanted(DartRequest req, DartResponse res) {
+    if (res.statusCode == HttpStatus.partialContent) return false;
+    DartHeaders headers = res.headers;
+    if (headers.value(HttpHeaders.contentRangeHeader) != null) return false;
+    if (headers.value(HttpHeaders.contentEncodingHeader) != null) return false;
+    if (_compressed(headers.value(HttpHeaders.contentTypeHeader))) {
+      return false;
+    }
+    List<String>? vary = headers[HttpHeaders.varyHeader];
+    bool varies =
+        vary != null &&
+        vary.any(
+          (String v) =>
+              v.toLowerCase().contains('accept-encoding') || v.trim() == '*',
+        );
+    if (!varies) headers.add(HttpHeaders.varyHeader, 'Accept-Encoding');
+    return _acceptsGzip(req.headers.value(HttpHeaders.acceptEncodingHeader));
+  }
+
+  static bool _acceptsGzip(String? accept) {
+    if (accept == null || !accept.contains('gzip')) return false;
+    for (String part in accept.split(',')) {
+      List<String> params = part.split(';');
+      String name = params[0].trim().toLowerCase();
+      if (name != 'gzip' && name != 'x-gzip') continue;
+      for (int i = 1; i < params.length; i++) {
+        String p = params[i].trim().toLowerCase();
+        if (p.startsWith('q=')) {
+          double? q = double.tryParse(p.substring(2).trim());
+          if (q != null && q <= 0) return false;
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  static bool _compressed(String? contentType) {
+    if (contentType == null) return false;
+    String t = contentType.toLowerCase().split(';').first.trim();
+    if (t.startsWith('image/')) return t != 'image/svg+xml';
+    if (t.startsWith('audio/') || t.startsWith('video/')) return true;
+    return const <String>{
+      'application/zip',
+      'application/gzip',
+      'application/x-gzip',
+      'application/x-bzip2',
+      'application/x-7z-compressed',
+      'application/x-rar-compressed',
+      'application/x-xz',
+      'application/zstd',
+      'application/pdf',
+      'application/wasm',
+      'font/woff',
+      'font/woff2',
+    }.contains(t);
+  }
+
+  // ---- the out buffer ----
+
+  void _ensureOut(int extra) {
+    if (_outEnd + extra <= _out.length) return;
+    // an idle connection holds no buffer: take one from the server pool
+    if (_out.isEmpty) {
+      _out = server.takeBuffer();
+      if (extra <= _out.length) return;
+    }
+    int live = _outEnd - _outStart;
+    if (live + extra <= _out.length && _outStart > 0) {
+      _out.setRange(0, live, _out, _outStart);
+    } else {
+      Uint8List grown = server.grownBuffer(_out.length, live + extra)
+        ..setRange(0, live, _out, _outStart);
+      server.giveBuffer(_out);
+      _out = grown;
+    }
+    _outStart = 0;
+    _outEnd = live;
+  }
+
+  static final Uint8List _colon = Uint8List.fromList(': '.codeUnits);
+  static final Uint8List _crlf = Uint8List.fromList('\r\n'.codeUnits);
+  static final Uint8List _lengthName = Uint8List.fromList(
+    'content-length: '.codeUnits,
+  );
+  static final Uint8List _chunkedLine = Uint8List.fromList(
+    'transfer-encoding: chunked\r\n'.codeUnits,
+  );
+  static final Uint8List _closeLine = Uint8List.fromList(
+    'connection: close\r\n'.codeUnits,
+  );
+  static final Uint8List _keepAliveLine = Uint8List.fromList(
+    'connection: keep-alive\r\n'.codeUnits,
+  );
+
+  void _addLines(Map<String, List<String>> lines) {
+    for (MapEntry<String, List<String>> e in lines.entries) {
+      String name = e.key;
+      if (name == 'connection' || name == 'transfer-encoding') continue;
+      for (String value in e.value) {
+        _addAscii(name);
+        _add(_colon);
+        _addAscii(value);
+        _add(_crlf);
+      }
+    }
+  }
+
+  static String _lastType = '';
+  static Uint8List _lastTypeLine = Uint8List(0);
+
+  /// `content-type: <type>\r\n`, kept for the last type (most answers of
+  /// a server share a few types)
+  static Uint8List _typeLine(String type) {
+    if (!identical(type, _lastType)) {
+      _lastTypeLine = Uint8List.fromList('content-type: $type\r\n'.codeUnits);
+      _lastType = type;
+    }
+    return _lastTypeLine;
+  }
+
+  /// `HTTP/1.1 <code> <reason>\r\n`, cached per code for the default
+  /// reason
+  static final Map<int, Uint8List> _status = <int, Uint8List>{};
+
+  static Uint8List _statusLine(DartResponse res) {
+    int code = res.statusCode;
+    String reason = res.reasonPhrase;
+    if (reason.isEmpty || reason == _reason(code)) {
+      return _status[code] ??= Uint8List.fromList(
+        'HTTP/1.1 $code ${_reason(code)}\r\n'.codeUnits,
+      );
+    }
+    return Uint8List.fromList('HTTP/1.1 $code $reason\r\n'.codeUnits);
+  }
+
+  void _addDecimal(int n) {
+    _ensureOut(20);
+    Uint8List out = _out;
+    int at = _outEnd;
+    if (n == 0) {
+      out[at] = 0x30;
+      _outEnd = at + 1;
+      return;
+    }
+    int digits = 0;
+    for (int v = n; v > 0; v ~/= 10) {
+      digits++;
+    }
+    for (int i = at + digits - 1; i >= at; i--) {
+      out[i] = 0x30 + n % 10;
+      n ~/= 10;
+    }
+    _outEnd = at + digits;
+  }
+
+  void _add(List<int> data) {
+    _ensureOut(data.length);
+    _out.setRange(_outEnd, _outEnd + data.length, data);
+    _outEnd += data.length;
+  }
+
+  void _addAscii(String s) {
+    _ensureOut(s.length);
+    Uint8List out = _out;
+    int at = _outEnd;
+    for (int i = 0; i < s.length; i++) {
+      out[at + i] = s.codeUnitAt(i);
+    }
+    _outEnd += s.length;
+  }
+
+  /// For the server's flush microtask: go on with pipelined requests, then
+  /// write. While an answer that this flush started runs (a few microtask
+  /// hops for an async handler), the write waits, so pipelined answers
+  /// go out in one send.
+  void flush() {
+    if (destroyed) return;
+    if (_req == null && !_closeAfter && _pendingLen > 0 && !_lingering) {
+      _parseAndKeep(_pending, _pendingLen);
+      if (destroyed) return;
+    } else if (_inBody && _pendingLen > 0) {
+      // a paused body listener took its parts: feed the rest
+      _parseAndKeep(_pending, _pendingLen);
+      if (destroyed) return;
+    }
+    if (_req != null && _outEnd > _outStart && _hops < 8 && !_streaming) {
+      _hops++;
+      server.markDirty(this);
+      return;
+    }
+    _hops = 0;
+    _send();
+    if (!destroyed) _updateInterest();
+  }
+
+  bool get _streaming => _req?.response.headSent ?? false;
+
+  void _send() {
+    if (ssl != nullptr) {
+      // the records that wait first, then new ones (256 KiB at a time, so
+      // a full socket stops the encrypting early)
+      if (!_sendCipher()) return _wakeRoom();
+      while (_outEnd > _outStart) {
+        int end = _outEnd - _outStart > 1 << 18
+            ? _outStart + (1 << 18)
+            : _outEnd;
+        Uint8List part = Uint8List.sublistView(_out, _outStart, end);
+        _outStart = end;
+        if (!_tlsWrite(part)) break;
+      }
+      if (destroyed) return;
+    }
+    while (_outEnd > _outStart && ssl == nullptr) {
+      int n = c.send(
+        fd,
+        Uint8List.sublistView(_out, _outStart, _outEnd).address,
+        _outEnd - _outStart,
+        c.msgNoSignal,
+      );
+      if (n < 0) {
+        int err = c.errno();
+        if (err == c.eIntr) continue;
+        if (err == c.eAgain) {
+          _blocked = true;
+          break;
+        }
+        return destroy();
+      }
+      _outStart += n;
+      lastActive = server.now;
+    }
+    if (_outEnd == _outStart && _cipherEnd == _cipherStart) {
+      _outStart = _outEnd = 0;
+      _releaseOut();
+      if (_fileFd < 0 || _pumpFile()) {
+        _blocked = false;
+        if (destroyed) return;
+        h2?.drained();
+        if (_closeAfter && _req == null && !_lingering) _linger();
+      }
+    }
+    _wakeRoom();
+  }
+
+  void _wakeRoom() {
+    Completer<void>? room = _room;
+    if (room != null && (destroyed || unsent <= DartResponse.window)) {
+      _room = null;
+      room.complete();
+    }
+  }
+
+  /// completes when the out buffer has room (or the connection is gone)
+  @override
+  Future<void> room() {
+    if (destroyed || unsent <= DartResponse.window) {
+      return Future<void>.value();
+    }
+    return (_room ??= Completer<void>()).future;
+  }
+
+  /// All is sent and the connection must close: close the sending side,
+  /// then read and drop what the client still sends, for a while.
+  void _linger() {
+    if (_readClosed) return destroy();
+    _lingering = true;
+    _lingerStart = server.now;
+    _releasePending();
+    if (ssl != nullptr) {
+      Tls.shutdown(ssl);
+      _tlsFlush();
+      if (destroyed) return;
+    }
+    c.shutdown(fd, c.shutWr);
+  }
+
+  bool _wantRead() {
+    if (_readClosed) return false;
+    if (_lingering) return true;
+    if (_closeAfter) return false;
+    if (ws != null || h2 != null) return true;
+    DartRequest? req = _req;
+    if (_inBody) return req == null || _collecting != null || req.wantsBody;
+    if (req != null) return _pendingLen < maxPipelined;
+    return true;
+  }
+
+  void _updateInterest() {
+    // EPOLLOUT only once the socket was full: bytes that wait for the
+    // flush microtask go out with no epoll_ctl at all
+    int want = (_wantRead() ? c.epollIn : 0) | (_blocked ? c.epollOut : 0);
+    if (want == _interest) return;
+    _interest = want;
+    server.modify(fd, want);
+  }
+
+  /// Checks the timeouts, once a second.
+  void sweep(int now) {
+    if (destroyed) return;
+    if (_lingering) {
+      if (now - _lingerStart > lingerMs) destroy();
+      return;
+    }
+    DartWebSocket? socket = ws;
+    if (socket != null) {
+      // a write that makes no progress, or a close handshake that does
+      // not finish: drop it
+      if (unsent > 0 && now - lastActive > wsStallMs ||
+          socket.closingSince > 0 && now - socket.closingSince > 5000) {
+        destroy();
+      }
+      return;
+    }
+    // a write that makes no progress: the client does not read
+    if (unsent > 0 || _fileFd >= 0) {
+      if (now - lastActive > server.idleMs) destroy();
+      return;
+    }
+    H2Session? session = h2;
+    if (session != null) {
+      session.sweep(now);
+      if (session.isEmpty && now - lastActive > server.idleMs) destroy();
+      return;
+    }
+    if (_inBody) {
+      if (now - _bodyActive > server.bodyMs) {
+        _bodyFailed(HttpStatus.requestTimeout, 'body timeout');
+        server.markDirty(this);
+      }
+      return;
+    }
+    if (_req != null) {
+      // a half-closed client waits at most the idle timeout
+      if (_readClosed && now - lastActive > server.idleMs) destroy();
+      return;
+    }
+    if (_headStart >= 0 && now - _headStart > server.idleMs) return destroy();
+    if (now - lastActive > server.idleMs) destroy();
+  }
+
+  /// Closes the socket now. An open answer is gone, a body stream fails.
+  /// nothing is left over: the buffer goes back to the pool
+  void _releasePending() {
+    if (_pending.isEmpty) return;
+    server.giveBuffer(_pending);
+    _pending = _none;
+    _pendingLen = 0;
+  }
+
+  /// all is sent: the buffer goes back to the pool
+  void _releaseOut() {
+    if (_out.isEmpty) return;
+    server.giveBuffer(_out);
+    _out = _none;
+  }
+
+  void destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    if (ssl != nullptr) {
+      Tls.free(ssl);
+      ssl = nullptr;
+    }
+    c.close(fd);
+    _outStart = _outEnd = 0;
+    _releaseOut();
+    _releasePending();
+    _cipherStart = _cipherEnd = 0;
+    if (_cipher.isNotEmpty) {
+      server.giveBuffer(_cipher);
+      _cipher = _none;
+    }
+    if (_fileFd >= 0) {
+      c.close(_fileFd);
+      _fileFd = -1;
+      _fileLeft = 0;
+      _fileSent?.completeError(
+        const HttpException('The client is gone before the file was sent'),
+      );
+      _fileSent = null;
+    }
+    DartRequest? req = _req;
+    _req = null;
+    _collecting = null;
+    _collected = null;
+    _fixed = null;
+    if (req != null) {
+      req.bodyEnd(HttpException('connection closed', uri: req.uri));
+      req.response.markGone();
+    }
+    ws?.gone();
+    h2?.gone();
+    _wakeRoom();
+    server.removed(this);
+  }
+}

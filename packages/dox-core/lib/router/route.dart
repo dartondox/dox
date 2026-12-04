@@ -6,6 +6,8 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_static_handler.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/utils/utils.dart';
+import 'package:dox_http_server/dox_http_server.dart'
+    show DartRequest, DartWebSocket;
 import 'package:dox_http_native/dox_http_native.dart';
 
 /// list of routes registered
@@ -91,10 +93,10 @@ class _WebSocketRoute {
         )) {
       throw ForbiddenHttpException(message: 'WebSocket origin not allowed');
     }
-    WebSocket socket = await NativeWebSocket.upgrade(
-      req.httpRequest,
-      maxMessageSize: maxMessageSize,
-    );
+    HttpRequest http = req.httpRequest;
+    WebSocket socket = http is DartRequest
+        ? await DartWebSocket.upgrade(http, maxMessageSize: maxMessageSize)
+        : await NativeWebSocket.upgrade(http, maxMessageSize: maxMessageSize);
     await handler(socket, req);
     return socket;
   }

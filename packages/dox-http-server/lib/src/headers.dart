@@ -1,0 +1,511 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+/// A header value is ASCII text or tab, like dart:io. A line break in a
+/// value would add a header.
+String checkHeaderValue(String value) {
+  for (int i = 0; i < value.length; i++) {
+    int c = value.codeUnitAt(i);
+    if ((c < 32 && c != 9) || c > 127) {
+      throw FormatException('Invalid HTTP header field value', value, i);
+    }
+  }
+  return value;
+}
+
+/// Throws when a value of [data] is not a byte (0 to 255), like dart:io.
+void checkBytes(List<int> data) {
+  if (data is Uint8List) return;
+  for (int i = 0; i < data.length; i++) {
+    int b = data[i];
+    if (b < 0 || b > 255) {
+      throw ArgumentError.value(b, 'data[$i]', 'must be a byte (0 to 255)');
+    }
+  }
+}
+
+/// 1 for a token byte (RFC 9110), 0 else: one lookup, no scan
+final Uint8List tokenByte = _tokenTable();
+
+Uint8List _tokenTable() {
+  Uint8List t = Uint8List(256);
+  for (int ch = 33; ch < 127; ch++) {
+    t[ch] = 1;
+  }
+  for (int ch in '"(),/:;<=>?@[\\]{}'.codeUnits) {
+    t[ch] = 0;
+  }
+  return t;
+}
+
+/// [HttpHeaders] of the epoll server. Names are lower case. Request
+/// headers can not change. Response headers ignore a change after the
+/// head went out ([sent]), like dox_http_native.
+class DartHeaders implements HttpHeaders {
+  /// Request headers: the head bytes and, per header line, 4 offsets into
+  /// them (name start, name end, value start, value end). No string is
+  /// made until a header is read.
+  DartHeaders.raw(
+    Uint8List head,
+    Uint16List offsets,
+    int count, {
+    required bool http10,
+    required bool persistent,
+  }) : _mutable = false,
+       _http10 = http10, // ignore: prefer_initializing_formals
+       _head = head,
+       _offsets = offsets,
+       _count = count,
+       _persistent = persistent; // ignore: prefer_initializing_formals
+
+  /// Response headers: the map of [defaults], shared until one side
+  /// changes. Then that side copies it first ([_own]).
+  DartHeaders.response(DartHeaders defaults)
+    : _mutable = true,
+      _http10 = false,
+      _shared = true,
+      _type = defaults._type,
+      _typeObject = defaults._typeObject,
+      _m = defaults._share();
+
+  /// An empty, mutable set (the server defaults).
+  DartHeaders.empty()
+    : _mutable = true,
+      _http10 = false,
+      _m = <String, List<String>>{};
+
+  Map<String, List<String>>? _m;
+
+  /// every header, name to values: for raw request headers made on the
+  /// first read that needs all of them
+  Map<String, List<String>> get _map => _m ??= _build();
+
+  set _map(Map<String, List<String>> map) => _m = map;
+
+  Uint8List? _head;
+  Uint16List? _offsets;
+  int _count = 0;
+
+  /// for raw request headers: the connection header said so, worked out
+  /// by the parser
+  bool? _persistent;
+
+  Map<String, List<String>> _build() {
+    Map<String, List<String>> map = <String, List<String>>{};
+    for (int i = 0; i < _count; i++) {
+      (map[_part(i, 0).toLowerCase()] ??= <String>[]).add(_part(i, 2));
+    }
+    return map;
+  }
+
+  /// the name (part 0) or value (part 2) of header line [i]
+  String _part(int i, int part) {
+    Uint16List o = _offsets!;
+    return String.fromCharCodes(_head!, o[i * 4 + part], o[i * 4 + part + 1]);
+  }
+
+  /// true when the name of header line [i] is [lower], in any case
+  bool _nameIs(int i, String lower) {
+    Uint16List o = _offsets!;
+    int at = o[i * 4];
+    int n = o[i * 4 + 1] - at;
+    if (n != lower.length) return false;
+    Uint8List b = _head!;
+    for (int k = 0; k < n; k++) {
+      int ch = b[at + k];
+      if (ch >= 65 && ch <= 90) ch += 32;
+      if (ch != lower.codeUnitAt(k)) return false;
+    }
+    return true;
+  }
+
+  /// still raw: no map was made yet
+  bool get _raw => _m == null && _head != null;
+
+  /// [_map] is also the map of another [DartHeaders]: copy before a change
+  bool _shared = false;
+
+  Map<String, List<String>> _share() {
+    _shared = true;
+    return _map;
+  }
+
+  /// A change comes: own [_map] first.
+  void _own() {
+    if (!_shared) return;
+    _shared = false;
+    _map = <String, List<String>>{
+      for (MapEntry<String, List<String>> e in _map.entries)
+        e.key: List<String>.of(e.value),
+    };
+  }
+
+  /// For the server: every header but content-type, name to values (do
+  /// not change it).
+  Map<String, List<String>> get lines => _map;
+
+  /// true while [lines] is the map of the server defaults
+  bool get shared => _shared;
+
+  /// The content-type of a response, kept out of [_map]: a handler sets it
+  /// on most answers, and then the default map stays shared.
+  String? _type;
+
+  /// [_type] parsed, or the [ContentType] it was set from
+  ContentType? _typeObject;
+
+  /// For the server: the content-type value of a response.
+  String? get type => _type;
+
+  static ContentType? _lastObject;
+  static String _lastText = '';
+
+  static String? _parsedText;
+  static ContentType? _parsedObject;
+
+  /// [type] parsed, kept for the last text: every answer that keeps the
+  /// default type asks for it (the response encoding)
+  static ContentType _parsed(String type) {
+    if (identical(type, _lastText) && _lastObject != null) return _lastObject!;
+    if (!identical(type, _parsedText)) {
+      _parsedObject = ContentType.parse(type);
+      _parsedText = type;
+    }
+    return _parsedObject!;
+  }
+
+  void _setType(String? text, ContentType? object) {
+    if (_locked()) return;
+    _type = text;
+    _typeObject = object;
+  }
+
+  final bool _mutable;
+  final bool _http10;
+  int _contentLength = -1;
+  bool _chunked = false;
+
+  /// the head of the response went out: changes are ignored
+  bool sent = false;
+
+  bool _locked() {
+    if (!_mutable) throw HttpException('HTTP headers are not mutable');
+    return sent;
+  }
+
+  @override
+  List<String>? operator [](String name) {
+    name = name.toLowerCase();
+    if (_raw) {
+      List<String>? values;
+      for (int i = 0; i < _count; i++) {
+        if (_nameIs(i, name)) (values ??= <String>[]).add(_part(i, 2));
+      }
+      return values;
+    }
+    if (name == HttpHeaders.contentLengthHeader && _mutable) {
+      return _contentLength < 0 ? null : <String>['$_contentLength'];
+    }
+    if (name == HttpHeaders.contentTypeHeader && _mutable) {
+      String? type = _type;
+      return type == null ? null : <String>[type];
+    }
+    return _map[name];
+  }
+
+  @override
+  String? value(String name) {
+    if (_raw) {
+      String lower = name.toLowerCase();
+      int found = -1;
+      for (int i = 0; i < _count; i++) {
+        if (!_nameIs(i, lower)) continue;
+        if (found >= 0) {
+          throw HttpException('More than one value for header $name');
+        }
+        found = i;
+      }
+      return found < 0 ? null : _part(found, 2);
+    }
+    List<String>? values = this[name];
+    if (values == null) return null;
+    if (values.length > 1) {
+      throw HttpException('More than one value for header $name');
+    }
+    return values[0];
+  }
+
+  @override
+  void add(String name, Object value, {bool preserveHeaderCase = false}) {
+    name = checkName(name.toLowerCase());
+    if (_special(name, value) || _locked()) return;
+    List<String> values = _values(value);
+    _own();
+    (_map[name] ??= <String>[]).addAll(values);
+  }
+
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {
+    name = checkName(name.toLowerCase());
+    if (_special(name, value) || _locked()) return;
+    List<String> values = _values(value);
+    _own();
+    _map[name] = values;
+  }
+
+  static List<String> _values(Object value) {
+    if (value is Iterable<Object?>) {
+      return <String>[for (Object? v in value) checkHeaderValue(_text(v))];
+    }
+    return <String>[checkHeaderValue(_text(value))];
+  }
+
+  /// a name must be a token, like dart:io
+  static String checkName(String name) {
+    if (name.isEmpty) {
+      throw FormatException('Invalid HTTP header field name', name, 0);
+    }
+    for (int i = 0; i < name.length; i++) {
+      int c = name.codeUnitAt(i);
+      if (c > 255 || tokenByte[c] == 0) {
+        throw FormatException('Invalid HTTP header field name', name, i);
+      }
+    }
+    return name;
+  }
+
+  bool _special(String name, Object value) {
+    if (name == HttpHeaders.contentTypeHeader && _mutable) {
+      // one value, like dart:io: add replaces it too
+      Object? last = value is Iterable<Object?> ? value.lastOrNull : value;
+      _setType(last == null ? null : checkHeaderValue(_text(last)), null);
+      return true;
+    }
+    if (name != HttpHeaders.contentLengthHeader) return false;
+    if (!_locked()) {
+      contentLength = value is int ? value : int.parse(_text(value));
+    }
+    return true;
+  }
+
+  static String _text(Object? value) =>
+      value is DateTime ? HttpDate.format(value) : '$value';
+
+  @override
+  void remove(String name, Object value) {
+    name = name.toLowerCase();
+    if (name == HttpHeaders.contentLengthHeader) {
+      contentLength = -1;
+      return;
+    }
+    if (name == HttpHeaders.contentTypeHeader && _mutable) {
+      _setType(null, null);
+      return;
+    }
+    if (_locked()) return;
+    if (_map[name] == null) return;
+    _own();
+    List<String> values = _map[name]!;
+    values.remove(_text(value));
+    if (values.isEmpty) _map.remove(name);
+  }
+
+  @override
+  void removeAll(String name) {
+    name = name.toLowerCase();
+    if (name == HttpHeaders.contentLengthHeader) {
+      contentLength = -1;
+      return;
+    }
+    if (name == HttpHeaders.contentTypeHeader && _mutable) {
+      _setType(null, null);
+      return;
+    }
+    if (_locked() || !_map.containsKey(name)) return;
+    _own();
+    _map.remove(name);
+  }
+
+  @override
+  void clear() {
+    if (_locked()) return;
+    _shared = false;
+    _map = <String, List<String>>{};
+    _type = null;
+    _typeObject = null;
+    _contentLength = -1;
+    _chunked = false;
+  }
+
+  @override
+  void forEach(void Function(String name, List<String> values) action) {
+    _map.forEach(action);
+    String? type = _type;
+    if (type != null) action(HttpHeaders.contentTypeHeader, <String>[type]);
+    if (_mutable && _contentLength >= 0) {
+      action(HttpHeaders.contentLengthHeader, <String>['$_contentLength']);
+    }
+  }
+
+  @override
+  void noFolding(String name) {}
+
+  @override
+  int get contentLength {
+    if (_mutable) return _contentLength;
+    String? v = value(HttpHeaders.contentLengthHeader);
+    return v == null ? -1 : int.tryParse(v) ?? -1;
+  }
+
+  @override
+  set contentLength(int length) {
+    if (_locked()) return;
+    _contentLength = length;
+  }
+
+  @override
+  ContentType? get contentType {
+    if (_mutable) {
+      String? type = _type;
+      if (type == null) return null;
+      return _typeObject ??= _parsed(type);
+    }
+    String? v = value(HttpHeaders.contentTypeHeader);
+    return v == null ? null : ContentType.parse(v);
+  }
+
+  @override
+  set contentType(ContentType? type) {
+    if (type == null) {
+      removeAll(HttpHeaders.contentTypeHeader);
+    } else if (!_mutable) {
+      _locked();
+    } else {
+      // most answers set one of a few shared objects: format it once
+      if (!identical(type, _lastObject)) {
+        _lastText = checkHeaderValue(type.toString());
+        _lastObject = type;
+      }
+      _setType(_lastText, type);
+    }
+  }
+
+  @override
+  bool get chunkedTransferEncoding {
+    if (_mutable) return _chunked;
+    return value(HttpHeaders.transferEncodingHeader)
+            ?.toLowerCase()
+            .contains('chunked') ==
+        true;
+  }
+
+  @override
+  set chunkedTransferEncoding(bool chunked) {
+    if (!_mutable || _locked()) return;
+    _chunked = chunked;
+  }
+
+  @override
+  bool get persistentConnection {
+    bool? parsed = _persistent;
+    if (parsed != null) return parsed;
+    String? c = _map[HttpHeaders.connectionHeader]?.join(',').toLowerCase();
+    if (c == null) return !_http10;
+    if (c.contains('close')) return false;
+    return !_http10 || c.contains('keep-alive');
+  }
+
+  @override
+  set persistentConnection(bool keep) {
+    if (keep) {
+      removeAll(HttpHeaders.connectionHeader);
+    } else {
+      set(HttpHeaders.connectionHeader, 'close');
+    }
+  }
+
+  DateTime? _date(String name) {
+    String? v = value(name);
+    if (v == null) return null;
+    try {
+      return HttpDate.parse(v);
+    } on Exception {
+      return null;
+    }
+  }
+
+  void _setDate(String name, DateTime? date) {
+    if (date == null) {
+      removeAll(name);
+    } else {
+      set(name, HttpDate.format(date.toUtc()));
+    }
+  }
+
+  @override
+  DateTime? get date => _date(HttpHeaders.dateHeader);
+
+  @override
+  set date(DateTime? date) => _setDate(HttpHeaders.dateHeader, date);
+
+  @override
+  DateTime? get expires => _date(HttpHeaders.expiresHeader);
+
+  @override
+  set expires(DateTime? expires) =>
+      _setDate(HttpHeaders.expiresHeader, expires);
+
+  @override
+  DateTime? get ifModifiedSince => _date(HttpHeaders.ifModifiedSinceHeader);
+
+  @override
+  set ifModifiedSince(DateTime? date) =>
+      _setDate(HttpHeaders.ifModifiedSinceHeader, date);
+
+  @override
+  String? get host {
+    String? v = value(HttpHeaders.hostHeader);
+    if (v == null) return null;
+    if (v.startsWith('[')) {
+      int end = v.indexOf(']');
+      return end < 0 ? v : v.substring(1, end);
+    }
+    int colon = v.indexOf(':');
+    return colon < 0 ? v : v.substring(0, colon);
+  }
+
+  @override
+  set host(String? host) {
+    if (host == null) {
+      removeAll(HttpHeaders.hostHeader);
+    } else {
+      set(HttpHeaders.hostHeader, port == null ? host : '$host:$port');
+    }
+  }
+
+  @override
+  int? get port {
+    String? v = value(HttpHeaders.hostHeader);
+    if (v == null) return null;
+    int colon = v.lastIndexOf(':');
+    if (colon < 0 || colon < v.lastIndexOf(']')) return null;
+    return int.tryParse(v.substring(colon + 1));
+  }
+
+  @override
+  set port(int? port) {
+    String? h = host;
+    if (h != null) set(HttpHeaders.hostHeader, port == null ? h : '$h:$port');
+  }
+
+  @override
+  String toString() {
+    StringBuffer sb = StringBuffer();
+    forEach((String name, List<String> values) {
+      for (String v in values) {
+        sb.write('$name: $v\n');
+      }
+    });
+    return sb.toString();
+  }
+}

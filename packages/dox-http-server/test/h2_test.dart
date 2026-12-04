@@ -1,0 +1,260 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dox_http_server/dox_http_server.dart';
+import 'package:http2/http2.dart';
+import 'package:test/test.dart';
+
+late DartHttpServer server;
+late Future<void> Function(HttpRequest req) handler;
+
+Future<void> _echo(HttpRequest req) async {
+  BytesBuilder body = BytesBuilder();
+  await for (List<int> part in req) {
+    body.add(part);
+  }
+  req.response.headers.set('x-method', req.method);
+  req.response.headers.set('x-host', req.headers.value('host') ?? '');
+  req.response.add(body.takeBytes());
+  await req.response.close();
+}
+
+class Answer {
+  Answer(this.headers, this.body);
+  final Map<String, String> headers;
+  final Uint8List body;
+  int get status => int.parse(headers[':status']!);
+  String get text => utf8.decode(body);
+}
+
+Future<ClientTransportConnection> connect() async {
+  Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+  return ClientTransportConnection.viaSocket(s);
+}
+
+Future<Answer> send(
+  ClientTransportConnection c,
+  String method,
+  String path, {
+  List<int>? body,
+  Map<String, String> extra = const <String, String>{},
+}) async {
+  ClientTransportStream stream = c.makeRequest(<Header>[
+    Header.ascii(':method', method),
+    Header.ascii(':scheme', 'http'),
+    Header.ascii(':path', path),
+    Header.ascii(':authority', 'example.test'),
+    for (MapEntry<String, String> e in extra.entries)
+      Header.ascii(e.key, e.value),
+  ], endStream: body == null);
+  if (body != null) {
+    // in parts, to cross frames and windows
+    for (int at = 0; at < body.length; at += 50000) {
+      int end = at + 50000 < body.length ? at + 50000 : body.length;
+      stream.sendData(body.sublist(at, end), endStream: end == body.length);
+    }
+    if (body.isEmpty) stream.sendData(<int>[], endStream: true);
+  }
+  Map<String, String> headers = <String, String>{};
+  BytesBuilder out = BytesBuilder();
+  await for (StreamMessage m in stream.incomingMessages) {
+    if (m is HeadersStreamMessage) {
+      for (Header h in m.headers) {
+        headers[ascii.decode(h.name)] = ascii.decode(h.value);
+      }
+    } else if (m is DataStreamMessage) {
+      out.add(m.bytes);
+    }
+  }
+  return Answer(headers, out.takeBytes());
+}
+
+void main() {
+  setUp(() async {
+    handler = _echo;
+    server = await DartHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+      maxBodySize: 4 * 1024 * 1024,
+      idleTimeout: const Duration(seconds: 2),
+      bodyTimeout: const Duration(seconds: 2),
+    );
+    server.http2 = true;
+    server.listen((HttpRequest req) => handler(req));
+  });
+
+  tearDown(() => server.close(force: true));
+
+  test('GET over h2c', () async {
+    handler = (HttpRequest req) async {
+      req.response.headers.contentType = ContentType.json;
+      req.response.write(
+        '{"path":"${req.uri.path}","v":"${req.protocolVersion}"}',
+      );
+      await req.response.close();
+    };
+    ClientTransportConnection c = await connect();
+    Answer a = await send(c, 'GET', '/x?a=1');
+    expect(a.status, 200);
+    expect(a.text, '{"path":"/x","v":"2.0"}');
+    expect(a.headers['content-type'], startsWith('application/json'));
+    expect(a.headers['content-length'], '${a.body.length}');
+    expect(a.headers['date'], isNotNull);
+    await c.finish();
+  });
+
+  test('host from :authority, many streams at once', () async {
+    ClientTransportConnection c = await connect();
+    List<Answer> all = await Future.wait(<Future<Answer>>[
+      for (int i = 0; i < 100; i++)
+        send(c, 'POST', '/e', body: utf8.encode('n$i')),
+    ]);
+    for (int i = 0; i < 100; i++) {
+      expect(all[i].text, 'n$i');
+      expect(all[i].headers['x-host'], 'example.test');
+      expect(all[i].headers['x-method'], 'POST');
+    }
+    await c.finish();
+  });
+
+  test('a big body both ways (flow control)', () async {
+    Uint8List big = Uint8List(3 * 1024 * 1024);
+    for (int i = 0; i < big.length; i++) {
+      big[i] = i * 7;
+    }
+    ClientTransportConnection c = await connect();
+    Answer a = await send(c, 'PUT', '/big', body: big);
+    expect(a.status, 200);
+    expect(a.body.length, big.length);
+    expect(a.body, big);
+    await c.finish();
+  });
+
+  test('write: ASCII and non-ASCII text', () async {
+    handler = (HttpRequest req) async {
+      req.response.headers.contentType = ContentType.text; // utf-8
+      req.response.write('hi ');
+      req.response.write('မင်္ဂလာပါ 😀');
+      req.response.write(' end');
+      await req.response.close();
+    };
+    ClientTransportConnection c = await connect();
+    Answer a = await send(c, 'GET', '/');
+    expect(a.text, 'hi မင်္ဂလာပါ 😀 end');
+    await c.finish();
+  });
+
+  test(
+    'a body buffer the handler reuses: each answer keeps its bytes',
+    () async {
+      // dox writes JSON into one buffer for all answers: the bytes that did
+      // not go out at close must not change with the next answer
+      Uint8List shared = Uint8List(200000);
+      int n = 0;
+      handler = (HttpRequest req) async {
+        int mine = ++n;
+        shared.fillRange(0, shared.length, mine);
+        req.response.add(shared);
+        Future<void> closed = req.response.close();
+        shared.fillRange(0, shared.length, 0xff); // the next answer
+        await closed;
+      };
+      ClientTransportConnection c = await connect();
+      List<Answer> all = await Future.wait(<Future<Answer>>[
+        for (int i = 0; i < 5; i++) send(c, 'GET', '/$i'),
+      ]);
+      Set<int> seen = <int>{};
+      for (Answer a in all) {
+        expect(a.body.length, shared.length);
+        int first = a.body[0];
+        expect(a.body.every((int b) => b == first), isTrue);
+        expect(first, isNot(0xff));
+        seen.add(first);
+      }
+      expect(seen.length, 5);
+      await c.finish();
+    },
+  );
+
+  test('a streamed answer', () async {
+    handler = (HttpRequest req) async {
+      for (int i = 0; i < 5; i++) {
+        req.response.write('part$i,');
+        await req.response.flush();
+      }
+      await req.response.close();
+    };
+    ClientTransportConnection c = await connect();
+    Answer a = await send(c, 'GET', '/s');
+    expect(a.text, 'part0,part1,part2,part3,part4,');
+    await c.finish();
+  });
+
+  test('gzip over h2', () async {
+    server.autoCompress = true;
+    handler = (HttpRequest req) async {
+      req.response.headers.contentType = ContentType.text;
+      req.response.write('hello ' * 200);
+      await req.response.close();
+    };
+    ClientTransportConnection c = await connect();
+    Answer a = await send(
+      c,
+      'GET',
+      '/',
+      extra: <String, String>{'accept-encoding': 'gzip'},
+    );
+    expect(a.headers['content-encoding'], 'gzip');
+    expect(utf8.decode(gzip.decode(a.body)), 'hello ' * 200);
+    await c.finish();
+  });
+
+  test('a file over h2', () async {
+    Directory dir = await Directory.systemTemp.createTemp('h2');
+    File f = File('${dir.path}/a.bin');
+    Uint8List data = Uint8List(200000);
+    for (int i = 0; i < data.length; i++) {
+      data[i] = i;
+    }
+    await f.writeAsBytes(data);
+    handler = (HttpRequest req) async {
+      DartFile file = DartFile.open(<String>[f.path])!;
+      await (req.response as DartResponse).addOpened(file);
+    };
+    ClientTransportConnection c = await connect();
+    Answer a = await send(c, 'GET', '/f');
+    expect(a.body, data);
+    await c.finish();
+    await dir.delete(recursive: true);
+  });
+
+  test('HTTP/1.1 still works on an http2 port', () async {
+    HttpClient client = HttpClient();
+    HttpClientRequest r = await client.get('127.0.0.1', server.port, '/');
+    HttpClientResponse res = await r.close();
+    expect(res.statusCode, 200);
+    await res.drain<void>();
+    client.close();
+  });
+
+  test('a bad request is a stream error, the connection goes on', () async {
+    ClientTransportConnection c = await connect();
+    ClientTransportStream bad = c.makeRequest(<Header>[
+      Header.ascii(':method', 'GET'),
+      Header.ascii(':path', '/'),
+      // no :scheme
+    ], endStream: true);
+    Object? error;
+    try {
+      await bad.incomingMessages.drain<void>();
+    } on Object catch (e) {
+      error = e;
+    }
+    expect(error, isNotNull);
+    Answer a = await send(c, 'GET', '/ok');
+    expect(a.status, 200);
+    await c.finish();
+  });
+}

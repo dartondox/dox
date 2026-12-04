@@ -1,0 +1,232 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dox_http_server/src/exchange.dart';
+import 'package:dox_http_server/src/headers.dart';
+import 'package:dox_http_server/src/response.dart';
+import 'package:dox_http_server/src/target.dart';
+
+/// [HttpRequest] of the epoll server.
+///
+/// A body of up to 64 KiB is read before the handler runs, so the stream
+/// gives it at once. A bigger body (or one with `Expect: 100-continue`)
+/// comes in parts while the handler runs ([isStreamed]). While the
+/// listener is paused (or there is none yet), at most 1 MiB waits: then
+/// the server stops reading the socket. When the body fails (over the
+/// size limit, the body timeout, the client goes away, or the answer
+/// ended before the body), the stream ends with an [HttpException].
+class DartRequest extends Stream<Uint8List> implements HttpRequest {
+  DartRequest(
+    this.connection,
+    this.method,
+    this._target,
+    this.headers,
+    this.protocolVersion, {
+    this.expectsContinue = false,
+  });
+
+  final Exchange connection;
+
+  @override
+  final String method;
+
+  final String _target;
+
+  @override
+  final DartHeaders headers;
+
+  @override
+  final String protocolVersion;
+
+  /// the client sent `Expect: 100-continue` and waits for it
+  final bool expectsContinue;
+
+  /// For the server: the whole body, or null when it streams. Set before
+  /// the handler runs.
+  Uint8List? fullBody;
+
+  /// true when the body comes in parts while the handler runs
+  bool get isStreamed => fullBody == null;
+
+  @override
+  late final Uri uri = targetUri(_target);
+
+  /// The path, with no query. The same as `uri.path`, but a plain target
+  /// makes no [Uri].
+  late final String path = plainPath(_target) ?? uri.path;
+
+  /// The query text as it came, when it is the same as `uri.query`. Else
+  /// null: read [uri].
+  String? plainQuery() => plainQueryOf(_target);
+
+  @override
+  Uri get requestedUri {
+    Uri? absolute = Uri.tryParse(_target);
+    if (absolute != null && absolute.hasScheme && absolute.hasAuthority) {
+      return absolute;
+    }
+    String host = headers.value(HttpHeaders.hostHeader) ?? '127.0.0.1';
+    return Uri.parse('http://$host$_target');
+  }
+
+  DartResponse? _response;
+
+  @override
+  DartResponse get response => _response ??= DartResponse(this);
+
+  @override
+  int get contentLength =>
+      headers.chunkedTransferEncoding ? -1 : headers.contentLength;
+
+  @override
+  late final List<Cookie> cookies = _cookies();
+
+  List<Cookie> _cookies() {
+    List<Cookie> out = <Cookie>[];
+    for (String header in headers[HttpHeaders.cookieHeader] ?? <String>[]) {
+      for (String part in header.split(';')) {
+        int eq = part.indexOf('=');
+        if (eq <= 0) continue;
+        try {
+          out.add(
+            Cookie(part.substring(0, eq).trim(), part.substring(eq + 1).trim()),
+          );
+        } on FormatException {
+          // skip a cookie with bad characters
+        }
+      }
+    }
+    return out;
+  }
+
+  @override
+  bool get persistentConnection => headers.persistentConnection;
+
+  @override
+  X509Certificate? get certificate => null;
+
+  @override
+  HttpSession get session =>
+      throw UnsupportedError('dox_http_server has no HttpSession');
+
+  @override
+  HttpConnectionInfo get connectionInfo => connection;
+
+  @override
+  StreamSubscription<Uint8List> listen(
+    void Function(Uint8List event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    Uint8List? body = fullBody;
+    Stream<Uint8List> stream = body == null
+        ? _parts.stream
+        : body.isEmpty
+        ? Stream<Uint8List>.empty()
+        : Stream<Uint8List>.value(body);
+    return stream.listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+
+  // ---- a body in parts ----
+
+  /// bytes the listener did not take yet
+  /// (each part goes on as it came: joining them made big buffers, each
+  /// a large object with fresh pages)
+  ListQueue<Uint8List>? _waitingParts;
+  ListQueue<Uint8List> get _waiting => _waitingParts ??= ListQueue<Uint8List>();
+  int _waitingBytes = 0;
+
+  /// at most this many bytes wait for a paused listener
+  static const int window = 1024 * 1024;
+
+  late final StreamController<Uint8List> _parts = StreamController<Uint8List>(
+    sync: true,
+    onListen: _listened,
+    onResume: _drainSoon,
+    onCancel: _cancelled,
+  );
+
+  bool _ended = false;
+  bool _dropping = false;
+  bool _drainQueued = false;
+
+  /// true once the whole body came (or it failed)
+  bool get bodyEnded => _ended;
+
+  /// body bytes the listener did not take yet
+  int get waitingBytes => _waitingBytes;
+
+  /// true when the server should read more body bytes now
+  bool get wantsBody => _dropping || _waitingBytes < window;
+
+  void _listened() {
+    if (expectsContinue) connection.sendContinue();
+    _drainSoon();
+  }
+
+  /// For the server: a part of the body came.
+  void bodyPart(Uint8List part) {
+    if (_dropping) return;
+    _waiting.add(part);
+    _waitingBytes += part.length;
+    _drainSoon();
+  }
+
+  /// For the server: the body ended. With an [error], the parts that wait
+  /// are dropped and the stream ends with it.
+  void bodyEnd([HttpException? error]) {
+    if (_ended) return;
+    _ended = true;
+    if (error == null) return _drainSoon();
+    _waitingParts?.clear();
+    _waitingBytes = 0;
+    if (_dropping) return;
+    _dropping = true;
+    _parts.addError(error);
+    unawaited(_parts.close());
+  }
+
+  void _drainSoon() {
+    if (_drainQueued) return;
+    _drainQueued = true;
+    scheduleMicrotask(_drain);
+  }
+
+  void _drain() {
+    _drainQueued = false;
+    StreamController<Uint8List> parts = _parts;
+    if (parts.isClosed) return;
+    // a sync controller: the listener may pause (or cancel) in add
+    ListQueue<Uint8List>? waiting = _waitingParts;
+    while (waiting != null &&
+        waiting.isNotEmpty &&
+        parts.hasListener &&
+        !parts.isPaused &&
+        !parts.isClosed) {
+      Uint8List part = waiting.removeFirst();
+      _waitingBytes -= part.length;
+      parts.add(part);
+    }
+    if (_ended && (waiting == null || waiting.isEmpty)) {
+      unawaited(parts.close());
+    } else {
+      connection.bodyTaken();
+    }
+  }
+
+  /// the listener cancelled: drop what waits and all later parts
+  void _cancelled() {
+    _dropping = true;
+    _waitingParts?.clear();
+    _waitingBytes = 0;
+    connection.bodyTaken();
+  }
+}

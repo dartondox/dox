@@ -1,0 +1,1361 @@
+part of '../connection.dart';
+
+// HTTP/2 over cleartext TCP ("h2c" with prior knowledge, RFC 9113), the
+// same protocol as dox_http_native: the client preface picks HTTP/2 on a
+// port bound with `http2: true`. Each stream is one request, with the
+// same DartRequest and DartResponse as HTTP/1.1 ([H2Stream] is their
+// [Exchange]). Frames go into the out buffer of the connection.
+
+/// The client preface (RFC 9113 3.4).
+final Uint8List _preface = Uint8List.fromList(
+  'PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n'.codeUnits,
+);
+
+// frame types and flags
+const int _fData = 0;
+const int _fHeaders = 1;
+const int _fPriority = 2;
+const int _fRst = 3;
+const int _fSettings = 4;
+const int _fPush = 5;
+const int _fPing = 6;
+const int _fGoAway = 7;
+const int _fWindow = 8;
+const int _fContinuation = 9;
+const int _endStream = 0x1;
+const int _ack = 0x1;
+const int _endHeaders = 0x4;
+const int _padded = 0x8;
+const int _priorityFlag = 0x20;
+
+// error codes
+const int _noError = 0x0;
+const int _protocolError = 0x1;
+const int _internalError = 0x2;
+const int _flowControlError = 0x3;
+const int _streamClosed = 0x5;
+const int _frameSizeError = 0x6;
+const int _refusedStream = 0x7;
+const int _cancel = 0x8;
+const int _compressionError = 0x9;
+const int _enhanceYourCalm = 0xb;
+
+/// our SETTINGS_MAX_FRAME_SIZE (the default)
+const int _maxFrame = 16 * 1024;
+
+/// our SETTINGS_INITIAL_WINDOW_SIZE: bytes a client may send on one stream
+/// before our WINDOW_UPDATE
+const int _streamWindow = 1 << 20;
+
+/// our connection receive window, raised to this after our SETTINGS
+const int _connWindow = 16 << 20;
+const int _defaultWindow = 65535;
+const int _maxWindow = 0x7fffffff;
+
+/// the encoded header block of one request, with its CONTINUATIONs
+const int _maxBlock = 4 * maxHead;
+
+/// a body up to this many bytes is read before the handler runs
+const int _wholeBody = 64 * 1024;
+
+/// answer bytes in the out buffer before more DATA frames are added: the
+/// rest waits in its stream, so streams take turns
+const int _hold = 64 * 1024;
+
+/// floods: per second, and frames in a row that carry no work
+const int _maxSettings = 100;
+const int _maxPings = 100;
+const int _maxEmpty = 100;
+
+/// reset stream ids we remember, so late frames on them are dropped
+const int _resets = 64;
+
+/// One HTTP/2 connection.
+final class H2Session {
+  H2Session(this.conn)
+    : _bucket = _Bucket(
+        conn.server.http2ResetBurst ??
+            max(2 * conn.server.maxConcurrentStreams, 1000),
+        conn.server.http2ResetRate,
+        conn.server.now,
+      ) {
+    // our SETTINGS, then the bigger connection window
+    DartHttpServer server = conn.server;
+    _frameHead(18, _fSettings, 0, 0);
+    _setting(3, server.maxConcurrentStreams);
+    _setting(4, _streamWindow);
+    _setting(6, maxHead);
+    _windowUpdate(0, _connWindow - _defaultWindow);
+    server.markDirty(conn);
+  }
+
+  final Connection conn;
+  DartHttpServer get server => conn.server;
+
+  final Map<int, H2Stream> _streams = <int, H2Stream>{};
+
+  /// the highest stream id the client opened
+  int _lastId = 0;
+
+  /// ids of streams that closed with a reset, newest last
+  final List<int> _reset = <int>[];
+
+  bool _gotSettings = false;
+  bool _goingAway = false;
+  bool _dead = false;
+
+  // the client's settings
+  int _peerFrame = _maxFrame;
+  int _peerWindow = _defaultWindow;
+
+  /// our send window of the connection
+  int _sendWindow = _defaultWindow;
+
+  /// bytes of DATA the client sent that we did not give back yet
+  int _recvUsed = 0;
+
+  // a header block that waits for its CONTINUATION
+  int _blockId = 0;
+  int _blockFlags = 0;
+  BytesBuilder? _block;
+
+  final HpackDecoder _decoder = HpackDecoder();
+  static final HpackFields _fields = HpackFields();
+
+  /// streams with DATA to send, in turn
+  final ListQueue<H2Stream> _ready = ListQueue<H2Stream>();
+
+  final _Bucket _bucket;
+  int _rateAt = 0;
+  int _settingsSeen = 0;
+  int _pingsSeen = 0;
+  int _empty = 0;
+
+  /// true when no stream is open
+  bool get isEmpty => _streams.isEmpty;
+
+  // ---- frames in ----
+
+  /// Parses frames from b[at, end). Returns where it stopped: a frame that
+  /// is not whole waits for more bytes.
+  int parse(Uint8List b, int at, int end) {
+    while (end - at >= 9 && !_dead && !conn.destroyed) {
+      int len = b[at] << 16 | b[at + 1] << 8 | b[at + 2];
+      int type = b[at + 3];
+      int flags = b[at + 4];
+      int id =
+          (b[at + 5] & 0x7f) << 24 |
+          b[at + 6] << 16 |
+          b[at + 7] << 8 |
+          b[at + 8];
+      if (len > _maxFrame) {
+        _fail(_frameSizeError);
+        return end;
+      }
+      if (end - at < 9 + len) return at;
+      int p = at + 9;
+      at = p + len;
+      _frame(type, flags, id, b, p, at);
+    }
+    return _dead ? end : at;
+  }
+
+  void _frame(int type, int flags, int id, Uint8List b, int p, int e) {
+    if (_block != null && (type != _fContinuation || id != _blockId)) {
+      return _fail(_protocolError);
+    }
+    if (!_gotSettings && (type != _fSettings || flags & _ack != 0)) {
+      return _fail(_protocolError);
+    }
+    switch (type) {
+      case _fData:
+        return _data(flags, id, b, p, e);
+      case _fHeaders:
+        return _headers(flags, id, b, p, e);
+      case _fPriority:
+        return _priority(id, b, p, e);
+      case _fRst:
+        return _rstIn(id, b, p, e);
+      case _fSettings:
+        return _settings(flags, id, b, p, e);
+      case _fPush:
+        return _fail(_protocolError);
+      case _fPing:
+        return _ping(flags, id, b, p, e);
+      case _fGoAway:
+        if (id != 0) return _fail(_protocolError);
+        // the client leaves: open streams still get their answers
+        _goingAway = true;
+        if (_streams.isEmpty) conn.closeAfterSend();
+        return;
+      case _fWindow:
+        return _windowIn(id, b, p, e);
+      case _fContinuation:
+        return _continuation(flags, id, b, p, e);
+      default:
+        // unknown types are ignored (RFC 9113 4.1)
+        _noWork();
+    }
+  }
+
+  /// a frame that carries no work: many in a row are a flood
+  void _noWork() {
+    if (++_empty > _maxEmpty) _fail(_enhanceYourCalm);
+  }
+
+  /// true when the per-second counts start again
+  void _tickRate() {
+    int now = server.now;
+    if (now - _rateAt >= 1000) {
+      _rateAt = now;
+      _settingsSeen = 0;
+      _pingsSeen = 0;
+    }
+  }
+
+  void _settings(int flags, int id, Uint8List b, int p, int e) {
+    if (id != 0) return _fail(_protocolError);
+    int len = e - p;
+    if (flags & _ack != 0) {
+      if (len != 0) return _fail(_frameSizeError);
+      return;
+    }
+    if (len % 6 != 0) return _fail(_frameSizeError);
+    _tickRate();
+    if (++_settingsSeen > _maxSettings) return _fail(_enhanceYourCalm);
+    _gotSettings = true;
+    for (int i = p; i < e; i += 6) {
+      int key = b[i] << 8 | b[i + 1];
+      int value = b[i + 2] << 24 | b[i + 3] << 16 | b[i + 4] << 8 | b[i + 5];
+      switch (key) {
+        case 2: // ENABLE_PUSH
+          if (value > 1) return _fail(_protocolError);
+        case 4: // INITIAL_WINDOW_SIZE
+          if (value > _maxWindow) return _fail(_flowControlError);
+          int delta = value - _peerWindow;
+          _peerWindow = value;
+          for (H2Stream s in _streams.values) {
+            s._sendWindow += delta;
+            if (s._sendWindow > _maxWindow) return _fail(_flowControlError);
+            if (delta > 0 && s._hasData) _wake(s);
+          }
+        case 5: // MAX_FRAME_SIZE
+          if (value < _maxFrame || value > 0xffffff) {
+            return _fail(_protocolError);
+          }
+          _peerFrame = value;
+        default:
+        // HEADER_TABLE_SIZE: our encoder has no dynamic table. The others
+        // do not change what we send.
+      }
+    }
+    _frameHead(0, _fSettings, _ack, 0);
+    _pump();
+  }
+
+  void _ping(int flags, int id, Uint8List b, int p, int e) {
+    if (id != 0) return _fail(_protocolError);
+    if (e - p != 8) return _fail(_frameSizeError);
+    if (flags & _ack != 0) return _noWork();
+    _tickRate();
+    if (++_pingsSeen > _maxPings) return _fail(_enhanceYourCalm);
+    _frameHead(8, _fPing, _ack, 0);
+    conn._add(Uint8List.sublistView(b, p, e));
+    server.markDirty(conn);
+  }
+
+  void _priority(int id, Uint8List b, int p, int e) {
+    if (id == 0) return _fail(_protocolError);
+    if (e - p != 5) return _streamError(id, _frameSizeError);
+    int dep = (b[p] & 0x7f) << 24 | b[p + 1] << 16 | b[p + 2] << 8 | b[p + 3];
+    if (dep == id) return _streamError(id, _protocolError);
+    _noWork();
+  }
+
+  void _rstIn(int id, Uint8List b, int p, int e) {
+    if (id == 0) return _fail(_protocolError);
+    if (e - p != 4) return _fail(_frameSizeError);
+    if (id > _lastId) return _fail(_protocolError);
+    H2Stream? s = _streams[id];
+    if (s == null) return; // closed already
+    if (!_spend(1)) return;
+    // not remembered: frames in flight are only allowed after OUR reset,
+    // the client must send nothing after its own (STREAM_CLOSED)
+    _close(s, HttpException('the client reset the stream', uri: s.req?.uri));
+  }
+
+  void _windowIn(int id, Uint8List b, int p, int e) {
+    if (e - p != 4) return _fail(_frameSizeError);
+    int inc = (b[p] & 0x7f) << 24 | b[p + 1] << 16 | b[p + 2] << 8 | b[p + 3];
+    if (id == 0) {
+      if (inc == 0) return _fail(_protocolError);
+      _sendWindow += inc;
+      if (_sendWindow > _maxWindow) return _fail(_flowControlError);
+      _empty = 0;
+      return _pump();
+    }
+    H2Stream? s = _streams[id];
+    if (s == null) {
+      if (id > _lastId) return _fail(_protocolError);
+      return; // closed
+    }
+    if (inc == 0) return _streamError(id, _protocolError);
+    s._sendWindow += inc;
+    if (s._sendWindow > _maxWindow) return _streamError(id, _flowControlError);
+    if (s._hasData) _wake(s);
+    _pump();
+  }
+
+  void _data(int flags, int id, Uint8List b, int p, int e) {
+    if (id == 0) return _fail(_protocolError);
+    int size = e - p;
+    if (flags & _padded != 0) {
+      if (p >= e) return _fail(_protocolError);
+      int pad = b[p];
+      p++;
+      if (pad > e - p) return _fail(_protocolError);
+      e -= pad;
+    }
+    // the whole frame counts against the windows, padding too
+    _recvUsed += size;
+    if (_recvUsed > _connWindow) return _fail(_flowControlError);
+    if (_recvUsed >= _connWindow ~/ 16) {
+      // the connection window comes back at once: an unread body only
+      // holds its own stream
+      _windowUpdate(0, _recvUsed);
+      _recvUsed = 0;
+      server.markDirty(conn);
+    }
+    H2Stream? s = _streams[id];
+    if (s == null) {
+      if (id > _lastId) return _fail(_protocolError);
+      if (_reset.contains(id)) return;
+      return _fail(_streamClosed);
+    }
+    if (s._remoteDone) return _streamError(id, _streamClosed);
+    if (size > s._recvWindow) return _streamError(id, _flowControlError);
+    s._recvWindow -= size;
+    if (e == p && flags & _endStream == 0) {
+      _noWork();
+    } else {
+      _empty = 0;
+    }
+    s._body(b, p, e, flags & _endStream != 0);
+  }
+
+  void _headers(int flags, int id, Uint8List b, int p, int e) {
+    if (id == 0 || id.isEven) return _fail(_protocolError);
+    if (flags & _padded != 0) {
+      if (p >= e) return _fail(_protocolError);
+      int pad = b[p];
+      p++;
+      if (pad > e - p) return _fail(_protocolError);
+      e -= pad;
+    }
+    bool selfDependent = false;
+    if (flags & _priorityFlag != 0) {
+      if (e - p < 5) return _fail(_frameSizeError);
+      int dep = (b[p] & 0x7f) << 24 | b[p + 1] << 16 | b[p + 2] << 8 | b[p + 3];
+      selfDependent = dep == id;
+      p += 5;
+    }
+    if (flags & _endHeaders == 0) {
+      if (e - p > _maxBlock) return _fail(_enhanceYourCalm);
+      _blockId = id;
+      _blockFlags = flags | (selfDependent ? 0x100 : 0);
+      _block = BytesBuilder()..add(Uint8List.sublistView(b, p, e));
+      return;
+    }
+    _empty = 0;
+    _headerBlock(id, flags, selfDependent, b, p, e);
+  }
+
+  void _continuation(int flags, int id, Uint8List b, int p, int e) {
+    BytesBuilder? block = _block;
+    if (block == null || id != _blockId) return _fail(_protocolError);
+    if (block.length + e - p > _maxBlock) return _fail(_enhanceYourCalm);
+    if (e == p && flags & _endHeaders == 0) _noWork();
+    block.add(Uint8List.sublistView(b, p, e));
+    if (flags & _endHeaders == 0) return;
+    _block = null;
+    Uint8List all = block.takeBytes();
+    _headerBlock(id, _blockFlags, _blockFlags & 0x100 != 0, all, 0, all.length);
+  }
+
+  /// A whole header block: a new request, or the trailers of one.
+  void _headerBlock(
+    int id,
+    int flags,
+    bool selfDependent,
+    Uint8List b,
+    int p,
+    int e,
+  ) {
+    HpackFields fields = _fields..clear();
+    bool tooBig = false;
+    try {
+      // always decode: the table must stay in step with the client
+      _decoder.decode(b, p, e, fields, maxListSize: maxHead);
+    } on HpackTooLarge {
+      tooBig = true;
+    } on HpackException {
+      return _fail(_compressionError);
+    }
+    bool end = flags & _endStream != 0;
+    H2Stream? s = _streams[id];
+    if (s != null) {
+      // trailers: they end the body
+      if (s._remoteDone) return _streamError(id, _streamClosed);
+      if (!end) return _streamError(id, _protocolError);
+      for (int i = 0; i < fields.count; i++) {
+        if (fields.bytes[fields.offsets[4 * i]] == 0x3a) {
+          return _streamError(id, _protocolError);
+        }
+      }
+      return s._body(b, p, p, true);
+    }
+    if (id <= _lastId) {
+      if (_reset.contains(id)) return;
+      return _fail(_streamClosed);
+    }
+    _lastId = id;
+    if (_goingAway) return;
+    if (selfDependent) return _streamError(id, _protocolError);
+    if (_streams.length >= server.maxConcurrentStreams) {
+      if (!_spend(1)) return;
+      return _rstOut(id, _refusedStream);
+    }
+    if (tooBig) {
+      return _answerNow(id, HttpStatus.requestHeaderFieldsTooLarge);
+    }
+    DartRequest? req;
+    H2Stream stream = H2Stream._(this, id);
+    req = _request(stream, fields);
+    if (req == null) return _streamError(id, _protocolError);
+    stream._open(req, end);
+  }
+
+  /// The request of [fields], or null when they break RFC 9113 8.3.
+  DartRequest? _request(H2Stream stream, HpackFields f) {
+    Uint8List bytes = f.bytes;
+    Uint16List o = f.offsets;
+    int method = -1, path = -1, scheme = -1, authority = -1;
+    int first = f.count;
+    bool hasHost = false;
+    int length = -1;
+    bool form = false;
+    for (int i = 0; i < f.count; i++) {
+      int ns = o[4 * i],
+          ne = o[4 * i + 1],
+          vs = o[4 * i + 2],
+          ve = o[4 * i + 3];
+      if (bytes[ns] == 0x3a) {
+        if (first < f.count) return null; // a pseudo field after a field
+        if (Connection._bytesExact(bytes, ns, ne, ':method')) {
+          if (method >= 0) return null;
+          method = i;
+        } else if (Connection._bytesExact(bytes, ns, ne, ':path')) {
+          if (path >= 0 || ve == vs) return null;
+          path = i;
+        } else if (Connection._bytesExact(bytes, ns, ne, ':scheme')) {
+          if (scheme >= 0) return null;
+          scheme = i;
+        } else if (Connection._bytesExact(bytes, ns, ne, ':authority')) {
+          if (authority >= 0) return null;
+          authority = i;
+        } else {
+          return null;
+        }
+        continue;
+      }
+      if (first == f.count) first = i;
+      for (int j = ns; j < ne; j++) {
+        int ch = bytes[j];
+        if (ch >= 0x41 && ch <= 0x5a) return null; // upper case
+        if (!Connection._isToken(ch)) return null;
+      }
+      switch (ne - ns) {
+        case 2:
+          if (Connection._bytesExact(bytes, ns, ne, 'te') &&
+              !Connection._bytesExact(bytes, vs, ve, 'trailers')) {
+            return null;
+          }
+        case 4:
+          if (Connection._bytesExact(bytes, ns, ne, 'host')) hasHost = true;
+        case 7:
+          if (Connection._bytesExact(bytes, ns, ne, 'upgrade')) return null;
+        case 10:
+          if (Connection._bytesExact(bytes, ns, ne, 'connection') ||
+              Connection._bytesExact(bytes, ns, ne, 'keep-alive')) {
+            return null;
+          }
+        case 12:
+          if (Connection._bytesExact(bytes, ns, ne, 'content-type')) {
+            form =
+                Connection._bytesAre(bytes, vs, ve, 'multipart/form-data') ||
+                Connection._hasBytes(bytes, vs, ve, 'multipart/form-data');
+          }
+        case 14:
+          if (Connection._bytesExact(bytes, ns, ne, 'content-length')) {
+            int? n = Connection._digitsOf(bytes, vs, ve);
+            if (n == null || (length >= 0 && n != length)) return null;
+            length = n;
+          }
+        case 16:
+          if (Connection._bytesExact(bytes, ns, ne, 'proxy-connection')) {
+            return null;
+          }
+        case 17:
+          if (Connection._bytesExact(bytes, ns, ne, 'transfer-encoding')) {
+            return null;
+          }
+      }
+    }
+    if (method < 0 || path < 0 || scheme < 0) return null;
+    String? target = Connection._target(
+      bytes,
+      o[4 * path + 2],
+      o[4 * path + 3],
+    );
+    if (target == null) return null;
+    String verb = Connection._method(
+      bytes,
+      o[4 * method + 2],
+      o[4 * method + 3],
+    );
+    // the fields after the pseudo ones are back to back in [bytes]: one
+    // copy, and `host` from `:authority` when there is none
+    int base = first < f.count ? o[4 * first] : f.length;
+    bool addHost = !hasHost && authority >= 0;
+    int as = addHost ? o[4 * authority + 2] : 0;
+    int ae = addHost ? o[4 * authority + 3] : 0;
+    int count = f.count - first + (addHost ? 1 : 0);
+    int size = f.length - base + (addHost ? 4 + ae - as : 0);
+    Uint8List head = Uint8List(size)..setRange(0, f.length - base, bytes, base);
+    Uint16List offsets = Uint16List(count * 4);
+    int k = 0;
+    for (int i = first; i < f.count; i++) {
+      for (int j = 0; j < 4; j++) {
+        offsets[k++] = o[4 * i + j] - base;
+      }
+    }
+    if (addHost) {
+      int at = f.length - base;
+      head.setRange(at, at + 4, _hostName);
+      head.setRange(at + 4, at + 4 + ae - as, bytes, as);
+      offsets[k++] = at;
+      offsets[k++] = at + 4;
+      offsets[k++] = at + 4;
+      offsets[k++] = at + 4 + ae - as;
+    }
+    stream._length = length;
+    stream._limit = form ? server.maxMultipartSize : server.maxBodySize;
+    return DartRequest(
+      stream,
+      verb,
+      target,
+      DartHeaders.raw(head, offsets, count, http10: false, persistent: true),
+      '2.0',
+    );
+  }
+
+  // ---- errors and limits ----
+
+  /// takes [cost] reset tokens; false (and the connection fails) when the
+  /// client resets too fast
+  bool _spend(double cost) {
+    if (_bucket.take(server.now, cost)) return true;
+    _fail(_enhanceYourCalm);
+    return false;
+  }
+
+  /// A stream error: RST_STREAM, and the stream is gone.
+  void _streamError(int id, int code) {
+    if (!_spend(1)) return;
+    H2Stream? s = _streams[id];
+    if (s != null) {
+      _close(s, HttpException('HTTP/2 stream error $code', uri: s.req?.uri));
+    }
+    _rstOut(id, code);
+  }
+
+  void _rstOut(int id, int code) {
+    _frameHead(4, _fRst, 0, id);
+    _u32(code);
+    _remember(id);
+    server.markDirty(conn);
+  }
+
+  void _remember(int id) {
+    if (_reset.length >= _resets) _reset.removeAt(0);
+    _reset.add(id);
+  }
+
+  /// A connection error: GOAWAY, then the connection closes.
+  void _fail(int code) {
+    if (_dead) return;
+    _dead = true;
+    _goAwayOut(code);
+    for (H2Stream s in List<H2Stream>.of(_streams.values)) {
+      _close(s, HttpException('HTTP/2 connection error $code'));
+    }
+    conn.closeAfterSend();
+  }
+
+  void _goAwayOut(int code) {
+    _frameHead(8, _fGoAway, 0, 0);
+    _u32(_lastId);
+    _u32(code);
+    server.markDirty(conn);
+  }
+
+  /// The server stops: GOAWAY, open streams still get their answers.
+  void goAway() {
+    if (_goingAway || _dead) return;
+    _goingAway = true;
+    _goAwayOut(_noError);
+    if (_streams.isEmpty) conn.closeAfterSend();
+  }
+
+  /// The connection is gone: every stream ends.
+  void gone() {
+    _dead = true;
+    for (H2Stream s in List<H2Stream>.of(_streams.values)) {
+      _close(s, HttpException('connection closed', uri: s.req?.uri));
+    }
+  }
+
+  /// [s] ends with no more frames: the handler sees [error] on the body,
+  /// and its answer goes nowhere.
+  void _close(H2Stream s, HttpException error) {
+    if (s._closed) return;
+    s._closed = true;
+    _streams.remove(s.id);
+    _ready.remove(s);
+    s._ended(error);
+    if (_goingAway && _streams.isEmpty) conn.closeAfterSend();
+  }
+
+  /// [s] is done both ways
+  void _done(H2Stream s) {
+    if (s._closed) return;
+    s._closed = true;
+    _streams.remove(s.id);
+    if (_goingAway && _streams.isEmpty) conn.closeAfterSend();
+  }
+
+  /// Checks the body timeout of the streams, once a second.
+  void sweep(int now) {
+    for (H2Stream s in List<H2Stream>.of(_streams.values)) {
+      if (!s._remoteDone && now - s._bodyActive > server.bodyMs) {
+        s._timeout();
+      }
+    }
+  }
+
+  // ---- frames out ----
+
+  void _frameHead(int len, int type, int flags, int id) {
+    conn._ensureOut(9 + len);
+    Uint8List o = conn._out;
+    int at = conn._outEnd;
+    o[at] = len >> 16;
+    o[at + 1] = len >> 8 & 0xff;
+    o[at + 2] = len & 0xff;
+    o[at + 3] = type;
+    o[at + 4] = flags;
+    o[at + 5] = id >> 24 & 0x7f;
+    o[at + 6] = id >> 16 & 0xff;
+    o[at + 7] = id >> 8 & 0xff;
+    o[at + 8] = id & 0xff;
+    conn._outEnd = at + 9;
+  }
+
+  void _u32(int v) {
+    Uint8List o = conn._out;
+    int at = conn._outEnd;
+    o[at] = v >> 24 & 0xff;
+    o[at + 1] = v >> 16 & 0xff;
+    o[at + 2] = v >> 8 & 0xff;
+    o[at + 3] = v & 0xff;
+    conn._outEnd = at + 4;
+  }
+
+  void _setting(int key, int value) {
+    Uint8List o = conn._out;
+    int at = conn._outEnd;
+    o[at] = key >> 8;
+    o[at + 1] = key & 0xff;
+    conn._outEnd = at + 2;
+    _u32(value);
+  }
+
+  void _windowUpdate(int id, int inc) {
+    _frameHead(4, _fWindow, 0, id);
+    _u32(inc);
+  }
+
+  /// header block scratch, grown as needed
+  static Uint8List _scratch = Uint8List(4096);
+
+  static void _room(int at, int n) {
+    if (at + n <= _scratch.length) return;
+    int size = _scratch.length * 2;
+    while (size < at + n) {
+      size *= 2;
+    }
+    _scratch = Uint8List(size)..setRange(0, at, _scratch);
+  }
+
+  /// HEADERS (and CONTINUATIONs) of a block in _scratch[0, len)
+  void _headerFrames(int id, int len, bool end) {
+    int at = 0;
+    bool first = true;
+    while (true) {
+      int n = len - at < _peerFrame ? len - at : _peerFrame;
+      bool last = at + n == len;
+      _frameHead(
+        n,
+        first ? _fHeaders : _fContinuation,
+        (last ? _endHeaders : 0) | (first && end ? _endStream : 0),
+        id,
+      );
+      conn._out.setRange(conn._outEnd, conn._outEnd + n, _scratch, at);
+      conn._outEnd += n;
+      at += n;
+      first = false;
+      if (last) break;
+    }
+    server.markDirty(conn);
+  }
+
+  /// An answer with no handler: [status] and no body.
+  void _answerNow(int id, int status) {
+    int at = HpackEncoder.writeStatus(_scratch, 0, status);
+    _headerFrames(id, at, true);
+    _remember(id);
+    server.markDirty(conn);
+  }
+
+  /// The head of [res] as one header block in _scratch: the length of it.
+  int _encodeHead(DartResponse res, int length) {
+    int at = HpackEncoder.writeStatus(_scratch, 0, res.statusCode);
+    DartHeaders headers = res.headers;
+    String? type = headers.type;
+    if (type != null) {
+      Uint8List field = _typeField(type);
+      _room(at, field.length);
+      _scratch.setRange(at, at + field.length, field);
+      at += field.length;
+    }
+    if (headers.shared) {
+      Uint8List lines = _defaultBlock(headers.lines);
+      _room(at, lines.length);
+      _scratch.setRange(at, at + lines.length, lines);
+      at += lines.length;
+    } else {
+      // a loop, not forEach: a closure that writes `at` makes a context
+      // on every call, even when this branch does not run
+      Map<String, List<String>> lines = headers.lines;
+      for (String name in lines.keys) {
+        if (_connectionSpecific(name)) continue;
+        for (String value in lines[name]!) {
+          at = _field(at, name, value);
+        }
+      }
+    }
+    if (headers.lines[HttpHeaders.dateHeader] == null) {
+      Uint8List date = _dateField();
+      _room(at, date.length);
+      _scratch.setRange(at, at + date.length, date);
+      at += date.length;
+    }
+    String? serverHeader = server.serverHeader;
+    if (serverHeader != null) at = _field(at, 'server', serverHeader);
+    if (res.hasCookies) {
+      for (Cookie cookie in res.cookies) {
+        at = _field(at, 'set-cookie', cookie.toString());
+      }
+    }
+    if (length >= 0) {
+      _room(at, 23);
+      at = HpackEncoder.writeLength(_scratch, at, length);
+    }
+    return at;
+  }
+
+  int _field(int at, String name, String value) {
+    _room(at, HpackEncoder.fieldBound(name, value));
+    return HpackEncoder.writeField(_scratch, at, name, value);
+  }
+
+  static bool _connectionSpecific(String name) =>
+      name == 'connection' ||
+      name == 'transfer-encoding' ||
+      name == 'keep-alive' ||
+      name == 'upgrade' ||
+      name == 'proxy-connection';
+
+  static Map<String, List<String>>? _defaultsOf;
+  static Uint8List _defaults = Uint8List(0);
+
+  /// the encoded fields of the shared default headers, made once per map
+  static Uint8List _defaultBlock(Map<String, List<String>> lines) {
+    if (identical(lines, _defaultsOf)) return _defaults;
+    BytesBuilder out = BytesBuilder();
+    lines.forEach((String name, List<String> values) {
+      if (_connectionSpecific(name)) return;
+      for (String value in values) {
+        Uint8List one = Uint8List(HpackEncoder.fieldBound(name, value));
+        int n = HpackEncoder.writeField(one, 0, name, value);
+        out.add(Uint8List.sublistView(one, 0, n));
+      }
+    });
+    _defaultsOf = lines;
+    return _defaults = out.takeBytes();
+  }
+
+  static String? _typeOf;
+  static Uint8List _type = Uint8List(0);
+
+  /// the encoded `content-type`: most answers use one of a few types
+  static Uint8List _typeField(String type) {
+    if (!identical(type, _typeOf) && type != _typeOf) {
+      Uint8List one = Uint8List(HpackEncoder.fieldBound('content-type', type));
+      int n = HpackEncoder.writeField(one, 0, 'content-type', type);
+      _typeOf = type;
+      _type = Uint8List.sublistView(one, 0, n);
+    }
+    return _type;
+  }
+
+  String? _dateOf;
+  Uint8List _date = Uint8List(0);
+
+  Uint8List _dateField() {
+    String d = server.dateHeader;
+    if (!identical(d, _dateOf)) {
+      _dateOf = d;
+      _date = Uint8List(HpackEncoder.fieldBound('date', d));
+      _date = Uint8List.sublistView(
+        _date,
+        0,
+        HpackEncoder.writeField(_date, 0, 'date', d),
+      );
+    }
+    return _date;
+  }
+
+  /// [s] has DATA to send: it gets a turn
+  void _wake(H2Stream s) {
+    if (s._inTurn || s._closed) return;
+    s._inTurn = true;
+    _ready.add(s);
+  }
+
+  /// Adds DATA frames of the streams in turn, under the windows, while
+  /// the out buffer holds less than [_hold] bytes.
+  void _pump() {
+    while (_ready.isNotEmpty && conn.unsent < _hold && !conn.destroyed) {
+      H2Stream s = _ready.removeFirst();
+      s._inTurn = false;
+      if (s._closed) continue;
+      int left = s._unsentBody;
+      int n = left;
+      if (n > s._sendWindow) n = s._sendWindow;
+      if (n > _sendWindow) n = _sendWindow;
+      if (n > _peerFrame) n = _peerFrame;
+      if (n <= 0 && left > 0) {
+        // blocked by a window: a WINDOW_UPDATE wakes it again
+        if (_sendWindow <= 0) {
+          _ready.addFirst(s);
+          s._inTurn = true;
+          break;
+        }
+        continue;
+      }
+      bool end = s._endQueued && n == left;
+      _frameHead(n, _fData, end ? _endStream : 0, s.id);
+      s._writeBody(n);
+      s._sendWindow -= n;
+      _sendWindow -= n;
+      if (end) {
+        s._sentEnd();
+      } else if (s._hasData) {
+        _wake(s);
+      }
+    }
+    // nothing to send (all blocked by windows): no flush, else the flush
+    // calls drained() and this again, a microtask loop
+    if (conn.unsent > 0) server.markDirty(conn);
+  }
+
+  /// For the connection: the out buffer was sent
+  void drained() {
+    if (_ready.isNotEmpty) _pump();
+  }
+}
+
+/// A token bucket for resets (see dox_http_native `http2ResetBurst`).
+final class _Bucket {
+  _Bucket(int burst, int rate, int now)
+    : _burst = burst.toDouble(),
+      _rate = rate.toDouble(),
+      _tokens = burst.toDouble(),
+      _at = now;
+
+  final double _burst;
+  final double _rate;
+  double _tokens;
+  int _at;
+
+  bool take(int now, double cost) {
+    _tokens += (now - _at) * _rate / 1000;
+    if (_tokens > _burst) _tokens = _burst;
+    _at = now;
+    if (_tokens < cost) return false;
+    _tokens -= cost;
+    return true;
+  }
+
+  void give(double n) {
+    _tokens += n;
+    if (_tokens > _burst) _tokens = _burst;
+  }
+}
+
+/// One stream of an [H2Session]: the [Exchange] of its request.
+final Uint8List _hostName = Uint8List.fromList('host'.codeUnits);
+
+/// the body of a request with no body (shared: a Uint8List(0) is immutable)
+final Uint8List _emptyBody = Uint8List(0);
+
+final class H2Stream implements Exchange {
+  H2Stream._(this.session, this.id) : _sendWindow = session._peerWindow;
+
+  final H2Session session;
+  final int id;
+  DartRequest? req;
+
+  Connection get _conn => session.conn;
+
+  @override
+  DartHttpServer get server => session.server;
+
+  @override
+  InternetAddress get remoteAddress => _conn.remoteAddress;
+  @override
+  int get remotePort => _conn.remotePort;
+  @override
+  int get localPort => _conn.localPort;
+
+  bool _closed = false;
+  bool _inTurn = false;
+
+  // the request body
+  bool _remoteDone = false;
+  bool _dispatched = false;
+  int _length = -1;
+  int _limit = 0;
+  int _received = 0;
+  int _recvWindow = _streamWindow;
+  int _bodyActive = 0;
+  BytesBuilder? _whole;
+
+  /// streamed body bytes given to the request, and given back as window
+  int _delivered = 0;
+  int _credited = 0;
+
+  // the answer
+  int _sendWindow;
+  bool _endQueued = false;
+
+  /// the body part that goes out first; the others wait in [_more] (a
+  /// queue only for a body in parts: most answers are one)
+  Uint8List? _part;
+  ListQueue<Uint8List>? _more;
+  int _partAt = 0;
+  int _queued = 0;
+
+  /// the pool buffer under [_part], back to the pool when it is sent
+  Uint8List? _pooled;
+
+  void _givePooled() {
+    Uint8List? b = _pooled;
+    if (b == null) return;
+    _pooled = null;
+    server.giveBuffer(b);
+  }
+  Completer<void>? _roomWait;
+
+  // a file answer
+  int _fileFd = -1;
+  int _filePos = 0;
+  int _fileLeft = 0;
+  String _filePath = '';
+  Completer<void>? _fileSent;
+
+  void _open(DartRequest request, bool end) {
+    req = request;
+    session._streams[id] = this;
+    _bodyActive = server.now;
+    if (end) {
+      _remoteDone = true;
+      request.fullBody = _emptyBody;
+      return _dispatch();
+    }
+    if (_length > _limit) {
+      _remoteDone = true;
+      return _refuseBody(HttpStatus.requestEntityTooLarge);
+    }
+    String? type = request.headers.value(HttpHeaders.contentTypeHeader);
+    bool grpc = type != null && type.startsWith('application/grpc');
+    if (grpc || _length > _wholeBody) {
+      // a big body (or gRPC) streams to the handler
+      _dispatch();
+    } else {
+      _whole = BytesBuilder();
+    }
+  }
+
+  void _dispatch() {
+    _dispatched = true;
+    server.dispatch(req!);
+  }
+
+  /// DATA of the request: b[p, e), the last one when [end]
+  void _body(Uint8List b, int p, int e, bool end) {
+    _bodyActive = server.now;
+    int n = e - p;
+    _received += n;
+    if (_received > _limit) {
+      _remoteDone = true;
+      return _refuseBody(HttpStatus.requestEntityTooLarge);
+    }
+    if (_length >= 0 && (_received > _length || end && _received != _length)) {
+      return session._streamError(id, _protocolError);
+    }
+    if (end) _remoteDone = true;
+    DartRequest r = req!;
+    if (!_dispatched) {
+      BytesBuilder whole = _whole!;
+      if (n > 0) whole.add(Uint8List.fromList(Uint8List.sublistView(b, p, e)));
+      if (end) {
+        _whole = null;
+        r.fullBody = whole.takeBytes();
+        _dispatch();
+      } else if (whole.length > _wholeBody) {
+        // no length and bigger than a small body: it streams
+        _whole = null;
+        _dispatch();
+        _deliver(whole.takeBytes());
+      }
+      // a small body needs no window back: it is under the stream window
+      return;
+    }
+    if (n > 0) _deliver(Uint8List.fromList(Uint8List.sublistView(b, p, e)));
+    if (end) r.bodyEnd();
+    if (_remoteDone && _endQueued && !_hasData) session._done(this);
+  }
+
+  void _deliver(Uint8List part) {
+    _delivered += part.length;
+    req!.bodyPart(part);
+  }
+
+  /// the body is over the limit: 413 before the handler runs, else the
+  /// body stream fails
+  void _refuseBody(int status) {
+    DartRequest r = req!;
+    if (_dispatched) {
+      session._close(this, HttpException('body over the limit', uri: r.uri));
+      session._rstOut(id, _cancel);
+      return;
+    }
+    session._close(this, HttpException('body over the limit', uri: r.uri));
+    session._answerNow(id, status);
+    session._rstOut(id, _noError);
+  }
+
+  void _timeout() {
+    DartRequest r = req!;
+    if (!_dispatched) {
+      session._close(this, HttpException('body timeout', uri: r.uri));
+      session._answerNow(id, HttpStatus.requestTimeout);
+      session._rstOut(id, _noError);
+      return;
+    }
+    session._close(this, HttpException('body timeout', uri: r.uri));
+    session._rstOut(id, _cancel);
+  }
+
+  /// the stream is gone: the body fails and the answer goes nowhere
+  void _ended(HttpException error) {
+    DartRequest? r = req;
+    if (r != null) {
+      r.bodyEnd(error);
+      r.response.markGone();
+    }
+    _part = null;
+    _givePooled();
+    _more?.clear();
+    _queued = 0;
+    if (_fileFd >= 0) {
+      c.close(_fileFd);
+      _fileFd = -1;
+    }
+    Completer<void>? sent = _fileSent;
+    _fileSent = null;
+    sent?.completeError(
+      const HttpException('The client is gone before the file was sent'),
+    );
+    _wakeRoom();
+  }
+
+  @override
+  void sendContinue() {}
+
+  @override
+  void bodyTaken() {
+    DartRequest? r = req;
+    if (r == null || _closed || _remoteDone) return;
+    int credit = _delivered - r.waitingBytes - _credited;
+    if (credit < 16 * 1024) return;
+    _credited += credit;
+    _recvWindow += credit;
+    session._windowUpdate(id, credit);
+    server.markDirty(_conn);
+  }
+
+  bool _owns(DartResponse res) => !_closed && identical(req, res.request);
+
+  // ---- the answer ----
+
+  static bool _noBody(int status) =>
+      (status >= 100 && status < 200) || status == 204 || status == 304;
+
+  void _head(DartResponse res, int length, bool end) {
+    int n = session._encodeHead(res, length);
+    session._headerFrames(id, n, end);
+    res.headers.sent = true;
+  }
+
+  @override
+  void finish(DartResponse res) {
+    if (!_owns(res)) return;
+    Uint8List body = res.takeBody();
+    int status = res.statusCode;
+    bool noBody = _noBody(status);
+    bool head = res.request.method == 'HEAD';
+    if (server.autoCompress &&
+        body.length > 256 &&
+        !noBody &&
+        Connection._gzip(res.request, res)) {
+      // the gzip buffer is reused: the frames go out later
+      body = Uint8List.fromList(Gzip.compress(body, server.compressLevel));
+    }
+    int length = body.length;
+    if (head && length == 0 && res.headers.contentLength > 0) {
+      length = res.headers.contentLength;
+    }
+    bool empty = noBody || head || body.isEmpty;
+    _head(res, noBody ? -1 : length, empty);
+    if (empty) return _sentEnd();
+    if (body.isNotEmpty) session._bucket.give(0.5);
+    _queue(body);
+    _endQueued = true;
+    session._wake(this);
+    session._pump();
+    // What did not go out now goes later: [body] may be a buffer the
+    // handler reuses for its next answer (dox writes JSON so), so keep a
+    // copy of the rest. Most answers went out whole: no copy.
+    if (identical(_part, body)) {
+      int rest = body.length - _partAt;
+      // a big rest goes in a pooled buffer: a new one each answer costs
+      // page faults (1 MB answers: 15% of the CPU)
+      Uint8List copy = rest > DartHttpServer.outSize
+          ? (_pooled = server.grownBuffer(0, rest))
+          : Uint8List(rest);
+      copy.setRange(0, rest, body, _partAt);
+      _part = Uint8List.sublistView(copy, 0, rest);
+      _partAt = 0;
+    }
+  }
+
+  @override
+  void startStream(DartResponse res, Uint8List first) {
+    if (!_owns(res)) return;
+    bool noBody = _noBody(res.statusCode) || res.request.method == 'HEAD';
+    int length = res.headers.contentLength;
+    _head(res, noBody ? -1 : length, false);
+    if (noBody) _endQueued = true;
+    streamPart(res, first);
+  }
+
+  @override
+  void streamPart(DartResponse res, List<int> data) {
+    if (!_owns(res) || data.isEmpty || _endQueued) return;
+    _queue(Uint8List.fromList(data));
+    session._wake(this);
+    session._pump();
+  }
+
+  @override
+  void endStream(DartResponse res, {required bool ok}) {
+    if (!_owns(res)) return;
+    if (!ok) {
+      // the client must see that the body is not whole
+      session._close(this, HttpException('answer cut', uri: req?.uri));
+      session._rstOut(id, _internalError);
+      return;
+    }
+    _endQueued = true;
+    session._wake(this);
+    session._pump();
+  }
+
+  void _queue(Uint8List part) {
+    if (_part == null) {
+      _part = part;
+    } else {
+      (_more ??= ListQueue<Uint8List>()).add(part);
+    }
+    _queued += part.length;
+  }
+
+  bool get _hasData => _unsentBody > 0 || (_endQueued && !_closed);
+
+  int get _unsentBody => _fileFd >= 0 ? _fileLeft : _queued;
+
+  /// Writes [n] body bytes after a DATA head.
+  void _writeBody(int n) {
+    Connection conn = _conn;
+    if (_fileFd >= 0) {
+      Uint8List view = Uint8List.sublistView(
+        conn._out,
+        conn._outEnd,
+        conn._outEnd + n,
+      );
+      int got = c.pread(_fileFd, view.address, n, _filePos);
+      if (got != n) {
+        // the file got shorter: cut the answer
+        got = got < 0 ? 0 : got;
+        view.fillRange(got, n, 0);
+        conn._outEnd += n;
+        _fileDone(FileSystemException('The file could not be sent', _filePath));
+        session._close(this, HttpException('file cut', uri: req?.uri));
+        session._rstOut(id, _internalError);
+        return;
+      }
+      conn._outEnd += n;
+      _filePos += n;
+      _fileLeft -= n;
+      return;
+    }
+    while (n > 0) {
+      Uint8List part = _part!;
+      int take = part.length - _partAt;
+      if (take > n) take = n;
+      conn._out.setRange(conn._outEnd, conn._outEnd + take, part, _partAt);
+      conn._outEnd += take;
+      _partAt += take;
+      _queued -= take;
+      n -= take;
+      if (_partAt == part.length) {
+        _givePooled();
+        ListQueue<Uint8List>? more = _more;
+        _part = more != null && more.isNotEmpty ? more.removeFirst() : null;
+        _partAt = 0;
+      }
+    }
+    _wakeRoom();
+  }
+
+  /// our END_STREAM is out
+  void _sentEnd() {
+    if (_fileFd >= 0 || _fileSent != null) _fileDone(null);
+    req?.response.headers.sent = true;
+    if (!_remoteDone) {
+      // the answer is whole before the body: stop the client (RFC 9113
+      // 8.1), the handler sees the body cut
+      session._close(
+        this,
+        HttpException('answer sent before the body was read', uri: req?.uri),
+      );
+      session._rstOut(id, _noError);
+      return;
+    }
+    session._done(this);
+    _wakeRoom();
+  }
+
+  @override
+  int get unsent => _queued;
+
+  @override
+  Future<void> room() {
+    if (_closed || _queued <= DartResponse.window) return Future<void>.value();
+    return (_roomWait ??= Completer<void>()).future;
+  }
+
+  void _wakeRoom() {
+    Completer<void>? wait = _roomWait;
+    if (wait != null && (_closed || _queued <= DartResponse.window)) {
+      _roomWait = null;
+      wait.complete();
+    }
+  }
+
+  // ---- a file answer ----
+
+  @override
+  bool gzipFile(DartResponse res) => Connection._gzipWanted(res.request, res);
+
+  @override
+  void sendFile(
+    DartResponse res,
+    int fd,
+    String path,
+    int start,
+    int length,
+    Completer<void> sent,
+  ) {
+    if (!_owns(res)) {
+      c.close(fd);
+      sent.completeError(
+        const HttpException('The client is gone before the file was sent'),
+      );
+      return;
+    }
+    bool noBody = _noBody(res.statusCode);
+    bool empty = noBody || res.request.method == 'HEAD' || length == 0;
+    _fileSent = sent;
+    _head(res, noBody ? -1 : length, empty);
+    if (empty) {
+      c.close(fd);
+      return _sentEnd();
+    }
+    session._bucket.give(0.5);
+    _fileFd = fd;
+    _filePath = path;
+    _filePos = start;
+    _fileLeft = length;
+    _endQueued = true;
+    session._wake(this);
+    session._pump();
+  }
+
+  void _fileDone(Object? error) {
+    if (_fileFd >= 0) c.close(_fileFd);
+    _fileFd = -1;
+    _fileLeft = 0;
+    Completer<void>? sent = _fileSent;
+    _fileSent = null;
+    if (sent == null) return;
+    if (error == null) {
+      sent.complete();
+    } else {
+      sent.completeError(error);
+    }
+  }
+}

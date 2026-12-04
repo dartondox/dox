@@ -196,7 +196,6 @@ class Dox {
 
     /// stop here, before any isolate starts, when the native server can
     /// not run. The error says why and how to fix it.
-    DoxServer.checkBackend(config);
     if (DoxServer.backendFor(config) == ServerBackend.native) {
       NativeHttpServer.ensureAvailable();
     }
@@ -420,8 +419,7 @@ class Dox {
     String host = address.type == InternetAddressType.IPv6
         ? '[${address.address}]'
         : address.address;
-    bool tls = server is NativeHttpServer && server.tls != null;
-    return '${tls ? 'https' : 'http'}://$host:${server.port}';
+    return '${DoxServer.isTls(server) ? 'https' : 'http'}://$host:${server.port}';
   }
 
   bool _warnedWebSocketOrigin = false;
