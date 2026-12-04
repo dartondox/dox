@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="This page lists every field of AppConfig, with its type, its default and what it does.">
+        <meta name="description" content="AppConfig holds the settings of the server and of the framework.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="App config | Dox">
-  <meta property="og:description" content="This page lists every field of AppConfig, with its type, its default and what it does.">
+  <meta property="og:description" content="AppConfig holds the settings of the server and of the framework.">
   <meta property="og:url" content="https://dartondox.dev/latest/reference/app-config/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="App config | Dox">
-  <meta name="twitter:description" content="This page lists every field of AppConfig, with its type, its default and what it does.">
+  <meta name="twitter:description" content="AppConfig holds the settings of the server and of the framework.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -6545,10 +6545,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#server" class="md-nav__link">
+  <a href="#keys" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Server
+        Keys
       
     </span>
   </a>
@@ -6556,10 +6556,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#routing-and-request-handling" class="md-nav__link">
+  <a href="#ports-and-host" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Routing and request handling
+        Ports and host
       
     </span>
   </a>
@@ -6567,10 +6567,87 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#sub-configs" class="md-nav__link">
+  <a href="#isolates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Sub configs
+        Isolates
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#request-limits-and-timeouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request limits and timeouts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#https-and-http2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTPS and HTTP/2
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#behind-a-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Behind a proxy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#responses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Responses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#routing-and-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Routing and requests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
       
     </span>
   </a>
@@ -6589,10 +6666,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#corsconfig" class="md-nav__link">
+  <a href="#cors" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CORSConfig
+        CORS
       
     </span>
   </a>
@@ -6600,10 +6677,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#loggerconfig" class="md-nav__link">
+  <a href="#logger" class="md-nav__link">
     <span class="md-ellipsis">
       
-        LoggerConfig
+        Logger
       
     </span>
   </a>
@@ -6611,10 +6688,77 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#cacheconfig" class="md-nav__link">
+  <a href="#cache" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CacheConfig
+        Cache
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Cache">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cache-flags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cache flags
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#store-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Store options
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#openapi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OpenAPI
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="OpenAPI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scalar-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scalar options
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#strict-mode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Strict mode
       
     </span>
   </a>
@@ -6622,65 +6766,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#storageconfig" class="md-nav__link">
+  <a href="#other-config" class="md-nav__link">
     <span class="md-ellipsis">
       
-        StorageConfig
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#openapiconfig" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        OpenApiConfig
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#socketioconfig" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        SocketIoConfig
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#databaseconfig" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        DatabaseConfig
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#authconfig" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        AuthConfig
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#full-example" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Full example
+        Other config
       
     </span>
   </a>
@@ -7138,10 +7227,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#server" class="md-nav__link">
+  <a href="#keys" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Server
+        Keys
       
     </span>
   </a>
@@ -7149,10 +7238,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#routing-and-request-handling" class="md-nav__link">
+  <a href="#ports-and-host" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Routing and request handling
+        Ports and host
       
     </span>
   </a>
@@ -7160,10 +7249,87 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#sub-configs" class="md-nav__link">
+  <a href="#isolates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Sub configs
+        Isolates
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#request-limits-and-timeouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Request limits and timeouts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#https-and-http2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTPS and HTTP/2
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#behind-a-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Behind a proxy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#responses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Responses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#routing-and-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Routing and requests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
       
     </span>
   </a>
@@ -7182,10 +7348,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#corsconfig" class="md-nav__link">
+  <a href="#cors" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CORSConfig
+        CORS
       
     </span>
   </a>
@@ -7193,10 +7359,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#loggerconfig" class="md-nav__link">
+  <a href="#logger" class="md-nav__link">
     <span class="md-ellipsis">
       
-        LoggerConfig
+        Logger
       
     </span>
   </a>
@@ -7204,10 +7370,77 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#cacheconfig" class="md-nav__link">
+  <a href="#cache" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CacheConfig
+        Cache
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Cache">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cache-flags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cache flags
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#store-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Store options
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#openapi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OpenAPI
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="OpenAPI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scalar-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scalar options
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#strict-mode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Strict mode
       
     </span>
   </a>
@@ -7215,65 +7448,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#storageconfig" class="md-nav__link">
+  <a href="#other-config" class="md-nav__link">
     <span class="md-ellipsis">
       
-        StorageConfig
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#openapiconfig" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        OpenApiConfig
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#socketioconfig" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        SocketIoConfig
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#databaseconfig" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        DatabaseConfig
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#authconfig" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        AuthConfig
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#full-example" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Full example
+        Other config
       
     </span>
   </a>
@@ -7312,16 +7490,28 @@
 
 
 <h1 id="app-config">App config</h1>
-<p>This page lists every field of <code>AppConfig</code>, with its type, its default and what it does.</p>
-<p>You give <code>AppConfig</code> to <code>Dox().initialize()</code> in <code>lib/config/app.dart</code>. Each field has a default except <code>appKey</code>. See the <a href="#full-example">full example</a>.</p>
-<h2 id="server">Server</h2>
+<p><code>AppConfig</code> holds the settings of the server and of the framework.</p>
+<p>Set it in <code>lib/config/app.dart</code>. Only <code>appKey</code> is necessary:</p>
+<div class="language-dart highlight"><span class="filename">lib/config/app.dart</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">AppConfig</span><span class="w"> </span><span class="n">appConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppConfig</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nl">appKey:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appKey</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nl">serverPort:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appPort</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nl">totalIsolate:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appTotalIsolate</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="nl">globalMiddleware:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">[</span><span class="n">LogMiddleware</span><span class="p">()],</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">  </span><span class="nl">container:</span><span class="w"> </span><span class="n">registerContainer</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span><span class="nl">cache:</span><span class="w"> </span><span class="n">cache</span><span class="p">,</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="nl">cors:</span><span class="w"> </span><span class="n">cors</span><span class="p">,</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="nl">logger:</span><span class="w"> </span><span class="n">logger</span><span class="p">,</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">);</span>
+</span></code></pre></div>
+<p><code>appConfig.isDevelopment</code> is true when <code>APP_ENV</code> is development.</p>
+<h2 id="keys">Keys</h2>
 <table>
 <thead>
 <tr>
-<th>Field</th>
+<th>Option</th>
 <th>Type</th>
 <th>Default</th>
-<th>Meaning</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
@@ -7329,280 +7519,364 @@
 <td><code>appKey</code></td>
 <td><code>String</code></td>
 <td>required</td>
-<td>Encrypts cookies and signs local storage URLs. It must be exactly 32 characters. Make one with <code>dox key:generate</code>. In production a bad key stops the app at start, see <a href="../env/#read-by-the-framework"><code>APP_ENV</code></a>.</td>
+<td>The key that encrypts cookies. It must have 32 characters. Make one with <code>dox key:generate</code>.</td>
 </tr>
 <tr>
 <td><code>previousKeys</code></td>
 <td><code>List&lt;String&gt;</code></td>
-<td><code>[]</code></td>
-<td>Old app keys. Dox can still read data that was encrypted with them. New data uses <code>appKey</code> only. See <a href="../../security/encryption/#change-the-key-key-rotation">Rotating the key</a>.</td>
+<td>none</td>
+<td>Old keys that can still read old cookies. See <a href="../../security/encryption/#change-the-key-key-rotation">Rotating the key</a>.</td>
 </tr>
+</tbody>
+</table>
+<h2 id="ports-and-host">Ports and host</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
 <tr>
 <td><code>serverPort</code></td>
 <td><code>int</code></td>
-<td><code>3000</code></td>
-<td>The port to listen on. When the env has no <code>APP_PORT</code> but has <code>PORT</code>, Dox uses <code>PORT</code> (Cloud Run, Fly, Render and Heroku set it).</td>
-</tr>
-<tr>
-<td><code>additionalPorts</code></td>
-<td><code>List&lt;int&gt;</code></td>
-<td><code>[]</code></td>
-<td>More ports for the same app, for example <code>[8082]</code>. Each isolate also listens on these ports, with the same routes and settings. <code>PORT</code> changes only <code>serverPort</code>. Native server only.</td>
-</tr>
-<tr>
-<td><code>ports</code></td>
-<td><code>List&lt;PortConfig&gt;</code></td>
-<td><code>[]</code></td>
-<td>More ports for the same app, each with its own <code>http2</code> and <code>tls</code>, for example <code>[PortConfig(8443, http2: true, tls: TlsOptions(...))]</code>. <code>http2</code> and <code>tls</code> of the app are not used for these ports. Use it to serve plain HTTP and HTTPS from one process. See <a href="../../digging-deeper/deployment/#plain-http-and-https-together">Plain HTTP and HTTPS together</a>. Native server only.</td>
+<td>3000</td>
+<td>The port to listen on.</td>
 </tr>
 <tr>
 <td><code>host</code></td>
 <td><code>String?</code></td>
-<td><code>null</code>: <code>APP_HOST</code>, else all interfaces</td>
-<td>The network interface to listen on, like <code>127.0.0.1</code>. <code>null</code> reads <code>APP_HOST</code>. With neither, Dox listens on all interfaces (<code>::</code>).</td>
+<td>all interfaces</td>
+<td>The network interface to listen on, like 127.0.0.1.</td>
 </tr>
+<tr>
+<td><code>additionalPorts</code></td>
+<td><code>List&lt;int&gt;</code></td>
+<td>none</td>
+<td>More ports for the same app, like <code>[8082]</code>.</td>
+</tr>
+<tr>
+<td><code>ports</code></td>
+<td><code>List&lt;PortConfig&gt;</code></td>
+<td>none</td>
+<td>More ports, each with its own <code>http2</code> and <code>tls</code>. See <a href="../../digging-deeper/deployment/#plain-http-and-https-together">Plain HTTP and HTTPS together</a>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="isolates">Isolates</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
 <tr>
 <td><code>totalIsolate</code></td>
 <td><code>int?</code></td>
-<td>the CPUs the container allows</td>
-<td>How many isolates serve HTTP, all on the same port. The default is the number of CPUs this process can use, with the container cpuset and CPU quota. A quota rounds up (1.5 CPUs gives 2 isolates). Windows always uses one.</td>
+<td>one for each CPU</td>
+<td>The number of isolates that serve HTTP.</td>
 </tr>
 <tr>
 <td><code>computeWorkers</code></td>
 <td><code>int</code></td>
-<td><code>AppConfig.defaultComputeWorkers</code> (4)</td>
-<td>How many worker isolates run <code>Dox().compute</code>, <code>Hash.makeAsync</code> and <code>Hash.verifyAsync</code>, in one pool for the process. It must be 1 or more. See <a href="../../digging-deeper/isolate/#heavy-cpu-work">Heavy CPU work</a>.</td>
+<td>4</td>
+<td>The number of worker isolates for <code>Dox().compute</code>. See <a href="../../digging-deeper/isolate/#heavy-cpu-work">Heavy CPU work</a>.</td>
 </tr>
+</tbody>
+</table>
+<h2 id="request-limits-and-timeouts">Request limits and timeouts</h2>
+<table>
+<thead>
 <tr>
-<td><code>compress</code></td>
-<td><code>bool</code></td>
-<td><code>false</code></td>
-<td>gzip the responses, but not streamed responses. It costs CPU on each response, so let a proxy do it if you have one.</td>
+<th>Option</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
 </tr>
-<tr>
-<td><code>compressLevel</code></td>
-<td><code>int</code></td>
-<td><code>1</code></td>
-<td>The gzip level of <code>compress</code>, from 1 (fast) to 12 (small). The server does not start with any other level. See <a href="../../digging-deeper/performance/#gzip">gzip</a>.</td>
-</tr>
-<tr>
-<td><code>fileThreads</code></td>
-<td><code>int</code></td>
-<td><code>4</code></td>
-<td>The most threads that read the files of one static folder from the disk, from 1 to 64. All files that controllers return count as one more folder. All isolates share these threads. Raise it for a fast disk that serves many files at once.</td>
-</tr>
+</thead>
+<tbody>
 <tr>
 <td><code>maxBodySize</code></td>
 <td><code>int</code></td>
-<td><code>10 * 1024 * 1024</code> (10 MB)</td>
-<td>Biggest JSON or urlencoded body in bytes. Bigger gets <code>413</code>.</td>
+<td>10 MB</td>
+<td>The biggest JSON or urlencoded body in bytes, and the most a multipart body keeps in memory. A bigger body gets 413.</td>
 </tr>
 <tr>
 <td><code>maxMultipartSize</code></td>
 <td><code>int</code></td>
-<td><code>100 * 1024 * 1024</code> (100 MB)</td>
-<td>Biggest <code>multipart/form-data</code> body (file uploads) in bytes. Bigger gets <code>413</code>.</td>
+<td>100 MB</td>
+<td>The biggest multipart body in bytes, for file uploads. A bigger body gets 413.</td>
 </tr>
 <tr>
 <td><code>bodyTimeout</code></td>
 <td><code>Duration</code></td>
-<td><code>Duration(seconds: 120)</code></td>
-<td>A client that sends no body bytes for this long gets <code>408</code>. A slow but steady upload is fine.</td>
+<td>120 seconds</td>
+<td>A client that sends no body bytes for this time gets 408.</td>
 </tr>
 <tr>
 <td><code>idleTimeout</code></td>
 <td><code>Duration</code></td>
-<td><code>Duration(seconds: 30)</code></td>
-<td>A keep-alive connection with no new request for this long is closed. Behind a load balancer, set it longer than the balancer's idle timeout. See <a href="../../digging-deeper/deployment/#behind-a-load-balancer">Behind a load balancer</a>.</td>
+<td>30 seconds</td>
+<td>Dox closes a keep-alive connection with no new request for this time. See <a href="../../digging-deeper/deployment/#behind-a-load-balancer">Behind a load balancer</a>.</td>
 </tr>
 <tr>
 <td><code>maxConnections</code></td>
 <td><code>int?</code></td>
-<td><code>null</code> (no limit)</td>
-<td>The most connections one isolate holds open at once (1 or more). When it is full, new clients wait in the OS queue. The limit is for each port. The app holds up to <code>maxConnections * totalIsolate * (1 + additional ports)</code>, so keep that below <code>ulimit -n</code>.</td>
-</tr>
-<tr>
-<td><code>http2</code></td>
-<td><code>bool</code></td>
-<td><code>false</code></td>
-<td>The same port also speaks HTTP/2. HTTP/1.1 keeps working. Without <code>tls</code> it is HTTP/2 over plain TCP (h2c). See <a href="../../digging-deeper/http2/">HTTP/2</a>.</td>
-</tr>
-<tr>
-<td><code>maxConcurrentStreams</code></td>
-<td><code>int</code></td>
-<td><code>250</code></td>
-<td>The most open requests one HTTP/2 connection can have (1 or more). Used only when <code>http2</code> is <code>true</code>.</td>
-</tr>
-<tr>
-<td><code>tls</code></td>
-<td><code>TlsOptions?</code></td>
-<td><code>null</code> (plain HTTP)</td>
-<td>Serve HTTPS with no proxy. <code>TlsOptions(certificatePath: ..., keyPath: ...)</code> gives the two PEM files. The port then accepts only TLS. <code>Dox().server.reloadCertificate()</code> reads the files again. See <a href="../../digging-deeper/deployment/#https-without-a-proxy">HTTPS without a proxy</a>.</td>
+<td>no limit</td>
+<td>The most open connections for each isolate and each port. See <a href="../../digging-deeper/native-server/#security-notes">Native server</a>.</td>
 </tr>
 <tr>
 <td><code>shutdownTimeout</code></td>
 <td><code>Duration</code></td>
-<td><code>Duration(seconds: 8)</code></td>
-<td>On <code>SIGTERM</code> or <code>SIGINT</code>, how long open requests may run before Dox closes them. Keep it below the kill timeout of your platform. See <a href="../../digging-deeper/deployment/#graceful-shutdown">Graceful shutdown</a>.</td>
-</tr>
-<tr>
-<td><code>trustedProxies</code></td>
-<td><code>List&lt;String&gt;</code></td>
-<td><code>[]</code></td>
-<td>IPs or CIDR ranges of your reverse proxies. Dox reads <code>X-Forwarded-For</code> (for <code>req.ip()</code>) and <code>X-Forwarded-Proto</code> (for <code>req.scheme()</code>) only from these. Without such a header, <code>req.scheme()</code> is <code>https</code> when <code>tls</code> is set, else <code>http</code>. <code>['*']</code> trusts any direct client, but only the last hop. Use it only when the app port is not open to the outside.</td>
-</tr>
-<tr>
-<td><code>isDevelopment</code></td>
-<td><code>bool</code> (getter)</td>
-<td></td>
-<td>True when <code>APP_ENV</code> is development. It reads the env at each call, so it works before the server starts. Use it in config, like a database <code>debug</code> flag.</td>
+<td>8 seconds</td>
+<td>The time that open requests get to finish when the server stops. See <a href="../../digging-deeper/deployment/#graceful-shutdown">Graceful shutdown</a>.</td>
 </tr>
 </tbody>
 </table>
-<h2 id="routing-and-request-handling">Routing and request handling</h2>
+<h2 id="https-and-http2">HTTPS and HTTP/2</h2>
 <table>
 <thead>
 <tr>
-<th>Field</th>
+<th>Option</th>
 <th>Type</th>
 <th>Default</th>
-<th>Meaning</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tls</code></td>
+<td><code>TlsOptions?</code></td>
+<td>none</td>
+<td>The certificate file and the key file for HTTPS. See <a href="../../digging-deeper/deployment/#https-without-a-proxy">HTTPS without a proxy</a>.</td>
+</tr>
+<tr>
+<td><code>http2</code></td>
+<td><code>bool</code></td>
+<td>false</td>
+<td>Accept HTTP/2 on the same port. See <a href="../../digging-deeper/http2/">HTTP/2</a>.</td>
+</tr>
+<tr>
+<td><code>maxConcurrentStreams</code></td>
+<td><code>int</code></td>
+<td>250</td>
+<td>The most open requests on one HTTP/2 connection.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="behind-a-proxy">Behind a proxy</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>trustedProxies</code></td>
+<td><code>List&lt;String&gt;</code></td>
+<td>none</td>
+<td>The IPs or CIDR ranges of your proxies. Dox reads <code>X-Forwarded-For</code> and <code>X-Forwarded-Proto</code> only from them. See <a href="../../digging-deeper/deployment/#trusting-the-proxy">Trusting the proxy</a>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="responses">Responses</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>compress</code></td>
+<td><code>bool</code></td>
+<td>false</td>
+<td>gzip the responses. See <a href="../../digging-deeper/performance/#gzip">gzip</a>.</td>
+</tr>
+<tr>
+<td><code>compressLevel</code></td>
+<td><code>int</code></td>
+<td>1</td>
+<td>The gzip level, from 1 (fast) to 12 (small).</td>
+</tr>
+<tr>
+<td><code>fileThreads</code></td>
+<td><code>int</code></td>
+<td>4</td>
+<td>The most threads that read static files from the disk, from 1 to 64. See <a href="../../guides/static-files/">Static files</a>.</td>
+</tr>
+<tr>
+<td><code>responseHandler</code></td>
+<td><code>ResponseHandlerInterface?</code></td>
+<td>none</td>
+<td>A class that can change each response before Dox sends it. See <a href="../../guides/custom-errors/">Custom errors</a>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="routing-and-requests">Routing and requests</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>container</code></td>
 <td><code>void Function(IocContainer)?</code></td>
-<td><code>null</code></td>
-<td>Pass <code>registerContainer</code> from <code>lib/generated/container.g.dart</code>. It fills the container, and also gives the routers, providers and model binders. See <a href="../../the-basic/dependency-injection/">Dependency injection</a>.</td>
+<td>none</td>
+<td>Pass <code>registerContainer</code> from <code>lib/generated/container.g.dart</code>. See <a href="../../the-basic/dependency-injection/">Dependency injection</a>.</td>
 </tr>
 <tr>
 <td><code>routers</code></td>
 <td><code>List&lt;Router&gt;</code></td>
-<td><code>[]</code></td>
-<td>Routers to register first, in this order. Every other <code>Router</code> class comes from <code>container</code>.</td>
-</tr>
-<tr>
-<td><code>globalMiddleware</code></td>
-<td><code>List&lt;dynamic&gt;</code></td>
-<td><code>[]</code></td>
-<td>Middleware that runs on every route. A function or an <code>IDoxMiddleware</code>.</td>
-</tr>
-<tr>
-<td><code>dtos</code></td>
-<td><code>List&lt;DtoSchema&lt;Object&gt;&gt;</code></td>
-<td><code>[]</code></td>
-<td>Pass <code>dtos</code> from <code>lib/generated/dtos.g.dart</code>. Dox finds the DTOs of controllers and <code>req.validate&lt;T&gt;()</code> in it.</td>
-</tr>
-<tr>
-<td><code>validationMessages</code></td>
-<td><code>MessageResolver?</code></td>
-<td><code>null</code> (English messages)</td>
-<td>Messages for validation errors, for example in other languages.</td>
-</tr>
-<tr>
-<td><code>responseHandler</code></td>
-<td><code>ResponseHandlerInterface?</code></td>
-<td><code>null</code></td>
-<td>A class with <code>DoxResponse handle(DoxResponse res)</code>. It sees every response before it is sent.</td>
-</tr>
-<tr>
-<td><code>exceptionHandler</code></td>
-<td><code>ExceptionHandler</code></td>
-<td><code>ExceptionHandler()</code></td>
-<td>Reports every unhandled error and turns it into a response. The default logs the error and the stack. See <a href="../../the-basic/errors/">Error handling</a>.</td>
-</tr>
-<tr>
-<td><code>htmlErrors</code></td>
-<td><code>bool</code></td>
-<td><code>false</code></td>
-<td>Sends an HTML error page to a request that does not want JSON. In <code>development</code> or <code>local</code> the page also shows the error and the stack. JSON clients do not change. See <a href="../../the-basic/errors/#an-html-error-page">An HTML error page</a>.</td>
-</tr>
-<tr>
-<td><code>errorPage</code></td>
-<td><code>String Function(int status, Object error, StackTrace stack, bool debug)</code></td>
-<td><code>defaultErrorPage</code></td>
-<td>Makes the HTML of the page. <code>debug</code> is <code>true</code> in <code>development</code> or <code>local</code>. Escape every value you put in the page. Used only with <code>htmlErrors</code>.</td>
+<td>none</td>
+<td>Routers to register first. See <a href="../../the-basic/dependency-injection/#routers-and-providers">Routers and providers</a>.</td>
 </tr>
 <tr>
 <td><code>providers</code></td>
 <td><code>List&lt;DoxProvider&gt;</code></td>
-<td><code>[]</code></td>
-<td>Providers to run first, in this order. Every other <code>DoxProvider</code> class comes from <code>container</code>. Dox runs them in every isolate at start.</td>
+<td>none</td>
+<td>Providers to run first. See <a href="../../the-basic/dependency-injection/#routers-and-providers">Routers and providers</a>.</td>
+</tr>
+<tr>
+<td><code>globalMiddleware</code></td>
+<td><code>List&lt;dynamic&gt;</code></td>
+<td>none</td>
+<td>Middleware that runs on every route. See <a href="../../the-basic/middleware/#global-middleware">Global middleware</a>.</td>
+</tr>
+<tr>
+<td><code>dtos</code></td>
+<td><code>List&lt;DtoSchema&lt;Object&gt;&gt;</code></td>
+<td>none</td>
+<td>Pass <code>dtos</code> from <code>lib/generated/dtos.g.dart</code>. See <a href="../../the-basic/validation/">Validation</a>.</td>
+</tr>
+<tr>
+<td><code>validationMessages</code></td>
+<td><code>MessageResolver?</code></td>
+<td>English</td>
+<td>The messages for validation errors. See <a href="../../the-basic/validation/#messages-in-other-languages">Messages in other languages</a>.</td>
 </tr>
 <tr>
 <td><code>webSocketAllowedOrigins</code></td>
 <td><code>List&lt;String&gt;?</code></td>
-<td><code>null</code> (no check)</td>
-<td>Checks the <code>Origin</code> of each <code>Route.websocket</code> route. Only the same host and the listed sites, like <code>https://app.example.com</code>, can open a socket. Others get <code>403</code>. <code>[]</code> means the same host only. With <code>null</code>, any website can open a socket with the cookies of the user. The <code>allowedOrigins</code> of a route wins.</td>
+<td>no check</td>
+<td>The sites that can open a WebSocket. An empty list allows only the same host. See <a href="../../the-basic/routing/#websocket-routes">WebSocket routes</a>.</td>
 </tr>
 </tbody>
 </table>
-<h2 id="sub-configs">Sub configs</h2>
+<h2 id="errors">Errors</h2>
 <table>
 <thead>
 <tr>
-<th>Field</th>
+<th>Option</th>
 <th>Type</th>
 <th>Default</th>
-<th>Meaning</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
+<td><code>exceptionHandler</code></td>
+<td><code>ExceptionHandler</code></td>
+<td><code>ExceptionHandler()</code></td>
+<td>Reports each error and makes the response. See <a href="../../the-basic/errors/#your-own-handler">Your own handler</a>.</td>
+</tr>
+<tr>
+<td><code>htmlErrors</code></td>
+<td><code>bool</code></td>
+<td>false</td>
+<td>Send an HTML error page to a request that does not want JSON. See <a href="../../the-basic/errors/#an-html-error-page">An HTML error page</a>.</td>
+</tr>
+<tr>
+<td><code>errorPage</code></td>
+<td><code>ErrorPageRenderer</code></td>
+<td><code>defaultErrorPage</code></td>
+<td>The function that makes the HTML error page. See <a href="../../the-basic/errors/#your-own-error-page">Your own error page</a>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="features">Features</h2>
+<p>Each of these options takes one config class.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>flags</code></td>
+<td><code>CoreFlags</code></td>
+<td>all off</td>
+<td>Opt-in behaviors. See <a href="#core-flags">Core flags</a>.</td>
+</tr>
+<tr>
 <td><code>cors</code></td>
 <td><code>CORSConfig</code></td>
 <td><code>CORSConfig()</code></td>
-<td>CORS headers. See <a href="#corsconfig">CORSConfig</a>.</td>
+<td>The CORS headers. See <a href="#cors">CORS</a>.</td>
 </tr>
 <tr>
 <td><code>logger</code></td>
 <td><code>LoggerConfig</code></td>
-<td><code>LoggerConfig()</code></td>
-<td>The <code>Logger</code> output. See <a href="#loggerconfig">LoggerConfig</a>.</td>
+<td>off</td>
+<td>The output of <code>Logger</code>. See <a href="#logger">Logger</a>.</td>
 </tr>
 <tr>
 <td><code>cache</code></td>
 <td><code>CacheConfig</code></td>
-<td><code>file</code> store in <code>storage/cache</code>, plus a <code>memory</code> store</td>
-<td>Cache stores for <code>Cache()</code>. See <a href="#cacheconfig">CacheConfig</a>.</td>
+<td>a file store and a memory store</td>
+<td>The stores for <code>Cache()</code>. See <a href="#cache">Cache</a>.</td>
 </tr>
 <tr>
 <td><code>session</code></td>
 <td><code>SessionConfig</code></td>
-<td><code>cookie</code> driver, cookie <code>dox_session</code>, 2 hours</td>
-<td>Settings for <code>SessionMiddleware</code>. See <a href="../../the-basic/session/#configuration">Session</a>.</td>
+<td>cookie driver</td>
+<td>The session settings. See <a href="../../the-basic/session/#configuration">Session</a>.</td>
 </tr>
 <tr>
 <td><code>openApi</code></td>
 <td><code>OpenApiConfig</code></td>
 <td><code>OpenApiConfig()</code></td>
-<td><code>/docs</code>, <code>/openapi.json</code> and <code>/openapi.yaml</code>. See <a href="#openapiconfig">OpenApiConfig</a>.</td>
+<td>The API docs page. See <a href="#openapi">OpenAPI</a>.</td>
 </tr>
 <tr>
 <td><code>strict</code></td>
 <td><code>StrictConfig</code></td>
-<td><code>StrictConfig()</code> (off)</td>
-<td>Warnings for code that blocks the server, for development. <code>enabled</code> turns it on. <code>blockLimit</code> is how long code can block an isolate before a warning, <code>StrictConfig.defaultBlockLimit</code> (50 ms) by default. See <a href="../../digging-deeper/performance-mistakes/#let-dox-warn-you">Let Dox warn you</a>.</td>
-</tr>
-<tr>
-<td><code>flags</code></td>
-<td><code>CoreFlags</code></td>
-<td><code>CoreFlags()</code> (all off)</td>
-<td>Opt-in core behaviors. See <a href="#core-flags">Core flags</a>.</td>
+<td>off</td>
+<td>Warnings for code that blocks the server. See <a href="#strict-mode">Strict mode</a>.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="core-flags">Core flags</h2>
-<p><code>CoreFlags</code> turns on extra behaviors. Each flag is off by default:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">AppConfig</span><span class="p">(</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nl">appKey:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appKey</span><span class="p">,</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nl">flags:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">CoreFlags</span><span class="p">(</span><span class="nl">onlyPresent:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nl">cookieDefaults:</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">);</span>
+<p><code>CoreFlags</code> turns on opt-in behaviors. Each flag is off by default:</p>
+<div class="language-dart highlight"><span class="filename">lib/config/app.dart</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">AppConfig</span><span class="w"> </span><span class="n">appConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppConfig</span><span class="p">(</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nl">appKey:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appKey</span><span class="p">,</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nl">flags:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">CoreFlags</span><span class="p">(</span><span class="nl">onlyPresent:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nl">cookieDefaults:</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="p">);</span>
 </span></code></pre></div>
-<p><code>CoreFlags.all()</code> turns on every flag but <code>isolateGroups</code> and <code>sdkJsonEncoder</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">AppConfig</span><span class="p">(</span><span class="nl">appKey:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appKey</span><span class="p">,</span><span class="w"> </span><span class="nl">flags:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">CoreFlags</span><span class="p">.</span><span class="n">all</span><span class="p">());</span>
-</span></code></pre></div>
+<p><code>CoreFlags.all()</code> turns on every flag but <code>isolateGroups</code> and <code>sdkJsonEncoder</code>.</p>
 <table>
 <thead>
 <tr>
@@ -7613,160 +7887,160 @@
 <tbody>
 <tr>
 <td><code>laravelErrors</code></td>
-<td>A <code>422</code> body is <code>{"message": "...", "errors": {"field": ["..."]}}</code>, with all messages of each field. The OpenAPI docs use this shape too. Off: <code>{"field": "first message"}</code>.</td>
+<td>A 422 body is <code>{"message": "...", "errors": {"field": ["..."]}}</code>. See <a href="../../the-basic/validation/">Validation</a>.</td>
 </tr>
 <tr>
 <td><code>onlyPresent</code></td>
-<td><code>req.only([...])</code> leaves out keys that are not in the input. So <code>model.update(req.only([...]))</code> does not write <code>null</code> for a field the client did not send. Off: a missing key is in the map with <code>null</code>.</td>
+<td><code>req.only()</code> leaves out the keys that are not in the input.</td>
 </tr>
 <tr>
 <td><code>cookieDefaults</code></td>
-<td>A <code>DoxCookie</code> with no <code>path</code> gets <code>Path=/</code>, and one with no <code>sameSite</code> gets <code>SameSite=Lax</code>. A value you set wins. Off: no <code>Path</code> and no <code>SameSite</code>.</td>
+<td>A cookie with no <code>path</code> gets <code>Path=/</code>. A cookie with no <code>sameSite</code> gets <code>SameSite=Lax</code>.</td>
 </tr>
 <tr>
 <td><code>hasKeyOnly</code></td>
-<td><code>req.has('x')</code> is <code>true</code> when the key is there, with any value (also <code>''</code> or null), like <code>req.exists('x')</code>. Dot keys work. Off: <code>''</code> and null give <code>false</code>.</td>
+<td><code>req.has()</code> is true when the key is there, with any value.</td>
 </tr>
 <tr>
 <td><code>htmlStrings</code></td>
-<td>A string from a controller is sent as <code>text/html</code>. A content type you set wins. Escape user input in the string. Off: <code>text/plain</code>.</td>
+<td>Dox sends a string from a controller as HTML, so escape user input in it. See <a href="../../the-basic/response/">Response</a>.</td>
 </tr>
 <tr>
 <td><code>replaceHeaders</code></td>
-<td><code>res.header(k, v)</code> replaces a value that a middleware set before. <code>Vary</code> and <code>Set-Cookie</code> still get one more value. Off: it adds a second value. Pass <code>replace:</code> to pick for one call.</td>
+<td><code>res.header()</code> replaces a value that was set before. See <a href="../../the-basic/response/#setting-headers">Setting headers</a>.</td>
 </tr>
 <tr>
 <td><code>decryptServerError</code></td>
-<td>A <code>DecryptException</code> gives a <code>500</code> <code>server_error</code>, and the <code>ExceptionHandler</code> reports it. Off: <code>400</code> <code>decrypt_failed</code>, not reported.</td>
-</tr>
-<tr>
-<td><code>envExpand</code></td>
-<td><code>.env</code> values can use <code>${OTHER}</code>, and a <code>"..."</code> value reads <code>\n</code>, <code>\t</code>, <code>\"</code>, <code>\\</code> and <code>\$</code>. Also set <code>Env.flags = flags;</code> at the top of <code>main()</code> in <code>bin/server.dart</code> and in your tests, because <code>.env</code> is read before <code>AppConfig</code> exists. See <a href="../../digging-deeper/env/#use-one-value-in-another">Use one value in another</a>. Off: values are read as written.</td>
-</tr>
-<tr>
-<td><code>rateLimitIpv6Prefix</code></td>
-<td>The default key of <code>RateLimit</code> counts an IPv6 client by its /64 prefix. One home or server gets a whole /64, so with one count per address a client gets a new count with each new address. Clients in one /64 share a count. A <code>key</code> you give is used as it is. Off: each full ip has its own count. See <a href="../../security/rate-limiting/#ipv6-clients">Rate limiting</a>.</td>
-</tr>
-<tr>
-<td><code>isolateGroups</code></td>
-<td>Each server isolate has its own heap and its own garbage collector. Each isolate runs <code>main()</code> again. See <a href="../../digging-deeper/deployment/#give-each-isolate-its-own-memory">Give each isolate its own memory</a>. Off: all isolates share one heap.</td>
+<td>A decrypt error gives a reported 500. See <a href="../../security/encryption/">Encryption</a>.</td>
 </tr>
 <tr>
 <td><code>cacheCopies</code></td>
-<td><code>Cache().store('x')</code>, <code>.tag()</code> and <code>.tags()</code> give a new <code>Cache</code>, and the first one does not change. Off: they change the same object and give it back.</td>
+<td><code>Cache().store()</code>, <code>.tag()</code> and <code>.tags()</code> give a new <code>Cache</code> object.</td>
+</tr>
+<tr>
+<td><code>envExpand</code></td>
+<td>A <code>.env</code> value can use <code>${OTHER}</code>. See <a href="../../digging-deeper/env/#use-one-value-in-another">Use one value in another</a>.</td>
+</tr>
+<tr>
+<td><code>rateLimitIpv6Prefix</code></td>
+<td><code>RateLimit</code> counts an IPv6 client by its /64 prefix. See <a href="../../security/rate-limiting/#ipv6-clients">IPv6 clients</a>.</td>
+</tr>
+<tr>
+<td><code>isolateGroups</code></td>
+<td>Each server isolate has its own memory. See <a href="../../digging-deeper/deployment/#give-each-isolate-its-own-memory">Give each isolate its own memory</a>.</td>
 </tr>
 <tr>
 <td><code>sdkJsonEncoder</code></td>
-<td>Dox encodes JSON with <code>JsonUtf8Encoder</code> of the Dart SDK, as it did before it had its own encoder. The JSON is the same, but it is slower. Turn it on only if you think that the Dox encoder gives a wrong response, and tell us. A class that only has <code>writeJson()</code> then also needs a <code>toJson()</code>. Off: the Dox encoder.</td>
+<td>Dox encodes JSON with the slower encoder of the Dart SDK. See <a href="../../digging-deeper/performance/#json">JSON</a>.</td>
 </tr>
 </tbody>
 </table>
-<p>The cache has its own flag class, <code>CacheFlags</code>, in <a href="#cacheconfig"><code>CacheConfig</code></a>.</p>
-<h2 id="corsconfig">CORSConfig</h2>
-<p>A value can be a string (<code>'*'</code> or a comma list) or a list of strings. A null value sends no header, so set at least <code>origin</code>.</p>
+<h2 id="cors">CORS</h2>
+<p><code>CORSConfig</code> sets the CORS headers. See <a href="../../security/cors/">CORS</a>.</p>
 <table>
 <thead>
 <tr>
-<th>Field</th>
+<th>Option</th>
 <th>Type</th>
 <th>Default</th>
-<th>Header</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>enabled</code></td>
 <td><code>bool</code></td>
-<td><code>true</code></td>
-<td>Send CORS headers. A route can override it with its own <code>cors</code> setting.</td>
+<td>true</td>
+<td>Send the CORS headers on every route.</td>
 </tr>
 <tr>
 <td><code>origin</code></td>
 <td><code>dynamic</code></td>
-<td><code>null</code></td>
-<td><code>Access-Control-Allow-Origin</code>. One origin, <code>'*'</code>, or a list. With a list, Dox sends back only the request origin if it is in the list.</td>
+<td>none</td>
+<td>The value of <code>Access-Control-Allow-Origin</code>: one origin, a list of origins, or <code>'*'</code>.</td>
 </tr>
 <tr>
 <td><code>methods</code></td>
 <td><code>dynamic</code></td>
-<td><code>null</code></td>
-<td><code>Access-Control-Allow-Methods</code></td>
+<td>none</td>
+<td>The value of <code>Access-Control-Allow-Methods</code>: a list or a text.</td>
 </tr>
 <tr>
 <td><code>headers</code></td>
 <td><code>dynamic</code></td>
-<td><code>null</code></td>
-<td><code>Access-Control-Allow-Headers</code></td>
+<td>none</td>
+<td>The value of <code>Access-Control-Allow-Headers</code>: a list or a text.</td>
 </tr>
 <tr>
 <td><code>exposeHeaders</code></td>
 <td><code>dynamic</code></td>
-<td><code>null</code></td>
-<td><code>Access-Control-Expose-Headers</code></td>
+<td>none</td>
+<td>The value of <code>Access-Control-Expose-Headers</code>: a list or a text.</td>
 </tr>
 <tr>
 <td><code>credentials</code></td>
 <td><code>bool?</code></td>
-<td><code>null</code></td>
-<td><code>Access-Control-Allow-Credentials</code>. Browsers refuse it with origin <code>'*'</code>, so list your sites in <code>origin</code>.</td>
+<td>none</td>
+<td>True sends <code>Access-Control-Allow-Credentials</code>. Do not use it with origin <code>'*'</code>.</td>
 </tr>
 <tr>
 <td><code>maxAge</code></td>
 <td><code>num?</code></td>
-<td><code>null</code></td>
-<td><code>Access-Control-Max-Age</code> in seconds</td>
+<td>none</td>
+<td>The value of <code>Access-Control-Max-Age</code> in seconds.</td>
 </tr>
 </tbody>
 </table>
-<h2 id="loggerconfig">LoggerConfig</h2>
+<h2 id="logger">Logger</h2>
+<p><code>LoggerConfig</code> sets the output of <code>Logger</code>.</p>
 <table>
 <thead>
 <tr>
-<th>Field</th>
+<th>Option</th>
 <th>Type</th>
 <th>Default</th>
-<th>Meaning</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>name</code></td>
 <td><code>String</code></td>
-<td><code>''</code></td>
-<td>Written as <code>logger.name</code> in each JSON log line. Left out when empty.</td>
+<td>empty</td>
+<td>The name of the app in each JSON log line.</td>
 </tr>
 <tr>
 <td><code>enabled</code></td>
 <td><code>bool</code></td>
-<td><code>false</code></td>
-<td>Turn the <code>Logger</code> on. When it is off, <code>LogMiddleware</code> logs nothing too.</td>
+<td>false</td>
+<td>Turn on <code>Logger</code> and <code>LogMiddleware</code>.</td>
 </tr>
 <tr>
 <td><code>prettyPrint</code></td>
 <td><code>bool</code></td>
-<td><code>false</code></td>
-<td><code>true</code> prints colored text. Each line starts with a tag that says where it comes from, like <code>[request]</code>, <code>[server]</code> or <code>[app]</code>. <code>false</code> prints one JSON object per line, for log services. The tag is then in the <code>source</code> field, unless your data already has a <code>source</code> key.</td>
+<td>false</td>
+<td>True prints colored text. False prints one JSON object for each line.</td>
 </tr>
 <tr>
 <td><code>level</code></td>
 <td><code>String</code></td>
-<td><code>'info'</code></td>
-<td>The lowest level to print: <code>debug</code>, <code>info</code>, <code>warn</code> or <code>error</code>. <code>success</code> counts as info, and <code>danger</code> as error.</td>
+<td>info</td>
+<td>The lowest level to print: debug, info, warn or error.</td>
 </tr>
 </tbody>
 </table>
-<p>Your own lines get the tag <code>[app]</code>. To use another tag, give it as the third argument of <code>log</code>, <code>info</code>, <code>warn</code>, <code>success</code> or <code>danger</code>:</p>
+<p>Each line has a source tag, like request, server or app. To use your own tag, pass it as the third argument:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">Logger</span><span class="p">.</span><span class="n">info</span><span class="p">(</span><span class="s1">'invoice sent'</span><span class="p">,</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w"> </span><span class="s1">'billing'</span><span class="p">);</span>
 </span></code></pre></div>
-<p>In JSON mode the tag is the <code>source</code> field. Plain warnings on stderr use the same tags.</p>
-<h2 id="cacheconfig">CacheConfig</h2>
+<h2 id="cache">Cache</h2>
+<p><code>CacheConfig</code> sets the stores of <code>Cache()</code>. See <a href="../../digging-deeper/cache/">Cache</a>.</p>
 <table>
 <thead>
 <tr>
-<th>Field</th>
+<th>Option</th>
 <th>Type</th>
 <th>Default</th>
-<th>Meaning</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
@@ -7774,29 +8048,29 @@
 <td><code>defaultStore</code></td>
 <td><code>String</code></td>
 <td>required</td>
-<td>The store <code>Cache()</code> uses when no store is named.</td>
+<td>The store that <code>Cache()</code> uses when you give no store name.</td>
 </tr>
 <tr>
 <td><code>stores</code></td>
 <td><code>Map&lt;String, Map&lt;String, dynamic&gt;&gt;</code></td>
 <td>required</td>
-<td>Store name to options. Each store needs a <code>driver</code> option.</td>
+<td>The options of each store, by store name.</td>
 </tr>
 <tr>
 <td><code>flags</code></td>
 <td><code>CacheFlags</code></td>
-<td><code>CacheFlags()</code> (all off)</td>
-<td>Opt-in cache behaviors. See below.</td>
+<td>all off</td>
+<td>Opt-in behaviors. <code>CacheFlags.all()</code> turns on every flag.</td>
 </tr>
 <tr>
 <td><code>encrypter</code></td>
 <td><code>CacheEncrypter?</code></td>
-<td><code>null</code></td>
-<td>Encrypts stores with <code>'encrypt': true</code>. Dox sets it. You need it only <a href="../../digging-deeper/cache/#encryption-without-dox">without Dox</a>.</td>
+<td>none</td>
+<td>Dox sets it. See <a href="../../digging-deeper/cache/#encryption-without-dox">Encryption without Dox</a>.</td>
 </tr>
 </tbody>
 </table>
-<p><code>CacheFlags</code> has one flag. <code>CacheFlags.all()</code> turns it on.</p>
+<h3 id="cache-flags">Cache flags</h3>
 <table>
 <thead>
 <tr>
@@ -7807,17 +8081,11 @@
 <tbody>
 <tr>
 <td><code>lockThrows</code></td>
-<td><code>lock.block(timeout)</code> with no callback throws <code>LockTimeoutException</code> when the lock was not taken in time. Off: it gives <code>false</code>. Set <code>lock.throwOnTimeout</code> to pick for one lock.</td>
+<td><code>lock.block(timeout)</code> throws <code>LockTimeoutException</code> when it does not get the lock in time.</td>
 </tr>
 </tbody>
 </table>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">CacheConfig</span><span class="p">(</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nl">defaultStore:</span><span class="w"> </span><span class="s1">'redis'</span><span class="p">,</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nl">stores:</span><span class="w"> </span><span class="n">stores</span><span class="p">,</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nl">flags:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">CacheFlags</span><span class="p">(</span><span class="nl">lockThrows:</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="p">);</span>
-</span></code></pre></div>
-<p>Options of each driver:</p>
+<h3 id="store-options">Store options</h3>
 <table>
 <thead>
 <tr>
@@ -7825,7 +8093,7 @@
 <th>Option</th>
 <th>Type</th>
 <th>Default</th>
-<th>Meaning</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
@@ -7834,115 +8102,115 @@
 <td><code>driver</code></td>
 <td><code>String</code></td>
 <td>required</td>
-<td><code>file</code>, <code>memory</code>, <code>redis</code>, <code>database</code> or <code>null</code></td>
+<td>file, memory, redis, database or null.</td>
 </tr>
 <tr>
 <td>all</td>
 <td><code>prefix</code></td>
 <td><code>String</code></td>
-<td><code>dox_cache:</code> (<code>&lt;app name&gt;_cache:</code> on Redis)</td>
-<td>Text in front of each key.</td>
+<td><code>dox_cache:</code></td>
+<td>The text in front of each key. On Redis the default is <code>&lt;app name&gt;_cache:</code>.</td>
 </tr>
 <tr>
-<td><code>file</code>, <code>redis</code>, <code>database</code></td>
+<td>file, redis, database</td>
 <td><code>encrypt</code></td>
 <td><code>bool</code></td>
-<td><code>false</code></td>
+<td>false</td>
 <td>Encrypt the values with the app key.</td>
 </tr>
 <tr>
-<td><code>file</code></td>
+<td>file</td>
 <td><code>path</code></td>
 <td><code>String</code></td>
 <td><code>storage/cache</code></td>
-<td>Folder of the cache files.</td>
+<td>The folder of the cache files.</td>
 </tr>
 <tr>
-<td><code>file</code></td>
+<td>file</td>
 <td><code>prune_every</code></td>
 <td><code>int</code></td>
-<td><code>0</code></td>
-<td>Run <code>prune()</code> once every this many writes. <code>0</code>: a light prune at most once an hour.</td>
+<td>0</td>
+<td>Remove expired files after this many writes. See <a href="../../digging-deeper/cache/#pruning-the-file-store">Pruning the file store</a>.</td>
 </tr>
 <tr>
-<td><code>file</code></td>
+<td>file</td>
 <td><code>fsync</code></td>
 <td><code>bool</code></td>
-<td><code>true</code></td>
-<td>Sync each write to the disk. <code>false</code> is faster, but a power cut can lose the last writes.</td>
+<td>true</td>
+<td>Sync each write to the disk. See <a href="../../digging-deeper/cache/#faster-writes">Faster writes</a>.</td>
 </tr>
 <tr>
-<td><code>memory</code></td>
+<td>memory</td>
 <td><code>max_size</code></td>
 <td><code>int</code></td>
 <td>no limit</td>
-<td>Most items in the map.</td>
+<td>The most items in the store.</td>
 </tr>
 <tr>
-<td><code>redis</code></td>
+<td>redis</td>
 <td><code>host</code></td>
 <td><code>String</code></td>
-<td><code>127.0.0.1</code></td>
-<td>Redis host.</td>
+<td>127.0.0.1</td>
+<td>The Redis host.</td>
 </tr>
 <tr>
-<td><code>redis</code></td>
+<td>redis</td>
 <td><code>port</code></td>
 <td><code>int</code></td>
-<td><code>6379</code></td>
-<td>Redis port.</td>
+<td>6379</td>
+<td>The Redis port.</td>
 </tr>
 <tr>
-<td><code>redis</code></td>
+<td>redis</td>
 <td><code>username</code></td>
 <td><code>String</code></td>
 <td>none</td>
-<td>Redis user.</td>
+<td>The Redis user.</td>
 </tr>
 <tr>
-<td><code>redis</code></td>
+<td>redis</td>
 <td><code>password</code></td>
 <td><code>String</code></td>
 <td>none</td>
-<td>Redis password.</td>
+<td>The Redis password.</td>
 </tr>
 <tr>
-<td><code>redis</code></td>
+<td>redis</td>
 <td><code>db</code></td>
 <td><code>int</code></td>
-<td><code>0</code></td>
-<td>Redis database number.</td>
+<td>0</td>
+<td>The Redis database number.</td>
 </tr>
 <tr>
-<td><code>redis</code></td>
+<td>redis</td>
 <td><code>tls</code></td>
 <td><code>bool</code></td>
-<td><code>false</code></td>
+<td>false</td>
 <td>Use TLS.</td>
 </tr>
 <tr>
-<td><code>redis</code></td>
+<td>redis</td>
 <td><code>pool_size</code></td>
 <td><code>int</code></td>
-<td><code>10</code></td>
-<td>Most connections per store.</td>
+<td>10</td>
+<td>The most connections for each store.</td>
 </tr>
 <tr>
-<td><code>redis</code></td>
+<td>redis</td>
 <td><code>max_value_bytes</code></td>
 <td><code>int</code></td>
 <td>no limit</td>
-<td>Biggest value in bytes.</td>
+<td>The biggest value in bytes.</td>
 </tr>
 <tr>
-<td><code>redis</code></td>
+<td>redis</td>
 <td><code>options</code></td>
 <td><code>RedisOptions</code></td>
 <td>none</td>
 <td>All client options. See <a href="../../digging-deeper/cache/#redis-options">Redis options</a>.</td>
 </tr>
 <tr>
-<td><code>database</code></td>
+<td>database</td>
 <td><code>table</code>, <code>connection</code>, <code>prune_interval</code></td>
 <td></td>
 <td></td>
@@ -7950,294 +8218,94 @@
 </tr>
 </tbody>
 </table>
-<h2 id="storageconfig">StorageConfig</h2>
-<p><code>StorageProvider</code> of the <code>dox_storage</code> package takes it. See <a href="../../digging-deeper/file-storage/">File storage</a>.</p>
+<h2 id="openapi">OpenAPI</h2>
+<p><code>OpenApiConfig</code> sets the API docs page. See <a href="../../packages/openapi/">OpenAPI</a>.</p>
 <table>
 <thead>
 <tr>
-<th>Field</th>
-<th>Type</th>
-<th>Default</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>defaultDisk</code></td>
-<td><code>String</code></td>
-<td><code>'local'</code></td>
-<td>The disk <code>Storage()</code> uses when no disk is named.</td>
-</tr>
-<tr>
-<td><code>disks</code></td>
-<td><code>Map&lt;String, Map&lt;String, dynamic&gt;&gt;</code></td>
-<td><code>{'local': {'driver': 'local', 'root': 'storage'}}</code></td>
-<td>Disk name to options. Each disk needs a <code>driver</code> option.</td>
-</tr>
-</tbody>
-</table>
-<p>Options of each driver:</p>
-<table>
-<thead>
-<tr>
-<th>Driver</th>
 <th>Option</th>
 <th>Type</th>
 <th>Default</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>all</td>
-<td><code>driver</code></td>
-<td><code>String</code></td>
-<td>required</td>
-<td><code>local</code>, <code>s3</code>, <code>azure</code> or <code>memory</code></td>
-</tr>
-<tr>
-<td><code>local</code></td>
-<td><code>root</code></td>
-<td><code>String</code></td>
-<td><code>storage</code></td>
-<td>Folder of the files.</td>
-</tr>
-<tr>
-<td><code>local</code></td>
-<td><code>url</code></td>
-<td><code>String</code></td>
-<td>none</td>
-<td>Base of the public URLs, like <code>http://localhost:3000/files</code>.</td>
-</tr>
-<tr>
-<td><code>local</code></td>
-<td><code>app_key</code></td>
-<td><code>String</code></td>
-<td><code>AppConfig.appKey</code></td>
-<td>Key that signs the URLs.</td>
-</tr>
-<tr>
-<td><code>local</code></td>
-<td><code>visibility</code></td>
-<td><code>String</code></td>
-<td><code>public</code></td>
-<td><code>public</code> or <code>private</code>.</td>
-</tr>
-<tr>
-<td><code>local</code></td>
-<td><code>atomic_writes</code></td>
-<td><code>bool</code></td>
-<td><code>false</code></td>
-<td>Write to a temp file, then rename it.</td>
-</tr>
-<tr>
-<td><code>local</code></td>
-<td><code>permissions</code></td>
-<td><code>bool</code> or <code>Map</code></td>
-<td>off</td>
-<td>Visibility is the file mode. See <a href="../../digging-deeper/file-storage/#visibility-on-a-local-disk">File storage</a>.</td>
-</tr>
-<tr>
-<td><code>s3</code></td>
-<td><code>bucket</code></td>
-<td><code>String</code></td>
-<td>required</td>
-<td>Bucket name.</td>
-</tr>
-<tr>
-<td><code>s3</code></td>
-<td><code>region</code></td>
-<td><code>String</code></td>
-<td><code>us-east-1</code></td>
-<td>Region.</td>
-</tr>
-<tr>
-<td><code>s3</code></td>
-<td><code>key</code></td>
-<td><code>String</code></td>
-<td>required</td>
-<td>Access key id.</td>
-</tr>
-<tr>
-<td><code>s3</code></td>
-<td><code>secret</code></td>
-<td><code>String</code></td>
-<td>required</td>
-<td>Secret access key.</td>
-</tr>
-<tr>
-<td><code>s3</code></td>
-<td><code>token</code></td>
-<td><code>String</code></td>
-<td>none</td>
-<td>Session token.</td>
-</tr>
-<tr>
-<td><code>s3</code></td>
-<td><code>endpoint</code></td>
-<td><code>String</code></td>
-<td>none</td>
-<td>Custom endpoint (R2, MinIO, Spaces).</td>
-</tr>
-<tr>
-<td><code>s3</code></td>
-<td><code>path_style</code></td>
-<td><code>bool</code></td>
-<td><code>false</code></td>
-<td>Use path style URLs.</td>
-</tr>
-<tr>
-<td><code>s3</code></td>
-<td><code>url</code></td>
-<td><code>String</code></td>
-<td>none</td>
-<td>Base of the public URLs.</td>
-</tr>
-<tr>
-<td><code>s3</code></td>
-<td><code>visibility</code></td>
-<td><code>String</code></td>
-<td><code>private</code></td>
-<td><code>public</code> or <code>private</code>.</td>
-</tr>
-<tr>
-<td><code>s3</code></td>
-<td><code>acl</code></td>
-<td><code>bool</code></td>
-<td><code>true</code></td>
-<td>The service supports ACLs.</td>
-</tr>
-<tr>
-<td><code>s3</code></td>
-<td><code>batch_delete</code></td>
-<td><code>bool</code></td>
-<td><code>true</code></td>
-<td>The service supports batch delete.</td>
-</tr>
-<tr>
-<td><code>azure</code></td>
-<td><code>account</code></td>
-<td><code>String</code></td>
-<td>required</td>
-<td>Name of the storage account.</td>
-</tr>
-<tr>
-<td><code>azure</code></td>
-<td><code>key</code></td>
-<td><code>String</code></td>
-<td>required</td>
-<td>Account key (base64).</td>
-</tr>
-<tr>
-<td><code>azure</code></td>
-<td><code>container</code></td>
-<td><code>String</code></td>
-<td>required</td>
-<td>Blob container. The driver does not create it.</td>
-</tr>
-<tr>
-<td><code>azure</code></td>
-<td><code>endpoint</code></td>
-<td><code>String</code></td>
-<td>none</td>
-<td>URL of the blob service, without the container. For Azurite: <code>http://127.0.0.1:10000/devstoreaccount1</code>.</td>
-</tr>
-<tr>
-<td><code>azure</code></td>
-<td><code>url</code></td>
-<td><code>String</code></td>
-<td>none</td>
-<td>Base of the public URLs.</td>
-</tr>
-</tbody>
-</table>
-<h2 id="openapiconfig">OpenApiConfig</h2>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Type</th>
-<th>Default</th>
-<th>Meaning</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>enabled</code></td>
 <td><code>bool?</code></td>
-<td><code>null</code></td>
-<td>Serve the docs routes. <code>null</code> means on only in <code>development</code> or <code>local</code>.</td>
+<td>none</td>
+<td>Serve the docs routes. With no value, they are on only when <code>APP_ENV</code> is development or local.</td>
 </tr>
 <tr>
 <td><code>info</code></td>
 <td><code>Info</code></td>
 <td><code>Info(title: 'Dox API', version: '1.0.0')</code></td>
-<td>Title and version of the API.</td>
+<td>The title and the version of the API.</td>
 </tr>
 <tr>
 <td><code>servers</code></td>
 <td><code>List&lt;Server&gt;</code></td>
-<td><code>[]</code></td>
-<td>Base URLs of the API.</td>
+<td>none</td>
+<td>The base URLs of the API.</td>
 </tr>
 <tr>
 <td><code>securitySchemes</code></td>
 <td><code>Map&lt;String, SecurityScheme&gt;</code></td>
-<td><code>{}</code></td>
-<td>Ways to log in, like <code>{'bearerAuth': SecurityScheme.bearer()}</code>.</td>
+<td>none</td>
+<td>The login schemes. See <a href="../../packages/openapi/#login-schemes">Login schemes</a>.</td>
 </tr>
 <tr>
 <td><code>securityByMiddleware</code></td>
 <td><code>Map&lt;String, List&lt;Map&lt;String, List&lt;String&gt;&gt;&gt;&gt;</code></td>
-<td><code>{}</code></td>
-<td>Security for routes that use a middleware class with this name. It wins over <code>@Security</code> on the class. A middleware whose class name ends with <code>AuthMiddleware</code> gets <code>bearerAuth</code> when it has no <code>@Security</code> and no entry here.</td>
+<td>none</td>
+<td>The login schemes of the routes that use a middleware class.</td>
 </tr>
 <tr>
 <td><code>registry</code></td>
 <td><code>OpenApiRegistry</code></td>
-<td><code>OpenApiRegistry()</code> (empty)</td>
-<td>What <code>dox_builder</code> found in the code. Pass <code>openApiRegistry</code> from <code>lib/generated/openapi.g.dart</code>.</td>
+<td>empty</td>
+<td>Pass <code>openApiRegistry</code> from <code>lib/generated/openapi.g.dart</code>.</td>
 </tr>
 <tr>
 <td><code>ui</code></td>
 <td><code>DocsUi</code></td>
 <td><code>DocsUi.scalar</code></td>
-<td><code>scalar</code> or <code>swagger</code>.</td>
+<td>The docs page: <code>DocsUi.scalar</code> or <code>DocsUi.swagger</code>.</td>
 </tr>
 <tr>
 <td><code>scalar</code></td>
 <td><code>ScalarOptions</code></td>
 <td><code>ScalarOptions()</code></td>
-<td>Options of the Scalar page. See below.</td>
+<td>The options of the Scalar page.</td>
 </tr>
 <tr>
 <td><code>pageTitle</code></td>
 <td><code>String?</code></td>
-<td><code>null</code> (uses <code>info.title</code>)</td>
-<td>Title of the <code>/docs</code> page.</td>
+<td>the title of <code>info</code></td>
+<td>The title of the docs page.</td>
 </tr>
 <tr>
 <td><code>include</code></td>
 <td><code>List&lt;String&gt;</code></td>
-<td><code>[]</code> (all routes)</td>
-<td>Only routes with these paths are in the docs, like <code>['/api/*']</code>. A <code>*</code> at the end matches the rest of the path.</td>
+<td>all routes</td>
+<td>Only routes with these paths go in the docs, like <code>['/api/*']</code>.</td>
 </tr>
 <tr>
 <td><code>exclude</code></td>
 <td><code>List&lt;String&gt;</code></td>
-<td><code>[]</code></td>
-<td>Routes with these paths are left out. Checked after <code>include</code>.</td>
+<td>none</td>
+<td>Routes with these paths stay out of the docs.</td>
 </tr>
 </tbody>
 </table>
-<p><code>ScalarOptions</code>:</p>
+<h3 id="scalar-options">Scalar options</h3>
 <table>
 <thead>
 <tr>
-<th>Field</th>
+<th>Option</th>
 <th>Type</th>
 <th>Default</th>
-<th>Meaning</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
@@ -8245,660 +8313,67 @@
 <td><code>theme</code></td>
 <td><code>ScalarTheme</code></td>
 <td><code>ScalarTheme.default_</code></td>
-<td>One of <code>default_</code>, <code>alternate</code>, <code>moon</code>, <code>purple</code>, <code>solarized</code>, <code>bluePlanet</code>, <code>deepSpace</code>, <code>saturn</code>, <code>kepler</code>, <code>elysiajs</code>, <code>fastify</code>, <code>mars</code>, <code>laserwave</code>, <code>none</code>.</td>
+<td>The color theme. See <a href="../../packages/openapi/#changing-the-docs-page">Changing the docs page</a>.</td>
 </tr>
 <tr>
 <td><code>darkMode</code></td>
 <td><code>bool</code></td>
-<td><code>false</code></td>
+<td>false</td>
 <td>Start in dark mode.</td>
 </tr>
 <tr>
 <td><code>showDownloadButton</code></td>
 <td><code>bool</code></td>
-<td><code>true</code></td>
-<td>Show the download button for the OpenAPI document.</td>
+<td>true</td>
+<td>Show the button that downloads the OpenAPI document.</td>
 </tr>
 <tr>
 <td><code>proxyUrl</code></td>
 <td><code>String?</code></td>
-<td><code>null</code></td>
-<td>Send "Try it" requests through this proxy.</td>
+<td>none</td>
+<td>Send the test requests of the page through this proxy.</td>
 </tr>
 </tbody>
 </table>
-<h2 id="socketioconfig">SocketIoConfig</h2>
-<p><code>SocketIoProvider</code> of the <code>dox_socketio</code> package takes it. See <a href="../../packages/socketio/">Socket.IO</a>.</p>
+<h2 id="strict-mode">Strict mode</h2>
+<p><code>StrictConfig</code> turns on warnings for code that blocks the server. See <a href="../../digging-deeper/performance-mistakes/#let-dox-warn-you">Let Dox warn you</a>.</p>
 <table>
 <thead>
 <tr>
-<th>Field</th>
+<th>Option</th>
 <th>Type</th>
 <th>Default</th>
-<th>Meaning</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>enabled</code></td>
 <td><code>bool</code></td>
-<td><code>true</code></td>
-<td>Mount Socket.IO on the HTTP port at <code>/socket.io/</code>.</td>
+<td>false</td>
+<td>Turn on the warnings.</td>
 </tr>
 <tr>
-<td><code>options</code></td>
-<td><code>ServerOptions</code></td>
-<td><code>ServerOptions()</code></td>
-<td>Engine options. See below.</td>
-</tr>
-<tr>
-<td><code>namespaces</code></td>
-<td><code>List&lt;NamespaceHandler&gt;</code></td>
-<td><code>[]</code></td>
-<td>Namespaces to register, like <code>ChatNamespace()</code>.</td>
-</tr>
-<tr>
-<td><code>adapter</code></td>
-<td><code>SocketAdapterFactory?</code></td>
-<td><code>null</code> (in memory with one isolate, <code>IsolateAdapter</code> with many)</td>
-<td>Makes the adapter in each isolate. Use a Redis adapter with many servers.</td>
+<td><code>blockLimit</code></td>
+<td><code>Duration</code></td>
+<td>50 ms</td>
+<td>Dox warns when code blocks an isolate for longer than this.</td>
 </tr>
 </tbody>
 </table>
-<p><code>ServerOptions</code>:</p>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Type</th>
-<th>Default</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>path</code></td>
-<td><code>String</code></td>
-<td><code>/socket.io/</code></td>
-<td>URL path. Must end with <code>/</code>.</td>
-</tr>
-<tr>
-<td><code>pingInterval</code></td>
-<td><code>Duration</code></td>
-<td>25 s</td>
-<td>Time between two server pings.</td>
-</tr>
-<tr>
-<td><code>pingTimeout</code></td>
-<td><code>Duration</code></td>
-<td>20 s</td>
-<td>Time to wait for a pong before the session is closed.</td>
-</tr>
-<tr>
-<td><code>upgradeTimeout</code></td>
-<td><code>Duration</code></td>
-<td>10 s</td>
-<td>Time a websocket upgrade may take.</td>
-</tr>
-<tr>
-<td><code>connectTimeout</code></td>
-<td><code>Duration</code></td>
-<td>45 s</td>
-<td>Time a client has to join a namespace after the handshake.</td>
-</tr>
-<tr>
-<td><code>maxHttpBufferSize</code></td>
-<td><code>int</code></td>
-<td><code>1000000</code></td>
-<td>Biggest message in bytes a client may send.</td>
-</tr>
-<tr>
-<td><code>maxAttachments</code></td>
-<td><code>int</code></td>
-<td><code>10</code></td>
-<td>Most binary attachments in one packet. A packet with more closes that client.</td>
-</tr>
-<tr>
-<td><code>transports</code></td>
-<td><code>List&lt;String&gt;</code></td>
-<td><code>['polling', 'websocket']</code></td>
-<td>Allowed transports.</td>
-</tr>
-<tr>
-<td><code>allowUpgrades</code></td>
-<td><code>bool</code></td>
-<td><code>true</code></td>
-<td>Allow upgrades from polling to websocket.</td>
-</tr>
-<tr>
-<td><code>cors</code></td>
-<td><code>CorsOptions?</code></td>
-<td><code>null</code> (no CORS headers)</td>
-<td>CORS for the long-polling requests.</td>
-</tr>
-</tbody>
-</table>
-<p><code>CorsOptions</code>:</p>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Type</th>
-<th>Default</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>origins</code></td>
-<td><code>List&lt;String&gt;</code></td>
-<td><code>['*']</code></td>
-<td>Allowed origins.</td>
-</tr>
-<tr>
-<td><code>credentials</code></td>
-<td><code>bool</code></td>
-<td><code>false</code></td>
-<td>Send <code>Access-Control-Allow-Credentials: true</code>.</td>
-</tr>
-<tr>
-<td><code>methods</code></td>
-<td><code>List&lt;String&gt;</code></td>
-<td><code>['GET', 'POST']</code></td>
-<td>Allowed methods for preflight.</td>
-</tr>
-<tr>
-<td><code>allowedHeaders</code></td>
-<td><code>List&lt;String&gt;?</code></td>
-<td><code>null</code> (the requested headers)</td>
-<td>Allowed request headers.</td>
-</tr>
-<tr>
-<td><code>maxAge</code></td>
-<td><code>Duration?</code></td>
-<td><code>null</code></td>
-<td>How long a browser may cache the preflight answer.</td>
-</tr>
-</tbody>
-</table>
-<h2 id="databaseconfig">DatabaseConfig</h2>
-<p>The database is not a field of <code>AppConfig</code>. A provider calls <code>SqlQueryBuilder.initializeWithDatabaseConfig(databaseConfig)</code> in its <code>setup()</code>.</p>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Type</th>
-<th>Default</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>connection</code></td>
-<td><code>String</code></td>
-<td>required</td>
-<td>Name of the connection to use.</td>
-</tr>
-<tr>
-<td><code>connections</code></td>
-<td><code>Map&lt;String, ConnectionConfig&gt;</code></td>
-<td>required</td>
-<td>Connection name to config.</td>
-</tr>
-</tbody>
-</table>
-<p><code>ConnectionConfig</code>:</p>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Type</th>
-<th>Default</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>driver</code></td>
-<td><code>Driver</code></td>
-<td>required</td>
-<td><code>Driver.postgres</code>, <code>Driver.mysql</code> (also MariaDB) or <code>Driver.sqlite</code>.</td>
-</tr>
-<tr>
-<td><code>host</code></td>
-<td><code>String</code></td>
-<td><code>'localhost'</code></td>
-<td>Database host. Not used by sqlite.</td>
-</tr>
-<tr>
-<td><code>port</code></td>
-<td><code>int</code></td>
-<td><code>0</code></td>
-<td>Database port. Not used by sqlite.</td>
-</tr>
-<tr>
-<td><code>user</code></td>
-<td><code>String</code></td>
-<td><code>''</code></td>
-<td>Database user. Not used by sqlite.</td>
-</tr>
-<tr>
-<td><code>password</code></td>
-<td><code>String</code></td>
-<td><code>''</code></td>
-<td>Database password. Not used by sqlite.</td>
-</tr>
-<tr>
-<td><code>database</code></td>
-<td><code>String</code></td>
-<td>required</td>
-<td>Database name. For sqlite: the file path, or <code>:memory:</code>.</td>
-</tr>
-<tr>
-<td><code>useSSL</code></td>
-<td><code>bool</code></td>
-<td><code>false</code></td>
-<td>Use TLS. Postgres: mode <code>require</code> (no certificate check), set <code>extra['sslMode']</code> to change it. MySQL: the certificate is checked.</td>
-</tr>
-<tr>
-<td><code>debug</code></td>
-<td><code>bool</code></td>
-<td>required</td>
-<td>Print every query with <code>printer</code>.</td>
-</tr>
-<tr>
-<td><code>printer</code></td>
-<td><code>QueryPrinter?</code></td>
-<td><code>null</code></td>
-<td><code>ConsoleQueryPrinter()</code>, <code>PrettyQueryPrinter()</code>, <code>FileQueryPrinter(file: File('queries.log'))</code> or your own. With <code>buffered: true</code>, call <code>await printer.flush()</code> before <code>exit()</code>, or the last lines are lost.</td>
-</tr>
-<tr>
-<td><code>logRedact</code></td>
-<td><code>List&lt;String&gt;</code></td>
-<td><code>[]</code></td>
-<td>Names of values to hide in the query log. A value shows as <code>***</code> when its key ends with one of these names. <code>['password', 'token']</code> hides <code>password</code>, <code>users.password</code> and <code>remember_token</code>. Only the log changes.</td>
-</tr>
-<tr>
-<td><code>slowQueryMs</code></td>
-<td><code>int?</code></td>
-<td><code>null</code></td>
-<td>Log each query that takes longer than this many milliseconds. <code>0</code> logs every query. <code>null</code> turns it off. It works with <code>debug</code> off.</td>
-</tr>
-<tr>
-<td><code>read</code></td>
-<td><code>List&lt;Map&lt;String, dynamic&gt;&gt;?</code></td>
-<td><code>null</code></td>
-<td>Read replica hosts. Each map can change <code>host</code>, <code>port</code>, <code>user</code>, <code>password</code>, <code>database</code> and <code>extra</code>. See <a href="../../database/replicas/">Read replicas</a>.</td>
-</tr>
-<tr>
-<td><code>write</code></td>
-<td><code>Map&lt;String, dynamic&gt;?</code></td>
-<td><code>null</code></td>
-<td>Settings of the write host, in the same form as one <code>read</code> map. Only used with <code>read</code>.</td>
-</tr>
-<tr>
-<td><code>sticky</code></td>
-<td><code>bool</code></td>
-<td><code>false</code></td>
-<td>With <code>read</code>: after a write, the reads of the same request go to the write host.</td>
-</tr>
-<tr>
-<td><code>extra</code></td>
-<td><code>Map&lt;String, dynamic&gt;</code></td>
-<td><code>{}</code></td>
-<td>Driver options. See below.</td>
-</tr>
-<tr>
-<td><code>driverFactory</code></td>
-<td><code>DBDriver Function(ConnectionConfig)?</code></td>
-<td><code>null</code></td>
-<td>Your own driver class. It wins over every other setting.</td>
-</tr>
-</tbody>
-</table>
-<p>Keys of <code>extra</code>:</p>
-<table>
-<thead>
-<tr>
-<th>Driver</th>
-<th>Key</th>
-<th>Type</th>
-<th>Default</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>postgres, mysql</td>
-<td><code>maxConnectionCount</code></td>
-<td><code>int</code></td>
-<td><code>10</code></td>
-<td>Most open connections, for the whole process.</td>
-</tr>
-<tr>
-<td>postgres, mysql</td>
-<td><code>threads</code></td>
-<td><code>int</code></td>
-<td><code>1</code></td>
-<td>Rust threads of the native driver. Only the first pool sets it.</td>
-</tr>
-<tr>
-<td>postgres, mysql</td>
-<td><code>requestTimeout</code></td>
-<td><code>Duration</code></td>
-<td>300 s</td>
-<td>The longest wait for one request (a free connection, the connect and the query). Over it, the request fails.</td>
-</tr>
-<tr>
-<td>postgres, mysql</td>
-<td><code>maxConnectionAge</code></td>
-<td><code>Duration</code></td>
-<td>none on Postgres, 12 hours on MySQL</td>
-<td>Close a connection older than this, once it has no query.</td>
-</tr>
-<tr>
-<td>postgres, mysql</td>
-<td><code>idleTimeout</code></td>
-<td><code>Duration</code></td>
-<td>no limit on Postgres, 12 hours on MySQL</td>
-<td>Close a free connection that is not used for this long.</td>
-</tr>
-<tr>
-<td>mysql</td>
-<td><code>serverKill</code></td>
-<td><code>bool</code></td>
-<td><code>true</code></td>
-<td>Stop a cancelled or timed out query on the server with <code>KILL</code>. Set <code>false</code> behind a proxy like ProxySQL.</td>
-</tr>
-<tr>
-<td>mysql, sqlite</td>
-<td><code>preparedStatementCacheSize</code></td>
-<td><code>int</code></td>
-<td><code>100</code></td>
-<td>Prepared statements kept per connection.</td>
-</tr>
-<tr>
-<td>postgres</td>
-<td><code>sslMode</code></td>
-<td><code>String</code></td>
-<td><code>require</code> with <code>useSSL</code>, else <code>disable</code></td>
-<td>TLS mode: <code>disable</code>, <code>prefer</code>, <code>require</code> or <code>verify-full</code>.</td>
-</tr>
-<tr>
-<td>postgres</td>
-<td><code>sslRootCert</code></td>
-<td><code>String</code></td>
-<td>none</td>
-<td>Path of a PEM file with the CA certificates to trust for <code>verify-full</code>. <code>sslrootcert</code> in <code>DATABASE_URL</code>.</td>
-</tr>
-<tr>
-<td>postgres</td>
-<td><code>sslWarning</code></td>
-<td><code>bool</code></td>
-<td><code>true</code></td>
-<td><code>false</code> hides the warning Dox prints when TLS mode is <code>require</code>. <code>sslWarning=false</code> in <code>DATABASE_URL</code> works too.</td>
-</tr>
-<tr>
-<td>postgres</td>
-<td><code>timeZone</code></td>
-<td><code>String</code></td>
-<td><code>UTC</code></td>
-<td>Session time zone.</td>
-</tr>
-<tr>
-<td>postgres</td>
-<td><code>applicationName</code></td>
-<td><code>String</code></td>
-<td>none</td>
-<td>Name of the app in <code>pg_stat_activity</code>.</td>
-</tr>
-<tr>
-<td>mysql</td>
-<td><code>verifyCertificate</code></td>
-<td><code>bool</code></td>
-<td><code>true</code></td>
-<td><code>false</code> skips the TLS certificate check. Only for a self-signed certificate in development.</td>
-</tr>
-<tr>
-<td>sqlite</td>
-<td><code>busyTimeout</code></td>
-<td><code>int</code></td>
-<td><code>5000</code></td>
-<td><code>PRAGMA busy_timeout</code> in milliseconds.</td>
-</tr>
-<tr>
-<td>sqlite</td>
-<td><code>background</code></td>
-<td><code>bool</code></td>
-<td><code>false</code></td>
-<td><code>true</code> runs the queries in a helper isolate, so a slow query does not block the request isolate. <code>?background=true</code> in <code>DATABASE_URL</code> works too. See <a href="../../database/#run-queries-in-a-helper-isolate">SQLite</a>.</td>
-</tr>
-</tbody>
-</table>
-<p>A time key takes a <code>Duration</code>, or a number of seconds. See <a href="../../database/#pool-settings">Pool settings</a>.</p>
-<h2 id="authconfig">AuthConfig</h2>
-<p>Auth is not a field of <code>AppConfig</code>. A provider calls <code>Auth.initialize(AuthConfig(...))</code> in its <code>setup()</code>.</p>
-<table>
-<thead>
-<tr>
-<th>Class</th>
-<th>Field</th>
-<th>Type</th>
-<th>Default</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>AuthConfig</code></td>
-<td><code>defaultGuard</code></td>
-<td><code>String</code></td>
-<td>required</td>
-<td>The guard <code>Auth()</code> uses when no guard is named.</td>
-</tr>
-<tr>
-<td><code>AuthConfig</code></td>
-<td><code>guards</code></td>
-<td><code>Map&lt;String, AuthGuard&gt;</code></td>
-<td><code>{}</code></td>
-<td>Guard name to guard.</td>
-</tr>
-<tr>
-<td><code>AuthGuard</code></td>
-<td><code>driver</code></td>
-<td><code>AuthDriver</code></td>
-<td>required</td>
-<td>How a token is made and checked, like <code>JwtAuthDriver(secret: SecretKey(...))</code>.</td>
-</tr>
-<tr>
-<td><code>AuthGuard</code></td>
-<td><code>provider</code></td>
-<td><code>AuthProvider</code></td>
-<td>required</td>
-<td>Where users come from.</td>
-</tr>
-<tr>
-<td><code>AuthProvider</code></td>
-<td><code>model</code></td>
-<td><code>dynamic Function()</code></td>
-<td>required</td>
-<td>Makes the user model, like <code>() =&gt; User()</code>.</td>
-</tr>
-<tr>
-<td><code>AuthProvider</code></td>
-<td><code>identifierFields</code></td>
-<td><code>List&lt;String&gt;</code></td>
-<td><code>['email']</code></td>
-<td>Columns <code>attempt()</code> matches the login with.</td>
-</tr>
-<tr>
-<td><code>AuthProvider</code></td>
-<td><code>passwordField</code></td>
-<td><code>String</code></td>
-<td><code>'password'</code></td>
-<td>Column with the bcrypt hash.</td>
-</tr>
-</tbody>
-</table>
-<h2 id="full-example">Full example</h2>
-<p>These are the config files of a new project. They read their values from <code>env</code>, the typed env class in <code>lib/config/env.dart</code> (see <a href="../env/">Env reference</a>).</p>
-<div class="language-dart highlight"><span class="filename">lib/config/app.dart</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:io'</span><span class="p">;</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_core/dox_core.dart'</span><span class="p">;</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/cache.dart'</span><span class="p">;</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/cors.dart'</span><span class="p">;</span>
-</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/logger.dart'</span><span class="p">;</span>
-</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/env.dart'</span><span class="p">;</span>
-</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/generated/container.g.dart'</span><span class="p">;</span>
-</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
-</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="n">AppConfig</span><span class="w"> </span><span class="n">appConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppConfig</span><span class="p">(</span>
-</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">  </span><span class="c1">/// Changing the key makes old cookies and encrypted data unreadable.</span>
-</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">  </span><span class="nl">appKey:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appKey</span><span class="p">,</span>
-</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">  </span><span class="nl">serverPort:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appPort</span><span class="p">,</span>
-</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">  </span><span class="nl">totalIsolate:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appTotalIsolate</span><span class="p">,</span>
-</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="w">  </span><span class="nl">globalMiddleware:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">[</span>
-</span><span id="__span-4-16"><a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="w">    </span><span class="n">LogMiddleware</span><span class="p">(</span><span class="nl">enabled:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appEnv</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="s1">'production'</span><span class="p">),</span>
-</span><span id="__span-4-17"><a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-4-18"><a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="w">  </span><span class="nl">container:</span><span class="w"> </span><span class="n">registerContainer</span><span class="p">,</span>
-</span><span id="__span-4-19"><a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a>
-</span><span id="__span-4-20"><a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="w">  </span><span class="c1">/// Only in development. Warns when a handler blocks the isolate.</span>
-</span><span id="__span-4-21"><a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="w">  </span><span class="nl">strict:</span><span class="w"> </span><span class="n">StrictConfig</span><span class="p">(</span><span class="nl">enabled:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appEnv</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s1">'development'</span><span class="p">),</span>
-</span><span id="__span-4-22"><a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="w">  </span><span class="nl">cache:</span><span class="w"> </span><span class="n">cache</span><span class="p">,</span>
-</span><span id="__span-4-23"><a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="w">  </span><span class="nl">cors:</span><span class="w"> </span><span class="n">cors</span><span class="p">,</span>
-</span><span id="__span-4-24"><a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a><span class="w">  </span><span class="nl">logger:</span><span class="w"> </span><span class="n">logger</span><span class="p">,</span>
-</span><span id="__span-4-25"><a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a><span class="p">);</span>
-</span></code></pre></div>
-<div class="language-dart highlight"><span class="filename">lib/config/cache.dart</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_core/dox_core.dart'</span><span class="p">;</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/env.dart'</span><span class="p">;</span>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">CacheConfig</span><span class="w"> </span><span class="n">cache</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">CacheConfig</span><span class="p">(</span>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">  </span><span class="nl">defaultStore:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">cacheStore</span><span class="p">,</span>
-</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">  </span><span class="nl">stores:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;&gt;</span><span class="p">{</span>
-</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">    </span><span class="s1">'file'</span><span class="o">:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'driver'</span><span class="o">:</span><span class="w"> </span><span class="s1">'file'</span><span class="p">,</span><span class="w"> </span><span class="s1">'path'</span><span class="o">:</span><span class="w"> </span><span class="s1">'storage/cache'</span><span class="p">},</span>
-</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
-</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">    </span><span class="c1">/// one map per isolate, fast, not shared</span>
-</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">    </span><span class="s1">'memory'</span><span class="o">:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'driver'</span><span class="o">:</span><span class="w"> </span><span class="s1">'memory'</span><span class="p">,</span><span class="w"> </span><span class="s1">'max_size'</span><span class="o">:</span><span class="w"> </span><span class="m">10000</span><span class="p">},</span>
-</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">  </span><span class="p">},</span>
-</span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="p">);</span>
-</span></code></pre></div>
-<div class="language-dart highlight"><span class="filename">lib/config/logger.dart</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_core/dox_core.dart'</span><span class="p">;</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/env.dart'</span><span class="p">;</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">LoggerConfig</span><span class="w"> </span><span class="n">logger</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LoggerConfig</span><span class="p">(</span>
-</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">  </span><span class="nl">name:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appName</span><span class="p">,</span>
-</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="nl">enabled:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">  </span><span class="nl">level:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">logLevel</span><span class="p">,</span>
-</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">  </span><span class="c1">/// colored text is slow. JSON lines in production.</span>
-</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">  </span><span class="c1">// Env.appEnv, not appConfig.isDevelopment: appConfig is built from</span>
-</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="w">  </span><span class="c1">// this logger, so reading appConfig here would loop.</span>
-</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="w">  </span><span class="nl">prettyPrint:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="n">appEnv</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s1">'development'</span><span class="p">,</span>
-</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="p">);</span>
-</span></code></pre></div>
-<div class="language-dart highlight"><span class="filename">lib/config/database.dart</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_orm/dox_orm.dart'</span><span class="p">;</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/app.dart'</span><span class="p">;</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/env.dart'</span><span class="p">;</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="c1">/// Print every SQL query only in development.</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="kt">bool</span><span class="w"> </span><span class="n">_debug</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">appConfig</span><span class="p">.</span><span class="n">isDevelopment</span><span class="p">;</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="n">DatabaseConfig</span><span class="w"> </span><span class="n">databaseConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DatabaseConfig</span><span class="p">(</span>
-</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">  </span><span class="nl">connection:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbConnection</span><span class="p">,</span>
-</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>
-</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="w">  </span><span class="c1">/// Only in development. Warns about N+1 relation loads and big results.</span>
-</span><span id="__span-7-12"><a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="w">  </span><span class="nl">strict:</span><span class="w"> </span><span class="n">OrmStrict</span><span class="p">(</span><span class="nl">enabled:</span><span class="w"> </span><span class="n">appConfig</span><span class="p">.</span><span class="n">isDevelopment</span><span class="p">),</span>
-</span><span id="__span-7-13"><a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="w">  </span><span class="nl">connections:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">ConnectionConfig</span><span class="o">&gt;</span><span class="p">{</span>
-</span><span id="__span-7-14"><a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="w">    </span><span class="s1">'postgres'</span><span class="o">:</span><span class="w"> </span><span class="n">ConnectionConfig</span><span class="p">(</span>
-</span><span id="__span-7-15"><a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="w">      </span><span class="nl">driver:</span><span class="w"> </span><span class="n">Driver</span><span class="p">.</span><span class="n">postgres</span><span class="p">,</span>
-</span><span id="__span-7-16"><a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a><span class="w">      </span><span class="nl">host:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbHost</span><span class="p">,</span>
-</span><span id="__span-7-17"><a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a><span class="w">      </span><span class="nl">port:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbPort</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="m">5432</span><span class="p">,</span>
-</span><span id="__span-7-18"><a id="__codelineno-7-18" name="__codelineno-7-18" href="#__codelineno-7-18"></a><span class="w">      </span><span class="nl">user:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbUsername</span><span class="p">,</span>
-</span><span id="__span-7-19"><a id="__codelineno-7-19" name="__codelineno-7-19" href="#__codelineno-7-19"></a><span class="w">      </span><span class="nl">password:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbPassword</span><span class="p">,</span>
-</span><span id="__span-7-20"><a id="__codelineno-7-20" name="__codelineno-7-20" href="#__codelineno-7-20"></a><span class="w">      </span><span class="nl">database:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbName</span><span class="p">,</span>
-</span><span id="__span-7-21"><a id="__codelineno-7-21" name="__codelineno-7-21" href="#__codelineno-7-21"></a><span class="w">      </span><span class="nl">extra:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span>
-</span><span id="__span-7-22"><a id="__codelineno-7-22" name="__codelineno-7-22" href="#__codelineno-7-22"></a><span class="w">        </span><span class="c1">/// One pool for all isolates.</span>
-</span><span id="__span-7-23"><a id="__codelineno-7-23" name="__codelineno-7-23" href="#__codelineno-7-23"></a><span class="w">        </span><span class="s1">'maxConnectionCount'</span><span class="o">:</span><span class="w"> </span><span class="m">10</span><span class="p">,</span>
-</span><span id="__span-7-24"><a id="__codelineno-7-24" name="__codelineno-7-24" href="#__codelineno-7-24"></a><span class="w">        </span><span class="s1">'maxConnectionAge'</span><span class="o">:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">hours:</span><span class="w"> </span><span class="m">1</span><span class="p">),</span>
-</span><span id="__span-7-25"><a id="__codelineno-7-25" name="__codelineno-7-25" href="#__codelineno-7-25"></a><span class="w">      </span><span class="p">},</span>
-</span><span id="__span-7-26"><a id="__codelineno-7-26" name="__codelineno-7-26" href="#__codelineno-7-26"></a><span class="w">      </span><span class="nl">debug:</span><span class="w"> </span><span class="n">_debug</span><span class="p">,</span>
-</span><span id="__span-7-27"><a id="__codelineno-7-27" name="__codelineno-7-27" href="#__codelineno-7-27"></a><span class="w">      </span><span class="nl">printer:</span><span class="w"> </span><span class="n">PrettyQueryPrinter</span><span class="p">(),</span>
-</span><span id="__span-7-28"><a id="__codelineno-7-28" name="__codelineno-7-28" href="#__codelineno-7-28"></a><span class="w">    </span><span class="p">),</span>
-</span><span id="__span-7-29"><a id="__codelineno-7-29" name="__codelineno-7-29" href="#__codelineno-7-29"></a>
-</span><span id="__span-7-30"><a id="__codelineno-7-30" name="__codelineno-7-30" href="#__codelineno-7-30"></a><span class="w">    </span><span class="c1">/// MySQL and MariaDB</span>
-</span><span id="__span-7-31"><a id="__codelineno-7-31" name="__codelineno-7-31" href="#__codelineno-7-31"></a><span class="w">    </span><span class="s1">'mysql'</span><span class="o">:</span><span class="w"> </span><span class="n">ConnectionConfig</span><span class="p">(</span>
-</span><span id="__span-7-32"><a id="__codelineno-7-32" name="__codelineno-7-32" href="#__codelineno-7-32"></a><span class="w">      </span><span class="nl">driver:</span><span class="w"> </span><span class="n">Driver</span><span class="p">.</span><span class="n">mysql</span><span class="p">,</span>
-</span><span id="__span-7-33"><a id="__codelineno-7-33" name="__codelineno-7-33" href="#__codelineno-7-33"></a><span class="w">      </span><span class="nl">host:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbHost</span><span class="p">,</span>
-</span><span id="__span-7-34"><a id="__codelineno-7-34" name="__codelineno-7-34" href="#__codelineno-7-34"></a><span class="w">      </span><span class="nl">port:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbPort</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="m">3306</span><span class="p">,</span>
-</span><span id="__span-7-35"><a id="__codelineno-7-35" name="__codelineno-7-35" href="#__codelineno-7-35"></a><span class="w">      </span><span class="nl">user:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbUsername</span><span class="p">,</span>
-</span><span id="__span-7-36"><a id="__codelineno-7-36" name="__codelineno-7-36" href="#__codelineno-7-36"></a><span class="w">      </span><span class="nl">password:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbPassword</span><span class="p">,</span>
-</span><span id="__span-7-37"><a id="__codelineno-7-37" name="__codelineno-7-37" href="#__codelineno-7-37"></a><span class="w">      </span><span class="nl">database:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbName</span><span class="p">,</span>
-</span><span id="__span-7-38"><a id="__codelineno-7-38" name="__codelineno-7-38" href="#__codelineno-7-38"></a><span class="w">      </span><span class="nl">extra:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'collation'</span><span class="o">:</span><span class="w"> </span><span class="s1">'utf8mb4_general_ci'</span><span class="p">},</span>
-</span><span id="__span-7-39"><a id="__codelineno-7-39" name="__codelineno-7-39" href="#__codelineno-7-39"></a><span class="w">      </span><span class="nl">debug:</span><span class="w"> </span><span class="n">_debug</span><span class="p">,</span>
-</span><span id="__span-7-40"><a id="__codelineno-7-40" name="__codelineno-7-40" href="#__codelineno-7-40"></a><span class="w">      </span><span class="nl">printer:</span><span class="w"> </span><span class="n">PrettyQueryPrinter</span><span class="p">(),</span>
-</span><span id="__span-7-41"><a id="__codelineno-7-41" name="__codelineno-7-41" href="#__codelineno-7-41"></a><span class="w">    </span><span class="p">),</span>
-</span><span id="__span-7-42"><a id="__codelineno-7-42" name="__codelineno-7-42" href="#__codelineno-7-42"></a>
-</span><span id="__span-7-43"><a id="__codelineno-7-43" name="__codelineno-7-43" href="#__codelineno-7-43"></a><span class="w">    </span><span class="c1">/// `DB_NAME` is a file path, or `:memory:`.</span>
-</span><span id="__span-7-44"><a id="__codelineno-7-44" name="__codelineno-7-44" href="#__codelineno-7-44"></a><span class="w">    </span><span class="s1">'sqlite'</span><span class="o">:</span><span class="w"> </span><span class="n">ConnectionConfig</span><span class="p">(</span>
-</span><span id="__span-7-45"><a id="__codelineno-7-45" name="__codelineno-7-45" href="#__codelineno-7-45"></a><span class="w">      </span><span class="nl">driver:</span><span class="w"> </span><span class="n">Driver</span><span class="p">.</span><span class="n">sqlite</span><span class="p">,</span>
-</span><span id="__span-7-46"><a id="__codelineno-7-46" name="__codelineno-7-46" href="#__codelineno-7-46"></a><span class="w">      </span><span class="nl">database:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbName</span><span class="p">,</span>
-</span><span id="__span-7-47"><a id="__codelineno-7-47" name="__codelineno-7-47" href="#__codelineno-7-47"></a><span class="w">      </span><span class="nl">debug:</span><span class="w"> </span><span class="n">_debug</span><span class="p">,</span>
-</span><span id="__span-7-48"><a id="__codelineno-7-48" name="__codelineno-7-48" href="#__codelineno-7-48"></a><span class="w">      </span><span class="nl">printer:</span><span class="w"> </span><span class="n">PrettyQueryPrinter</span><span class="p">(),</span>
-</span><span id="__span-7-49"><a id="__codelineno-7-49" name="__codelineno-7-49" href="#__codelineno-7-49"></a><span class="w">    </span><span class="p">),</span>
-</span><span id="__span-7-50"><a id="__codelineno-7-50" name="__codelineno-7-50" href="#__codelineno-7-50"></a><span class="w">  </span><span class="p">},</span>
-</span><span id="__span-7-51"><a id="__codelineno-7-51" name="__codelineno-7-51" href="#__codelineno-7-51"></a><span class="p">);</span>
-</span></code></pre></div>
-<div class="language-dart highlight"><span class="filename">lib/config/cors.dart</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_core/dox_core.dart'</span><span class="p">;</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">CORSConfig</span><span class="w"> </span><span class="n">cors</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">CORSConfig</span><span class="p">(</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span><span class="nl">enabled:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">  </span><span class="c1">// a list: Dox sends back the request origin only when it is in the list</span>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span><span class="nl">origin:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'http://localhost:3000'</span><span class="p">],</span>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">  </span><span class="nl">methods:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'GET'</span><span class="p">,</span><span class="w"> </span><span class="s1">'HEAD'</span><span class="p">,</span><span class="w"> </span><span class="s1">'POST'</span><span class="p">,</span><span class="w"> </span><span class="s1">'PUT'</span><span class="p">,</span><span class="w"> </span><span class="s1">'PATCH'</span><span class="p">,</span><span class="w"> </span><span class="s1">'DELETE'</span><span class="p">],</span>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">  </span><span class="nl">headers:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">    </span><span class="s1">'accept'</span><span class="p">,</span>
-</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="w">    </span><span class="s1">'authorization'</span><span class="p">,</span>
-</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="w">    </span><span class="s1">'content-type'</span><span class="p">,</span>
-</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="w">    </span><span class="s1">'x-csrf-token'</span><span class="p">,</span>
-</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="w">    </span><span class="s1">'x-xsrf-token'</span><span class="p">,</span>
-</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="w">    </span><span class="s1">'x-requested-with'</span><span class="p">,</span>
-</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-8-16"><a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="w">  </span><span class="nl">exposeHeaders:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span>
-</span><span id="__span-8-17"><a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="w">    </span><span class="s1">'cache-control'</span><span class="p">,</span>
-</span><span id="__span-8-18"><a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="w">    </span><span class="s1">'content-language'</span><span class="p">,</span>
-</span><span id="__span-8-19"><a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="w">    </span><span class="s1">'content-type'</span><span class="p">,</span>
-</span><span id="__span-8-20"><a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a><span class="w">    </span><span class="s1">'expires'</span><span class="p">,</span>
-</span><span id="__span-8-21"><a id="__codelineno-8-21" name="__codelineno-8-21" href="#__codelineno-8-21"></a><span class="w">    </span><span class="s1">'last-modified'</span><span class="p">,</span>
-</span><span id="__span-8-22"><a id="__codelineno-8-22" name="__codelineno-8-22" href="#__codelineno-8-22"></a><span class="w">    </span><span class="s1">'pragma'</span><span class="p">,</span>
-</span><span id="__span-8-23"><a id="__codelineno-8-23" name="__codelineno-8-23" href="#__codelineno-8-23"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-8-24"><a id="__codelineno-8-24" name="__codelineno-8-24" href="#__codelineno-8-24"></a><span class="w">  </span><span class="nl">credentials:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-8-25"><a id="__codelineno-8-25" name="__codelineno-8-25" href="#__codelineno-8-25"></a><span class="w">  </span><span class="nl">maxAge:</span><span class="w"> </span><span class="m">90</span><span class="p">,</span>
-</span><span id="__span-8-26"><a id="__codelineno-8-26" name="__codelineno-8-26" href="#__codelineno-8-26"></a><span class="p">);</span>
-</span></code></pre></div>
-<p>Do not use <code>origin: '*'</code> with <code>credentials: true</code>, because the browser refuses that pair.</p>
-<div class="language-dart highlight"><span class="filename">lib/providers/orm_provider.dart</span><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_core/dox_core.dart'</span><span class="p">;</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_orm/dox_orm.dart'</span><span class="p">;</span>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/database.dart'</span><span class="p">;</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="c1">/// Dox finds it by itself and runs it in every isolate.</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="c1">/// No database? Delete this file.</span>
-</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="kd">class</span><span class="w"> </span><span class="nc">ORMProvider</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">DoxProvider</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">setup</span><span class="p">()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">    </span><span class="n">SqlQueryBuilder</span><span class="p">.</span><span class="n">initializeWithDatabaseConfig</span><span class="p">(</span><span class="n">databaseConfig</span><span class="p">);</span>
-</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>
-</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">shutdown</span><span class="p">()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-9-15"><a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="w">    </span><span class="kd">await</span><span class="w"> </span><span class="n">SqlQueryBuilder</span><span class="p">.</span><span class="n">close</span><span class="p">();</span>
-</span><span id="__span-9-16"><a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-9-17"><a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a><span class="p">}</span>
-</span></code></pre></div>
-<p>A new project also has <code>lib/config/storage.dart</code>, <code>queue.dart</code> and <code>schedule.dart</code>, with a provider for each in <code>lib/providers/</code>. See <a href="../../digging-deeper/file-storage/">File storage</a>, <a href="../../digging-deeper/queue/">Queue</a> and <a href="../../digging-deeper/scheduler/">Scheduler</a>.</p>
-<p>A new project has no <code>openapi.dart</code>, <code>socketio.dart</code> or auth provider. See <a href="../../packages/openapi/">OpenAPI</a>, <a href="../../packages/socketio/">Socket.IO</a> and <a href="../../security/authentication/">Authentication</a>.</p>
+<h2 id="other-config">Other config</h2>
+<p>These settings have their own config class, not a field of <code>AppConfig</code>:</p>
+<ul>
+<li><a href="../../database/#configuration">Database</a>: <code>DatabaseConfig</code>.</li>
+<li><a href="../../security/authentication/#4-add-the-auth-config">Authentication</a>: <code>AuthConfig</code>.</li>
+<li><a href="../../digging-deeper/file-storage/#configuration">File storage</a>: <code>StorageConfig</code>.</li>
+<li><a href="../../packages/socketio/#3-the-config">Socket.IO</a>: <code>SocketIoConfig</code>.</li>
+</ul>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../env/">Environment variables</a>: the env keys that fill the config.</li>
-<li><a href="../../the-basic/dependency-injection/">Dependency injection</a>: the container, routers and providers.</li>
 <li><a href="../../digging-deeper/deployment/">Deployment</a>: the server settings in production.</li>
+<li><a href="../production-checklist/">Production checklist</a>: the settings to check before you go live.</li>
 </ul>
 
 

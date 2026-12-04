@@ -5423,6 +5423,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#cors-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CORS options
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -7443,6 +7454,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#cors-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CORS options
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -7779,6 +7801,16 @@
 <td>none</td>
 <td>makes one adapter in each isolate, see <a href="#many-isolates">Many isolates</a></td>
 </tr>
+<tr>
+<td><code>broadcasting</code></td>
+<td>false</td>
+<td>turns on channels, see <a href="../../digging-deeper/broadcasting/">Broadcasting</a></td>
+</tr>
+<tr>
+<td><code>whisper</code></td>
+<td>false</td>
+<td>lets clients send events to a channel, see <a href="../../digging-deeper/broadcasting/">Broadcasting</a></td>
+</tr>
 </tbody>
 </table>
 <h3 id="4-a-namespace">4. A namespace</h3>
@@ -7879,6 +7911,11 @@
 <td>the most binary parts in one packet. More closes the client</td>
 </tr>
 <tr>
+<td><code>maxDepth</code></td>
+<td>32</td>
+<td>the deepest nesting of lists and maps in one packet. Deeper data closes the client</td>
+</tr>
+<tr>
 <td><code>transports</code></td>
 <td><code>['polling', 'websocket']</code></td>
 <td>allowed transports</td>
@@ -7891,7 +7928,7 @@
 <tr>
 <td><code>cors</code></td>
 <td>none</td>
-<td>CORS headers for polling requests. With a list of origins, it also checks the origin of websockets</td>
+<td>CORS headers for polling requests, see <a href="#cors-options">CORS options</a>. With a list of origins, it also checks the origin of websockets</td>
 </tr>
 <tr>
 <td><code>allowedOrigins</code></td>
@@ -7931,6 +7968,44 @@
 </tbody>
 </table>
 <p>On a plain <code>dart:io</code> server, the full message is read before the size check, so also set a size limit in your proxy.</p>
+<h3 id="cors-options">CORS options</h3>
+<p><code>CorsOptions</code> sets the CORS headers of the polling requests:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>origins</code></td>
+<td><code>['*']</code></td>
+<td>the allowed origins</td>
+</tr>
+<tr>
+<td><code>credentials</code></td>
+<td>false</td>
+<td>sends <code>Access-Control-Allow-Credentials: true</code></td>
+</tr>
+<tr>
+<td><code>methods</code></td>
+<td><code>['GET', 'POST']</code></td>
+<td>the allowed methods of a preflight request</td>
+</tr>
+<tr>
+<td><code>allowedHeaders</code></td>
+<td>the requested headers</td>
+<td>the allowed request headers</td>
+</tr>
+<tr>
+<td><code>maxAge</code></td>
+<td>none</td>
+<td>how long a browser keeps the preflight answer</td>
+</tr>
+</tbody>
+</table>
 <h2 id="namespaces">Namespaces</h2>
 <p>A namespace is a class, so its dependencies come in through the constructor:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">ChatNamespace</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">NamespaceHandler</span><span class="w"> </span><span class="p">{</span>

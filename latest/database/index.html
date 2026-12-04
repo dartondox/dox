@@ -7317,7 +7317,7 @@
 </tr>
 <tr>
 <td><code>printer</code></td>
-<td>The query printer: <code>PrettyQueryPrinter</code> (default), <code>ConsoleQueryPrinter</code>, <code>FileQueryPrinter</code> or your own <code>QueryPrinter</code>.</td>
+<td>The query printer: <code>PrettyQueryPrinter</code> (default), <code>ConsoleQueryPrinter</code>, <code>FileQueryPrinter</code> or your own <code>QueryPrinter</code>. With <code>FileQueryPrinter(buffered: true)</code>, call <code>await printer.flush()</code> before the app exits.</td>
 </tr>
 <tr>
 <td><code>logRedact</code></td>
@@ -7447,6 +7447,12 @@
 <td>Most connections in the pool.</td>
 </tr>
 <tr>
+<td><code>threads</code></td>
+<td>Postgres, MySQL</td>
+<td>1</td>
+<td>Threads of the native driver.</td>
+</tr>
+<tr>
 <td><code>requestTimeout</code></td>
 <td>Postgres, MySQL</td>
 <td>300 s</td>
@@ -7487,6 +7493,12 @@
 <td>Postgres</td>
 <td>none</td>
 <td>PEM file with the CA certificates for verify-ca and verify-full.</td>
+</tr>
+<tr>
+<td><code>sslWarning</code></td>
+<td>Postgres</td>
+<td>true</td>
+<td>false hides the warning for mode require.</td>
 </tr>
 <tr>
 <td><code>verifyCertificate</code></td>

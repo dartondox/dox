@@ -2948,6 +2948,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#disk-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Disk options
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -7596,6 +7607,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#disk-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Disk options
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -8233,33 +8255,186 @@
 <tr>
 <th>Driver</th>
 <th>Use for</th>
-<th>Options</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>local</code></td>
+<td>local</td>
 <td>a folder on the server</td>
-<td><code>root</code> (default <code>storage</code>), <code>url</code>, <code>app_key</code> (default: your APP_KEY), <code>visibility</code>, <code>atomic_writes</code>, <code>permissions</code></td>
 </tr>
 <tr>
-<td><code>s3</code></td>
+<td>s3</td>
 <td>AWS S3, Cloudflare R2, MinIO, DigitalOcean Spaces, GCS</td>
-<td><code>bucket</code>, <code>region</code>, <code>key</code>, <code>secret</code>, <code>token</code>, <code>endpoint</code>, <code>path_style</code> (MinIO), <code>url</code> (CDN), <code>visibility</code>, <code>acl</code>, <code>batch_delete</code>, <code>unsigned_payload</code></td>
 </tr>
 <tr>
-<td><code>azure</code></td>
+<td>azure</td>
 <td>Azure Blob Storage, Azurite</td>
-<td><code>account</code>, <code>key</code>, <code>container</code>, <code>endpoint</code> (Azurite), <code>url</code> (CDN)</td>
 </tr>
 <tr>
-<td><code>memory</code></td>
+<td>memory</td>
 <td>tests</td>
-<td>none</td>
 </tr>
 </tbody>
 </table>
 <p>Signed upload URLs work only on S3 and Azure.</p>
+<h3 id="disk-options">Disk options</h3>
+<p><code>StorageConfig</code> takes <code>defaultDisk</code> (default local) and <code>disks</code>. Each disk is a map with these keys:</p>
+<table>
+<thead>
+<tr>
+<th>Driver</th>
+<th>Option</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>all</td>
+<td><code>driver</code></td>
+<td>required</td>
+<td>local, s3, azure or memory</td>
+</tr>
+<tr>
+<td>local</td>
+<td><code>root</code></td>
+<td><code>storage</code></td>
+<td>the folder of the files</td>
+</tr>
+<tr>
+<td>local</td>
+<td><code>url</code></td>
+<td>none</td>
+<td>the base of the public URLs, like <code>https://app.test/files</code></td>
+</tr>
+<tr>
+<td>local</td>
+<td><code>app_key</code></td>
+<td>your <code>APP_KEY</code></td>
+<td>the key that signs the URLs</td>
+</tr>
+<tr>
+<td>local</td>
+<td><code>visibility</code></td>
+<td>public</td>
+<td>public or private</td>
+</tr>
+<tr>
+<td>local</td>
+<td><code>atomic_writes</code></td>
+<td>false</td>
+<td>see <a href="#atomic-writes">Atomic writes</a></td>
+</tr>
+<tr>
+<td>local</td>
+<td><code>permissions</code></td>
+<td>off</td>
+<td>see <a href="#visibility-on-a-local-disk">Visibility on a local disk</a></td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>bucket</code></td>
+<td>required</td>
+<td>the bucket name</td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>region</code></td>
+<td><code>us-east-1</code></td>
+<td>the region</td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>key</code></td>
+<td>required</td>
+<td>the access key id</td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>secret</code></td>
+<td>required</td>
+<td>the secret access key</td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>token</code></td>
+<td>none</td>
+<td>the session token</td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>endpoint</code></td>
+<td>none</td>
+<td>a custom endpoint, for R2, MinIO or Spaces</td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>path_style</code></td>
+<td>false</td>
+<td>use path style URLs, for MinIO</td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>url</code></td>
+<td>none</td>
+<td>the base of the public URLs, like a CDN</td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>visibility</code></td>
+<td>private</td>
+<td>public or private</td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>acl</code></td>
+<td>true</td>
+<td>false when the service has no ACLs</td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>batch_delete</code></td>
+<td>true</td>
+<td>false when the service has no batch delete</td>
+</tr>
+<tr>
+<td>s3</td>
+<td><code>unsigned_payload</code></td>
+<td>false</td>
+<td>see <a href="#s3">S3</a></td>
+</tr>
+<tr>
+<td>azure</td>
+<td><code>account</code></td>
+<td>required</td>
+<td>the name of the storage account</td>
+</tr>
+<tr>
+<td>azure</td>
+<td><code>key</code></td>
+<td>required</td>
+<td>the account key, in base64</td>
+</tr>
+<tr>
+<td>azure</td>
+<td><code>container</code></td>
+<td>required</td>
+<td>the blob container. It must exist</td>
+</tr>
+<tr>
+<td>azure</td>
+<td><code>endpoint</code></td>
+<td>none</td>
+<td>the URL of the blob service, for <a href="#azurite">Azurite</a></td>
+</tr>
+<tr>
+<td>azure</td>
+<td><code>url</code></td>
+<td>none</td>
+<td>the base of the public URLs, like a CDN</td>
+</tr>
+</tbody>
+</table>
 <p>The provider in <code>lib/providers/</code> sets up these disks in every isolate:</p>
 <div class="language-dart highlight"><span class="filename">lib/providers/storage_provider.dart</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_storage/dox_storage.dart'</span><span class="p">;</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/storage.dart'</span><span class="p">;</span>
