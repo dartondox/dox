@@ -64,7 +64,9 @@ const int _hold = 64 * 1024;
 
 /// floods: per second, and frames in a row that carry no work
 const int _maxSettings = 100;
-const int _maxPings = 100;
+
+/// answer bytes not read by the client: past this a ping is a flood
+const int _maxBacklog = 4 * 1024 * 1024;
 const int _maxEmpty = 100;
 
 /// reset stream ids we remember, so late frames on them are dropped
@@ -128,7 +130,6 @@ final class H2Session {
   final _Bucket _bucket;
   int _rateAt = 0;
   int _settingsSeen = 0;
-  int _pingsSeen = 0;
   int _empty = 0;
 
   /// true when no stream is open
@@ -209,7 +210,6 @@ final class H2Session {
     if (now - _rateAt >= 1000) {
       _rateAt = now;
       _settingsSeen = 0;
-      _pingsSeen = 0;
     }
   }
 
@@ -256,9 +256,13 @@ final class H2Session {
   void _ping(int flags, int id, Uint8List b, int p, int e) {
     if (id != 0) return _fail(_protocolError);
     if (e - p != 8) return _fail(_frameSizeError);
-    if (flags & _ack != 0) return _noWork();
-    _tickRate();
-    if (++_pingsSeen > _maxPings) return _fail(_enhanceYourCalm);
+    // a ping is no work: many in a row are a flood. Not a count per
+    // second: grpc-go sends one per burst of DATA it gets (BDP), over 100
+    // a second on a busy call. A client that sends pings but reads no
+    // acks fills the out buffer: that is a flood too (CVE-2019-9512).
+    _noWork();
+    if (flags & _ack != 0 || _dead) return;
+    if (conn.unsent > _maxBacklog) return _fail(_enhanceYourCalm);
     _frameHead(8, _fPing, _ack, 0);
     conn._add(Uint8List.sublistView(b, p, e));
     server.markDirty(conn);
@@ -729,6 +733,19 @@ final class H2Session {
     server.markDirty(conn);
   }
 
+  /// the trailers as the last HEADERS, with END_STREAM
+  void _trailerFrames(int id, DartHeaders trailers) {
+    int at = 0;
+    Map<String, List<String>> lines = trailers.lines;
+    for (String name in lines.keys) {
+      if (_connectionSpecific(name)) continue;
+      for (String value in lines[name]!) {
+        at = _field(at, name, value);
+      }
+    }
+    _headerFrames(id, at, true);
+  }
+
   /// An answer with no handler: [status] and no body.
   void _answerNow(int id, int status) {
     int at = HpackEncoder.writeStatus(_scratch, 0, status);
@@ -875,11 +892,16 @@ final class H2Session {
         continue;
       }
       bool end = s._endQueued && n == left;
-      _frameHead(n, _fData, end ? _endStream : 0, s.id);
+      DartHeaders? trailers = end ? s._trailers : null;
+      // with trailers END_STREAM goes on them, not on the DATA
+      if (trailers == null || n > 0) {
+        _frameHead(n, _fData, end && trailers == null ? _endStream : 0, s.id);
+      }
       s._writeBody(n);
       s._sendWindow -= n;
       _sendWindow -= n;
       if (end) {
+        if (trailers != null) _trailerFrames(s.id, trailers);
         s._sentEnd();
       } else if (s._hasData) {
         _wake(s);
@@ -970,6 +992,9 @@ final class H2Stream implements Exchange {
   int _sendWindow;
   bool _endQueued = false;
 
+  /// sent after the body, with END_STREAM (see DartResponse.trailers)
+  DartHeaders? _trailers;
+
   /// the body part that goes out first; the others wait in [_more] (a
   /// queue only for a body in parts: most answers are one)
   Uint8List? _part;
@@ -986,6 +1011,7 @@ final class H2Stream implements Exchange {
     _pooled = null;
     server.giveBuffer(b);
   }
+
   Completer<void>? _roomWait;
 
   // a file answer
@@ -1159,8 +1185,13 @@ final class H2Stream implements Exchange {
       length = res.headers.contentLength;
     }
     bool empty = noBody || head || body.isEmpty;
-    _head(res, noBody ? -1 : length, empty);
-    if (empty) return _sentEnd();
+    DartHeaders? trailers = noBody || head ? null : res.trailersOrNull;
+    _trailers = trailers;
+    _head(res, noBody ? -1 : length, empty && trailers == null);
+    if (empty) {
+      if (trailers != null) session._trailerFrames(id, trailers);
+      return _sentEnd();
+    }
     if (body.isNotEmpty) session._bucket.give(0.5);
     _queue(body);
     _endQueued = true;
@@ -1209,6 +1240,7 @@ final class H2Stream implements Exchange {
       session._rstOut(id, _internalError);
       return;
     }
+    _trailers = res.trailersOrNull;
     _endQueued = true;
     session._wake(this);
     session._pump();

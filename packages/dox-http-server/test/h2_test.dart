@@ -257,4 +257,68 @@ void main() {
     expect(a.status, 200);
     await c.finish();
   });
+
+  test('trailers after the body, and with no body', () async {
+    handler = (HttpRequest req) async {
+      DartResponse res = req.response as DartResponse;
+      res.trailers.set('grpc-status', '0');
+      if (req.uri.path == '/body') res.add(utf8.encode('hi'));
+      await res.close();
+    };
+    ClientTransportConnection c = await connect();
+    for (String path in <String>['/body', '/empty']) {
+      ClientTransportStream stream = c.makeRequest(<Header>[
+        Header.ascii(':method', 'GET'),
+        Header.ascii(':scheme', 'http'),
+        Header.ascii(':path', path),
+        Header.ascii(':authority', 'example.test'),
+      ], endStream: true);
+      List<StreamMessage> got = await stream.incomingMessages.toList();
+      StreamMessage last = got.last;
+      expect(last, isA<HeadersStreamMessage>());
+      expect(last.endStream, isTrue);
+      Header h = (last as HeadersStreamMessage).headers.single;
+      expect(ascii.decode(h.name), 'grpc-status');
+      expect(ascii.decode(h.value), '0');
+      String body = utf8.decode(<int>[
+        for (StreamMessage m in got)
+          if (m is DataStreamMessage) ...m.bytes,
+      ]);
+      expect(body, path == '/body' ? 'hi' : '');
+    }
+    await c.finish();
+  });
+
+  test('pings between requests are fine (grpc-go BDP pings)', () async {
+    ClientTransportConnection c = await connect();
+    for (int i = 0; i < 300; i++) {
+      await c.ping();
+      expect((await send(c, 'GET', '/')).status, 200);
+    }
+    await c.finish();
+  });
+
+  test('a ping flood gets GOAWAY ENHANCE_YOUR_CALM', () async {
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    BytesBuilder out = BytesBuilder()
+      ..add(ascii.encode('PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n'))
+      ..add(<int>[0, 0, 0, 4, 0, 0, 0, 0, 0]); // empty SETTINGS
+    for (int i = 0; i < 150; i++) {
+      out.add(<int>[0, 0, 8, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, i]);
+    }
+    s.add(out.takeBytes());
+    BytesBuilder got = BytesBuilder();
+    await s.timeout(const Duration(seconds: 5)).forEach(got.add);
+    Uint8List b = got.takeBytes();
+    // walk the frames to the GOAWAY: its error code is at byte 13
+    int at = 0;
+    int? code;
+    while (at + 9 <= b.length) {
+      int len = b[at] << 16 | b[at + 1] << 8 | b[at + 2];
+      if (b[at + 3] == 7) code = b[at + 16];
+      at += 9 + len;
+    }
+    expect(code, 0xb);
+    s.destroy();
+  });
 }

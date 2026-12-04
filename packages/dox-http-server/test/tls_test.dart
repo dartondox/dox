@@ -11,7 +11,7 @@ late Directory dir;
 late DartHttpServer server;
 late Future<void> Function(HttpRequest req) handler;
 
-/// a self-signed certificate for localhost: cert<n>.pem and key<n>.pem
+/// a self-signed certificate for localhost: `cert<n>.pem` and `key<n>.pem`
 void makeCert(int n) {
   ProcessResult made = Process.runSync('openssl', <String>[
     'req',
@@ -184,7 +184,7 @@ void main() {
           orElse: () => RawSocketEvent.readClosed,
         )
         .timeout(const Duration(seconds: 5));
-    plain.close();
+    await plain.close();
     HttpClient http = client();
     HttpClientResponse res = await (await http.getUrl(url())).close();
     expect(res.statusCode, 200);

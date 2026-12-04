@@ -168,8 +168,34 @@ class DartResponse implements HttpResponse {
   /// true once the status and the headers went out
   bool get headSent => headers.sent;
 
+  /// true when a streamed answer has room for more, so a [flush] would
+  /// complete at once. Before the first [flush] it is false.
+  bool get hasRoom => _streaming && !_gone && _conn.unsent <= window;
+
   /// true once the client is gone before the answer was sent
   bool get isGone => _gone;
+
+  Completer<void>? _goneWait;
+
+  /// Completes when the client is gone (it reset the stream, or the
+  /// connection died) before the answer was sent. Never completes for an
+  /// answer that ends normally.
+  Future<void> get gone {
+    if (_gone) return Future<void>.value();
+    return (_goneWait ??= Completer<void>()).future;
+  }
+
+  DartHeaders? _trailers;
+
+  /// Trailers: HTTP/2 sends them after the body (gRPC puts its status
+  /// there). HTTP/1.1 drops them. Set them before [close].
+  DartHeaders get trailers => _trailers ??= DartHeaders.empty();
+
+  /// the trailers when one was set, for the connection
+  DartHeaders? get trailersOrNull {
+    DartHeaders? t = _trailers;
+    return t == null || t.lines.isEmpty ? null : t;
+  }
 
   /// Sends [length] bytes of [file] from [start] as the body, with
   /// `sendfile`: no file byte comes through Dart, and only as fast as the
@@ -243,6 +269,8 @@ class DartResponse implements HttpResponse {
   void markGone() {
     if (_gone) return;
     _gone = true;
+    Completer<void>? goneWait = _goneWait;
+    if (goneWait != null && !_closed) goneWait.complete();
     _bodyClear();
     unawaited(_source?.cancel());
     _source = null;
