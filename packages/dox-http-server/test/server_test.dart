@@ -430,6 +430,39 @@ void main() {
     client.close();
   });
 
+  // the gzip runs on a helper isolate: the answers still come in order
+  test('autoCompress: pipelined gzip answers keep their order', () async {
+    server.autoCompress = true;
+    handler = (HttpRequest req) async {
+      req.response.write(req.uri.path * 400);
+      await req.response.close();
+    };
+    Socket socket = await Socket.connect('127.0.0.1', server.port);
+    StringBuffer sb = StringBuffer();
+    for (int i = 0; i < 10; i++) {
+      sb.write('GET /$i HTTP/1.1\r\nHost: x\r\nAccept-Encoding: gzip\r\n');
+      sb.write(i == 9 ? 'Connection: close\r\n\r\n' : '\r\n');
+    }
+    socket.add(utf8.encode(sb.toString()));
+    BytesBuilder all = BytesBuilder();
+    await socket.forEach(all.add);
+    socket.destroy();
+    Uint8List out = all.takeBytes();
+    int at = 0;
+    for (int i = 0; i < 10; i++) {
+      int headEnd = _indexOf(out, const <int>[13, 10, 13, 10], at) + 4;
+      String head = latin1.decode(out.sublist(at, headEnd)).toLowerCase();
+      expect(head, contains('content-encoding: gzip'));
+      int length = int.parse(
+        RegExp(r'content-length: (\d+)').firstMatch(head)!.group(1)!,
+      );
+      List<int> body = gzip.decode(out.sublist(headEnd, headEnd + length));
+      expect(utf8.decode(body), '/$i' * 400);
+      at = headEnd + length;
+    }
+    expect(at, out.length);
+  });
+
   test('cookies, status and errors after close', () async {
     Object? error;
     handler = (HttpRequest req) async {
@@ -565,4 +598,15 @@ void main() {
     first.destroy();
     expect(await second, startsWith('HTTP/1.1 200'));
   });
+}
+
+int _indexOf(Uint8List b, List<int> what, int from) {
+  for (int i = from; i + what.length <= b.length; i++) {
+    int k = 0;
+    while (k < what.length && b[i + k] == what[k]) {
+      k++;
+    }
+    if (k == what.length) return i;
+  }
+  return -1;
 }
