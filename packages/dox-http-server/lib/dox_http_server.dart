@@ -1,5 +1,5 @@
-/// Pure Dart HTTP server on epoll (Linux) or kqueue (macOS), through
-/// dart:ffi.
+/// Pure Dart HTTP server on epoll (Linux), kqueue (macOS) or WSAPoll
+/// (Windows), through dart:ffi.
 /// It has the `dart:io` [HttpServer] API. Prototype.
 library;
 

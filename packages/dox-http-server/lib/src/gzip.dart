@@ -7,7 +7,7 @@ import 'package:ffi/ffi.dart' show calloc, malloc;
 /// gzip of response bodies through a system library: libdeflate when it
 /// is installed (`libdeflate0`, the fastest, levels 1 to 12, like
 /// dox_http_native), else zlib (`libz.so.1`, on every Linux, levels 1 to
-/// 9). dart:io gzip only when neither loads.
+/// 9). dart:io gzip only when neither loads (always on Windows).
 ///
 /// [compress] writes into one native buffer of the isolate that is reused,
 /// so a gzip makes no garbage on the Dart heap.

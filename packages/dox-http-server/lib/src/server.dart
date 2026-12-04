@@ -13,8 +13,9 @@ import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/tls.dart';
 import 'package:dox_http_server/src/waker.dart';
 
-/// HTTP/1.1 and HTTP/2 server in pure Dart on epoll (Linux) or kqueue
-/// (macOS), libc through dart:ffi. It has the `dart:io` [HttpServer] API.
+/// HTTP/1.1 and HTTP/2 server in pure Dart on epoll (Linux), kqueue
+/// (macOS) or WSAPoll (Windows), through dart:ffi. It has the `dart:io`
+/// [HttpServer] API.
 ///
 /// The isolate's own thread does all socket work: a poll with a timeout
 /// of 0 ([Poller]), accept, recv and send, all non-blocking leaf calls on
@@ -55,9 +56,11 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// [http2] is on). A bad certificate or key file throws a
   /// [TlsException]. [reloadCertificate] reads the files again.
   ///
-  /// Linux and macOS: other systems throw an [UnsupportedError]. On macOS
-  /// the isolates of one port do not share the clients (BSD
+  /// Linux, macOS and Windows: other systems throw an [UnsupportedError].
+  /// On macOS the isolates of one port do not share the clients (BSD
   /// `SO_REUSEPORT` gives them all to one socket): fine for development.
+  /// Windows has no `SO_REUSEPORT`, so only one server can bind a port, and
+  /// [tls] is not available there yet (no TLS library is built for it).
   static Future<DartHttpServer> bind(
     int port, {
     Object? address,
@@ -71,7 +74,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   }) async {
     if (!c.isSupported) {
       throw UnsupportedError(
-        'dox_http_server runs on Linux and macOS. '
+        'dox_http_server runs on Linux, macOS and Windows. '
         'Use dox_http_native on ${Platform.operatingSystem}.',
       );
     }

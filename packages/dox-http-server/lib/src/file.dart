@@ -4,7 +4,8 @@ import 'package:dox_http_server/src/libc.dart' as c;
 
 /// A file that is open, with its size and change time, ready for
 /// `DartResponse.addOpened`. The bytes go from the page cache to the
-/// socket with `sendfile`: none come through Dart.
+/// socket with `sendfile`: none come through Dart. Windows has no
+/// `sendfile`, so there the bytes come through Dart.
 final class DartFile {
   DartFile._(this.path, this._fd, this.length, this._changed) {
     _finalizer.attach(this, _fd, detach: this);

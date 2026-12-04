@@ -198,7 +198,8 @@ class DartResponse implements HttpResponse {
 
   /// Sends [length] bytes of [file] from [start] as the body, with
   /// `sendfile`: no file byte comes through Dart, and only as fast as the
-  /// client reads. Closes the response. The Future completes when all is
+  /// client reads (on Windows the bytes come through Dart). Closes the
+  /// response. The Future completes when all is
   /// sent. It fails with an [HttpException] when the client leaves first,
   /// and with a [FileSystemException] when the file got shorter (the
   /// answer is then cut).
