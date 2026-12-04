@@ -16,11 +16,25 @@ set -euo pipefail
 TAG=0.20261105.0
 # a libdeflate release (https://github.com/ebiggers/libdeflate/tags)
 DEFLATE_TAG=v1.27
+# the commits of the tags: a moved tag stops the build. A new tag:
+# git ls-remote <repo> 'refs/tags/<tag>^{}'
+SHA=3dc4b63808921e914a3fb1fa61869abc3938781b
+DEFLATE_SHA=d168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3
 
 mkdir -p "${1:-build/tls}"
 out=$(cd "${1:-build/tls}" && pwd)
 src=$(mktemp -d)
 trap 'rm -rf "$src"' EXIT
+
+# clone <repo> <tag> <commit> <dir>
+clone() {
+  git clone --quiet --depth 1 --branch "$2" "$1" "$4"
+  got=$(git -C "$4" rev-parse HEAD)
+  if [ "$got" != "$3" ]; then
+    echo "error: tag $2 of $1 is $got, expected $3" >&2
+    exit 1
+  fi
+}
 
 cmake_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON)
@@ -34,8 +48,7 @@ if [ "$(uname)" = Darwin ]; then
   fi
 fi
 
-git clone --quiet --depth 1 --branch "$TAG" \
-  https://boringssl.googlesource.com/boringssl "$src/ssl"
+clone https://boringssl.googlesource.com/boringssl "$TAG" "$SHA" "$src/ssl"
 # BORINGSSL_SHARED_LIBRARY: the public API is exported from the .so (a
 # static build hides it)
 cmake -S "$src/ssl" -B "$src/ssl/build" "${cmake_args[@]}" \
@@ -43,8 +56,8 @@ cmake -S "$src/ssl" -B "$src/ssl/build" "${cmake_args[@]}" \
   -DCMAKE_CXX_FLAGS=-DBORINGSSL_SHARED_LIBRARY >/dev/null
 ninja -C "$src/ssl/build" ssl crypto >/dev/null
 
-git clone --quiet --depth 1 --branch "$DEFLATE_TAG" \
-  https://github.com/ebiggers/libdeflate "$src/deflate"
+clone https://github.com/ebiggers/libdeflate "$DEFLATE_TAG" "$DEFLATE_SHA" \
+  "$src/deflate"
 cmake -S "$src/deflate" -B "$src/deflate/build" "${cmake_args[@]}" \
   -DLIBDEFLATE_BUILD_SHARED_LIB=OFF -DLIBDEFLATE_BUILD_GZIP=OFF >/dev/null
 ninja -C "$src/deflate/build" >/dev/null

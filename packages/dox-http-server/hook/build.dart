@@ -9,7 +9,7 @@
 //          dox_http_server:
 //            lib_path: /path/to/libdox_tls.so
 // 2. A local build in `build/tls/` of this package (tool/build_tls.sh, same
-//    OS and CPU).
+//    OS and CPU). The hook runs again when it shows up or changes.
 // 3. The ready-built library from the GitHub release, checked with sha256.
 //    A file with another sha256 is never used: the build fails.
 // With none, no asset is added: a server with tls throws a TlsException
@@ -43,10 +43,11 @@ void main(List<String> args) async {
     String fileName = os.dylibFileName('dox_tls');
     bool host = os == OS.current && arch == Architecture.current;
 
-    Uri? lib = _given(input) ?? (host ? _local(input, fileName) : null);
-    // a rebuild when the local file changes; the download is the hook's
-    // own output, so it is no dependency
+    Uri local = input.packageRoot.resolve('build/tls/$fileName');
+    if (host) output.dependencies.add(_watch(input, local));
+    Uri? lib = _given(input);
     if (lib != null) output.dependencies.add(lib);
+    if (lib == null && host && File.fromUri(local).existsSync()) lib = local;
     lib ??= await _download(input, os, arch, fileName);
     if (lib == null) return;
     output.assets.code.add(
@@ -70,9 +71,18 @@ Uri? _given(BuildInput input) {
   return file.absolute.uri;
 }
 
-Uri? _local(BuildInput input, String fileName) {
-  Uri lib = input.packageRoot.resolve('build/tls/$fileName');
-  return File.fromUri(lib).existsSync() ? lib : null;
+/// What makes the hook run again when [local] shows up or changes: the
+/// file, else the closest folder above it that exists (its list of files
+/// changes when the next part shows up). A missing file as a dependency
+/// would rerun the hook on every build. The download is the hook's own
+/// output, so it is no dependency.
+Uri _watch(BuildInput input, Uri local) {
+  if (File.fromUri(local).existsSync()) return local;
+  for (String dir in <String>['build/tls/', 'build/']) {
+    Uri uri = input.packageRoot.resolve(dir);
+    if (Directory.fromUri(uri).existsSync()) return uri;
+  }
+  return input.packageRoot;
 }
 
 Future<Uri?> _download(
@@ -149,8 +159,11 @@ Future<bool> fetchAsset(Uri url, String asset, String hash, File file) async {
         continue;
       }
       mismatch = false;
+      // a rename: another hook process never reads a half-written file
       file.parent.createSync(recursive: true);
-      file.writeAsBytesSync(bytes);
+      File tmp = File('${file.path}.$pid.tmp');
+      tmp.writeAsBytesSync(bytes);
+      tmp.renameSync(file.path);
       return true;
     } on Exception catch (error) {
       stderr.writeln('dox_http_server: download $url failed: $error $tried');
