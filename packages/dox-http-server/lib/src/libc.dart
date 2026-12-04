@@ -11,28 +11,33 @@
 // (asm-generic), except the layout of `struct epoll_event` (see
 // [eventSize]). macOS has its own numbers and structs: the finals below
 // pick them. The readiness API (epoll or kqueue) is in poller.dart.
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
 
 /// true on macOS (BSD sockets and kqueue), else Linux
+/// true on Windows (Winsock, WSAPoll, Win32 files)
+final bool isWindows =
+    Abi.current() == Abi.windowsX64 || Abi.current() == Abi.windowsArm64;
+
 final bool isMac =
     Abi.current() == Abi.macosArm64 || Abi.current() == Abi.macosX64;
 
 const int afInet = 2;
-final int afInet6 = isMac ? 30 : 10;
+final int afInet6 = isWindows ? 23 : (isMac ? 30 : 10);
 const int sockStream = 1;
 
 /// socket type flags: Linux only (macOS sets them with fcntl, see
 /// [nonBlocking])
 final int sockNonBlock = isMac ? 0 : 0x800;
 final int sockCloExec = isMac ? 0 : 0x80000;
-final int solSocket = isMac ? 0xffff : 1;
-final int soReuseAddr = isMac ? 4 : 2;
+final int solSocket = isMac || isWindows ? 0xffff : 1;
+final int soReuseAddr = isMac || isWindows ? 4 : 2;
 final int soReusePort = isMac ? 0x200 : 15;
 const int ipprotoTcp = 6;
 const int tcpNoDelay = 1;
 const int ipprotoIpv6 = 41;
-final int ipv6V6Only = isMac ? 27 : 26;
+final int ipv6V6Only = isMac || isWindows ? 27 : 26;
 
 /// the readiness bits of the server (epoll's numbers; kqueue's events are
 /// turned into them)
@@ -47,7 +52,7 @@ const int epollCtlDel = 2;
 const int epollCtlMod = 3;
 
 const int eNoEnt = 2;
-const int eIntr = 4;
+final int eIntr = isWindows ? 10004 : 4; // WSAEINTR
 const int eNotDir = 20;
 const int oRdOnly = 0;
 final int oCloExec = isMac ? 0x1000000 : 0x80000;
@@ -58,12 +63,12 @@ const int statSize = 144;
 final int statModeAt = isMac ? 4 : (Abi.current() == Abi.linuxX64 ? 24 : 16);
 final int statSizeAt = isMac ? 96 : 48;
 final int statMtimeAt = isMac ? 48 : 88;
-final int eAgain = isMac ? 35 : 11;
-const int eMFile = 24;
+final int eAgain = isWindows ? 10035 : (isMac ? 35 : 11); // WSAEWOULDBLOCK
+final int eMFile = isWindows ? 10024 : 24; // WSAEMFILE
 const int eNFile = 23;
 
 /// macOS has no MSG_NOSIGNAL: SO_NOSIGPIPE is set on each socket
-final int msgNoSignal = isMac ? 0 : 0x4000;
+final int msgNoSignal = isMac || isWindows ? 0 : 0x4000;
 const int shutWr = 1;
 
 /// `struct epoll_event` is packed on x86_64 (12 bytes, data at byte 4) and
@@ -79,8 +84,9 @@ bool get isLinux =>
     Abi.current() == Abi.linuxArm64 ||
     Abi.current() == Abi.linuxRiscv64;
 
-/// true where the server runs: Linux (epoll) and macOS (kqueue)
-bool get isSupported => isLinux || isMac;
+/// true where the server runs: Linux (epoll), macOS (kqueue), Windows
+/// (WSAPoll)
+bool get isSupported => isLinux || isMac || isWindows;
 
 /// The family of a sockaddr: macOS has a length byte first.
 void setFamily(ByteData d, int family, int length) {
@@ -105,13 +111,13 @@ void setEvent(Uint8List buf, int events, int fd) {
 }
 
 @Native<Int32 Function(Int32, Int32, Int32)>(symbol: 'socket', isLeaf: true)
-external int socket(int domain, int type, int protocol);
+external int _socket(int domain, int type, int protocol);
 
 @Native<Int32 Function(Int32, Int32, Int32, Pointer<Uint8>, Uint32)>(
   symbol: 'setsockopt',
   isLeaf: true,
 )
-external int setsockopt(
+external int _setsockopt(
   int fd,
   int level,
   int name,
@@ -123,16 +129,16 @@ external int setsockopt(
   symbol: 'bind',
   isLeaf: true,
 )
-external int bind(int fd, Pointer<Uint8> address, int length);
+external int _bind(int fd, Pointer<Uint8> address, int length);
 
 @Native<Int32 Function(Int32, Int32)>(symbol: 'listen', isLeaf: true)
-external int listen(int fd, int backlog);
+external int _listen(int fd, int backlog);
 
 @Native<Int32 Function(Int32, Pointer<Uint8>, Pointer<Uint32>)>(
   symbol: 'getsockname',
   isLeaf: true,
 )
-external int getsockname(int fd, Pointer<Uint8> address, Pointer<Uint32> len);
+external int _getsockname(int fd, Pointer<Uint8> address, Pointer<Uint32> len);
 
 @Native<Int32 Function(Int32, Pointer<Uint8>, Pointer<Uint32>, Int32)>(
   symbol: 'accept4',
@@ -149,13 +155,13 @@ external int _accept4(
   symbol: 'recv',
   isLeaf: true,
 )
-external int recv(int fd, Pointer<Uint8> buf, int length, int flags);
+external int _recv(int fd, Pointer<Uint8> buf, int length, int flags);
 
 @Native<IntPtr Function(Int32, Pointer<Uint8>, Size, Int32)>(
   symbol: 'send',
   isLeaf: true,
 )
-external int send(int fd, Pointer<Uint8> buf, int length, int flags);
+external int _send(int fd, Pointer<Uint8> buf, int length, int flags);
 
 @Native<IntPtr Function(Int32, Pointer<Uint8>, Size)>(
   symbol: 'write',
@@ -165,25 +171,25 @@ external int write(int fd, Pointer<Uint8> buf, int length);
 
 /// A socket closes at once (no SO_LINGER is set), so a leaf call is fine.
 @Native<Int32 Function(Int32)>(symbol: 'close', isLeaf: true)
-external int close(int fd);
+external int _close(int fd);
 
 @Native<Int32 Function(Int32, Int32)>(symbol: 'shutdown', isLeaf: true)
-external int shutdown(int fd, int how);
+external int _shutdown(int fd, int how);
 
 /// Opens a file. A leaf call: like nginx, a disk call blocks the isolate
 /// for its time (a page cache hit is a few microseconds). [path] ends
 /// with a 0 byte.
 @Native<Int32 Function(Pointer<Uint8>, Int32)>(symbol: 'open', isLeaf: true)
-external int open(Pointer<Uint8> path, int flags);
+external int _open(Pointer<Uint8> path, int flags);
 
 @Native<Int32 Function(Int32, Pointer<Uint8>)>(symbol: 'fstat', isLeaf: true)
-external int fstat(int fd, Pointer<Uint8> stat);
+external int _fstat(int fd, Pointer<Uint8> stat);
 
 @Native<IntPtr Function(Int32, Pointer<Uint8>, Size, Int64)>(
   symbol: 'pread',
   isLeaf: true,
 )
-external int pread(int fd, Pointer<Uint8> buf, int count, int offset);
+external int _pread(int fd, Pointer<Uint8> buf, int count, int offset);
 
 @Native<IntPtr Function(Int32, Int32, Pointer<Int64>, Size)>(
   symbol: 'sendfile',
@@ -236,6 +242,10 @@ external int _fcntl(int fd, int cmd, int arg);
 
 /// macOS: O_NONBLOCK and FD_CLOEXEC on [fd] (Linux sets them at creation)
 void nonBlocking(int fd) {
+  if (isWindows) {
+    _wsNonBlocking(fd);
+    return;
+  }
   if (!isMac) return;
   _fcntl(fd, 4, 0x4); // F_SETFL O_NONBLOCK
   _fcntl(fd, 2, 1); // F_SETFD FD_CLOEXEC
@@ -245,6 +255,11 @@ final Uint8List _one = Uint8List(4)..[0] = 1;
 
 /// A new client, non-blocking: its fd, or -1 and [errno].
 int accept(int fd, Uint8List address, Uint32List len) {
+  if (isWindows) {
+    // non-blocking like the listen socket it came from
+    int client = _wsAccept(fd, address.address, len.address);
+    return client == _invalidSocket ? -1 : client;
+  }
   if (!isMac) {
     return _accept4(
       fd,
@@ -257,7 +272,7 @@ int accept(int fd, Uint8List address, Uint32List len) {
   if (client < 0) return client;
   nonBlocking(client);
   // no SIGPIPE on a send to a closed socket
-  setsockopt(client, solSocket, 0x1022, _one.address, 4); // SO_NOSIGPIPE
+  _setsockopt(client, solSocket, 0x1022, _one.address, 4); // SO_NOSIGPIPE
   return client;
 }
 
@@ -301,10 +316,337 @@ external Pointer<Int32> _errorMac();
 /// errno of the last failed call. Read it right after the call: leaf calls
 /// do not leave Dart, so nothing in between sets it. (Not cached: errno is
 /// per thread, and an isolate may move to another thread.)
-int errno() => (isMac ? _errorMac() : _errnoLocation()).value;
+int errno() => isWindows
+    ? _wsaGetLastError()
+    : (isMac ? _errorMac() : _errnoLocation()).value;
 
 @Native<Int32 Function(Pointer<Uint8>, Pointer<Uint8>, Int32)>(symbol: 'setenv')
 external int setenv(Pointer<Uint8> name, Pointer<Uint8> value, int overwrite);
 
 @Native<Pointer<Uint8> Function(Pointer<Uint8>)>(symbol: 'getenv')
 external Pointer<Uint8> getenv(Pointer<Uint8> name);
+
+// ---- the calls of the server, for each OS ----
+
+/// a new TCP socket, non-blocking: its fd (a SOCKET on Windows), or -1
+int socket(int family) {
+  if (isWindows) {
+    _wsStartup();
+    int fd = _wsSocket(family, sockStream, 0);
+    if (fd == _invalidSocket) return -1;
+    _wsNonBlocking(fd);
+    return fd;
+  }
+  int fd = _socket(family, sockStream | sockNonBlock | sockCloExec, 0);
+  if (fd >= 0) nonBlocking(fd);
+  return fd;
+}
+
+int setsockopt(int fd, int level, int name, Uint8List value) => isWindows
+    ? _wsSetsockopt(fd, level, name, value.address, value.length)
+    : _setsockopt(fd, level, name, value.address, value.length);
+
+int bind(int fd, Uint8List address, int length) => isWindows
+    ? _wsBind(fd, address.address, length)
+    : _bind(fd, address.address, length);
+
+int listen(int fd, int backlog) =>
+    isWindows ? _wsListen(fd, backlog) : _listen(fd, backlog);
+
+int getsockname(int fd, Uint8List address, Uint32List len) => isWindows
+    ? _wsGetsockname(fd, address.address, len.address)
+    : _getsockname(fd, address.address, len.address);
+
+/// bytes read into buf[0, n) (0: end of stream), or -1 and [errno]
+int recv(int fd, Uint8List buf, int n) =>
+    isWindows ? _wsRecv(fd, buf.address, n, 0) : _recv(fd, buf.address, n, 0);
+
+/// bytes of [data] sent, or -1 and [errno]
+int send(int fd, Uint8List data) => isWindows
+    ? _wsSend(fd, data.address, data.length, 0)
+    : _send(fd, data.address, data.length, msgNoSignal);
+
+/// [send] of native memory
+int sendNative(int fd, Pointer<Uint8> data, int n) =>
+    isWindows ? _wsSend(fd, data, n, 0) : _send(fd, data, n, msgNoSignal);
+
+/// closes a socket (closesocket on Windows)
+int closeSocket(int fd) => isWindows ? _wsClose(fd) : _close(fd);
+
+/// closes a file, a poller or an eventfd (CloseHandle on Windows). A
+/// socket closes at once (no SO_LINGER is set), so a leaf call is fine.
+int close(int fd) => isWindows ? _closeHandle(fd) : _close(fd);
+
+/// stops the sending side of a socket
+int shutdownWrite(int fd) =>
+    isWindows ? _wsShutdown(fd, 1) : _shutdown(fd, shutWr);
+
+/// [count] bytes of file [fd] from [offset] into buf: the count read (0:
+/// end of file), or -1
+int pread(int fd, Uint8List buf, int count, int offset) {
+  if (!isWindows) return _pread(fd, buf.address, count, offset);
+  // an OVERLAPPED gives the position of a synchronous read
+  _overlapped.fillRange(0, _overlapped.length, 0);
+  ByteData o = ByteData.sublistView(_overlapped);
+  o.setUint32(16, offset & 0xffffffff, Endian.host);
+  o.setUint32(20, offset >> 32, Endian.host);
+  int ok = _readFile(
+    fd,
+    buf.address,
+    count,
+    _read.address,
+    _overlapped.address,
+  );
+  if (ok != 0) return _read[0];
+  return _getLastError() == 38 ? 0 : -1; // ERROR_HANDLE_EOF
+}
+
+final Uint8List _overlapped = Uint8List(32);
+final Uint32List _read = Uint32List(1);
+
+/// An open regular file: its fd (a HANDLE on Windows), size and change
+/// time (ms since the epoch). null when [path] is not there or is no
+/// regular file; an [OSError] code from [openFileError] else.
+({int fd, int size, int ms})? openFile(String path) {
+  openFileError = 0;
+  if (isWindows) return _openWindows(path);
+  Uint8List name = Uint8List.fromList(<int>[...utf8.encode(path), 0]);
+  int fd = _open(name.address, oRdOnly | oCloExec);
+  if (fd < 0) {
+    int err = errno();
+    if (err != eNoEnt && err != eNotDir) openFileError = err;
+    return null;
+  }
+  ByteData st = ByteData.sublistView(_stat);
+  if (_fstat(fd, _stat.address) != 0 ||
+      st.getUint32(statModeAt, Endian.host) & 0xf000 != 0x8000) {
+    _close(fd);
+    return null;
+  }
+  int size = st.getInt64(statSizeAt, Endian.host);
+  int ms =
+      st.getInt64(statMtimeAt, Endian.host) * 1000 +
+      st.getInt64(statMtimeAt + 8, Endian.host) ~/ 1000000;
+  return (fd: fd, size: size, ms: ms);
+}
+
+/// the error of the last [openFile] that failed for another reason than a
+/// missing file (0: none)
+int openFileError = 0;
+
+final Uint8List _stat = Uint8List(statSize);
+
+({int fd, int size, int ms})? _openWindows(String path) {
+  Uint16List name = Uint16List(path.length + 1)
+    ..setRange(0, path.length, path.codeUnits);
+  int h = _createFile(
+    name.address,
+    0x80000000, // GENERIC_READ
+    7, // FILE_SHARE_READ | WRITE | DELETE
+    nullptr,
+    3, // OPEN_EXISTING
+    0x80, // FILE_ATTRIBUTE_NORMAL
+    0,
+  );
+  if (h == -1) {
+    int err = _getLastError();
+    // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_INVALID_NAME
+    if (err != 2 && err != 3 && err != 123) openFileError = err;
+    return null;
+  }
+  // BY_HANDLE_FILE_INFORMATION: attributes 0, last write time 20, size
+  // high 32, size low 36
+  ByteData info = ByteData.sublistView(_info);
+  if (_fileInfo(h, _info.address) == 0 ||
+      info.getUint32(0, Endian.host) & 0x10 != 0) {
+    _closeHandle(h);
+    return null;
+  }
+  int size =
+      info.getUint32(32, Endian.host) << 32 | info.getUint32(36, Endian.host);
+  int ticks =
+      info.getUint32(24, Endian.host) << 32 | info.getUint32(20, Endian.host);
+  // FILETIME: 100 ns steps since 1601
+  int ms = ticks ~/ 10000 - 11644473600000;
+  return (fd: h, size: size, ms: ms);
+}
+
+final Uint8List _info = Uint8List(52);
+
+// ---- Winsock (ws2_32) and Win32 (kernel32) ----
+
+/// INVALID_SOCKET as a Dart int
+const int _invalidSocket = -1;
+
+bool _wsStarted = false;
+
+void _wsStartup() {
+  if (_wsStarted) return;
+  _wsStarted = true;
+  Uint8List data = Uint8List(512); // WSADATA
+  _wsaStartup(0x0202, data.address);
+}
+
+void _wsNonBlocking(int fd) {
+  Uint32List on = Uint32List(1)..[0] = 1;
+  _ioctlsocket(fd, 0x8004667e, on.address); // FIONBIO
+}
+
+@Native<Int32 Function(Uint16, Pointer<Uint8>)>(
+  symbol: 'WSAStartup',
+  isLeaf: true,
+)
+external int _wsaStartup(int version, Pointer<Uint8> data);
+
+@Native<Int32 Function()>(symbol: 'WSAGetLastError', isLeaf: true)
+external int _wsaGetLastError();
+
+@Native<IntPtr Function(Int32, Int32, Int32)>(symbol: 'socket', isLeaf: true)
+external int _wsSocket(int family, int type, int protocol);
+
+@Native<Int32 Function(IntPtr, Int32, Pointer<Uint32>)>(
+  symbol: 'ioctlsocket',
+  isLeaf: true,
+)
+external int _ioctlsocket(int fd, int cmd, Pointer<Uint32> arg);
+
+@Native<Int32 Function(IntPtr, Int32, Int32, Pointer<Uint8>, Int32)>(
+  symbol: 'setsockopt',
+  isLeaf: true,
+)
+external int _wsSetsockopt(
+  int fd,
+  int level,
+  int name,
+  Pointer<Uint8> value,
+  int length,
+);
+
+@Native<Int32 Function(IntPtr, Pointer<Uint8>, Int32)>(
+  symbol: 'bind',
+  isLeaf: true,
+)
+external int _wsBind(int fd, Pointer<Uint8> address, int length);
+
+@Native<Int32 Function(IntPtr, Int32)>(symbol: 'listen', isLeaf: true)
+external int _wsListen(int fd, int backlog);
+
+@Native<Int32 Function(IntPtr, Pointer<Uint8>, Pointer<Uint32>)>(
+  symbol: 'getsockname',
+  isLeaf: true,
+)
+external int _wsGetsockname(
+  int fd,
+  Pointer<Uint8> address,
+  Pointer<Uint32> len,
+);
+
+@Native<IntPtr Function(IntPtr, Pointer<Uint8>, Pointer<Uint32>)>(
+  symbol: 'accept',
+  isLeaf: true,
+)
+external int _wsAccept(int fd, Pointer<Uint8> address, Pointer<Uint32> len);
+
+@Native<Int32 Function(IntPtr, Pointer<Uint8>, Int32, Int32)>(
+  symbol: 'recv',
+  isLeaf: true,
+)
+external int _wsRecv(int fd, Pointer<Uint8> buf, int length, int flags);
+
+@Native<Int32 Function(IntPtr, Pointer<Uint8>, Int32, Int32)>(
+  symbol: 'send',
+  isLeaf: true,
+)
+external int _wsSend(int fd, Pointer<Uint8> buf, int length, int flags);
+
+@Native<Int32 Function(IntPtr)>(symbol: 'closesocket', isLeaf: true)
+external int _wsClose(int fd);
+
+@Native<Int32 Function(IntPtr, Int32)>(symbol: 'shutdown', isLeaf: true)
+external int _wsShutdown(int fd, int how);
+
+/// WSAPoll with a timeout of 0 only: it never blocks
+@Native<Int32 Function(Pointer<Uint8>, Uint32, Int32)>(
+  symbol: 'WSAPoll',
+  isLeaf: true,
+)
+external int wsaPoll(Pointer<Uint8> fds, int n, int ms);
+
+@Native<Int32 Function(IntPtr, IntPtr, Int32)>(
+  symbol: 'WSAEventSelect',
+  isLeaf: true,
+)
+external int wsaEventSelect(int fd, int event, int mask);
+
+@Native<IntPtr Function(Pointer<Void>, Int32, Int32, Pointer<Void>)>(
+  symbol: 'CreateEventW',
+  isLeaf: true,
+)
+external int createEvent(
+  Pointer<Void> attributes,
+  int manualReset,
+  int initialState,
+  Pointer<Void> name,
+);
+
+@Native<Int32 Function(IntPtr)>(symbol: 'SetEvent', isLeaf: true)
+external int setWinEvent(int event);
+
+@Native<Int32 Function(IntPtr)>(symbol: 'ResetEvent', isLeaf: true)
+external int resetWinEvent(int event);
+
+/// The blocking wait of the waker isolate on Windows. Not a leaf call.
+@Native<Uint32 Function(Uint32, Pointer<IntPtr>, Int32, Uint32)>(
+  symbol: 'WaitForMultipleObjects',
+)
+external int waitForObjects(int n, Pointer<IntPtr> handles, int all, int ms);
+
+@Native<Int32 Function(IntPtr)>(symbol: 'CloseHandle', isLeaf: true)
+external int _closeHandle(int handle);
+
+@Native<Uint32 Function()>(symbol: 'GetLastError', isLeaf: true)
+external int _getLastError();
+
+@Native<
+  IntPtr Function(
+    Pointer<Uint16>,
+    Uint32,
+    Uint32,
+    Pointer<Void>,
+    Uint32,
+    Uint32,
+    IntPtr,
+  )
+>(symbol: 'CreateFileW', isLeaf: true)
+external int _createFile(
+  Pointer<Uint16> name,
+  int access,
+  int share,
+  Pointer<Void> security,
+  int disposition,
+  int flags,
+  int template,
+);
+
+@Native<Int32 Function(IntPtr, Pointer<Uint8>)>(
+  symbol: 'GetFileInformationByHandle',
+  isLeaf: true,
+)
+external int _fileInfo(int handle, Pointer<Uint8> info);
+
+@Native<
+  Int32 Function(
+    IntPtr,
+    Pointer<Uint8>,
+    Uint32,
+    Pointer<Uint32>,
+    Pointer<Uint8>,
+  )
+>(symbol: 'ReadFile', isLeaf: true)
+external int _readFile(
+  int handle,
+  Pointer<Uint8> buf,
+  int count,
+  Pointer<Uint32> read,
+  Pointer<Uint8> overlapped,
+);

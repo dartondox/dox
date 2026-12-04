@@ -5,17 +5,23 @@ import 'package:dox_http_server/src/libc.dart' as c;
 import 'package:ffi/ffi.dart';
 
 /// The readiness API of the OS, level triggered: epoll on Linux, kqueue on
-/// macOS. Interest and events are epoll bits ([c.epollIn], [c.epollOut]);
+/// macOS, WSAPoll on Windows. Interest and events are epoll bits ([c.epollIn], [c.epollOut]);
 /// kqueue's filters are turned into them. All calls are leaf calls that
 /// never block, except [waitBlocking] (for the waker isolate).
 final class Poller {
-  Poller() : fd = c.isMac ? _kqueue() : c.epollCreate1(c.sockCloExec) {
+  Poller()
+    : fd = c.isWindows
+          // the event that wakes the waker: every socket sets it
+          ? c.createEvent(nullptr, 1, 0, nullptr)
+          : (c.isMac ? _kqueue() : c.epollCreate1(c.sockCloExec)) {
     if (fd < 0) {
       throw StateError('dox_http_server: no poller (errno ${c.errno()})');
     }
     if (c.isMac) c.nonBlocking(fd);
   }
 
+  /// the epoll or kqueue fd; on Windows the event object (a HANDLE) that
+  /// any socket event sets
   final int fd;
 
   /// most events one [waitNow] gives
@@ -29,6 +35,7 @@ final class Poller {
 
   /// [file] wants [events] (0: none). [add] the first time.
   void set(int file, int events, {bool add = false}) {
+    if (c.isWindows) return _winSet(file, events, add);
     if (!c.isMac) {
       c.setEvent(_change, events, file);
       c.epollCtl(
@@ -65,16 +72,20 @@ final class Poller {
   /// The ready files, without waiting: the count. Read each with [fdAt]
   /// and [eventsAt].
   int waitNow() {
+    if (c.isWindows) return _winWait();
     if (!c.isMac) return c.epollWaitNow(fd, _events.address, max, 0);
     int n = _kevent(fd, nullptr, 0, _events.address, max, _zero.address);
     return n < 0 ? 0 : n;
   }
 
-  int fdAt(int i) => c.isMac
+  int fdAt(int i) => c.isWindows
+      ? _readyFd[i]
+      : c.isMac
       ? _ev.getUint64(i * _kevSize, Endian.host)
       : _ev.getInt32(i * c.eventSize + c.eventDataAt, Endian.host);
 
   int eventsAt(int i) {
+    if (c.isWindows) return _readyEvents[i];
     if (!c.isMac) return _ev.getUint32(i * c.eventSize, Endian.host);
     return _macEvents(_ev, i * _kevSize);
   }
@@ -136,7 +147,96 @@ final class Poller {
   /// bytes for [waitBlocking]'s buf
   static const int bufSize = 2 * _kevSize + 16;
 
-  void close() => c.close(fd);
+  void close() {
+    if (c.isWindows) {
+      // the waker isolate waits on the event: it closes it (see Waker)
+      if (_fds != nullptr) calloc.free(_fds);
+      _fds = nullptr;
+      return;
+    }
+    c.close(fd);
+  }
+
+  /// For the server: [file] is closed (Windows drops it from the poll
+  /// list; epoll and kqueue drop a closed fd themselves).
+  void remove(int file) {
+    if (!c.isWindows) return;
+    int? i = _slot.remove(file);
+    if (i == null) return;
+    int last = --_count;
+    if (i != last) {
+      // the last entry moves into the hole
+      int moved = (_fds + last * 16).cast<IntPtr>().value;
+      for (int k = 0; k < 16; k++) {
+        _fds[i * 16 + k] = _fds[last * 16 + k];
+      }
+      _slot[moved] = i;
+    }
+  }
+
+  // ---- Windows: WSAPoll over a list, WSAEventSelect for the waker ----
+
+  /// WSAPOLLFD {SOCKET fd 8; SHORT events 2; SHORT revents 2} (16 bytes
+  /// with the padding), native memory
+  Pointer<Uint8> _fds = nullptr;
+  int _cap = 0;
+  int _count = 0;
+  final Map<int, int> _slot = <int, int>{};
+  final Int64List _readyFd = Int64List(max);
+  final Int32List _readyEvents = Int32List(max);
+
+  static const int _pollRdNorm = 0x100;
+  static const int _pollRdBand = 0x200;
+  static const int _pollWrNorm = 0x10;
+  static const int _pollErr = 0x1;
+  static const int _pollHup = 0x2;
+  static const int _pollNval = 0x4;
+
+  void _winSet(int file, int events, bool add) {
+    int? i = _slot[file];
+    if (i == null) {
+      if (_count == _cap) {
+        int cap = _cap == 0 ? 64 : _cap * 2;
+        Pointer<Uint8> grown = calloc<Uint8>(cap * 16);
+        for (int k = 0; k < _count * 16; k++) {
+          grown[k] = _fds[k];
+        }
+        if (_fds != nullptr) calloc.free(_fds);
+        _fds = grown;
+        _cap = cap;
+      }
+      i = _slot[file] = _count++;
+      (_fds + i * 16).cast<IntPtr>().value = file;
+      // any read, write, accept or close sets the event of the waker
+      c.wsaEventSelect(file, fd, 1 | 2 | 8 | 32);
+    }
+    int want =
+        (events & c.epollIn != 0 ? _pollRdNorm : 0) |
+        (events & c.epollOut != 0 ? _pollWrNorm : 0);
+    (_fds + i * 16 + 8).cast<Int16>().value = want;
+  }
+
+  int _winWait() {
+    // before the poll: an event after it sets it again for the waker
+    c.resetWinEvent(fd);
+    if (_count == 0) return 0;
+    int n = c.wsaPoll(_fds, _count, 0);
+    if (n <= 0) return 0;
+    int got = 0;
+    for (int i = 0; i < _count && got < max; i++) {
+      int r = (_fds + i * 16 + 10).cast<Int16>().value;
+      if (r == 0) continue;
+      int ev = 0;
+      if (r & (_pollRdNorm | _pollRdBand) != 0) ev |= c.epollIn;
+      if (r & _pollWrNorm != 0) ev |= c.epollOut;
+      if (r & _pollHup != 0) ev |= c.epollHup;
+      if (r & (_pollErr | _pollNval) != 0) ev |= c.epollErr;
+      _readyFd[got] = (_fds + i * 16).cast<IntPtr>().value;
+      _readyEvents[got] = ev;
+      got++;
+    }
+    return got;
+  }
 }
 
 // ---- kqueue (macOS) ----

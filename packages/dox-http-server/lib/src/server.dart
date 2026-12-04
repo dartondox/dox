@@ -120,22 +120,21 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
       rethrow;
     }
     bool v4 = ip != null && ip.type == InternetAddressType.IPv4;
-    int fd = c.socket(
-      v4 ? c.afInet : c.afInet6,
-      c.sockStream | c.sockNonBlock | c.sockCloExec,
-      0,
-    );
+    int fd = c.socket(v4 ? c.afInet : c.afInet6);
     if (fd < 0) {
       context?.free();
       throw _error('socket', ip, port);
     }
-    c.nonBlocking(fd);
     Uint8List one = Uint8List(4)..[0] = 1;
     Uint8List addr = Uint8List(28);
     ByteData d = ByteData.sublistView(addr);
     try {
-      _check(c.setsockopt(fd, c.solSocket, c.soReuseAddr, one.address, 4));
-      _check(c.setsockopt(fd, c.solSocket, c.soReusePort, one.address, 4));
+      // Windows: no SO_REUSEPORT, and its SO_REUSEADDR lets another
+      // process take the port: one socket per port there
+      if (!c.isWindows) {
+        _check(c.setsockopt(fd, c.solSocket, c.soReuseAddr, one));
+        _check(c.setsockopt(fd, c.solSocket, c.soReusePort, one));
+      }
       int length;
       if (v4) {
         c.setFamily(d, c.afInet, 16);
@@ -145,19 +144,19 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
       } else {
         // all interfaces, or IPv6: v4 clients come in too
         Uint8List zero = Uint8List(4);
-        _check(c.setsockopt(fd, c.ipprotoIpv6, c.ipv6V6Only, zero.address, 4));
+        _check(c.setsockopt(fd, c.ipprotoIpv6, c.ipv6V6Only, zero));
         c.setFamily(d, c.afInet6, 28);
         d.setUint16(2, port);
         if (ip != null) addr.setRange(8, 24, ip.rawAddress);
         length = 28;
       }
-      if (c.bind(fd, addr.address, length) < 0 || c.listen(fd, backlog) < 0) {
+      if (c.bind(fd, addr, length) < 0 || c.listen(fd, backlog) < 0) {
         throw _error('bind', ip, port);
       }
       Uint32List len = Uint32List(1)..[0] = 28;
-      _check(c.getsockname(fd, addr.address, len.address));
+      _check(c.getsockname(fd, addr, len));
     } catch (_) {
-      c.close(fd);
+      c.closeSocket(fd);
       context?.free();
       rethrow;
     }
@@ -165,7 +164,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
     try {
       poller = Poller();
     } catch (_) {
-      c.close(fd);
+      c.closeSocket(fd);
       context?.free();
       rethrow;
     }
@@ -511,7 +510,23 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   Timer? _sweeper;
 
   /// For a connection: its interest changed (epoll bits).
-  void modify(int fd, int events) => _poller.set(fd, events);
+  void modify(int fd, int events) {
+    _poller.set(fd, events);
+    // Windows gives no new event for bytes that came while a socket was
+    // not read: poll again soon (epoll and kqueue report them on the add)
+    if (c.isWindows && events != 0) _kick();
+  }
+
+  bool _kicked = false;
+
+  void _kick() {
+    if (_kicked) return;
+    _kicked = true;
+    Timer.run(() {
+      _kicked = false;
+      _tick();
+    });
+  }
 
   /// One tick: the ready sockets, without waiting. When the batch was
   /// full there may be more: the next tick runs after the event loop had
@@ -580,7 +595,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
         return; // EAGAIN, or a client that left (ECONNABORTED)
       }
       Uint8List one = Uint8List(4)..[0] = 1;
-      c.setsockopt(fd, c.ipprotoTcp, c.tcpNoDelay, one.address, 4);
+      c.setsockopt(fd, c.ipprotoTcp, c.tcpNoDelay, one);
       Uint8List peer = _peerAddress();
       Connection conn = Connection(this, fd, peer, now);
       if (_slot != nullptr && _slot.value != _seen) _catchUp();
@@ -642,6 +657,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// For a connection: it closed.
   void removed(Connection conn) {
     _conns.remove(conn.fd);
+    _poller.remove(conn.fd);
     if (!_accepting) _resumeAccept();
     if (_conns.isEmpty) {
       _sweeper?.cancel();
@@ -712,7 +728,8 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
     if (_closed) return;
     if (!closing) {
       closing = true;
-      c.close(_listenFd);
+      _poller.remove(_listenFd);
+      c.closeSocket(_listenFd);
       _listenFd = -1;
       _accepting = false;
       _drained = Completer<void>();

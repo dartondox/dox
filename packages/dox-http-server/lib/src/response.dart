@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -233,7 +232,7 @@ class DartResponse implements HttpResponse {
         n < streamAt &&
         _conn.gzipFile(this)) {
       Uint8List bytes = Uint8List(n);
-      int got = c.pread(fd, bytes.address, n, start);
+      int got = c.pread(fd, bytes, n, start);
       c.close(fd);
       if (got != n) {
         _closed = false;

@@ -468,7 +468,7 @@ void main() {
     expect(out, startsWith('HTTP/1.1 200'));
     expect(sw.elapsedMilliseconds, lessThan(200));
     idle.destroy();
-  });
+  }, skip: Platform.isWindows ? 'no CPU time API on Windows' : false);
 
   test('idle timeout closes a quiet connection', () async {
     Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);

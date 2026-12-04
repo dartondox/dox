@@ -1,7 +1,4 @@
-import 'dart:convert';
-import 'dart:ffi';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dox_http_server/src/libc.dart' as c;
 
@@ -37,8 +34,6 @@ final class DartFile {
     return fd;
   }
 
-  static final Uint8List _stat = Uint8List(c.statSize);
-
   /// Opens the first of `paths[1..]` that is there, else `paths[0]`.
   /// `paths[0]` must be there: null when it is not (or is no regular
   /// file), a [FileSystemException] when it can not be opened.
@@ -64,27 +59,16 @@ final class DartFile {
   }
 
   static DartFile? _one(String path) {
-    Uint8List name = Uint8List.fromList(<int>[...utf8.encode(path), 0]);
-    int fd = c.open(name.address, c.oRdOnly | c.oCloExec);
-    if (fd < 0) {
-      int err = c.errno();
-      if (err == c.eNoEnt || err == c.eNotDir) return null;
+    ({int fd, int size, int ms})? f = c.openFile(path);
+    if (f == null) {
+      int err = c.openFileError;
+      if (err == 0) return null;
       throw FileSystemException(
         'Can not open the file',
         path,
         OSError('', err),
       );
     }
-    ByteData st = ByteData.sublistView(_stat);
-    if (c.fstat(fd, _stat.address) != 0 ||
-        st.getUint32(c.statModeAt, Endian.host) & 0xf000 != 0x8000) {
-      c.close(fd);
-      return null;
-    }
-    int size = st.getInt64(c.statSizeAt, Endian.host);
-    int ms =
-        st.getInt64(c.statMtimeAt, Endian.host) * 1000 +
-        st.getInt64(c.statMtimeAt + 8, Endian.host) ~/ 1000000;
-    return DartFile._(path, fd, size, ms);
+    return DartFile._(path, f.fd, f.size, f.ms);
   }
 }

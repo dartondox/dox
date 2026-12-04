@@ -1,3 +1,7 @@
+// libdox_tls is built for Linux and macOS only (tool/build_tls.sh)
+@TestOn('linux || mac-os')
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

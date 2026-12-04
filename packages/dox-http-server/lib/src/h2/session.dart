@@ -1268,7 +1268,7 @@ final class H2Stream implements Exchange {
         conn._outEnd,
         conn._outEnd + n,
       );
-      int got = c.pread(_fileFd, view.address, n, _filePos);
+      int got = c.pread(_fileFd, view, n, _filePos);
       if (got != n) {
         // the file got shorter: cut the answer
         got = got < 0 ? 0 : got;

@@ -21,9 +21,21 @@ import 'package:ffi/ffi.dart';
 /// blocked in native, 4 more isolates still ran at full speed).
 class Waker {
   Waker(this._inner, void Function() onWake) {
+    _port = RawReceivePort((Object? _) => onWake(), 'dox_http_server');
+    if (c.isWindows) {
+      // the server's event is set by every socket; arm and stop are two
+      // more events
+      _arm = c.createEvent(nullptr, 0, 0, nullptr);
+      _stopEvent = c.createEvent(nullptr, 1, 0, nullptr);
+      Isolate.spawn(
+        _waitWindows,
+        _Args(_inner, _stopEvent, _port.sendPort, arm: _arm),
+        debugName: 'dox_http_server waker',
+      ).ignore();
+      return;
+    }
     _outer.oneShot(_inner, add: true);
     _outer.addStop();
-    _port = RawReceivePort((Object? _) => onWake(), 'dox_http_server');
     Isolate.spawn(
       _wait,
       _Args(_outer.fd, _outer.stopId, _port.sendPort),
@@ -32,13 +44,19 @@ class Waker {
   }
 
   final int _inner;
-  final Poller _outer = Poller();
+  late final Poller _outer = Poller();
+  int _arm = 0;
+  int _stopEvent = 0;
   late final RawReceivePort _port;
   bool _stopped = false;
 
   /// Wake the server on the next event of its poller.
   void arm() {
     if (_stopped) return;
+    if (c.isWindows) {
+      c.setWinEvent(_arm);
+      return;
+    }
     _outer.oneShot(_inner);
   }
 
@@ -47,7 +65,11 @@ class Waker {
   void stop() {
     if (_stopped) return;
     _stopped = true;
-    _outer.stop();
+    if (c.isWindows) {
+      c.setWinEvent(_stopEvent);
+    } else {
+      _outer.stop();
+    }
     _port.close();
   }
 
@@ -78,11 +100,42 @@ class Waker {
       if (!c.isMac) c.close(args.stop);
     }
   }
+
+  /// Windows: wait for an arm, then for the server's event (any socket
+  /// event since its last poll), post one message, and again.
+  static void _waitWindows(_Args args) {
+    Pointer<IntPtr> h = calloc<IntPtr>(2);
+    try {
+      int armed = 0; // 0: wait for an arm, 1: wait for the server's event
+      while (true) {
+        h[0] = armed == 0 ? args.arm : args.outer;
+        h[1] = args.stop;
+        // ponytail: 1 s timeout, so the VM can end this isolate at exit
+        int r = c.waitForObjects(2, h, 0, 1000);
+        if (r == 1) return; // stop
+        if (r != 0) continue; // timeout
+        if (armed == 0) {
+          armed = 1;
+        } else {
+          armed = 0;
+          args.port.send(null);
+        }
+      }
+    } finally {
+      calloc.free(h);
+      c.close(args.arm);
+      c.close(args.stop);
+      c.close(args.outer); // the server's event (Poller.close leaves it)
+    }
+  }
 }
 
 class _Args {
-  _Args(this.outer, this.stop, this.port);
+  _Args(this.outer, this.stop, this.port, {this.arm = 0});
   final int outer;
   final int stop;
   final SendPort port;
+
+  /// Windows: the arm event
+  final int arm;
 }

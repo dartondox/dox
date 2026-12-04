@@ -178,7 +178,7 @@ class Connection implements Exchange {
     if (ssl != nullptr) return _readTls();
     Uint8List buf = server.readBuffer;
     for (int turn = 0; turn < 4 && !destroyed; turn++) {
-      int n = c.recv(fd, buf.address, buf.length, 0);
+      int n = c.recv(fd, buf, buf.length);
       if (n < 0) {
         int err = c.errno();
         if (err == c.eAgain) return;
@@ -213,7 +213,7 @@ class Connection implements Exchange {
     Uint8List buf = server.readBuffer;
     try {
       for (int turn = 0; turn < 4 && !destroyed; turn++) {
-        int n = c.recv(fd, raw.address, raw.length, 0);
+        int n = c.recv(fd, raw, raw.length);
         if (n < 0) {
           int err = c.errno();
           if (err == c.eAgain) return;
@@ -265,7 +265,7 @@ class Connection implements Exchange {
     bool failed = false;
     if (_cipherEnd == _cipherStart) {
       while (at < n) {
-        int sent = c.send(fd, data + at, n - at, c.msgNoSignal);
+        int sent = c.sendNative(fd, data + at, n - at);
         if (sent < 0) {
           int err = c.errno();
           if (err == c.eIntr) continue;
@@ -307,9 +307,7 @@ class Connection implements Exchange {
     while (_cipherEnd > _cipherStart) {
       int n = c.send(
         fd,
-        Uint8List.sublistView(_cipher, _cipherStart, _cipherEnd).address,
-        _cipherEnd - _cipherStart,
-        c.msgNoSignal,
+        Uint8List.sublistView(_cipher, _cipherStart, _cipherEnd),
       );
       if (n < 0) {
         int err = c.errno();
@@ -1172,7 +1170,7 @@ class Connection implements Exchange {
   /// Sends file bytes until the socket is full. true when the file is
   /// all sent (or failed): the answer is done.
   bool _pumpFile() {
-    if (ssl != nullptr) return _pumpFileTls();
+    if (ssl != nullptr || c.isWindows) return _pumpFileTls();
     Int64List offset = _offset;
     while (_fileLeft > 0) {
       offset[0] = _filePos;
@@ -1206,12 +1204,36 @@ class Connection implements Exchange {
     return true;
   }
 
-  /// [_pumpFile] for TLS: no sendfile, the bytes go through BoringSSL
+  /// Windows (no sendfile): sends [part], keeps what did not go in the out
+  /// buffer. false when the socket is full (or the connection failed).
+  bool _sendPart(Uint8List part) {
+    int at = 0;
+    while (at < part.length) {
+      int n = c.send(fd, Uint8List.sublistView(part, at));
+      if (n < 0) {
+        int err = c.errno();
+        if (err == c.eIntr) continue;
+        if (err != c.eAgain) {
+          destroy();
+          return false;
+        }
+        _blocked = true;
+        _add(Uint8List.sublistView(part, at));
+        return false;
+      }
+      at += n;
+      lastActive = server.now;
+    }
+    return true;
+  }
+
+  /// [_pumpFile] for TLS and Windows: no sendfile, the bytes are read
+  /// (and go through BoringSSL with TLS)
   bool _pumpFileTls() {
     Uint8List buf = server.fileBuffer;
     while (_fileLeft > 0) {
       int want = _fileLeft < buf.length ? _fileLeft : buf.length;
-      int n = c.pread(_fileFd, buf.address, want, _filePos);
+      int n = c.pread(_fileFd, buf, want, _filePos);
       if (n < 0 && c.errno() == c.eIntr) continue;
       if (n <= 0) {
         // the file got shorter or can not be read: a cut answer
@@ -1223,7 +1245,8 @@ class Connection implements Exchange {
       _fileLeft -= n;
       lastActive = server.now;
       // the socket is full: the next EPOLLOUT sends the rest
-      if (!_tlsWrite(Uint8List.sublistView(buf, 0, n))) return false;
+      Uint8List part = Uint8List.sublistView(buf, 0, n);
+      if (ssl != nullptr ? !_tlsWrite(part) : !_sendPart(part)) return false;
     }
     _fileDone(null);
     return true;
@@ -1537,12 +1560,7 @@ class Connection implements Exchange {
       if (destroyed) return;
     }
     while (_outEnd > _outStart && ssl == nullptr) {
-      int n = c.send(
-        fd,
-        Uint8List.sublistView(_out, _outStart, _outEnd).address,
-        _outEnd - _outStart,
-        c.msgNoSignal,
-      );
+      int n = c.send(fd, Uint8List.sublistView(_out, _outStart, _outEnd));
       if (n < 0) {
         int err = c.errno();
         if (err == c.eIntr) continue;
@@ -1597,7 +1615,7 @@ class Connection implements Exchange {
       _tlsFlush();
       if (destroyed) return;
     }
-    c.shutdown(fd, c.shutWr);
+    c.shutdownWrite(fd);
   }
 
   bool _wantRead() {
@@ -1687,7 +1705,7 @@ class Connection implements Exchange {
       Tls.free(ssl);
       ssl = nullptr;
     }
-    c.close(fd);
+    c.closeSocket(fd);
     _outStart = _outEnd = 0;
     _releaseOut();
     _releasePending();
