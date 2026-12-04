@@ -446,7 +446,9 @@ final Uint8List _stat = Uint8List(statSize);
     7, // FILE_SHARE_READ | WRITE | DELETE
     nullptr,
     3, // OPEN_EXISTING
-    0x80, // FILE_ATTRIBUTE_NORMAL
+    // FILE_ATTRIBUTE_NORMAL, FILE_FLAG_BACKUP_SEMANTICS (a folder opens
+    // too, and is then refused by its attributes below)
+    0x02000080,
     0,
   );
   if (h == -1) {
