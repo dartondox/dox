@@ -76,6 +76,7 @@ class Waker {
   static void _wait(_Args args) {
     Pointer<Uint8> buf = pollerBuffer();
     Pointer<Int64> ids = calloc<Int64>(2);
+    int errors = 0;
     try {
       while (true) {
         // ponytail: back in Dart once a second, so the VM can end this
@@ -83,9 +84,13 @@ class Waker {
         // and the process would hang). Costs one idle thread wake a second.
         int n = Poller.waitBlocking(args.outer, buf, ids);
         if (n < 0) {
-          if (c.errno() == c.eIntr) continue;
-          return;
+          // EINTR: a signal (the JIT profiler sends ~1000 a second). Only
+          // the stop event ends the waker; other errors (a fd that is
+          // gone) end it after many in a row, so it never spins.
+          if (c.errno() != c.eIntr && ++errors > 1000) return;
+          continue;
         }
+        errors = 0;
         bool wake = false;
         for (int i = 0; i < n; i++) {
           if (ids[i] == args.stop) return;
