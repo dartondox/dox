@@ -4,15 +4,17 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart' show calloc, malloc;
 
-/// gzip of response bodies through a system library: libdeflate when it
-/// is installed (`libdeflate0`, the fastest, levels 1 to 12, like
-/// dox_http_native), else zlib (`libz.so.1`, on every Linux, levels 1 to
-/// 9). dart:io gzip only when neither loads (always on Windows).
+/// gzip of response bodies through a native library, first that loads:
+/// libdeflate in libdox_tls (the hook bundles it, see tool/build_tls.sh),
+/// a system libdeflate (`libdeflate0`; both the fastest, levels 1 to 12,
+/// like dox_http_native), zlib (`libz.so.1`, on every Linux, levels 1 to
+/// 9). dart:io gzip only when none loads (always on Windows).
 ///
 /// [compress] writes into one native buffer of the isolate that is reused,
 /// so a gzip makes no garbage on the Dart heap.
 abstract final class Gzip {
-  static final _Lib? _lib = _Deflate.load() ?? _Zlib.load();
+  static final _Lib? _lib =
+      _Deflate.bundled() ?? _Deflate.load() ?? _Zlib.load();
 
   /// the library in use: `libdeflate`, `zlib` or `dart:io`
   static String get library => _lib?.name ?? 'dart:io';
@@ -88,25 +90,68 @@ typedef _GzipD = int Function(
 String _name(String lib, String n) =>
     Platform.isMacOS ? '$lib.$n.dylib' : '$lib.so.$n';
 
+/// libdeflate in the libdox_tls code asset (no address: no asset)
+@Native<_AllocC>(
+  symbol: 'libdeflate_alloc_compressor',
+  assetId: 'package:dox_http_server/src/tls.dart',
+)
+external Pointer<Void> _bundledAlloc(int level);
+
+@Native<_BoundC>(
+  symbol: 'libdeflate_gzip_compress_bound',
+  assetId: 'package:dox_http_server/src/tls.dart',
+)
+external int _bundledBound(Pointer<Void> c, int n);
+
+@Native<_GzipC>(
+  symbol: 'libdeflate_gzip_compress',
+  assetId: 'package:dox_http_server/src/tls.dart',
+)
+external int _bundledGzip(
+  Pointer<Void> c,
+  Pointer<Uint8> input,
+  int n,
+  Pointer<Uint8> out,
+  int size,
+);
+
 /// libdeflate: one call with the in and out buffers, no state.
 final class _Deflate extends _Lib {
-  _Deflate(DynamicLibrary lib)
-    : _alloc = lib.lookupFunction<_AllocC, _AllocD>(
-        'libdeflate_alloc_compressor',
-        isLeaf: true,
-      ),
-      _bound = lib.lookupFunction<_BoundC, _BoundD>(
-        'libdeflate_gzip_compress_bound',
-        isLeaf: true,
-      ),
-      _gzip = lib.lookupFunction<_GzipC, _GzipD>(
-        'libdeflate_gzip_compress',
-        isLeaf: true,
+  _Deflate(this._alloc, this._bound, this._gzip);
+
+  /// the libdeflate in libdox_tls, when the hook bundled it
+  static _Deflate? bundled() {
+    try {
+      return _Deflate(
+        Native.addressOf<NativeFunction<_AllocC>>(_bundledAlloc)
+            .asFunction<_AllocD>(isLeaf: true),
+        Native.addressOf<NativeFunction<_BoundC>>(_bundledBound)
+            .asFunction<_BoundD>(isLeaf: true),
+        Native.addressOf<NativeFunction<_GzipC>>(_bundledGzip)
+            .asFunction<_GzipD>(isLeaf: true),
       );
+    } on Object {
+      return null;
+    }
+  }
 
   static _Deflate? load() {
     try {
-      return _Deflate(DynamicLibrary.open(_name('libdeflate', '0')));
+      DynamicLibrary lib = DynamicLibrary.open(_name('libdeflate', '0'));
+      return _Deflate(
+        lib.lookupFunction<_AllocC, _AllocD>(
+          'libdeflate_alloc_compressor',
+          isLeaf: true,
+        ),
+        lib.lookupFunction<_BoundC, _BoundD>(
+          'libdeflate_gzip_compress_bound',
+          isLeaf: true,
+        ),
+        lib.lookupFunction<_GzipC, _GzipD>(
+          'libdeflate_gzip_compress',
+          isLeaf: true,
+        ),
+      );
     } on Object {
       return null;
     }
