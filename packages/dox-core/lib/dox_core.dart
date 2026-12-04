@@ -80,6 +80,7 @@ export 'interfaces/next_middleware.dart';
 export 'interfaces/port_config.dart';
 export 'interfaces/response_handler_interface.dart';
 export 'interfaces/router.dart';
+export 'interfaces/server_backend.dart';
 export 'interfaces/terminable_middleware.dart';
 
 /// OpenAPI

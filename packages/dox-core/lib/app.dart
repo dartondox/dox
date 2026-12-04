@@ -196,7 +196,10 @@ class Dox {
 
     /// stop here, before any isolate starts, when the native server can
     /// not run. The error says why and how to fix it.
-    NativeHttpServer.ensureAvailable();
+    DoxServer.checkBackend(config);
+    if (DoxServer.backendFor(config) == ServerBackend.native) {
+      NativeHttpServer.ensureAvailable();
+    }
 
     /// a bad certificate file stops the start here, once. Else every
     /// isolate fails on it and is started again, in a loop.

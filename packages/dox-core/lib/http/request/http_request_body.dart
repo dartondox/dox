@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_input.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
+import 'package:dox_http_epoll/dox_http_epoll.dart' show EpollHeaders;
 import 'package:dox_http_native/dox_http_native.dart';
 
 /// What kind of body a request has.
@@ -87,7 +88,10 @@ class HttpBody {
   /// change), so it is not parsed again. Other headers use their own
   /// `contentType`.
   static ContentType? contentTypeOf(HttpHeaders headers) {
-    if (headers is! NativeHeaders) return headers.contentType;
+    // request headers that can not change: the cache is safe
+    if (headers is! NativeHeaders && headers is! EpollHeaders) {
+      return headers.contentType;
+    }
     String? text = headers.value(HttpHeaders.contentTypeHeader);
     if (text == null) return null;
     ContentType? type = _types[text];

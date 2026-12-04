@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/json.dart' show giveBackJsonBytes, jsonBytesView;
+import 'package:dox_http_epoll/dox_http_epoll.dart' show EpollResponse;
 import 'package:dox_http_native/dox_http_native.dart'
     show NativeFile, NativeRequest, NativeResponse;
 
@@ -269,8 +270,11 @@ void _sendText(String text, HttpResponse res) {
 
 /// true when the head of [res] already went out (a flush or a streamed
 /// body). Then the status and headers are fixed and the body is running.
-/// Needs a native server that has `NativeResponse.headSent`.
-bool headSent(HttpResponse res) => res is NativeResponse && res.headSent;
+/// Needs a server that tells it: `NativeResponse.headSent` or
+/// `EpollResponse.headSent`.
+bool headSent(HttpResponse res) =>
+    (res is NativeResponse && res.headSent) ||
+    (res is EpollResponse && res.headSent);
 
 /// Sends [res] when nothing waits for it. The native server sends with no
 /// Future: the Future of `close()` would only keep the request alive until
@@ -482,6 +486,7 @@ Future<void> _sendFile(
 /// true when the answer of [req] is already started or ended by its
 /// handler: the head is sent or the response is closed
 bool answerStarted(HttpResponse res) {
+  if (res is EpollResponse) return res.headSent || res.isClosed;
   return res is! NativeResponse || res.headSent || res.isClosed;
 }
 

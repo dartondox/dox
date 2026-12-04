@@ -263,6 +263,12 @@ class AppConfig {
   /// ```
   final StrictConfig strict;
 
+  /// The HTTP server under Dox. Default [ServerBackend.native]. The env
+  /// `DOX_SERVER=epoll` (or `native`) wins over it. [ServerBackend.epoll]
+  /// is HTTP/1.1 on Linux only: with [tls], [http2] or a port of [ports]
+  /// with them, the server does not start.
+  final ServerBackend serverBackend;
+
   AppConfig({
     required this.appKey,
     this.previousKeys = const <String>[],
@@ -311,6 +317,7 @@ class AppConfig {
     this.strict = const StrictConfig(),
     this.htmlErrors = false,
     this.errorPage = defaultErrorPage,
+    this.serverBackend = ServerBackend.native,
   }) : totalIsolate = totalIsolate ?? Processors.available;
 }
 
