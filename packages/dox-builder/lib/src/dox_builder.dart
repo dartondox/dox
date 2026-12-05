@@ -94,7 +94,14 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
 
     String softDeleteString = softDelete ? 'with SoftDeletes<$className>' : '';
     String writeJson = _getCodeForWriteJson(visitor, element);
-    if (writeJson.isNotEmpty) softDeleteString += ' implements JsonWritable';
+    String readJson = writeJson.isEmpty
+        ? ''
+        : _getCodeForReadJson(visitor, element);
+    if (writeJson.isNotEmpty) {
+      softDeleteString += readJson.isEmpty
+          ? ' implements JsonWritable'
+          : ' implements JsonWritable, JsonReadable';
+    }
 
     return """
     // ignore_for_file: always_specify_types
@@ -168,6 +175,7 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
       ${_getCodeForCopyColumns(visitor)}
       $computedCode
       $writeJson
+      $readJson
     }
     ${_getCodeForScopeExtension(visitor)}
     """;
@@ -675,6 +683,53 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
         w.startObject();
         ${content.trimRight()}
         w.endObject();
+      }
+    """;
+  }
+
+  /// `readJson()` gives one key of toJson(), with no map. The template
+  /// engine of dox_view calls it for `{{ post.title }}`. It is made only
+  /// with [writeJson], so the same checks of [_canWriteJson] apply, and
+  /// only when the dox_annotation of the model has `JsonReadable`.
+  ///
+  /// Each value is the value of toJson(): the same expression as in
+  /// columnsToMap(), convertToMap() and setComputedValues(). It gives
+  /// [missing] when toJson() does not have the key, or when the JSON of
+  /// this row needs more (see `Model.$jsonHidden`). Then the caller uses
+  /// toJson().
+  String _getCodeForReadJson(ModelVisitor visitor, ClassElement element) {
+    LibraryFragment library = element.firstFragment.libraryFragment;
+    if (!seesAnnotationClass(library, 'JsonReadable')) return '';
+    String className = visitor.className;
+    String content = '';
+    visitor.columns.forEach((fieldName, values) {
+      content +=
+          'case ${_str(values['jsonKey'])}: '
+          'return ${_toMapValue(fieldName, values)};\n';
+    });
+    visitor.relations.forEach((key, value) {
+      String read = 'toMap(instance.$key)';
+      if (value['eager'] != true) {
+        read = 'getPreload().contains(${_str(key)}) ? $read : missing';
+      }
+      content += 'case ${_str(toSnakeCase(key))}: return $read;\n';
+    });
+    visitor.computed.forEach((getter, jsonKey) {
+      content += 'case ${_str(jsonKey)}: return instance.$getter;\n';
+    });
+    return """
+      @override
+      Object? readJson(String key, Object? missing) {
+        List<String>? hide = \$jsonHidden;
+        // a class that extends the model can have its own toJson()
+        if (hide == null || runtimeType != $className || hide.contains(key)) {
+          return missing;
+        }
+        $className instance = this as $className;
+        switch (key) {
+          ${content.trimRight()}
+        }
+        return missing;
       }
     """;
   }

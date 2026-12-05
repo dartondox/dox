@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: a model gets `readJson()` (`JsonReadable` of dox_annotation) next to `writeJson()`, with the same checks. A `switch` on the key gives the value that `toJson()` has for the key. A hidden key, an unknown key, a relation that is not preloaded, and a row that needs the full `toJson()` give `missing`. Run build_runner again to get it. An older dox_annotation gets no `readJson()`.
+
 ## 3.2.3
 
 - Fix: a nested `@Dto` from an import with `show` or `hide` made code that did not compile, because the generated `$NameDto` and `$writeName` were hidden. Now the build stops with a clear message. In a plain `@Serialize()` class, such a field goes to the JSON encoder.
