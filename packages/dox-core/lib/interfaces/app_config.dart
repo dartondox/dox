@@ -207,6 +207,21 @@ class AppConfig {
   /// help a disk that is fast with many reads at once. Native server only.
   final int fileThreads;
 
+  /// The maximum number of new TLS handshakes in one turn of the event
+  /// loop of each server isolate. A wave of new TLS clients must not stop
+  /// the clients that are already connected. The first step of a
+  /// handshake signs with the certificate key, and this takes
+  /// approximately 1 ms for an RSA 2048 key. The other new clients wait
+  /// in a queue for the next turns.
+  ///
+  /// A lower value gives a shorter wait to the connected clients, but the
+  /// new clients connect more slowly. A higher value connects the new
+  /// clients more quickly, but the connected clients wait longer. This
+  /// setting has an effect only while many new TLS clients connect at the
+  /// same time. The server does not start with a value less than 1.
+  /// [ServerBackend.dart] only: the native server ignores it. Default 8.
+  final int tlsHandshakesPerTick;
+
   /// On SIGTERM or SIGINT the server stops taking new connections, and
   /// waits this long for open requests to finish. Then it closes the rest,
   /// runs `shutdown()` of every provider and exits. Default 8 seconds. Keep it
@@ -310,6 +325,7 @@ class AppConfig {
     this.compress = false,
     this.compressLevel = 1,
     this.fileThreads = 4,
+    this.tlsHandshakesPerTick = 8,
     this.shutdownTimeout = const Duration(seconds: 8),
     this.webSocketAllowedOrigins,
     this.flags = const CoreFlags(),

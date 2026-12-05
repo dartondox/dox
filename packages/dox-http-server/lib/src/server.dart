@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
@@ -326,6 +327,39 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// resets per second that come back to the [http2ResetBurst] bucket
   int http2ResetRate = 100;
 
+  /// The maximum number of new TLS handshakes in one turn of the event
+  /// loop. A wave of new TLS clients must not stop the clients that are
+  /// already connected. The first step of a handshake signs with the
+  /// certificate key, and this takes approximately 1 ms for an RSA 2048
+  /// key. The other new clients wait in a queue for the next turns.
+  ///
+  /// A lower value gives a shorter wait to the connected clients, but the
+  /// new clients connect more slowly. A higher value connects the new
+  /// clients more quickly, but the connected clients wait longer. This
+  /// setting has an effect only while many new TLS clients connect at the
+  /// same time. The default is 8. A value less than 1 throws an
+  /// [ArgumentError].
+  int get tlsHandshakesPerTick => _handshakesPerTick;
+  set tlsHandshakesPerTick(int value) {
+    if (value < 1) {
+      throw ArgumentError.value(
+        value,
+        'tlsHandshakesPerTick',
+        'must be 1 or more',
+      );
+    }
+    _handshakesPerTick = value;
+  }
+
+  int _handshakesPerTick = 8;
+
+  /// For a connection: costly handshake steps this tick may still run.
+  int handshakeBudget = 0;
+
+  /// handshakes that wait for a tick with budget, oldest first (parked:
+  /// the poller does not report them)
+  final Queue<Connection> _handshakes = Queue<Connection>();
+
   /// The gzip level of [autoCompress]: 1 (the default) to 12, like
   /// dox_http_native. Levels 10 to 12 need libdeflate (with zlib they are
   /// 9). See `Gzip` for the libraries.
@@ -579,6 +613,13 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     if (_closed) return;
     now = _clock.elapsedMilliseconds;
     _dispatched = 0;
+    handshakeBudget = _handshakesPerTick;
+    Queue<Connection> waiting = _handshakes;
+    while (handshakeBudget > 0 && waiting.isNotEmpty) {
+      Connection conn = waiting.removeFirst();
+      if (!conn.destroyed) conn.onEvents(c.epollIn);
+      if (_closed) return;
+    }
     Poller poller = _poller;
     int n = poller.waitNow();
     for (int i = 0; i < n; i++) {
@@ -587,7 +628,8 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       if (fd == _listenFd) {
         _accept();
       } else {
-        _conns[fd]?.onEvents(events);
+        Connection? conn = _conns[fd];
+        if (conn != null) _serve(conn, events);
       }
       if (_closed) return;
       if (_dispatched >= _tickBudget) break;
@@ -595,11 +637,25 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     // events came: under load more come soon, so poll again after the
     // event loop had a turn (the flush microtask sends first). Only an
     // empty poll arms the waker: no isolate hop per event under load.
-    if (n > 0) {
+    if (n > 0 || waiting.isNotEmpty) {
       Timer.run(_tick);
     } else {
       _waker.arm();
     }
+  }
+
+  /// Hands the events to [conn], or parks it when it is a handshake and
+  /// this tick has no budget left.
+  void _serve(Connection conn, int events) {
+    // an error or hangup comes also with no interest: never park it twice
+    if (handshakeBudget <= 0 &&
+        conn.greeting &&
+        events & (c.epollErr | c.epollHup) == 0) {
+      conn.park();
+      _handshakes.add(conn);
+      return;
+    }
+    conn.onEvents(events);
   }
 
   final Uint8List _peer = Uint8List(128);
@@ -648,7 +704,7 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       // this tick did its share (else a wave of new h2 connections brings
       // 100 requests each in one tick: 18000 live at once, all promoted).
       // A socket not read stays ready: the next tick reads it.
-      if (_dispatched < _tickBudget) conn.onEvents(c.epollIn);
+      if (_dispatched < _tickBudget) _serve(conn, c.epollIn);
     }
   }
 
@@ -806,6 +862,7 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
   void _shutdown() {
     if (_closed) return;
     _closed = true;
+    _handshakes.clear();
     _sweeper?.cancel();
     _sweeper = null;
     _waker.stop();

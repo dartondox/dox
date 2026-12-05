@@ -217,6 +217,13 @@ class DoxServer {
         'must be 1 to 2^31 - 1',
       );
     }
+    if (config.tlsHandshakesPerTick < 1) {
+      throw ArgumentError.value(
+        config.tlsHandshakesPerTick,
+        'tlsHandshakesPerTick',
+        'must be 1 or more',
+      );
+    }
     DoxHttpServer server = await DoxHttpServer.bind(
       port,
       address: address,
@@ -231,6 +238,7 @@ class DoxServer {
     server.compressLevel = config.compressLevel;
     server.http2 = http2;
     server.maxConcurrentStreams = config.maxConcurrentStreams;
+    server.tlsHandshakesPerTick = config.tlsHandshakesPerTick;
     server.defaultResponseHeaders.set('X-XSS-Protection', '0');
     return server;
   }

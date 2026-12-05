@@ -86,6 +86,22 @@ Future<Uint8List> h2Get(
   return out.takeBytes();
 }
 
+Future<int> _status(HttpClient http) async {
+  HttpClientResponse res = await (await http.getUrl(url())).close();
+  await res.drain<void>();
+  return res.statusCode;
+}
+
+Future<int> _statusOf(HttpClient http, Uri uri) async {
+  HttpClientResponse res = await (await http.getUrl(uri)).close();
+  await res.drain<void>();
+  return res.statusCode;
+}
+
+void _drop(SecureSocket s) => s.destroy();
+
+void _ignore(Object _) {}
+
 Uint8List pattern(int n) {
   Uint8List b = Uint8List(n);
   for (int i = 0; i < n; i++) {
@@ -176,6 +192,99 @@ void main() {
     expect(await h2Get(c, '/'), data);
     await c.finish();
   });
+
+  test('tlsHandshakesPerTick: a wave of handshakes waits its turn, all '
+      'connect', () async {
+    expect(() => server.tlsHandshakesPerTick = 0, throwsArgumentError);
+    server.tlsHandshakesPerTick = 1;
+    List<HttpClient> clients = <HttpClient>[];
+    List<Future<int>> codes = <Future<int>>[];
+    for (int i = 0; i < 20; i++) {
+      HttpClient http = client();
+      clients.add(http);
+      codes.add(_status(http));
+    }
+    expect(await Future.wait(codes), List<int>.filled(20, 200));
+    for (HttpClient http in clients) {
+      http.close();
+    }
+  });
+
+  test('tlsHandshakesPerTick: ALPN h2 clients in a wave all connect', () async {
+    server.tlsHandshakesPerTick = 1;
+    Future<String> one(int i) async {
+      SecureSocket s = await tlsSocket(<String>['h2']);
+      ClientTransportConnection c = ClientTransportConnection.viaSocket(s);
+      String got = utf8.decode(await h2Get(c, '/', body: utf8.encode('h$i')));
+      await c.finish();
+      return got;
+    }
+
+    List<String> all = await Future.wait(<Future<String>>[
+      for (int i = 0; i < 20; i++) one(i),
+    ]);
+    expect(all, <String>[for (int i = 0; i < 20; i++) 'h$i']);
+  });
+
+  test('tlsHandshakesPerTick: parked handshakes whose client leaves close '
+      'and free their maxConnections slot', () async {
+    DoxHttpServer small = await DoxHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+      tls: options(1),
+      maxConnections: 3,
+    );
+    small.tlsHandshakesPerTick = 1;
+    small.listen(_echo);
+    // real handshakes use the budget, so the half hellos of the clients
+    // that leave wait in the queue
+    for (int round = 0; round < 4; round++) {
+      List<Future<void>> real = <Future<void>>[
+        for (int i = 0; i < 3; i++)
+          SecureSocket.connect(
+            '127.0.0.1',
+            small.port,
+            onBadCertificate: (X509Certificate c) => true,
+          ).then(_drop, onError: _ignore),
+      ];
+      List<Socket> gone = <Socket>[
+        for (int i = 0; i < 3; i++)
+          await Socket.connect('127.0.0.1', small.port),
+      ];
+      for (Socket s in gone) {
+        s.add(<int>[0x16, 0x03, 0x01, 0x02, 0x00, 0x01]);
+        s.destroy();
+      }
+      await Future.wait(real);
+      while (small.connectionsInfo().total > 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    }
+    HttpClient http = client();
+    List<Future<int>> codes = <Future<int>>[
+      for (int i = 0; i < 3; i++)
+        _statusOf(http, Uri.parse('https://127.0.0.1:${small.port}/')),
+    ];
+    expect(await Future.wait(codes), <int>[200, 200, 200]);
+    http.close(force: true);
+    await small.close(force: true);
+  }, timeout: const Timeout(Duration(seconds: 20)));
+
+  for (bool force in <bool>[false, true]) {
+    test('tlsHandshakesPerTick: close (force: $force) with handshakes in '
+        'the queue', () async {
+      server.tlsHandshakesPerTick = 1;
+      List<Future<void>> clients = <Future<void>>[
+        for (int i = 0; i < 20; i++)
+          tlsSocket(<String>['http/1.1']).then(_drop, onError: _ignore),
+      ];
+      // the first ClientHellos are in, most handshakes wait
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await server.close(force: force).timeout(const Duration(seconds: 5));
+      await Future.wait(clients).timeout(const Duration(seconds: 5));
+      expect(server.connectionsInfo().total, 0);
+    });
+  }
 
   test('a client that is not TLS is dropped, the server goes on', () async {
     RawSocket plain = await RawSocket.connect('127.0.0.1', server.port);

@@ -222,6 +222,15 @@ class Dox {
     /// the same for the threads of the file pool
     RangeError.checkValueInInterval(config.fileThreads, 1, 64, 'fileThreads');
 
+    /// the same for the handshakes per tick of the Dart server
+    if (config.tlsHandshakesPerTick < 1) {
+      throw ArgumentError.value(
+        config.tlsHandshakesPerTick,
+        'tlsHandshakesPerTick',
+        'must be 1 or more',
+      );
+    }
+
     /// Windows has no SO_REUSEPORT: one isolate owns the listener (both
     /// servers).
     if (Platform.isWindows && isolatesToSpawn > 1) {
