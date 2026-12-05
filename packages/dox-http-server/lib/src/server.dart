@@ -441,8 +441,10 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     try {
       conn.destroy();
     } on Object {
-      // half destroyed: the sweep and close still drop it from the list
-      _conns.remove(conn.fd);
+      // half destroyed: drop it from the list and the poll set (Windows
+      // keeps a poll list: a stale entry would meet the next socket that
+      // gets this handle)
+      if (identical(_conns[conn.fd], conn)) removed(conn);
     }
     Zone? zone = _zone;
     if (zone != null && !identical(zone, Zone.root)) {

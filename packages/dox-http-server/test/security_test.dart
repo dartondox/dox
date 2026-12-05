@@ -53,9 +53,12 @@ Future<String> raw(
   s.add(data is String ? latin1.encode(data) : data as List<int>);
   BytesBuilder out = BytesBuilder();
   Completer<void> done = Completer<void>();
+  rawError = null;
   s.listen(
     out.add,
-    onError: (Object _) {},
+    onError: (Object e) {
+      rawError = e;
+    },
     onDone: () {
       if (!done.isCompleted) done.complete();
     },
@@ -64,6 +67,9 @@ Future<String> raw(
   s.destroy();
   return latin1.decode(out.takeBytes());
 }
+
+/// the socket error of the last [raw] (eg. a reset), for a failure message
+Object? rawError;
 
 String status(String answer) =>
     answer.length < 12 ? '' : answer.substring(9, 12);
@@ -422,8 +428,12 @@ void main() {
         String out = await raw(
           '$method $t HTTP/1.1\r\n${head}Connection: close\r\n\r\n',
         );
-        expect(status(out), anyOf('200', '400', '505'), reason: '$t $host');
-        expect(out, isNot(contains('THREW')), reason: '$t $host');
+        String why =
+            'request: $method $t, ${head.isEmpty ? 'no Host' : 'Host: $host'}'
+            '\nanswer: ${out.isEmpty ? '(no bytes)' : out}'
+            '\nsocket error: $rawError';
+        expect(status(out), anyOf('200', '400', '505'), reason: why);
+        expect(out, isNot(contains('THREW')), reason: why);
         if (status(out) == '200') ok++;
       }
       // many are valid: the check is not a 400 for all

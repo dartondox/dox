@@ -95,8 +95,17 @@ void main() {
     Socket socket = await Socket.connect('127.0.0.1', port);
     socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n');
     await socket.flush();
-    await socket.first;
+    // a clear failure: the server closed with no bytes, or the socket erred
+    List<int> got = <int>[];
+    Object? error;
+    await for (List<int> part in socket.handleError((Object e) {
+      error = e;
+    })) {
+      got.addAll(part);
+      break;
+    }
     socket.destroy();
+    expect(got, isNotEmpty, reason: 'no answer bytes; socket error: $error');
   }
 
   test('writes, flushes and close stay silent after a disconnect', () async {
@@ -228,10 +237,17 @@ void main() {
     Socket socket = await Socket.connect('127.0.0.1', server.port);
     socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n');
     await socket.flush();
-    await firstFlushDone.future;
+    await firstFlushDone.future.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () => fail('the first flush never completed'),
+    );
     await Future<void>.delayed(const Duration(milliseconds: 20));
     socket.destroy();
     clientDestroyed.complete();
+    await doneValue.future.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () => fail('done never completed after the client reset'),
+    );
     await finished.future.timeout(const Duration(seconds: 10));
   });
 }
