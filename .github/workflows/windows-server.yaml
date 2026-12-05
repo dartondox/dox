@@ -21,12 +21,21 @@ concurrency:
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 20
+    # a BoringSSL build with no cache takes a few minutes
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: stable
+      # dox_tls.dll for tls_test.dart: the hook takes build/tls/dox_tls.dll
+      - name: Install NASM and ninja
+        run: |
+          choco install nasm ninja -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build dox_tls.dll
+        working-directory: packages/dox-http-server
+        run: pwsh -NoProfile -File tool/build_tls.ps1 build/tls
       - run: dart pub get
       - name: Run tests
         working-directory: packages/dox-http-server

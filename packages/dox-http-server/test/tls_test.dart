@@ -1,5 +1,5 @@
-// libdox_tls is built for Linux and macOS only (tool/build_tls.sh)
-@TestOn('linux || mac-os')
+// needs libdox_tls (tool/build_tls.sh, tool/build_tls.ps1 on Windows)
+@TestOn('linux || mac-os || windows')
 library;
 
 import 'dart:async';

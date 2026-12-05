@@ -222,10 +222,11 @@ class Dox {
     /// the same for the threads of the file pool
     RangeError.checkValueInInterval(config.fileThreads, 1, 64, 'fileThreads');
 
-    /// Windows has no SO_REUSEPORT: one isolate owns the native listener.
+    /// Windows has no SO_REUSEPORT: one isolate owns the listener (both
+    /// servers).
     if (Platform.isWindows && isolatesToSpawn > 1) {
       Logger.info(
-        'Windows: the native server runs on one isolate',
+        'Windows: the server runs on one isolate',
         null,
         'server',
       );

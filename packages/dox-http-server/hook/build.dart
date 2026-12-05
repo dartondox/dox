@@ -1,6 +1,6 @@
-// Ships libdox_tls (BoringSSL and libdeflate, see tool/build_tls.sh) as a
-// code asset, for the TLS and the gzip of DoxHttpServer: Linux (.so) and
-// macOS (.dylib). Windows has no TLS library yet: no asset.
+// Ships libdox_tls (BoringSSL and libdeflate, see tool/build_tls.sh, and
+// tool/build_tls.ps1 on Windows) as a code asset, for the TLS and the gzip
+// of DoxHttpServer: Linux (.so), macOS (.dylib) and Windows (.dll).
 //
 // Where the library comes from, first match wins:
 // 1. The `lib_path` user define (for dev). In the root pubspec.yaml:
@@ -8,8 +8,9 @@
 //        user_defines:
 //          dox_http_server:
 //            lib_path: /path/to/libdox_tls.so
-// 2. A local build in `build/tls/` of this package (tool/build_tls.sh, same
-//    OS and CPU). The hook runs again when it shows up or changes.
+// 2. A local build in `build/tls/` of this package (tool/build_tls.sh or
+//    tool/build_tls.ps1, same OS and CPU). The hook runs again when it
+//    shows up or changes.
 // 3. The ready-built library from the GitHub release, checked with sha256.
 //    A file with another sha256 is never used: the build fails.
 // With none, no asset is added: a server with tls throws a TlsException
@@ -38,7 +39,7 @@ void main(List<String> args) async {
     if (!input.config.buildCodeAssets) return;
     CodeConfig code = input.config.code;
     OS os = code.targetOS;
-    if (os != OS.linux && os != OS.macOS) return;
+    if (os != OS.linux && os != OS.macOS && os != OS.windows) return;
     Architecture arch = code.targetArchitecture;
     String fileName = os.dylibFileName('dox_tls');
     bool host = os == OS.current && arch == Architecture.current;
@@ -108,9 +109,10 @@ Future<Uri?> _download(
   }
   Uri url = releaseUrl(version, asset);
   if (await fetchAsset(url, asset, hash, file)) return file.uri;
+  String script = os == OS.windows ? 'build_tls.ps1' : 'build_tls.sh';
   stderr.writeln(
     'dox_http_server: no TLS library for ${os.name}-${arch.name} '
-    '($url). Build it with tool/build_tls.sh, or set lib_path.',
+    '($url). Build it with tool/$script, or set lib_path.',
   );
   return null;
 }

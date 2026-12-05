@@ -1,5 +1,6 @@
-// TLS of DoxHttpServer: BoringSSL (libdox_tls.so, see tool/build_tls.sh)
-// through dart:ffi. No dart:io TLS and no system OpenSSL.
+// TLS of DoxHttpServer: BoringSSL (libdox_tls, dox_tls.dll on Windows; see
+// tool/build_tls.sh and .ps1) through dart:ffi. No dart:io TLS and no system
+// OpenSSL.
 //
 // BoringSSL never touches the socket: it reads records from one memory
 // BIO and writes records to another, and the connection does the socket
@@ -89,17 +90,21 @@ abstract final class Tls {
   static const int closed = 0;
   static const int failed = -3;
 
-  /// true when the hook bundled libdox_tls.so, else a [TlsException]
+  /// true when the hook bundled the library, else a [TlsException]
   static void _ensureLoaded() {
     if (_loaded) return;
     try {
       _clearError();
       _loaded = true;
     } on ArgumentError {
+      String lib = c.isWindows
+          ? 'dox_tls.dll'
+          : (c.isMac ? 'libdox_tls.dylib' : 'libdox_tls.so');
+      String tool = c.isWindows ? 'tool/build_tls.ps1' : 'tool/build_tls.sh';
       throw TlsException(
-        'dox_http_server: no TLS library (libdox_tls.so). Build it with '
-        'tool/build_tls.sh, or set the lib_path user define of '
-        'dox_http_server in the root pubspec.yaml.',
+        'dox_http_server: no TLS library ($lib). Build it with $tool, or '
+        'set the lib_path user define of dox_http_server in the root '
+        'pubspec.yaml.',
       );
     }
   }
@@ -312,7 +317,8 @@ abstract final class Tls {
   ///
   /// The process environment is the one place all isolates share, so it
   /// holds the address of the slot: setenv with no overwrite keeps the
-  /// first one.
+  /// first one. Windows has no setenv: a named file mapping is the slot
+  /// there ([c.sharedWord]).
   // ponytail: slots and blocks are never freed, another isolate may read
   // them at any time (some KB per reload)
   static Pointer<IntPtr> slot(DoxTlsOptions options) {
@@ -321,7 +327,16 @@ abstract final class Tls {
         in '${options.certificatePath}\n${options.keyPath}'.codeUnits) {
       hash = ((hash ^ unit) * 0x100000001b3) & 0x7fffffffffffffff;
     }
-    Pointer<Utf8> name = 'DOX_TLS_${hash.toRadixString(16)}'.toNativeUtf8();
+    String key = 'DOX_TLS_${hash.toRadixString(16)}';
+    if (c.isWindows) {
+      // the session namespace: the pid keeps other processes out
+      Pointer<IntPtr> word = c.sharedWord('Local\\${key}_$pid');
+      if (word == nullptr) {
+        throw TlsException('dox_http_server: no shared memory for $key');
+      }
+      return word;
+    }
+    Pointer<Utf8> name = key.toNativeUtf8();
     Pointer<IntPtr> mine = malloc<IntPtr>()..value = 0;
     Pointer<Utf8> value = '${mine.address}'.toNativeUtf8();
     try {
@@ -391,7 +406,7 @@ abstract final class Tls {
   }
 }
 
-// ---- BoringSSL (libdox_tls.so, bundled by hook/build.dart) ----
+// ---- BoringSSL (libdox_tls, bundled by hook/build.dart) ----
 
 @Native<SslPtr Function()>(symbol: 'TLS_server_method')
 external SslPtr _method();

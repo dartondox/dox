@@ -1,9 +1,9 @@
 name: dox_http_server libraries
 
-# Builds libdox_tls (BoringSSL and libdeflate, tool/build_tls.sh) of
-# dox_http_server for 4 targets and keeps them as workflow artifacts, with
-# SHA256SUMS. The names are those of the dox-http-native release:
-# dox_http_server-<os>-<cpu>.<so|dylib>. The hook (hook/build.dart)
+# Builds libdox_tls (BoringSSL and libdeflate, tool/build_tls.sh, and
+# tool/build_tls.ps1 on Windows) of dox_http_server for 5 targets and keeps
+# them as workflow artifacts, with SHA256SUMS. The names are those of the
+# dox-http-native release: dox_http_server-<os>-<cpu>.<so|dylib|dll>. The hook (hook/build.dart)
 # downloads them from the GitHub release of the tag
 # dox_http_server-v<version> and checks the sha256.
 #
@@ -11,7 +11,6 @@ name: dox_http_server libraries
 # later, as a job after `sums` (like dox-http-native's release.yaml): only
 # when github.event_name == 'push' and the ref is a dox_http_server-v* tag,
 # after the tests pass; then `dart run tool/native_hashes.dart` fills _sha256.
-# Windows: no TLS library yet, the hook adds no asset there.
 on:
   push:
     branches:
@@ -45,9 +44,14 @@ jobs:
           - { os: macos-latest, arch: x86_64, file: libdox_tls.dylib, asset: dox_http_server-macos-x64.dylib }
           - { os: ubuntu-22.04, file: libdox_tls.so, asset: dox_http_server-linux-x64.so }
           - { os: ubuntu-22.04-arm, file: libdox_tls.so, asset: dox_http_server-linux-arm64.so }
+          - { os: windows-latest, file: dox_tls.dll, asset: dox_http_server-windows-x64.dll }
     runs-on: ${{ matrix.platform.os }}
     # a BoringSSL build with no cache takes a few minutes
     timeout-minutes: 30
+    defaults:
+      run:
+        # also on Windows (Git Bash): one script for all steps
+        shell: bash
     env:
       ARCH: ${{ matrix.platform.arch }}
       FILE: ${{ matrix.platform.file }}
@@ -58,7 +62,11 @@ jobs:
           persist-credentials: false
       - name: Install cmake and ninja
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then
+          if [ "$RUNNER_OS" = Windows ]; then
+            # cmake and MSVC are on the runner; BoringSSL needs NASM
+            choco install nasm ninja -y --no-progress
+            echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
+          elif [ "$RUNNER_OS" = macOS ]; then
             brew install ninja
             cmake --version
           else
@@ -68,7 +76,11 @@ jobs:
       - name: Build
         working-directory: packages/dox-http-server
         run: |
-          tool/build_tls.sh out
+          if [ "$RUNNER_OS" = Windows ]; then
+            pwsh -NoProfile -File tool/build_tls.ps1 out
+          else
+            tool/build_tls.sh out
+          fi
           if [ "$RUNNER_OS" = Linux ]; then
             tool/check_linux_lib.sh "out/$FILE" "$GLIBC"
           fi
@@ -80,7 +92,7 @@ jobs:
           path: dist/${{ matrix.platform.asset }}
           if-no-files-found: error
 
-  # all 4 libraries and their SHA256SUMS in one artifact: the files of the
+  # all 5 libraries and their SHA256SUMS in one artifact: the files of the
   # release, and the hashes for `_sha256` in hook/build.dart
   sums:
     needs: build

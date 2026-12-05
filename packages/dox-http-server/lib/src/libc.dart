@@ -326,6 +326,22 @@ external int setenv(Pointer<Uint8> name, Pointer<Uint8> value, int overwrite);
 @Native<Pointer<Uint8> Function(Pointer<Uint8>)>(symbol: 'getenv')
 external Pointer<Uint8> getenv(Pointer<Uint8> name);
 
+/// Windows: one word of memory that every isolate of the process that
+/// asks with [name] shares, 0 at first; nullptr when it fails. A named
+/// file mapping: Windows makes it once, also when two isolates ask at the
+/// same time (the CRT has no setenv). The view is never unmapped, so the
+/// mapping lives until the process ends.
+Pointer<IntPtr> sharedWord(String name) {
+  Uint16List wide = Uint16List(name.length + 1)
+    ..setRange(0, name.length, name.codeUnits);
+  // INVALID_HANDLE_VALUE: memory, no file; PAGE_READWRITE; 8 bytes
+  int h = _createFileMapping(-1, nullptr, 4, 0, 8, wide.address);
+  if (h == 0) return nullptr;
+  Pointer<IntPtr> word = _mapView(h, 2, 0, 0, 8).cast(); // FILE_MAP_WRITE
+  _closeHandle(h); // the view holds the mapping
+  return word;
+}
+
 // ---- the calls of the server, for each OS ----
 
 /// a new TCP socket, non-blocking: its fd (a SOCKET on Windows), or -1
@@ -642,6 +658,37 @@ external int _createFile(
   int disposition,
   int flags,
   int template,
+);
+
+@Native<
+  IntPtr Function(
+    IntPtr,
+    Pointer<Void>,
+    Uint32,
+    Uint32,
+    Uint32,
+    Pointer<Uint16>,
+  )
+>(symbol: 'CreateFileMappingW', isLeaf: true)
+external int _createFileMapping(
+  int file,
+  Pointer<Void> security,
+  int protect,
+  int sizeHigh,
+  int sizeLow,
+  Pointer<Uint16> name,
+);
+
+@Native<Pointer<Void> Function(IntPtr, Uint32, Uint32, Uint32, Size)>(
+  symbol: 'MapViewOfFile',
+  isLeaf: true,
+)
+external Pointer<Void> _mapView(
+  int mapping,
+  int access,
+  int offsetHigh,
+  int offsetLow,
+  int size,
 );
 
 @Native<Int32 Function(IntPtr, Pointer<Uint8>)>(
