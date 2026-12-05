@@ -331,16 +331,53 @@ external Pointer<Uint8> getenv(Pointer<Uint8> name);
 /// file mapping: Windows makes it once, also when two isolates ask at the
 /// same time (the CRT has no setenv). The view is never unmapped, so the
 /// mapping lives until the process ends.
-Pointer<IntPtr> sharedWord(String name) {
-  Uint16List wide = Uint16List(name.length + 1)
-    ..setRange(0, name.length, name.codeUnits);
-  // INVALID_HANDLE_VALUE: memory, no file; PAGE_READWRITE; 8 bytes
-  int h = _createFileMapping(-1, nullptr, 4, 0, 8, wide.address);
+Pointer<IntPtr> sharedWord(String name) => sharedMemory(name, 8).cast();
+
+/// Windows: [bytes] of memory, 0 at first, that every isolate of the
+/// process that asks with [name] shares; nullptr when it fails. The
+/// mapping lives while a view is mapped: [unmap] each view.
+Pointer<Int64> sharedMemory(String name, int bytes) {
+  Uint16List wide = _wide(name);
+  // INVALID_HANDLE_VALUE: memory, no file; PAGE_READWRITE
+  int h = _createFileMapping(-1, nullptr, 4, 0, bytes, wide.address);
   if (h == 0) return nullptr;
-  Pointer<IntPtr> word = _mapView(h, 2, 0, 0, 8).cast(); // FILE_MAP_WRITE
+  // FILE_MAP_WRITE
+  Pointer<Int64> view = _mapView(h, 2, 0, 0, bytes).cast();
   _closeHandle(h); // the view holds the mapping
-  return word;
+  return view;
 }
+
+/// Windows: unmaps a view of [sharedMemory]
+void unmap(Pointer<Int64> view) => _unmapView(view.cast());
+
+Uint16List _wide(String name) =>
+    Uint16List(name.length + 1)..setRange(0, name.length, name.codeUnits);
+
+/// Windows: the named mutex [name] of the session, locked (one per call:
+/// give it to [unlock]). Holds the thread: lock and unlock with no await
+/// in between.
+int lock(String name) {
+  int h = _createMutex(nullptr, 0, _wide(name).address);
+  if (h == 0) throw StateError('dox_http_server: no mutex $name');
+  // not a leaf call: a leaf wait would hold up the GC of the isolate group
+  // WAIT_OBJECT_0, or WAIT_ABANDONED (an isolate died holding it)
+  int r = _waitForObject(h, 0xffffffff);
+  if (r != 0 && r != 0x80) {
+    _closeHandle(h);
+    throw StateError('dox_http_server: mutex $name failed ($r)');
+  }
+  return h;
+}
+
+void unlock(int mutex) {
+  _releaseMutex(mutex);
+  _closeHandle(mutex);
+}
+
+/// Windows: a handle to the auto-reset event [name] of the session (made
+/// on the first call), or 0
+int namedEvent(String name) =>
+    _createEventNamed(nullptr, 0, 0, _wide(name).address);
 
 // ---- the calls of the server, for each OS ----
 
@@ -635,6 +672,36 @@ external int resetWinEvent(int event);
   symbol: 'WaitForMultipleObjects',
 )
 external int waitForObjects(int n, Pointer<IntPtr> handles, int all, int ms);
+
+@Native<IntPtr Function(Pointer<Void>, Int32, Int32, Pointer<Uint16>)>(
+  symbol: 'CreateEventW',
+  isLeaf: true,
+)
+external int _createEventNamed(
+  Pointer<Void> attributes,
+  int manualReset,
+  int initialState,
+  Pointer<Uint16> name,
+);
+
+@Native<IntPtr Function(Pointer<Void>, Int32, Pointer<Uint16>)>(
+  symbol: 'CreateMutexW',
+  isLeaf: true,
+)
+external int _createMutex(
+  Pointer<Void> attributes,
+  int owner,
+  Pointer<Uint16> name,
+);
+
+@Native<Uint32 Function(IntPtr, Uint32)>(symbol: 'WaitForSingleObject')
+external int _waitForObject(int handle, int ms);
+
+@Native<Int32 Function(IntPtr)>(symbol: 'ReleaseMutex', isLeaf: true)
+external int _releaseMutex(int mutex);
+
+@Native<Int32 Function(Pointer<Void>)>(symbol: 'UnmapViewOfFile', isLeaf: true)
+external int _unmapView(Pointer<Void> view);
 
 @Native<Int32 Function(IntPtr)>(symbol: 'CloseHandle', isLeaf: true)
 external int _closeHandle(int handle);

@@ -11,6 +11,8 @@ import 'package:dox_http_server/dox_http_server.dart';
 import 'package:http2/http2.dart';
 import 'package:test/test.dart';
 
+import 'shared_port_worker.dart';
+
 late Directory dir;
 late DoxHttpServer server;
 late Future<void> Function(HttpRequest req) handler;
@@ -597,5 +599,33 @@ void main() {
     expect(res.statusCode, 200);
     await res.drain<void>();
     http.close();
+  });
+
+  test('HTTPS on one port in two isolates', () async {
+    int port = await freePort();
+    List<Worker> workers = <Worker>[
+      for (int i = 0; i < 2; i++)
+        await Worker.start(
+          port,
+          't$i',
+          cert: '${dir.path}/cert1.pem',
+          key: '${dir.path}/key1.pem',
+        ),
+    ];
+    HttpClient http = client();
+    List<String> ids = <String>[];
+    for (int i = 0; i < 16; i++) {
+      HttpClientRequest req = await http.getUrl(
+        Uri.parse('https://127.0.0.1:$port/'),
+      );
+      req.persistentConnection = false;
+      HttpClientResponse res = await req.close();
+      ids.add(await utf8.decodeStream(res));
+    }
+    http.close();
+    expect(ids.toSet().difference(<String>{'t0', 't1'}), isEmpty);
+    for (Worker w in workers) {
+      await w.close();
+    }
   });
 }

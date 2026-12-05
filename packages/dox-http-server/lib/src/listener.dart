@@ -1,0 +1,120 @@
+import 'dart:ffi';
+import 'dart:io';
+
+import 'package:dox_http_server/src/libc.dart' as c;
+
+/// Windows: one listening socket for all servers of the process on one
+/// address and port. Windows has no `SO_REUSEPORT`, but a SOCKET is valid
+/// in every thread of the process, so each isolate (also in other isolate
+/// groups) puts the same socket in its own WSAPoll list and calls
+/// `accept`; the ones that lose the race get WSAEWOULDBLOCK.
+///
+/// `WSAEventSelect` keeps one event per socket (a second call replaces
+/// the first), so the socket sets one named auto-reset accept event that
+/// every server's waker waits on: one idle server wakes per new client.
+/// A server that takes no clients (maxConnections, closed) passes a wake
+/// on ([giveBack]).
+///
+/// The socket, a count of its servers and the port live in a named file
+/// mapping; a named mutex makes exactly one server create the socket. The
+/// last server to close closes it.
+final class SharedListener {
+  SharedListener._(this.fd, this.port, this._key, this._view, this.event);
+
+  /// the listening socket
+  final int fd;
+
+  /// the bound port
+  final int port;
+
+  final String _key;
+
+  /// socket 0, servers 8, port 16 (64-bit each)
+  Pointer<Int64> _view;
+
+  /// this server's handle to the accept event
+  final int event;
+
+  /// a new handle to the accept event, for the waker (it closes it)
+  int wakerEvent() => c.namedEvent('${_key}_accept');
+
+  /// more than one server takes clients from the socket now (read without
+  /// the lock: a stale count only moves one accept)
+  bool get shared => _view != nullptr && _view[1] > 1;
+
+  static String _lockName() => 'Local\\DOX_LISTEN_LOCK_$pid';
+
+  /// The socket of [ip] (null: all interfaces) and [port] in this
+  /// process, made by [create] when no server has it.
+  static SharedListener open(
+    InternetAddress? ip,
+    int port,
+    int backlog,
+    ({int fd, int port}) Function(InternetAddress?, int, int) create,
+  ) {
+    // the session namespace: the pid keeps other processes out
+    String key = 'Local\\DOX_LISTEN_${pid}_${ip?.address ?? '*'}_$port';
+    int mutex = c.lock(_lockName());
+    Pointer<Int64> view = nullptr;
+    int event = 0;
+    try {
+      view = c.sharedMemory('${key}_map', 24);
+      if (view == nullptr) {
+        throw SocketException('dox_http_server: no shared memory for $key');
+      }
+      event = c.namedEvent('${key}_accept');
+      if (event == 0) {
+        throw SocketException('dox_http_server: no accept event for $key');
+      }
+      if (view[1] == 0) {
+        ({int fd, int port}) made = create(ip, port, backlog);
+        // FD_ACCEPT sets the shared event, never a server's own one
+        if (c.wsaEventSelect(made.fd, event, 8) != 0) {
+          int err = c.errno();
+          c.closeSocket(made.fd);
+          throw SocketException(
+            'dox_http_server: WSAEventSelect failed',
+            osError: OSError('', err),
+            port: port,
+          );
+        }
+        view[0] = made.fd;
+        view[2] = made.port;
+      }
+      view[1] = view[1] + 1;
+      return SharedListener._(view[0], view[2], key, view, event);
+    } catch (_) {
+      if (view != nullptr) c.unmap(view);
+      if (event != 0) c.close(event);
+      rethrow;
+    } finally {
+      c.unlock(mutex);
+    }
+  }
+
+  /// This server stops taking clients: the last one closes the socket.
+  void release() {
+    if (_view == nullptr) return;
+    int mutex = c.lock(_lockName());
+    try {
+      int left = _view[1] - 1;
+      _view[1] = left;
+      if (left <= 0) {
+        c.closeSocket(fd);
+        _view[0] = 0;
+        _view[2] = 0;
+      }
+    } finally {
+      c.unlock(mutex);
+    }
+    c.unmap(_view);
+    _view = nullptr;
+  }
+
+  /// A wake that this server may have taken goes to another server, then
+  /// the event handle closes (after the waker stopped).
+  void giveBack({bool close = false}) {
+    c.setWinEvent(event);
+    if (close) c.close(event);
+  }
+}

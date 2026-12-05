@@ -21,17 +21,36 @@ import 'package:ffi/ffi.dart';
 ///
 /// A blocked FFI call does not hold a VM mutator slot (checked: 12 helpers
 /// blocked in native, 4 more isolates still ran at full speed).
+///
+/// Windows: with a [listen] event (a shared listener, see
+/// `SharedListener`) the armed helper also waits on it while the server
+/// takes clients ([accepting]), and a wake from it calls [onListen].
 class Waker {
-  Waker(this._inner, void Function() onWake) {
+  Waker(
+    this._inner,
+    void Function() onWake, {
+    int listen = 0,
+    void Function()? onListen,
+  }) {
     if (c.isWindows) {
-      _port = RawReceivePort((Object? _) => onWake(), 'dox_http_server');
+      _onWake = onWake;
+      _onListen = onListen ?? onWake;
+      _port = RawReceivePort(_onWindows, 'dox_http_server');
       // the server's event is set by every socket; arm and stop are two
       // more events
       _arm = c.createEvent(nullptr, 0, 0, nullptr);
       _stopEvent = c.createEvent(nullptr, 1, 0, nullptr);
+      if (listen != 0) _accepting = calloc<Int32>()..value = 1;
       Isolate.spawn(
         _waitWindows,
-        _Args(_inner, _stopEvent, _port.sendPort, arm: _arm),
+        _Args(
+          _inner,
+          _stopEvent,
+          _port.sendPort,
+          arm: _arm,
+          listen: listen,
+          accepting: _accepting.address,
+        ),
         debugName: 'dox_http_server waker',
       ).ignore();
       return;
@@ -42,6 +61,29 @@ class Waker {
   final int _inner;
   int _arm = 0;
   int _stopEvent = 0;
+  late final void Function() _onWake;
+  late final void Function() _onListen;
+
+  /// Windows, shared listener: 1 while the server takes clients (the
+  /// helper frees it)
+  Pointer<Int32> _accepting = nullptr;
+
+  /// Windows, shared listener: the server takes new clients, or not (full,
+  /// closing). A server that takes none must not take the wakes for them.
+  set accepting(bool value) {
+    if (_stopped || _accepting == nullptr) return;
+    // the helper reads it on its next arm (the server arms when idle)
+    _accepting.value = value ? 1 : 0;
+  }
+
+  void _onWindows(Object? listen) {
+    if (listen == true) {
+      _onListen();
+    } else {
+      _onWake();
+    }
+  }
+
   late final RawReceivePort _port;
   late final _SharedWaker _shared;
   bool _stopped = false;
@@ -102,18 +144,32 @@ class Waker {
   }
 
   /// Windows: wait for an arm, then for the server's event (any socket
-  /// event since its last poll), post one message, and again.
+  /// event since its last poll), post one message, and again. With a
+  /// shared listener, armed, also the accept event (while the server
+  /// takes clients) and a new arm (the flag changed).
   static void _waitWindows(_Args args) {
-    Pointer<IntPtr> h = calloc<IntPtr>(2);
+    Pointer<IntPtr> h = calloc<IntPtr>(4);
+    Pointer<Int32> accepting = Pointer<Int32>.fromAddress(args.accepting);
     try {
       int armed = 0; // 0: wait for an arm, 1: wait for the server's event
       while (true) {
+        int n = 2;
         h[0] = armed == 0 ? args.arm : args.outer;
         h[1] = args.stop;
+        if (armed == 1 && args.listen != 0) {
+          h[n++] = args.arm;
+          if (accepting.value != 0) h[n++] = args.listen;
+        }
         // ponytail: 1 s timeout, so the VM can end this isolate at exit
-        int r = c.waitForObjects(2, h, 0, 1000);
+        int r = c.waitForObjects(n, h, 0, 1000);
         if (r == 1) return; // stop
-        if (r != 0) continue; // timeout
+        if (r == 3 && n == 4) {
+          // a new client: the auto-reset event woke only this helper
+          armed = 0;
+          args.port.send(true);
+          continue;
+        }
+        if (r != 0) continue; // timeout, or a new arm while armed
         if (armed == 0) {
           armed = 1;
         } else {
@@ -126,6 +182,10 @@ class Waker {
       c.close(args.arm);
       c.close(args.stop);
       c.close(args.outer); // the server's event (Poller.close leaves it)
+      if (args.listen != 0) {
+        c.close(args.listen);
+        calloc.free(accepting);
+      }
     }
   }
 }
@@ -178,11 +238,23 @@ class _SharedWaker {
 }
 
 class _Args {
-  _Args(this.outer, this.stop, this.port, {this.arm = 0});
+  _Args(
+    this.outer,
+    this.stop,
+    this.port, {
+    this.arm = 0,
+    this.listen = 0,
+    this.accepting = 0,
+  });
   final int outer;
   final int stop;
   final SendPort port;
 
   /// Windows: the arm event
   final int arm;
+
+  /// Windows, shared listener: the accept event (the helper's own handle)
+  /// and the address of the accepting flag; else 0
+  final int listen;
+  final int accepting;
 }

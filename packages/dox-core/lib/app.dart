@@ -231,9 +231,12 @@ class Dox {
       );
     }
 
-    /// Windows has no SO_REUSEPORT: one isolate owns the listener (both
-    /// servers).
-    if (Platform.isWindows && isolatesToSpawn > 1) {
+    /// Windows has no SO_REUSEPORT: with the native server one isolate
+    /// owns the listener. The Dart server shares one listener between the
+    /// isolates of the process.
+    if (Platform.isWindows &&
+        isolatesToSpawn > 1 &&
+        DoxServer.backendFor(config) == ServerBackend.native) {
       Logger.info('Windows: the server runs on one isolate', null, 'server');
       isolatesToSpawn = 1;
     }
