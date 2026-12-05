@@ -9,6 +9,7 @@ import 'package:ffi/ffi.dart' show malloc;
 import 'package:dox_http_server/src/connection.dart';
 import 'package:dox_http_server/src/headers.dart';
 import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_http_server/src/listener.dart';
 import 'package:dox_http_server/src/poller.dart';
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/tls.dart';
@@ -38,8 +39,17 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     required Duration bodyTimeout,
     required this._idleTimeout,
     required this.maxConnections,
-  }) : bodyMs = bodyTimeout.inMilliseconds {
-    _waker = Waker(_poller.fd, _wake);
+    SharedListener? listener,
+  }) : bodyMs = bodyTimeout.inMilliseconds,
+       _listener = listener {
+    _waker = listener == null
+        ? Waker(_poller.fd, _wake)
+        : Waker(
+            _poller.fd,
+            _wake,
+            listen: listener.wakerEvent(),
+            onListen: _wakeListen,
+          );
   }
 
   /// Opens [port] with SO_REUSEPORT, so each isolate can bind its own
@@ -60,7 +70,11 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// Linux, macOS and Windows: other systems throw an [UnsupportedError].
   /// On macOS the isolates of one port do not share the clients (BSD
   /// `SO_REUSEPORT` gives them all to one socket): fine for development.
-  /// Windows has no `SO_REUSEPORT`, so only one server can bind a port.
+  /// Windows has no `SO_REUSEPORT`. The servers of one process on a port
+  /// use one listening socket, and each new client goes to one of them.
+  /// These servers must all use [tls], or all not use it. If not, the
+  /// bind gives a [SocketException]. The port stays bound until the last
+  /// of these servers closes.
   /// Windows on arm64 has no ready-built TLS library (see [DoxTlsOptions]).
   static Future<DoxHttpServer> bind(
     int port, {
@@ -123,12 +137,71 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       context?.free();
       rethrow;
     }
+    // Windows: the servers of the process on one port share one socket
+    SharedListener? listener;
+    ({int fd, int port}) open;
+    try {
+      if (c.isWindows && port != 0) {
+        listener = SharedListener.open(
+          ip,
+          port,
+          backlog,
+          tls != null,
+          _openSocket,
+        );
+        open = (fd: listener.fd, port: listener.port);
+      } else {
+        open = _openSocket(ip, port, backlog);
+      }
+    } catch (_) {
+      context?.free();
+      rethrow;
+    }
+    int fd = open.fd;
+    Poller poller;
+    try {
+      poller = Poller();
+    } catch (_) {
+      if (listener != null) {
+        listener.release();
+        listener.giveBack(close: true);
+      } else {
+        c.closeSocket(fd);
+      }
+      context?.free();
+      rethrow;
+    }
+    DoxHttpServer server = DoxHttpServer._(
+      fd,
+      poller,
+      open.port,
+      ip ?? InternetAddress.anyIPv6,
+      maxBodySize: maxBodySize,
+      maxMultipartSize: maxMultipartSize ?? maxBodySize,
+      bodyTimeout: bodyTimeout,
+      idleTimeout: idleTimeout,
+      maxConnections: maxConnections,
+      listener: listener,
+    );
+    server.tls = tls;
+    server._tls = context;
+    server._slot = slot;
+    server._seen = pem;
+    server._h2Flag = flag;
+    server._poller.set(fd, c.epollIn, add: true, select: listener == null);
+    server._waker.arm();
+    return server;
+  }
+
+  /// A listening socket on [port] of [ip]: its fd and port.
+  static ({int fd, int port}) _openSocket(
+    InternetAddress? ip,
+    int port,
+    int backlog,
+  ) {
     bool v4 = ip != null && ip.type == InternetAddressType.IPv4;
     int fd = c.socket(v4 ? c.afInet : c.afInet6);
-    if (fd < 0) {
-      context?.free();
-      throw _error('socket', ip, port);
-    }
+    if (fd < 0) throw _error('socket', ip, port);
     Uint8List one = Uint8List(4)..[0] = 1;
     Uint8List addr = Uint8List(28);
     ByteData d = ByteData.sublistView(addr);
@@ -161,36 +234,9 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       _check(c.getsockname(fd, addr, len));
     } catch (_) {
       c.closeSocket(fd);
-      context?.free();
       rethrow;
     }
-    Poller poller;
-    try {
-      poller = Poller();
-    } catch (_) {
-      c.closeSocket(fd);
-      context?.free();
-      rethrow;
-    }
-    DoxHttpServer server = DoxHttpServer._(
-      fd,
-      poller,
-      d.getUint16(2),
-      ip ?? InternetAddress.anyIPv6,
-      maxBodySize: maxBodySize,
-      maxMultipartSize: maxMultipartSize ?? maxBodySize,
-      bodyTimeout: bodyTimeout,
-      idleTimeout: idleTimeout,
-      maxConnections: maxConnections,
-    );
-    server.tls = tls;
-    server._tls = context;
-    server._slot = slot;
-    server._seen = pem;
-    server._h2Flag = flag;
-    server._poller.set(fd, c.epollIn, add: true);
-    server._waker.arm();
-    return server;
+    return (fd: fd, port: d.getUint16(2));
   }
 
   static void _check(int rc) {
@@ -220,6 +266,9 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
   int _listenFd;
   final Poller _poller;
   late final Waker _waker;
+
+  /// Windows with a port: the listening socket of the process for it
+  final SharedListener? _listener;
 
   final int maxBodySize;
   final int maxMultipartSize;
@@ -641,6 +690,19 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     if (!_tickPending) _tick();
   }
 
+  /// the waker, Windows shared listener: a new client. A server that takes
+  /// none passes the wake on to another server.
+  void _wakeListen() {
+    if (_accepting && !closing) {
+      _wake();
+    } else {
+      _listener?.giveBack();
+      // the helper waits for an arm now: without one, the connections of
+      // this server (a full one, or one that drains) get no wakes
+      _waker.arm();
+    }
+  }
+
   /// One tick: the ready sockets, without waiting. When the batch was
   /// full there may be more: the next tick runs after the event loop had
   /// a turn (timers, ports). Else the waker is armed again.
@@ -750,6 +812,13 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
         // new clients wait in the listen queue of the kernel
         _accepting = false;
         _poller.set(_listenFd, 0);
+        if (_listener != null) {
+          _waker.accepting = false;
+          // this tick may run on an accept wake: pass it on, else the
+          // other servers sleep while clients wait (FD_ACCEPT comes again
+          // only after an accept)
+          _listener.giveBack();
+        }
         return;
       }
       _peerLen[0] = 128;
@@ -761,6 +830,7 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
           // and the loop spins. ponytail: fixed 100 ms pause.
           _accepting = false;
           _poller.set(_listenFd, 0);
+          if (_listener != null) _waker.accepting = false;
           Timer(const Duration(milliseconds: 100), _resumeAccept);
         }
         return; // EAGAIN, or a client that left (ECONNABORTED)
@@ -774,7 +844,7 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       if (context != null) {
         conn.ssl = context.accept();
         if (conn.ssl == nullptr) {
-          c.close(fd);
+          c.closeSocket(fd);
           continue;
         }
         conn.shaking = true;
@@ -787,6 +857,10 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       // 100 requests each in one tick: 18000 live at once, all promoted).
       // A socket not read stays ready: the next tick reads it.
       if (_dispatched < _tickBudget) _serve(conn, c.epollIn);
+      // Windows, shared listener: one client per tick, so the accept event
+      // (set again by this accept while more wait) wakes an idle server
+      // for the next ones. ponytail: one WSAPoll per accept under a burst.
+      if (_listener != null && _listener.shared) return;
     }
   }
 
@@ -823,6 +897,11 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     if (max != null && _conns.length >= max) return;
     _accepting = true;
     _poller.set(_listenFd, c.epollIn);
+    if (_listener != null) {
+      _waker.accepting = true;
+      // no wake comes for the clients that already wait: poll for them
+      _scheduleTick();
+    }
   }
 
   /// For a connection: it closed.
@@ -932,7 +1011,15 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     if (!closing) {
       closing = true;
       _poller.remove(_listenFd);
-      c.closeSocket(_listenFd);
+      SharedListener? listener = _listener;
+      if (listener == null) {
+        c.closeSocket(_listenFd);
+      } else {
+        _waker.accepting = false;
+        listener.release();
+        // a tick that took an accept wake finds no listener now
+        listener.giveBack();
+      }
       _listenFd = -1;
       _accepting = false;
       _drained = Completer<void>();
@@ -957,6 +1044,8 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     _sweeper?.cancel();
     _sweeper = null;
     _waker.stop();
+    // a wake the stopped waker took goes to another server
+    _listener?.giveBack(close: true);
     _poller.close();
     _tls?.free();
     _tls = null;

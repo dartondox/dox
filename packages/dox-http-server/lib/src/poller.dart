@@ -33,9 +33,11 @@ final class Poller {
   final Uint8List _change = Uint8List(2 * _kevSize);
   late final ByteData _ch = ByteData.sublistView(_change);
 
-  /// [file] wants [events] (0: none). [add] the first time.
-  void set(int file, int events, {bool add = false}) {
-    if (c.isWindows) return _winSet(file, events, add);
+  /// [file] wants [events] (0: none). [add] the first time. Windows: with
+  /// [select] off the socket's events do not set this poller's event (a
+  /// shared listener sets its own).
+  void set(int file, int events, {bool add = false, bool select = true}) {
+    if (c.isWindows) return _winSet(file, events, select);
     if (!c.isMac) {
       c.setEvent(_change, events, file);
       c.epollCtl(
@@ -197,7 +199,7 @@ final class Poller {
   static const int _pollHup = 0x2;
   static const int _pollNval = 0x4;
 
-  void _winSet(int file, int events, bool add) {
+  void _winSet(int file, int events, bool select) {
     int? i = _slot[file];
     if (i == null) {
       if (_count == _cap) {
@@ -213,7 +215,7 @@ final class Poller {
       i = _slot[file] = _count++;
       (_fds + i * 16).cast<IntPtr>().value = file;
       // any read, write, accept or close sets the event of the waker
-      c.wsaEventSelect(file, fd, 1 | 2 | 8 | 32);
+      if (select) c.wsaEventSelect(file, fd, 1 | 2 | 8 | 32);
     }
     int want =
         (events & c.epollIn != 0 ? _pollRdNorm : 0) |

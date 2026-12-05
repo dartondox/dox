@@ -258,7 +258,9 @@ int accept(int fd, Uint8List address, Uint32List len) {
   if (isWindows) {
     // non-blocking like the listen socket it came from
     int client = _wsAccept(fd, address.address, len.address);
-    return client == _invalidSocket ? -1 : client;
+    if (client != _invalidSocket) return client;
+    _wsFailed(fd);
+    return -1;
   }
   if (!isMac) {
     return _accept4(
@@ -315,10 +317,53 @@ external Pointer<Int32> _errorMac();
 
 /// errno of the last failed call. Read it right after the call: leaf calls
 /// do not leave Dart, so nothing in between sets it. (Not cached: errno is
-/// per thread, and an isolate may move to another thread.)
-int errno() => isWindows
-    ? _wsaGetLastError()
-    : (isMac ? _errorMac() : _errnoLocation()).value;
+/// per thread, and an isolate may move to another thread.) Windows: the
+/// error of a failed [recv], [send], [sendNative] or [accept] was read and
+/// checked by that call (see [_wsFailed]); else WSAGetLastError.
+int errno() {
+  if (!isWindows) return (isMac ? _errorMac() : _errnoLocation()).value;
+  int saved = _wsSaved;
+  if (saved < 0) return _wsaGetLastError();
+  _wsSaved = -1;
+  return saved;
+}
+
+/// Windows: the checked error of the last failed socket call, -1 for none
+int _wsSaved = -1;
+
+/// WSAPOLLFD for [_wsFailed]
+final Uint8List _probe = Uint8List(16);
+
+/// Windows: a socket call on [fd] failed: keeps its error for [errno].
+///
+/// The thread's last error is not kept by the VM: VM code that runs
+/// between the call and the read (a safepoint, a symbol lookup, a thread
+/// local read: TlsGetValue sets the last error to 0) can change it. A
+/// misread error made the server close clients that had only not sent yet
+/// (WSAEWOULDBLOCK read as 0 or 127). So a value that is no Winsock code
+/// is believed only when the socket shows an error: WSAPoll reports an
+/// error or a hangup. Else it is "would block".
+void _wsFailed(int fd) {
+  int err = _wsaGetLastError();
+  // a Winsock code (10000 to 11999) is believed, also a real WSAEMFILE
+  // (the server pauses accepts): only a code no socket call gives (0, 127
+  // from a symbol lookup) is checked
+  if (err < 10000 || err > 11999) {
+    ByteData p = ByteData.sublistView(_probe);
+    p.setInt64(0, fd, Endian.host);
+    p.setInt16(8, 0x100, Endian.host); // POLLRDNORM
+    p.setInt16(10, 0, Endian.host);
+    int n = wsaPoll(_probe.address, 1, 0);
+    int revents = p.getInt16(10, Endian.host);
+    // POLLERR, POLLHUP, POLLNVAL
+    if (n >= 0 && revents & (0x1 | 0x2 | 0x4) == 0) {
+      err = eAgain;
+    } else {
+      err = 10054; // WSAECONNRESET: the real code is lost
+    }
+  }
+  _wsSaved = err;
+}
 
 @Native<Int32 Function(Pointer<Uint8>, Pointer<Uint8>, Int32)>(symbol: 'setenv')
 external int setenv(Pointer<Uint8> name, Pointer<Uint8> value, int overwrite);
@@ -329,20 +374,81 @@ external Pointer<Uint8> getenv(Pointer<Uint8> name);
 /// Windows: one word of memory that every isolate of the process that
 /// asks with [name] shares, 0 at first; nullptr when it fails. A named
 /// file mapping: Windows makes it once, also when two isolates ask at the
-/// same time (the CRT has no setenv). The view is never unmapped, so the
-/// mapping lives until the process ends.
+/// same time (the CRT has no setenv). Its handle stays open, so the name
+/// lives until the process ends (one handle per name and isolate).
 Pointer<IntPtr> sharedWord(String name) {
-  Uint16List wide = Uint16List(name.length + 1)
-    ..setRange(0, name.length, name.codeUnits);
-  // INVALID_HANDLE_VALUE: memory, no file; PAGE_READWRITE; 8 bytes
-  int h = _createFileMapping(-1, nullptr, 4, 0, 8, wide.address);
-  if (h == 0) return nullptr;
-  Pointer<IntPtr> word = _mapView(h, 2, 0, 0, 8).cast(); // FILE_MAP_WRITE
-  _closeHandle(h); // the view holds the mapping
-  return word;
+  Pointer<IntPtr>? known = _words[name];
+  if (known != null) return known;
+  ({Pointer<Int64> view, int handle})? shared = sharedMemory(name, 8);
+  if (shared == null) return nullptr;
+  return _words[name] = shared.view.cast();
 }
 
+final Map<String, Pointer<IntPtr>> _words = <String, Pointer<IntPtr>>{};
+
+/// Windows: [bytes] of memory, 0 at first, that every isolate of the
+/// process that asks with [name] shares; null when it fails. A view keeps
+/// the memory, but only an open handle keeps the name: a mapping with no
+/// open handle is not found by name (the next call makes a new one). Keep
+/// the handle while others must find it, and give both to [unmap].
+({Pointer<Int64> view, int handle})? sharedMemory(String name, int bytes) {
+  Uint16List wide = _wide(name);
+  // INVALID_HANDLE_VALUE: memory, no file; PAGE_READWRITE
+  int h = _createFileMapping(-1, nullptr, 4, 0, bytes, wide.address);
+  if (h == 0) return null;
+  // FILE_MAP_WRITE
+  Pointer<Int64> view = _mapView(h, 2, 0, 0, bytes).cast();
+  if (view == nullptr) {
+    _closeHandle(h);
+    return null;
+  }
+  return (view: view, handle: h);
+}
+
+/// Windows: unmaps a view of [sharedMemory] and closes its handle
+void unmap(Pointer<Int64> view, int handle) {
+  _unmapView(view.cast());
+  _closeHandle(handle);
+}
+
+Uint16List _wide(String name) =>
+    Uint16List(name.length + 1)..setRange(0, name.length, name.codeUnits);
+
+/// Windows: the named mutex [name] of the session, locked (one per call:
+/// give it to [unlock]). Holds the thread: lock and unlock with no await
+/// in between.
+int lock(String name) {
+  int h = _createMutex(nullptr, 0, _wide(name).address);
+  if (h == 0) throw StateError('dox_http_server: no mutex $name');
+  // not a leaf call: a leaf wait would hold up the GC of the isolate group
+  // WAIT_OBJECT_0, or WAIT_ABANDONED (an isolate died holding it)
+  int r = _waitForObject(h, 0xffffffff);
+  if (r != 0 && r != 0x80) {
+    _closeHandle(h);
+    throw StateError('dox_http_server: mutex $name failed ($r)');
+  }
+  return h;
+}
+
+void unlock(int mutex) {
+  _releaseMutex(mutex);
+  _closeHandle(mutex);
+}
+
+/// Windows: a handle to the auto-reset event [name] of the session (made
+/// on the first call), or 0
+int namedEvent(String name) =>
+    _createEventNamed(nullptr, 0, 0, _wide(name).address);
+
 // ---- the calls of the server, for each OS ----
+
+/// Windows: WSAStartup and the warm-up of the error calls, once per
+/// isolate. A server that joins a shared listener makes no socket, and
+/// its first WSAGetLastError read 127 (the symbol lookup) instead of
+/// WSAEWOULDBLOCK: it closed the client.
+void startup() {
+  if (isWindows) _wsStartup();
+}
 
 /// a new TCP socket, non-blocking: its fd (a SOCKET on Windows), or -1
 int socket(int family) {
@@ -374,17 +480,28 @@ int getsockname(int fd, Uint8List address, Uint32List len) => isWindows
     : _getsockname(fd, address.address, len.address);
 
 /// bytes read into buf[0, n) (0: end of stream), or -1 and [errno]
-int recv(int fd, Uint8List buf, int n) =>
-    isWindows ? _wsRecv(fd, buf.address, n, 0) : _recv(fd, buf.address, n, 0);
+int recv(int fd, Uint8List buf, int n) {
+  if (!isWindows) return _recv(fd, buf.address, n, 0);
+  int got = _wsRecv(fd, buf.address, n, 0);
+  if (got < 0) _wsFailed(fd);
+  return got;
+}
 
 /// bytes of [data] sent, or -1 and [errno]
-int send(int fd, Uint8List data) => isWindows
-    ? _wsSend(fd, data.address, data.length, 0)
-    : _send(fd, data.address, data.length, msgNoSignal);
+int send(int fd, Uint8List data) {
+  if (!isWindows) return _send(fd, data.address, data.length, msgNoSignal);
+  int sent = _wsSend(fd, data.address, data.length, 0);
+  if (sent < 0) _wsFailed(fd);
+  return sent;
+}
 
 /// [send] of native memory
-int sendNative(int fd, Pointer<Uint8> data, int n) =>
-    isWindows ? _wsSend(fd, data, n, 0) : _send(fd, data, n, msgNoSignal);
+int sendNative(int fd, Pointer<Uint8> data, int n) {
+  if (!isWindows) return _send(fd, data, n, msgNoSignal);
+  int sent = _wsSend(fd, data, n, 0);
+  if (sent < 0) _wsFailed(fd);
+  return sent;
+}
 
 /// closes a socket (closesocket on Windows)
 int closeSocket(int fd) => isWindows ? _wsClose(fd) : _close(fd);
@@ -510,15 +627,33 @@ void _wsStartup() {
   _warmLastError();
 }
 
-/// The VM looks up a native symbol on its first call, and a failed lookup
-/// sets the last error (127, ERROR_PROC_NOT_FOUND). So GetLastError and
-/// WSAGetLastError are called once before they must read a real error.
+/// The VM looks up a native symbol of an `@Native` call when the code that
+/// calls it first runs: once per compiled copy of the call, so again in
+/// code that the JIT optimizes or inlines later. A lookup can set the last
+/// error (127, ERROR_PROC_NOT_FOUND). Between a recv that failed with
+/// WSAEWOULDBLOCK and the read of its error, a new copy of the error call
+/// read 127, and the server closed a client that had sent nothing yet. So
+/// the two error calls are function pointers, looked up here once per
+/// isolate (before any call whose error they read): a call through them
+/// never looks anything up.
 void _warmLastError() {
   if (_warm) return;
   _warm = true;
   _getLastError();
   _wsaGetLastError();
 }
+
+final int Function() _getLastError = DynamicLibrary.open('kernel32.dll')
+    .lookupFunction<Uint32 Function(), int Function()>(
+      'GetLastError',
+      isLeaf: true,
+    );
+
+final int Function() _wsaGetLastError = DynamicLibrary.open('ws2_32.dll')
+    .lookupFunction<Int32 Function(), int Function()>(
+      'WSAGetLastError',
+      isLeaf: true,
+    );
 
 bool _warm = false;
 
@@ -532,9 +667,6 @@ void _wsNonBlocking(int fd) {
   isLeaf: true,
 )
 external int _wsaStartup(int version, Pointer<Uint8> data);
-
-@Native<Int32 Function()>(symbol: 'WSAGetLastError', isLeaf: true)
-external int _wsaGetLastError();
 
 @Native<IntPtr Function(Int32, Int32, Int32)>(symbol: 'socket', isLeaf: true)
 external int _wsSocket(int family, int type, int protocol);
@@ -636,11 +768,38 @@ external int resetWinEvent(int event);
 )
 external int waitForObjects(int n, Pointer<IntPtr> handles, int all, int ms);
 
+@Native<IntPtr Function(Pointer<Void>, Int32, Int32, Pointer<Uint16>)>(
+  symbol: 'CreateEventW',
+  isLeaf: true,
+)
+external int _createEventNamed(
+  Pointer<Void> attributes,
+  int manualReset,
+  int initialState,
+  Pointer<Uint16> name,
+);
+
+@Native<IntPtr Function(Pointer<Void>, Int32, Pointer<Uint16>)>(
+  symbol: 'CreateMutexW',
+  isLeaf: true,
+)
+external int _createMutex(
+  Pointer<Void> attributes,
+  int owner,
+  Pointer<Uint16> name,
+);
+
+@Native<Uint32 Function(IntPtr, Uint32)>(symbol: 'WaitForSingleObject')
+external int _waitForObject(int handle, int ms);
+
+@Native<Int32 Function(IntPtr)>(symbol: 'ReleaseMutex', isLeaf: true)
+external int _releaseMutex(int mutex);
+
+@Native<Int32 Function(Pointer<Void>)>(symbol: 'UnmapViewOfFile', isLeaf: true)
+external int _unmapView(Pointer<Void> view);
+
 @Native<Int32 Function(IntPtr)>(symbol: 'CloseHandle', isLeaf: true)
 external int _closeHandle(int handle);
-
-@Native<Uint32 Function()>(symbol: 'GetLastError', isLeaf: true)
-external int _getLastError();
 
 @Native<
   IntPtr Function(
