@@ -80,13 +80,13 @@ void main() {
       AppConfig(
         appKey: testAppKey,
         tlsHandshakesPerTick: 0,
-        serverBackend: ServerBackend.dart,
+        serverBackend: ServerBackend.dox,
         responseHandler: ResponseHandler(),
         routers: <Router>[ApiRouter()],
       ),
     );
     // DOX_SERVER=native wins over the config, and native ignores it
-    if (DoxServer.backendFor(Dox().config) != ServerBackend.dart) return;
+    if (DoxServer.backendFor(Dox().config) != ServerBackend.dox) return;
     int port = await freePort();
     await expectLater(
       Dox().server.listen(port, address: '127.0.0.1'),
@@ -100,7 +100,7 @@ void main() {
       AppConfig(
         appKey: testAppKey,
         tlsHandshakesPerTick: 3,
-        serverBackend: ServerBackend.dart,
+        serverBackend: ServerBackend.dox,
         responseHandler: ResponseHandler(),
         routers: <Router>[ApiRouter()],
       ),

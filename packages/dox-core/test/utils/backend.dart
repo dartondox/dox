@@ -6,6 +6,6 @@ import 'package:test/test.dart';
 
 /// the server type of the backend [config] gets (`DOX_SERVER` wins)
 Matcher isBackendServer(AppConfig config) =>
-    DoxServer.backendFor(config) == ServerBackend.dart
+    DoxServer.backendFor(config) == ServerBackend.dox
     ? isA<DoxHttpServer>()
     : isA<NativeHttpServer>();

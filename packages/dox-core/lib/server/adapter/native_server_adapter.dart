@@ -1,0 +1,174 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/http/open_file.dart';
+import 'package:dox_core/server/adapter/server_adapter.dart';
+import 'package:dox_http_native/dox_http_native.dart';
+
+/// [ServerAdapter] of dox_http_native: Rust owns the sockets
+class NativeServerAdapter extends ServerAdapter {
+  const NativeServerAdapter();
+
+  @override
+  void ensureAvailable() => NativeHttpServer.ensureAvailable();
+
+  @override
+  bool get needsReusePort => true;
+
+  @override
+  void checkTls(TlsOptions tls) => tls.check();
+
+  @override
+  Future<HttpServer> bind(
+    int port,
+    Object? address,
+    bool http2,
+    TlsOptions? tls,
+    AppConfig config,
+  ) async {
+    /// Rust stops a multipart form over maxMultipartSize and any other
+    /// body over maxBodySize. Dart checks the limits again.
+    NativeHttpServer server = await NativeHttpServer.bind(
+      port,
+      address: address,
+      maxBodySize: config.maxBodySize,
+      maxMultipartSize: config.maxMultipartSize,
+      bodyTimeout: config.bodyTimeout,
+      idleTimeout: config.idleTimeout,
+      maxConnections: config.maxConnections,
+      http2: http2,
+      maxConcurrentStreams: config.maxConcurrentStreams,
+      tls: tls,
+      streamBodies: true,
+    );
+    server.autoCompress = config.compress;
+    server.compressLevel = config.compressLevel;
+    NativeFile.threads = config.fileThreads;
+
+    /// `X-XSS-Protection: 1; mode=block` (the default of dart:io) turns
+    /// on an old browser filter that can make holes. OWASP says send 0.
+    server.defaultResponseHeaders.set('X-XSS-Protection', '0');
+    return server;
+  }
+
+  @override
+  (String, String)? tlsFiles(HttpServer server) {
+    if (server is! NativeHttpServer) return null;
+    TlsOptions? tls = server.tls;
+    return tls == null ? null : (tls.certificatePath, tls.keyPath);
+  }
+
+  @override
+  bool isTls(HttpServer server) =>
+      server is NativeHttpServer && server.tls != null;
+
+  @override
+  Future<void> reloadCertificate(HttpServer server) async {
+    if (server is NativeHttpServer) await server.reloadCertificate();
+  }
+
+  @override
+  String path(HttpRequest req) =>
+      req is NativeRequest ? req.path : req.uri.path;
+
+  @override
+  String? plainQuery(HttpRequest req) =>
+      req is NativeRequest ? req.plainQuery() : null;
+
+  @override
+  String? scheme(HttpRequest req) =>
+      req is NativeRequest ? (req.server.tls == null ? 'http' : 'https') : null;
+
+  @override
+  Uint8List? heldBody(HttpRequest req) {
+    if (req is! NativeRequest) return null;
+    return req.isStreamed ? null : req.body;
+  }
+
+  @override
+  bool fixedHeaders(HttpHeaders headers) => headers is NativeHeaders;
+
+  @override
+  bool isWebSocketUpgrade(HttpRequest req) =>
+      NativeWebSocket.isUpgradeRequest(req);
+
+  @override
+  Future<WebSocket> upgradeWebSocket(
+    HttpRequest req,
+    String? protocol,
+    int maxMessageSize,
+  ) => NativeWebSocket.upgrade(
+    req,
+    protocol: protocol,
+    maxMessageSize: maxMessageSize,
+  );
+
+  @override
+  bool owns(HttpResponse res) => res is NativeResponse;
+
+  @override
+  void takeBody(HttpResponse res) => (res as NativeResponse).takeBody();
+
+  @override
+  bool headSent(HttpResponse res) => res is NativeResponse && res.headSent;
+
+  @override
+  bool answerStarted(HttpResponse res) =>
+      res is! NativeResponse || res.headSent || res.isClosed;
+
+  @override
+  void end(HttpResponse res) {
+    if (res is NativeResponse) {
+      res.end();
+    } else {
+      res.close();
+    }
+  }
+
+  @override
+  FutureOr<OpenFile?> openFile(
+    HttpRequest req,
+    List<String> paths,
+    String folder,
+  ) {
+    FutureOr<NativeFile?> opening = NativeFile.open(
+      paths,
+      folder: folder,
+      request: req is NativeRequest ? req : null,
+    );
+    if (opening is NativeFile?) {
+      return opening == null ? null : _NativeOpenFile(opening);
+    }
+    return opening.then(_wrap);
+  }
+
+  static OpenFile? _wrap(NativeFile? file) =>
+      file == null ? null : _NativeOpenFile(file);
+
+  @override
+  Future<void>? addFile(HttpResponse res, String path, int start, int length) =>
+      res is NativeResponse
+      ? res.addFile(path, start: start, length: length)
+      : null;
+}
+
+/// a file of the Rust file pool
+final class _NativeOpenFile extends OpenFile {
+  _NativeOpenFile(this.file);
+
+  final NativeFile file;
+
+  @override
+  String get path => file.path;
+  @override
+  int get length => file.length;
+  @override
+  DateTime get modified => file.modified;
+  @override
+  void close() => file.close();
+  @override
+  Future<void> send(HttpResponse res, int start, int length) =>
+      (res as NativeResponse).addOpened(file, start: start, length: length);
+}

@@ -1,7 +1,6 @@
 import 'dart:io';
 
-import 'package:dox_http_native/dox_http_native.dart' show NativeRequest;
-import 'package:dox_http_server/dox_http_server.dart' show DoxHttpRequest;
+import 'package:dox_core/server/dox_server.dart';
 
 /// Decides when to believe `X-Forwarded-For` / `X-Forwarded-Proto`.
 ///
@@ -36,11 +35,7 @@ class TrustedProxy {
   /// the port it came on has TLS, else `http`. An app can have plain and
   /// TLS ports together (`AppConfig.ports`), so the port decides.
   static String directSchemeOf(HttpRequest req) {
-    if (req is NativeRequest) return req.server.tls == null ? 'http' : 'https';
-    if (req is DoxHttpRequest) {
-      return req.connection.server.tls == null ? 'http' : 'https';
-    }
-    return directScheme;
+    return DoxServer.adapter.scheme(req) ?? directScheme;
   }
 
   /// the answer of [readClient] per request. the socket call is slow, and

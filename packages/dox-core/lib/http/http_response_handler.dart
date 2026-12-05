@@ -7,8 +7,6 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/open_file.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/json.dart' show giveBackJsonBytes, jsonBytesView;
-import 'package:dox_http_server/dox_http_server.dart' show DoxHttpResponse;
-import 'package:dox_http_native/dox_http_native.dart' show NativeResponse;
 
 dynamic httpResponseHandler(dynamic payload, HttpRequest request) {
   /// Websocket handler will return websocket payload
@@ -223,7 +221,7 @@ void responseDataHandler(dynamic payload, HttpRequest request) {
     // The native response copies the body into the memory of the server
     // when it ends, a few lines down. So the encoder does not make its
     // own copy first.
-    if (res is NativeResponse || res is DoxHttpResponse) {
+    if (DoxServer.adapter.owns(res)) {
       bytes = jsonBytesView(payload);
       view = res;
     } else {
@@ -253,11 +251,7 @@ void responseDataHandler(dynamic payload, HttpRequest request) {
     res.add(bytes);
     endResponse(res);
   } finally {
-    if (view is NativeResponse) {
-      view.takeBody();
-    } else if (view is DoxHttpResponse) {
-      view.takeBody();
-    }
+    DoxServer.adapter.takeBody(view);
     giveBackJsonBytes(bytes);
   }
 }
@@ -277,24 +271,14 @@ void _sendText(String text, HttpResponse res) {
 /// body). Then the status and headers are fixed and the body is running.
 /// Needs a server that tells it: `NativeResponse.headSent` or
 /// `DoxHttpResponse.headSent`.
-bool headSent(HttpResponse res) =>
-    (res is NativeResponse && res.headSent) ||
-    (res is DoxHttpResponse && res.headSent);
+bool headSent(HttpResponse res) => DoxServer.adapter.headSent(res);
 
 /// Sends [res] when nothing waits for it. The native server sends with no
 /// Future: the Future of `close()` would only keep the request alive until
 /// its microtask runs, and under load the heap grows. A `dart:io`
 /// response is closed as before. Errors go to `res.done`, as with an
 /// unused `close()`.
-void endResponse(HttpResponse res) {
-  if (res is NativeResponse) {
-    res.end();
-  } else if (res is DoxHttpResponse) {
-    res.end();
-  } else {
-    res.close();
-  }
-}
+void endResponse(HttpResponse res) => DoxServer.adapter.end(res);
 
 /// requests whose handler sends the answer itself
 final Expando<bool> _owned = Expando<bool>();
@@ -464,25 +448,28 @@ Future<void> _sendFile(
     );
   }
 
-  res.contentLength = end - start + 1;
-  if (opened != null || res is NativeResponse) {
-    /// the server reads the file itself, and only as fast as the client
-    /// takes it: no file byte comes through Dart
-    try {
-      if (opened != null) {
-        await opened.send(res, start, end - start + 1);
-      } else if (res is NativeResponse) {
-        await res.addFile(file.path, start: start, length: end - start + 1);
-      }
-    } on HttpException {
-      /// the client left before the end: nobody gets this answer
-    } on FileSystemException {
-      /// The file went away or got shorter after the checks. The native
-      /// server answered 404, or cut the answer. For a static file this
-      /// is a deploy that replaces files: not reported. For a file of a
-      /// controller it is reported.
-      if (ours) rethrow;
+  int count = end - start + 1;
+  res.contentLength = count;
+
+  /// the server reads the file itself, and only as fast as the client
+  /// takes it: no file byte comes through Dart. null: Dart streams it.
+  try {
+    Future<void>? sending = opened != null
+        ? opened.send(res, start, count)
+        : DoxServer.adapter.addFile(res, file.path, start, count);
+    if (sending != null) {
+      await sending;
+      return;
     }
+  } on HttpException {
+    /// the client left before the end: nobody gets this answer
+    return;
+  } on FileSystemException {
+    /// The file went away or got shorter after the checks. The native
+    /// server answered 404, or cut the answer. For a static file this
+    /// is a deploy that replaces files: not reported. For a file of a
+    /// controller it is reported.
+    if (ours) rethrow;
     return;
   }
   await res.addStream(file.openRead(start, end + 1));
@@ -490,10 +477,7 @@ Future<void> _sendFile(
 
 /// true when the answer of [req] is already started or ended by its
 /// handler: the head is sent or the response is closed
-bool answerStarted(HttpResponse res) {
-  if (res is DoxHttpResponse) return res.headSent || res.isClosed;
-  return res is! NativeResponse || res.headSent || res.isClosed;
-}
+bool answerStarted(HttpResponse res) => DoxServer.adapter.answerStarted(res);
 
 /// the handler took over, but never started the answer (it threw first).
 /// Dox answers for it, so the client does not wait for a timeout.

@@ -220,7 +220,7 @@ class AppConfig {
   /// clients more quickly, but the connected clients wait longer. This
   /// setting has an effect only while many new TLS clients connect at the
   /// same time. The server does not start with a value less than 1.
-  /// [ServerBackend.dart] only: the native server ignores it. Default 8.
+  /// [ServerBackend.dox] only: the native server ignores it. Default 8.
   final int tlsHandshakesPerTick;
 
   /// On SIGTERM or SIGINT the server stops taking new connections, and
@@ -280,7 +280,7 @@ class AppConfig {
   final StrictConfig strict;
 
   /// The HTTP server under Dox. Default [ServerBackend.native]. The env
-  /// `DOX_SERVER=dart` (or `native`) wins over it. [ServerBackend.dart]
+  /// `DOX_SERVER=dox` (or `native`) wins over it. [ServerBackend.dox]
   /// runs on Linux, macOS and Windows. Windows on arm64 has no ready-built
   /// TLS library.
   final ServerBackend serverBackend;

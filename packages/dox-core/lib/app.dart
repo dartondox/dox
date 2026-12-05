@@ -13,13 +13,13 @@ import 'package:dox_core/isolate/group_worker.dart';
 import 'package:dox_core/isolate/isolate_spawner.dart';
 import 'package:dox_core/isolate/snapshot_locator.dart';
 import 'package:dox_core/router/route_data.dart';
+import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/json.dart'
     show forgetJsonWriters, useSdkJsonEncoder;
 import 'package:dox_core/utils/log_buffer.dart';
 import 'package:dox_core/utils/processors.dart';
 import 'package:dox_core/utils/strict_mode.dart';
-import 'package:dox_http_native/dox_http_native.dart';
 
 IocContainer _ioc = IocContainer();
 
@@ -194,11 +194,10 @@ class Dox {
     _totalIsolate ??= Dox().config.totalIsolate;
     int isolatesToSpawn = _totalIsolate!;
 
-    /// stop here, before any isolate starts, when the native server can
-    /// not run. The error says why and how to fix it.
-    if (DoxServer.backendFor(config) == ServerBackend.native) {
-      NativeHttpServer.ensureAvailable();
-    }
+    /// stop here, before any isolate starts, when the server can not run.
+    /// The error says why and how to fix it.
+    ServerAdapter adapter = DoxServer.adapterFor(config);
+    adapter.ensureAvailable();
 
     /// a bad certificate file stops the start here, once. Else every
     /// isolate fails on it and is started again, in a loop.
@@ -234,9 +233,7 @@ class Dox {
     /// Windows has no SO_REUSEPORT: with the native server one isolate
     /// owns the listener. The Dart server shares one listener between the
     /// isolates of the process.
-    if (Platform.isWindows &&
-        isolatesToSpawn > 1 &&
-        DoxServer.backendFor(config) == ServerBackend.native) {
+    if (Platform.isWindows && isolatesToSpawn > 1 && adapter.needsReusePort) {
       Logger.info('Windows: the server runs on one isolate', null, 'server');
       isolatesToSpawn = 1;
     }
@@ -272,7 +269,7 @@ class Dox {
 
     Logger.info(
       'Server started at ${serverUrl(server)}$more with $isolatesToSpawn '
-          'isolate (native)',
+          'isolate (${DoxServer.backendFor(config).name})',
       null,
       'server',
     );

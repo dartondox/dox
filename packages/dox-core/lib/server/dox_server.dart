@@ -5,9 +5,9 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_request_handler.dart';
 import 'package:dox_core/http/request/trusted_proxy.dart';
 import 'package:dox_core/utils/log_buffer.dart';
+import 'package:dox_core/server/adapter/native_server_adapter.dart';
+import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_core/utils/strict_mode.dart';
-import 'package:dox_http_server/dox_http_server.dart';
-import 'package:dox_http_native/dox_http_native.dart';
 
 class DoxServer {
   /// register singleton
@@ -16,8 +16,8 @@ class DoxServer {
   DoxServer._internal();
 
   /// the http server: a `NativeHttpServer` (dox_http_native, Rust owns
-  /// the sockets), or an `DoxHttpServer` (dox_http_server, pure Dart)
-  /// with `ServerBackend.dart`. Both have the `dart:io` `HttpServer` API.
+  /// the sockets), or a `DoxHttpServer` (dox_http_server, pure Dart)
+  /// with `ServerBackend.dox`. Both have the `dart:io` `HttpServer` API.
   late HttpServer httpServer;
 
   /// the server of [listen], null before it and after a close
@@ -27,39 +27,33 @@ class DoxServer {
   /// port and the `additionalPorts`, of each call
   List<HttpServer> _open = <HttpServer>[];
 
-  /// The backend of [config]: the env `DOX_SERVER` (`dart` or `native`)
+  /// The server work of this isolate: the adapter of the backend. [listen]
+  /// sets it, before the first request. Before that (eg. a request object
+  /// in a unit test) it is the native one.
+  static ServerAdapter adapter = const NativeServerAdapter();
+
+  /// The backend of [config]: the env `DOX_SERVER` (`dox` or `native`)
   /// wins over `AppConfig.serverBackend`.
   static ServerBackend backendFor(AppConfig config) {
     String env = Env.get<String>('DOX_SERVER').trim().toLowerCase();
     return switch (env) {
       '' => config.serverBackend,
       'native' => ServerBackend.native,
-      'dart' => ServerBackend.dart,
+      'dox' => ServerBackend.dox,
       _ => throw ArgumentError.value(
         env,
         'DOX_SERVER',
-        'must be native or dart',
+        'must be native or dox',
       ),
     };
   }
 
   /// true when [server] speaks HTTPS
-  static bool isTls(HttpServer server) =>
-      server is NativeHttpServer && server.tls != null ||
-      server is DoxHttpServer && server.tls != null;
+  static bool isTls(HttpServer server) => adapter.isTls(server);
 
-  /// [tls] for the pure Dart server
-  static DoxTlsOptions _dartTls(TlsOptions tls) =>
-      DoxTlsOptions(certificatePath: tls.certificatePath, keyPath: tls.keyPath);
-
-  /// checks the files of [tls] with the library of the backend
-  static void _checkTls(TlsOptions tls) {
-    if (backendFor(Dox().config) == ServerBackend.dart) {
-      _dartTls(tls).check();
-    } else {
-      tls.check();
-    }
-  }
+  /// the adapter of the backend of [config]
+  static ServerAdapter adapterFor(AppConfig config) =>
+      ServerAdapter.of(backendFor(config));
 
   /// set responseHandler
   ResponseHandlerInterface? responseHandler;
@@ -96,6 +90,7 @@ class DoxServer {
   }) async {
     AppConfig config = Dox().config;
     checkPorts(port, additionalPorts, ports);
+    adapter = adapterFor(config);
     HttpServer server = await _bind(port, address, config.http2, config.tls);
     List<HttpServer> more = <HttpServer>[];
     try {
@@ -170,77 +165,7 @@ class DoxServer {
       12,
       'compressLevel',
     );
-    if (backendFor(config) == ServerBackend.dart) {
-      return _bindDart(port, address, http2, tls);
-    }
-
-    /// Rust stops a multipart form over maxMultipartSize and any other
-    /// body over maxBodySize. Dart checks the limits again.
-    NativeHttpServer server = await NativeHttpServer.bind(
-      port,
-      address: address,
-      maxBodySize: config.maxBodySize,
-      maxMultipartSize: config.maxMultipartSize,
-      bodyTimeout: config.bodyTimeout,
-      idleTimeout: config.idleTimeout,
-      maxConnections: config.maxConnections,
-      http2: http2,
-      maxConcurrentStreams: config.maxConcurrentStreams,
-      tls: tls,
-      streamBodies: true,
-    );
-    server.autoCompress = config.compress;
-    server.compressLevel = config.compressLevel;
-    NativeFile.threads = config.fileThreads;
-
-    /// `X-XSS-Protection: 1; mode=block` (the default of dart:io) turns
-    /// on an old browser filter that can make holes. OWASP says send 0.
-    server.defaultResponseHeaders.set('X-XSS-Protection', '0');
-    return server;
-  }
-
-  /// [_bind] with `ServerBackend.dart`: pure Dart, HTTP/1.1 and HTTP/2,
-  /// TLS through BoringSSL
-  Future<HttpServer> _bindDart(
-    int port,
-    Object? address,
-    bool http2,
-    TlsOptions? tls,
-  ) async {
-    AppConfig config = Dox().config;
-    int streams = config.maxConcurrentStreams;
-    if (http2 && (streams < 1 || streams > 0x7fffffff)) {
-      /// before the port opens, like the native server
-      throw ArgumentError.value(
-        streams,
-        'maxConcurrentStreams',
-        'must be 1 to 2^31 - 1',
-      );
-    }
-    if (config.tlsHandshakesPerTick < 1) {
-      throw ArgumentError.value(
-        config.tlsHandshakesPerTick,
-        'tlsHandshakesPerTick',
-        'must be 1 or more',
-      );
-    }
-    DoxHttpServer server = await DoxHttpServer.bind(
-      port,
-      address: address,
-      maxBodySize: config.maxBodySize,
-      maxMultipartSize: config.maxMultipartSize,
-      bodyTimeout: config.bodyTimeout,
-      idleTimeout: config.idleTimeout,
-      maxConnections: config.maxConnections,
-      tls: tls == null ? null : _dartTls(tls),
-    );
-    server.autoCompress = config.compress;
-    server.compressLevel = config.compressLevel;
-    server.http2 = http2;
-    server.maxConcurrentStreams = config.maxConcurrentStreams;
-    server.tlsHandshakesPerTick = config.tlsHandshakesPerTick;
-    server.defaultResponseHeaders.set('X-XSS-Protection', '0');
-    return server;
+    return adapter.bind(port, address, http2, tls, config);
   }
 
   /// handle the requests of [server]
@@ -301,10 +226,11 @@ class DoxServer {
   Future<void> checkCertificate() async {
     AppConfig config = Dox().config;
     TlsOptions? main = config.tls;
-    if (main != null) _checkTls(main);
+    ServerAdapter server = adapterFor(config);
+    if (main != null) server.checkTls(main);
     for (PortConfig port in config.ports) {
       TlsOptions? tls = port.tls;
-      if (tls != null) _checkTls(tls);
+      if (tls != null) server.checkTls(tls);
     }
   }
 
@@ -357,7 +283,7 @@ class DoxServer {
     /// the same files share the certificate
     Map<String, HttpServer> secure = <String, HttpServer>{};
     for (HttpServer s in _open) {
-      (String, String)? files = _files(s);
+      (String, String)? files = adapter.tlsFiles(s);
       if (files == null) continue;
       secure.putIfAbsent('${files.$1}\n${files.$2}', () => s);
     }
@@ -369,26 +295,15 @@ class DoxServer {
     /// new certificate and one with the old
     if (secure.length > 1) {
       for (HttpServer s in secure.values) {
-        (String, String) files = _files(s)!;
-        _checkTls(TlsOptions(certificatePath: files.$1, keyPath: files.$2));
+        (String, String) files = adapter.tlsFiles(s)!;
+        adapter.checkTls(
+          TlsOptions(certificatePath: files.$1, keyPath: files.$2),
+        );
       }
     }
     for (HttpServer s in secure.values) {
-      if (s is NativeHttpServer) await s.reloadCertificate();
-      if (s is DoxHttpServer) await s.reloadCertificate();
+      await adapter.reloadCertificate(s);
     }
-  }
-
-  /// the certificate and key paths of a TLS [server], else null
-  static (String, String)? _files(HttpServer server) {
-    if (server is NativeHttpServer) {
-      TlsOptions? tls = server.tls;
-      if (tls != null) return (tls.certificatePath, tls.keyPath);
-    } else if (server is DoxHttpServer) {
-      DoxTlsOptions? tls = server.tls;
-      if (tls != null) return (tls.certificatePath, tls.keyPath);
-    }
-    return null;
   }
 
   /// set response handler

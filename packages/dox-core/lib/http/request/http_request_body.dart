@@ -5,9 +5,7 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_input.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
-import 'package:dox_http_server/dox_http_server.dart'
-    show DoxHttpHeaders, DoxHttpRequest;
-import 'package:dox_http_native/dox_http_native.dart';
+import 'package:dox_core/server/dox_server.dart';
 
 /// What kind of body a request has.
 enum BodyKind {
@@ -90,7 +88,7 @@ class HttpBody {
   /// `contentType`.
   static ContentType? contentTypeOf(HttpHeaders headers) {
     // request headers that can not change: the cache is safe
-    if (headers is! NativeHeaders && headers is! DoxHttpHeaders) {
+    if (!DoxServer.adapter.fixedHeaders(headers)) {
       return headers.contentType;
     }
     String? text = headers.value(HttpHeaders.contentTypeHeader);
@@ -165,13 +163,8 @@ class HttpBody {
 
   /// the whole body when the server holds it already (native, or the pure
   /// Dart server up to 64 KiB), else null: it streams
-  static Uint8List? _heldBody(HttpRequest request) {
-    if (request is NativeRequest) {
-      return request.isStreamed ? null : request.body;
-    }
-    if (request is DoxHttpRequest) return request.fullBody;
-    return null;
-  }
+  static Uint8List? _heldBody(HttpRequest request) =>
+      DoxServer.adapter.heldBody(request);
 
   static RequestBody _json(Uint8List bytes) {
     if (bytes.isEmpty) return RequestBody.empty();
