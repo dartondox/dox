@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: the interface `JsonReadable` with `readJson(key, missing)`. It gives the value of one key of `toJson()` with no map. It gives `missing` when it does not have the key. dox_builder writes it for a model, and the template engine of dox_view uses it.
+
 ## 3.2.1
 
 - New: the annotation `@Serialize()` and the interface `SerializeWriter`. `@Serialize()` on a `Serializer` subclass or on a plain class makes dox_builder write fast JSON code for the class. A `SerializeWriter` is the JSON writer of one class. dox_core finds it by the type of the object.
