@@ -260,7 +260,11 @@ class DoxHttpHeaders implements HttpHeaders {
   }
 
   @override
-  String? value(String name) {
+  String? value(String name) => _one(name, true);
+
+  /// the value of [name]; with [strict] a second one throws, else the
+  /// first wins (like dart:io's typed getters, eg. [date])
+  String? _one(String name, bool strict) {
     if (_raw) {
       String lower = name.toLowerCase();
       int found = -1;
@@ -270,12 +274,13 @@ class DoxHttpHeaders implements HttpHeaders {
           throw HttpException('More than one value for header $name');
         }
         found = i;
+        if (!strict) break;
       }
       return found < 0 ? null : _part(found, 2);
     }
     List<String>? values = this[name];
     if (values == null) return null;
-    if (values.length > 1) {
+    if (strict && values.length > 1) {
       throw HttpException('More than one value for header $name');
     }
     return values[0];
@@ -416,7 +421,7 @@ class DoxHttpHeaders implements HttpHeaders {
       if (type == null) return null;
       return _typeObject ??= _parsed(type);
     }
-    String? v = value(HttpHeaders.contentTypeHeader);
+    String? v = _one(HttpHeaders.contentTypeHeader, false);
     return v == null ? null : ContentType.parse(v);
   }
 
@@ -439,9 +444,10 @@ class DoxHttpHeaders implements HttpHeaders {
   @override
   bool get chunkedTransferEncoding {
     if (_mutable) return _chunked;
-    return value(HttpHeaders.transferEncodingHeader)
-            ?.toLowerCase()
-            .contains('chunked') ==
+    return _one(
+          HttpHeaders.transferEncodingHeader,
+          false,
+        )?.toLowerCase().contains('chunked') ==
         true;
   }
 
@@ -471,7 +477,7 @@ class DoxHttpHeaders implements HttpHeaders {
   }
 
   DateTime? _date(String name) {
-    String? v = value(name);
+    String? v = _one(name, false);
     if (v == null) return null;
     try {
       return HttpDate.parse(v);

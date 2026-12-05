@@ -476,6 +476,10 @@ class Connection implements Exchange {
       }
       // one request at a time: the next waits for this answer
       if (_req != null || at >= end) return at;
+      // the handler upgraded at once: the bytes after the upgrade request
+      // are frames, never a next request
+      socket = ws;
+      if (socket != null) return socket.parse(buf, at, end);
       // empty lines before a request line are skipped (RFC 9112 2.2: eg.
       // a CRLF a client sent after a body); the head timer runs
       if (buf[at] == 13 || buf[at] == 10) {
@@ -925,6 +929,11 @@ class Connection implements Exchange {
     int hostEnd,
   ) {
     if (target == '*') return method == 'OPTIONS';
+    // Uri.parse reads `\` before the query as `/`: `/\evil/x` would get
+    // the host evil (in the query it is escaped: no harm)
+    int q = target.indexOf('?');
+    int bs = target.indexOf('\\');
+    if (bs >= 0 && (q < 0 || bs < q)) return false;
     try {
       Uri uri = targetUri(target);
       if (target.codeUnitAt(0) == 0x2f) {

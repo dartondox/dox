@@ -105,6 +105,8 @@ Uri targetUri(String target) {
       target.startsWith('/') &&
       !target.startsWith('//') &&
       !target.contains('?') &&
-      !target.contains('#');
+      !target.contains('#') &&
+      // Uri.parse reads `\` as `/`
+      !target.contains('\\');
   return plain ? Uri(path: target) : Uri.parse(target);
 }

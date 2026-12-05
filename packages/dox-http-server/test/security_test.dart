@@ -638,6 +638,141 @@ void main() {
     });
   });
 
+  group('bytes after a WebSocket upgrade', () {
+    test('a request after the upgrade request is a frame, never run', () async {
+      List<String> paths = <String>[];
+      handler = (HttpRequest req) async {
+        paths.add(req.uri.path);
+        WebSocket ws = await DoxWebSocket.upgrade(req as DoxHttpRequest);
+        ws.listen((Object? _) {}, onError: (Object _) {});
+      };
+      // one write: the upgrade request and a second request after it
+      String out = await raw(
+        'GET / HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\n'
+        'Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n'
+        'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n'
+        'GET /second HTTP/1.1\r\nHost: x\r\n\r\n',
+      );
+      expect(out, startsWith('HTTP/1.1 101 '));
+      expect(out.indexOf('HTTP/1.1', 1), -1, reason: out);
+      expect(paths, <String>['/']);
+    });
+
+    test('a frame with a LF gets no HTTP answer', () async {
+      handler = (HttpRequest req) async {
+        WebSocket ws = await DoxWebSocket.upgrade(req as DoxHttpRequest);
+        ws.listen((Object? _) {}, onError: (Object _) {});
+      };
+      String out = await raw(
+        latin1.decode(<int>[
+          ...latin1.encode(
+            'GET / HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\n'
+            'Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n'
+            'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+          ),
+          2,
+          10,
+          3,
+          4,
+        ]),
+      );
+      expect(out, startsWith('HTTP/1.1 101 '));
+      expect(out.indexOf('HTTP/1.1', 1), -1, reason: out);
+    });
+
+    test('a Sec-WebSocket-Key that is not base64 of 16 bytes: 400', () async {
+      List<Object> errors = <Object>[];
+      handler = (HttpRequest req) async {
+        try {
+          await DoxWebSocket.upgrade(req as DoxHttpRequest);
+        } on Object catch (e) {
+          errors.add(e);
+        }
+      };
+      for (String key in <String>[
+        'zéGhlIHNhbXBsZSBub25jZQ==',
+        'short',
+        'dGhlIHNhbXBsZSBub25jZQ', // no padding
+        'dGhlIHNhbXBsZSBub25jZQ==dGhl',
+      ]) {
+        String out = await raw(
+          'GET / HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\n'
+          'Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n'
+          'Sec-WebSocket-Key: $key\r\n\r\n',
+        );
+        expect(status(out), '400', reason: key);
+      }
+      expect(errors, hasLength(4));
+      expect(errors, everyElement(isA<WebSocketException>()));
+    });
+  });
+
+  group('header getters with a header twice', () {
+    test('date, ifModifiedSince, expires, contentType and '
+        'chunkedTransferEncoding take the first, '
+        'like dart:io', () async {
+      handler = (HttpRequest req) async {
+        HttpHeaders h = req.headers;
+        req.response.write(
+          '${h.date?.year} ${h.ifModifiedSince?.year} ${h.expires?.year} '
+          '${h.contentType?.mimeType} ${h.chunkedTransferEncoding}',
+        );
+        await req.response.close();
+      };
+      const String d1 = 'Sun, 06 Nov 1994 08:49:37 GMT';
+      const String d2 = 'Mon, 07 Nov 2005 08:49:37 GMT';
+      String out = await raw(
+        'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n'
+        'Date: $d1\r\nDate: $d2\r\n'
+        'If-Modified-Since: $d1\r\nIf-Modified-Since: $d2\r\n'
+        'Expires: $d1\r\nExpires: $d2\r\n'
+        'Content-Type: text/plain\r\nContent-Type: text/html\r\n\r\n',
+      );
+      expect(status(out), '200');
+      expect(out, endsWith('\r\n\r\n1994 1994 1994 text/plain false'));
+    });
+  });
+
+  test('chunkedTransferEncoding with Transfer-Encoding twice: no throw', () {
+    // the parser does not let two through; DoxHttpHeaders.raw may get them
+    Uint8List head = latin1.encode(
+      'transfer-encoding:gzip\ntransfer-encoding:chunked',
+    );
+    Uint16List offsets = Uint16List.fromList(<int>[
+      0, 17, 18, 22, //
+      23, 40, 41, 48,
+    ]);
+    DoxHttpHeaders h = DoxHttpHeaders.raw(
+      head,
+      offsets,
+      2,
+      http10: false,
+      persistent: true,
+    );
+    expect(h.chunkedTransferEncoding, isFalse);
+  });
+
+  group('a backslash in the target', () {
+    // Uri.parse reads `\` as `/`: `/\evil/x` would get the host evil
+    test(r'/x?a\b: in the query it is escaped, no 400', () async {
+      String out = await raw(
+        'GET /x?a\\b HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+      );
+      expect(status(out), '200');
+      expect(out, endsWith('GET /x?a%5Cb '));
+    });
+
+    for (String t in <String>[r'/\evil/x', r'/a\b', r'http://a/\evil']) {
+      test('$t: 400', () async {
+        String out = await raw(
+          'GET $t HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+        );
+        expect(status(out), '400');
+        expect(seen, 0);
+      });
+    }
+  });
+
   group('app values that would change the framing', () {
     test('statusCode must be 200 to 999 (no 1xx, no 101)', () async {
       List<Object?> errors = <Object?>[];

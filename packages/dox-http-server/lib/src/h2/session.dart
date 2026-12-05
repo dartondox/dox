@@ -740,8 +740,14 @@ final class H2Session {
   /// Checks the body timeout of the streams, once a second.
   void sweep(int now) {
     for (H2Stream s in List<H2Stream>.of(_streams.values)) {
-      if (!s._remoteDone && now - s._bodyActive > server.bodyMs) {
-        s._timeout();
+      if (!s._remoteDone) {
+        if (now - s._bodyActive > server.bodyMs) s._timeout();
+      } else if (s._unsentBody > 0 &&
+          (s._sendWindow <= 0 || _sendWindow <= 0) &&
+          now - s._bodyActive > server.idleMs) {
+        // the client gives no window: the answer can not go on, and the
+        // stream would hold the connection open forever
+        s._sendStalled();
       }
     }
   }
@@ -989,6 +995,8 @@ final class H2Session {
         _frameHead(n, _fData, end && trailers == null ? _endStream : 0, s.id);
       }
       s._writeBody(n);
+      // the body is done: its clock now times the answer's progress
+      if (n > 0 && s._remoteDone) s._bodyActive = server.now;
       s._sendWindow -= n;
       _sendWindow -= n;
       if (end) {
@@ -1214,6 +1222,12 @@ final class H2Stream implements Exchange {
     session._rstOut(id, _cancel);
   }
 
+  /// no window for the answer for [DoxHttpServer.idleTimeout]
+  void _sendStalled() {
+    session._close(this, HttpException('send stalled', uri: uriOf(req)));
+    session._rstOut(id, _cancel);
+  }
+
   /// the stream is gone: the body fails and the answer goes nowhere
   void _ended(HttpException error) {
     DoxHttpRequest? r = req;
@@ -1264,6 +1278,7 @@ final class H2Stream implements Exchange {
     int n = session._encodeHead(res, length);
     session._headerFrames(id, n, end);
     res.headers.sent = true;
+    if (_remoteDone) _bodyActive = server.now;
   }
 
   @override

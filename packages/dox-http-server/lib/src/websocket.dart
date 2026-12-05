@@ -38,7 +38,7 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     return _hasToken(h[HttpHeaders.upgradeHeader], 'websocket') &&
         _hasToken(h[HttpHeaders.connectionHeader], 'upgrade') &&
         h.value('sec-websocket-version') == '13' &&
-        (h.value('sec-websocket-key')?.isNotEmpty ?? false);
+        _keyOk(h.value('sec-websocket-key')?.trim());
   }
 
   static bool _hasToken(List<String>? lines, String token) {
@@ -101,6 +101,17 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     request.response.upgraded();
     conn.upgrade(request, ws, accept, protocol);
     return ws;
+  }
+
+  /// RFC 6455 4.2.1: the key is base64 of 16 bytes (a non-ASCII key
+  /// would make the accept value throw)
+  static bool _keyOk(String? key) {
+    if (key == null || key.length != 24) return false;
+    try {
+      return base64.decode(key).length == 16;
+    } on FormatException {
+      return false;
+    }
   }
 
   static const String _guid = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';

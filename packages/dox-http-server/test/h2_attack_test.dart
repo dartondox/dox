@@ -538,6 +538,11 @@ void main() {
         (':path', '/'),
         (':authority', '::1'),
       ],
+      'a backslash in :path (Uri reads it as /)': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', '/\\evil/x'),
+      ],
       'a :path that Uri can not read': <(String, String)>[
         (':method', 'GET'),
         (':scheme', 'http'),
@@ -857,6 +862,18 @@ void main() {
       expect(f.type, headers);
       expect(await c.statusOf(1), '408');
       expect((await c.rstOf(1)).code, 0);
+      c.destroy();
+    });
+
+    test('an answer the client gives no window is reset, then the '
+        'connection closes', () async {
+      Client c = await Client.connect();
+      // SETTINGS_INITIAL_WINDOW_SIZE 0, and never a WINDOW_UPDATE
+      c.send(frame(settings, 0, 0, <int>[0, 4, 0, 0, 0, 0]));
+      c.get(1);
+      // the stall time is the idle timeout (2 s here)
+      expect((await c.rstOf(1).timeout(const Duration(seconds: 8))).code, 8);
+      await c.closed.timeout(const Duration(seconds: 8));
       c.destroy();
     });
 
