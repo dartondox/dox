@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:dox_core/http/http_cors_handler.dart';
 import 'package:dox_core/http/http_response_handler.dart';
 import 'package:dox_core/middleware/etag.dart';
-import 'package:dox_http_native/dox_http_native.dart';
+import 'package:dox_core/http/open_file.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 
@@ -79,8 +79,9 @@ class StaticFolder {
         return null;
       }
     }
-    String path = p.joinAll(<String>[root, ...rest]);
-    return p.isWithin(root, path) ? File(path) : null;
+    // every segment is checked above (no separator, no dot name, not
+    // empty), so the joined path is under [root]: no normalize needed
+    return File('$root${p.separator}${rest.join(p.separator)}');
   }
 }
 
@@ -105,22 +106,18 @@ Future<bool> httpStaticHandler(
     if (!folder.servesHost(host)) continue;
     File? file = folder.fileFor(segments);
     if (file == null) continue;
-    if (req.response is NativeResponse) {
+    if (OpenFile.supports(req.response)) {
       List<(String, String)> order = folder.precompressed
           ? _packedOrder(req)
           : const <(String, String)>[];
-      FutureOr<NativeFile?> opening;
-      NativeFile? opened;
+      FutureOr<OpenFile?> opening;
+      OpenFile? opened;
       try {
-        opening = NativeFile.open(
-          <String>[
-            file.path,
-            for ((String, String) one in order) '${file.path}${one.$2}',
-          ],
-          folder: folder.root,
-          request: req is NativeRequest ? req : null,
-        );
-        opened = opening is Future<NativeFile?> ? await opening : opening;
+        opening = OpenFile.open(req, <String>[
+          file.path,
+          for ((String, String) one in order) '${file.path}${one.$2}',
+        ], folder: folder.root);
+        opened = opening is Future<OpenFile?> ? await opening : opening;
       } on FileSystemException {
         continue;
       }
@@ -270,7 +267,7 @@ void _sendWith(
   StaticFolder folder,
   File? packedFile,
   String? coding,
-  NativeFile? opened,
+  OpenFile? opened,
 ) {
   HttpResponse res = req.response;
   Duration? maxAge = folder.maxAge;
@@ -279,18 +276,10 @@ void _sendWith(
   /// from another origin
   httpCorsHandler(null, req);
 
-  /// HTTP dates have whole seconds
-  DateTime modified = DateTime.fromMillisecondsSinceEpoch(
-    changed.millisecondsSinceEpoch ~/ 1000 * 1000,
-    isUtc: true,
-  );
-  res.headers.set(HttpHeaders.lastModifiedHeader, HttpDate.format(modified));
-
-  /// a weak ETag from the size and the change time, like nginx
-  String etag =
-      'W/"${size.toRadixString(16)}-'
-      '${changed.millisecondsSinceEpoch.toRadixString(16)}'
-      '${coding == null ? '' : '-$coding'}"';
+  _FileMeta meta = _FileMeta.of(file.path, size, changed, coding);
+  DateTime modified = meta.modified;
+  res.headers.set(HttpHeaders.lastModifiedHeader, meta.lastModified);
+  String etag = meta.etag;
   res.headers.set(HttpHeaders.etagHeader, etag);
 
   /// a shared cache must not give a compressed file to a client that
@@ -308,9 +297,7 @@ void _sendWith(
 
   /// set before the 304, so a cache that copies the 304 headers onto
   /// the file it has keeps the right type
-  res.headers.contentType = ContentType.parse(
-    lookupMimeType(file.path) ?? 'application/octet-stream',
-  );
+  res.headers.contentType = meta.type;
   if (_notModified(req, etag, modified)) {
     res.statusCode = HttpStatus.notModified;
     opened?.close();
@@ -323,6 +310,50 @@ void _sendWith(
     res.headers.set(HttpHeaders.contentEncodingHeader, coding);
   }
   sendStaticFile(req, packedFile ?? file, size, opened);
+}
+
+/// The headers of one version of a file, made once: the type, a weak
+/// `ETag` from the size and the change time (like nginx) and
+/// `Last-Modified`. A new size or change time makes them again.
+class _FileMeta {
+  _FileMeta(this.path, this.size, this.changed, this.coding)
+    : modified = DateTime.fromMillisecondsSinceEpoch(
+        // HTTP dates have whole seconds
+        changed ~/ 1000 * 1000,
+        isUtc: true,
+      ),
+      etag =
+          'W/"${size.toRadixString(16)}-${changed.toRadixString(16)}'
+          '${coding == null ? '' : '-$coding'}"',
+      type = ContentType.parse(
+        lookupMimeType(path) ?? 'application/octet-stream',
+      ) {
+    lastModified = HttpDate.format(modified);
+  }
+
+  final String path;
+  final int size;
+  final int changed;
+  final String? coding;
+  final DateTime modified;
+  final String etag;
+  final ContentType type;
+  late final String lastModified;
+
+  // ponytail: cleared when full, an LRU if apps serve more files than this
+  static const int _max = 1024;
+  static final Map<String, _FileMeta> _cache = <String, _FileMeta>{};
+
+  static _FileMeta of(String path, int size, DateTime when, String? coding) {
+    int changed = when.millisecondsSinceEpoch;
+    String key = coding == null ? path : '$path\x00$coding';
+    _FileMeta? meta = _cache[key];
+    if (meta != null && meta.size == size && meta.changed == changed) {
+      return meta;
+    }
+    if (_cache.length >= _max) _cache.clear();
+    return _cache[key] = _FileMeta(path, size, changed, coding);
+  }
 }
 
 /// true when the client already has this version. `If-None-Match` wins

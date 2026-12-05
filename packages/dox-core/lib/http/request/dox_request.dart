@@ -7,7 +7,7 @@ import 'package:dox_core/http/request/form_input.dart';
 import 'package:dox_core/http/request/http_request_body.dart';
 import 'package:dox_core/http/request/trusted_proxy.dart';
 import 'package:dox_core/router/route_data.dart';
-import 'package:dox_http_native/dox_http_native.dart' show NativeRequest;
+import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/utils.dart';
 
 class DoxRequest implements IDoxRequest {
@@ -146,10 +146,9 @@ class DoxRequest implements IDoxRequest {
   /// A plain target on the native server gives its query text as it came,
   /// the same text as `uri.query`, so no [Uri] is made.
   Map<String, dynamic> _readQuery() {
-    HttpRequest req = httpRequest;
-    String? text = _uri == null && req is NativeRequest
-        ? req.plainQuery()
-        : null;
+    String? text = _uri != null
+        ? null
+        : DoxServer.adapter.plainQuery(httpRequest);
     Map<String, dynamic>? plain = _plainQuery(text ?? uri.query);
     if (plain != null) return plain;
     return _nestedQuery(uri);

@@ -184,6 +184,10 @@ class FormDataVisitor {
     try {
       await for (List<int> chunk in _guard(part)) {
         length += chunk.length;
+        if (raf != null && head != null && head.length < fileHeadSize) {
+          // the first chunks were small: the head takes more of this one
+          head = _headOf(head, chunk);
+        }
         if (raf == null &&
             (length > multipartMemoryLimit ||
                 _inMemory + length > memoryLimit)) {

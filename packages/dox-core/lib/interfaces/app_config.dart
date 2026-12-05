@@ -207,6 +207,22 @@ class AppConfig {
   /// help a disk that is fast with many reads at once. Native server only.
   final int fileThreads;
 
+  /// The maximum number of costly TLS handshake steps in one turn of the
+  /// event loop of each server isolate. A wave of new TLS clients must not
+  /// stop the clients that are already connected. A costly step signs or
+  /// decrypts with the certificate key. This takes approximately 1 ms for
+  /// an RSA 2048 key. A usual TLS 1.3 handshake has one costly step. A
+  /// TLS 1.3 handshake with a HelloRetryRequest, and a TLS 1.2 handshake,
+  /// have two. The other handshakes wait in a queue for the next turns.
+  ///
+  /// A lower value gives a shorter wait to the connected clients, but the
+  /// new clients connect more slowly. A higher value connects the new
+  /// clients more quickly, but the connected clients wait longer. This
+  /// setting has an effect only while many new TLS clients connect at the
+  /// same time. The server does not start with a value less than 1.
+  /// [ServerBackend.dox] only: the native server ignores it. Default 8.
+  final int tlsHandshakesPerTick;
+
   /// On SIGTERM or SIGINT the server stops taking new connections, and
   /// waits this long for open requests to finish. Then it closes the rest,
   /// runs `shutdown()` of every provider and exits. Default 8 seconds. Keep it
@@ -263,6 +279,12 @@ class AppConfig {
   /// ```
   final StrictConfig strict;
 
+  /// The HTTP server under Dox. Default [ServerBackend.native]. The env
+  /// `DOX_SERVER=dox` (or `native`) wins over it. [ServerBackend.dox]
+  /// runs on Linux, macOS and Windows. Windows on arm64 has no ready-built
+  /// TLS library.
+  final ServerBackend serverBackend;
+
   AppConfig({
     required this.appKey,
     this.previousKeys = const <String>[],
@@ -304,6 +326,7 @@ class AppConfig {
     this.compress = false,
     this.compressLevel = 1,
     this.fileThreads = 4,
+    this.tlsHandshakesPerTick = 8,
     this.shutdownTimeout = const Duration(seconds: 8),
     this.webSocketAllowedOrigins,
     this.flags = const CoreFlags(),
@@ -311,6 +334,7 @@ class AppConfig {
     this.strict = const StrictConfig(),
     this.htmlErrors = false,
     this.errorPage = defaultErrorPage,
+    this.serverBackend = ServerBackend.native,
   }) : totalIsolate = totalIsolate ?? Processors.available;
 }
 

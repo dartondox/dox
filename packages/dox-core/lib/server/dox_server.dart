@@ -5,8 +5,9 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_request_handler.dart';
 import 'package:dox_core/http/request/trusted_proxy.dart';
 import 'package:dox_core/utils/log_buffer.dart';
+import 'package:dox_core/server/adapter/native_server_adapter.dart';
+import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_core/utils/strict_mode.dart';
-import 'package:dox_http_native/dox_http_native.dart';
 
 class DoxServer {
   /// register singleton
@@ -14,16 +15,45 @@ class DoxServer {
   factory DoxServer() => _singleton;
   DoxServer._internal();
 
-  /// the http server, a `NativeHttpServer` (dox_http_native). Rust owns
-  /// the sockets and parses HTTP. It has the `dart:io` `HttpServer` API.
+  /// the http server: a `NativeHttpServer` (dox_http_native, Rust owns
+  /// the sockets), or a `DoxHttpServer` (dox_http_server, pure Dart)
+  /// with `ServerBackend.dox`. Both have the `dart:io` `HttpServer` API.
   late HttpServer httpServer;
 
   /// the server of [listen], null before it and after a close
-  NativeHttpServer? _native;
+  HttpServer? _main;
 
   /// every server that [listen] opened and no close closed yet: the main
   /// port and the `additionalPorts`, of each call
-  List<NativeHttpServer> _open = <NativeHttpServer>[];
+  List<HttpServer> _open = <HttpServer>[];
+
+  /// The server work of this isolate: the adapter of the backend. [listen]
+  /// sets it, before the first request. Before that (eg. a request object
+  /// in a unit test) it is the native one.
+  static ServerAdapter adapter = const NativeServerAdapter();
+
+  /// The backend of [config]: the env `DOX_SERVER` (`dox` or `native`)
+  /// wins over `AppConfig.serverBackend`.
+  static ServerBackend backendFor(AppConfig config) {
+    String env = Env.get<String>('DOX_SERVER').trim().toLowerCase();
+    return switch (env) {
+      '' => config.serverBackend,
+      'native' => ServerBackend.native,
+      'dox' => ServerBackend.dox,
+      _ => throw ArgumentError.value(
+        env,
+        'DOX_SERVER',
+        'must be native or dox',
+      ),
+    };
+  }
+
+  /// true when [server] speaks HTTPS
+  static bool isTls(HttpServer server) => adapter.isTls(server);
+
+  /// the adapter of the backend of [config]
+  static ServerAdapter adapterFor(AppConfig config) =>
+      ServerAdapter.of(backendFor(config));
 
   /// set responseHandler
   ResponseHandlerInterface? responseHandler;
@@ -60,13 +90,9 @@ class DoxServer {
   }) async {
     AppConfig config = Dox().config;
     checkPorts(port, additionalPorts, ports);
-    NativeHttpServer server = await _bind(
-      port,
-      address,
-      config.http2,
-      config.tls,
-    );
-    List<NativeHttpServer> more = <NativeHttpServer>[];
+    adapter = adapterFor(config);
+    HttpServer server = await _bind(port, address, config.http2, config.tls);
+    List<HttpServer> more = <HttpServer>[];
     try {
       for (int extra in additionalPorts) {
         more.add(await _bind(extra, address, config.http2, config.tls));
@@ -76,22 +102,22 @@ class DoxServer {
       }
     } catch (_) {
       /// a port that is in use: close the ones that are bound
-      for (NativeHttpServer s in <NativeHttpServer>[server, ...more]) {
+      for (HttpServer s in <HttpServer>[server, ...more]) {
         await s.close(force: true);
       }
       rethrow;
     }
-    for (NativeHttpServer s in <NativeHttpServer>[server, ...more]) {
+    for (HttpServer s in <HttpServer>[server, ...more]) {
       _serve(s, onError);
     }
     httpServer = server;
-    _native = server;
+    _main = server;
 
     /// for a request object that did not come from a server (unit tests)
-    TrustedProxy.directScheme = server.tls == null ? 'http' : 'https';
+    TrustedProxy.directScheme = isTls(server) ? 'https' : 'http';
     // a second listen keeps the servers of the first one, so close()
     // and shutdown() still close them
-    _open = <NativeHttpServer>[..._open, server, ...more];
+    _open = <HttpServer>[..._open, server, ...more];
     StrictMode.startWatchdog();
     return server;
   }
@@ -124,7 +150,7 @@ class DoxServer {
 
   /// a server on [port] with the settings of the app config, and the
   /// [http2] and [tls] of that port
-  Future<NativeHttpServer> _bind(
+  Future<HttpServer> _bind(
     int port,
     Object? address,
     bool http2,
@@ -139,34 +165,11 @@ class DoxServer {
       12,
       'compressLevel',
     );
-
-    /// Rust stops a multipart form over maxMultipartSize and any other
-    /// body over maxBodySize. Dart checks the limits again.
-    NativeHttpServer server = await NativeHttpServer.bind(
-      port,
-      address: address,
-      maxBodySize: config.maxBodySize,
-      maxMultipartSize: config.maxMultipartSize,
-      bodyTimeout: config.bodyTimeout,
-      idleTimeout: config.idleTimeout,
-      maxConnections: config.maxConnections,
-      http2: http2,
-      maxConcurrentStreams: config.maxConcurrentStreams,
-      tls: tls,
-      streamBodies: true,
-    );
-    server.autoCompress = config.compress;
-    server.compressLevel = config.compressLevel;
-    NativeFile.threads = config.fileThreads;
-
-    /// `X-XSS-Protection: 1; mode=block` (the default of dart:io) turns
-    /// on an old browser filter that can make holes. OWASP says send 0.
-    server.defaultResponseHeaders.set('X-XSS-Protection', '0');
-    return server;
+    return adapter.bind(port, address, http2, tls, config);
   }
 
   /// handle the requests of [server]
-  void _serve(NativeHttpServer server, Function? onError) {
+  void _serve(HttpServer server, Function? onError) {
     /// a stray async error from app code (eg. an un-awaited future that
     /// fails) is logged here, instead of killing the whole isolate.
     runZonedGuarded(
@@ -192,9 +195,9 @@ class DoxServer {
   Future<void> shutdown(Duration timeout) async {
     StrictMode.stopWatchdog();
     // from now on `reloadCertificate` throws a StateError
-    _native = null;
-    List<NativeHttpServer> all = _open;
-    _open = <NativeHttpServer>[];
+    _main = null;
+    List<HttpServer> all = _open;
+    _open = <HttpServer>[];
     try {
       // completes when the open requests are done. WebSockets get 1001.
       await Future.wait(<Future<void>>[
@@ -222,9 +225,12 @@ class DoxServer {
   /// does nothing when no port has `tls`.
   Future<void> checkCertificate() async {
     AppConfig config = Dox().config;
-    config.tls?.check();
+    TlsOptions? main = config.tls;
+    ServerAdapter server = adapterFor(config);
+    if (main != null) server.checkTls(main);
     for (PortConfig port in config.ports) {
-      port.tls?.check();
+      TlsOptions? tls = port.tls;
+      if (tls != null) server.checkTls(tls);
     }
   }
 
@@ -238,9 +244,9 @@ class DoxServer {
   /// ```
   Future<void> close({bool force = false}) async {
     StrictMode.stopWatchdog();
-    _native = null;
-    List<NativeHttpServer> all = _open;
-    _open = <NativeHttpServer>[];
+    _main = null;
+    List<HttpServer> all = _open;
+    _open = <HttpServer>[];
     try {
       // all ports stop taking connections at the same time, also when
       // one of them waits for its open connections
@@ -268,32 +274,35 @@ class DoxServer {
   /// await Dox().server.reloadCertificate();
   /// ```
   Future<void> reloadCertificate() async {
-    NativeHttpServer? server = _native;
-    if (server == null) {
+    HttpServer? main = _main;
+    if (main == null) {
       throw StateError('reloadCertificate: the server does not run');
     }
 
     /// one server for each pair of files: the ports (and isolates) with
     /// the same files share the certificate
-    Map<String, NativeHttpServer> secure = <String, NativeHttpServer>{};
-    for (NativeHttpServer s in _open) {
-      TlsOptions? tls = s.tls;
-      if (tls == null) continue;
-      secure.putIfAbsent('${tls.certificatePath}\n${tls.keyPath}', () => s);
+    Map<String, HttpServer> secure = <String, HttpServer>{};
+    for (HttpServer s in _open) {
+      (String, String)? files = adapter.tlsFiles(s);
+      if (files == null) continue;
+      secure.putIfAbsent('${files.$1}\n${files.$2}', () => s);
     }
-
-    /// no TLS port: the server of the main port throws the StateError
-    if (secure.isEmpty) return server.reloadCertificate();
+    if (secure.isEmpty) {
+      throw StateError('reloadCertificate: the server has no tls');
+    }
 
     /// all the files first: a bad file must not leave one port with the
     /// new certificate and one with the old
     if (secure.length > 1) {
-      for (NativeHttpServer s in secure.values) {
-        s.tls!.check();
+      for (HttpServer s in secure.values) {
+        (String, String) files = adapter.tlsFiles(s)!;
+        adapter.checkTls(
+          TlsOptions(certificatePath: files.$1, keyPath: files.$2),
+        );
       }
     }
-    for (NativeHttpServer s in secure.values) {
-      await s.reloadCertificate();
+    for (HttpServer s in secure.values) {
+      await adapter.reloadCertificate(s);
     }
   }
 

@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_input.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
-import 'package:dox_http_native/dox_http_native.dart';
+import 'package:dox_core/server/dox_server.dart';
 
 /// What kind of body a request has.
 enum BodyKind {
@@ -87,7 +87,10 @@ class HttpBody {
   /// change), so it is not parsed again. Other headers use their own
   /// `contentType`.
   static ContentType? contentTypeOf(HttpHeaders headers) {
-    if (headers is! NativeHeaders) return headers.contentType;
+    // request headers that can not change: the cache is safe
+    if (!DoxServer.adapter.fixedHeaders(headers)) {
+      return headers.contentType;
+    }
     String? text = headers.value(HttpHeaders.contentTypeHeader);
     if (text == null) return null;
     ContentType? type = _types[text];
@@ -150,13 +153,18 @@ class HttpBody {
       if (HttpBody.isFormData(contentType)) return null;
       return RequestBody(<String, dynamic>{}, kind: BodyKind.other);
     }
-    if (request is! NativeRequest || request.isStreamed) return null;
+    Uint8List? bytes = _heldBody(request);
+    if (bytes == null) return null;
     int max = Dox().config.maxBodySize;
     _checkContentLength(request, max);
-    Uint8List bytes = request.body;
     if (bytes.length > max) throw PayloadTooLargeException();
     return json ? _json(bytes) : _urlEncoded(bytes);
   }
+
+  /// the whole body when the server holds it already (native, or the pure
+  /// Dart server up to 64 KiB), else null: it streams
+  static Uint8List? _heldBody(HttpRequest request) =>
+      DoxServer.adapter.heldBody(request);
 
   static RequestBody _json(Uint8List bytes) {
     if (bytes.isEmpty) return RequestBody.empty();
@@ -188,20 +196,10 @@ class HttpBody {
   static Future<Uint8List> readBytes(HttpRequest request, int max) async {
     _checkContentLength(request, max);
 
-    /// the native server holds the whole body already, or streams a big
-    /// one: [NativeRequest.readBody] puts its parts in one buffer of
-    /// native memory, so a big body is no big list on the Dart heap.
-    if (request is NativeRequest) {
-      try {
-        return await request.readBody(max: max);
-      } on BodyTooLargeException {
-        throw PayloadTooLargeException();
-      } on HttpException {
-        throw BadRequestException(
-          message: 'The request body did not come whole',
-        );
-      }
-    }
+    /// the server holds the whole body already, or reads a big one in one
+    /// buffer outside the Dart heap: no stream needed.
+    Future<Uint8List>? whole = DoxServer.adapter.readBody(request, max);
+    if (whole != null) return whole;
     BytesBuilder builder = BytesBuilder(copy: false);
     await for (List<int> chunk in limit(request, max)) {
       builder.add(chunk);

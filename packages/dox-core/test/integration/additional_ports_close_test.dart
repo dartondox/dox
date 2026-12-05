@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/server/dox_server.dart';
+import 'package:dox_http_server/dox_http_server.dart';
 import 'package:test/test.dart';
 
 import '../utils/free_port.dart';
@@ -71,6 +73,42 @@ void main() {
     );
     expect(await refused(port), isTrue);
     expect(await refused(extra), isTrue);
+  });
+
+  test('a bad tlsHandshakesPerTick throws before a port is open', () async {
+    Dox().initialize(
+      AppConfig(
+        appKey: testAppKey,
+        tlsHandshakesPerTick: 0,
+        serverBackend: ServerBackend.dox,
+        responseHandler: ResponseHandler(),
+        routers: <Router>[ApiRouter()],
+      ),
+    );
+    // DOX_SERVER=native wins over the config, and native ignores it
+    if (DoxServer.backendFor(Dox().config) != ServerBackend.dox) return;
+    int port = await freePort();
+    await expectLater(
+      Dox().server.listen(port, address: '127.0.0.1'),
+      throwsArgumentError,
+    );
+    expect(await refused(port), isTrue);
+  });
+
+  test('tlsHandshakesPerTick reaches the Dart server', () async {
+    Dox().initialize(
+      AppConfig(
+        appKey: testAppKey,
+        tlsHandshakesPerTick: 3,
+        serverBackend: ServerBackend.dox,
+        responseHandler: ResponseHandler(),
+        routers: <Router>[ApiRouter()],
+      ),
+    );
+    await Dox().server.listen(await freePort(), address: '127.0.0.1');
+    HttpServer server = Dox().server.httpServer;
+    if (server is DoxHttpServer) expect(server.tlsHandshakesPerTick, 3);
+    await Dox().server.close(force: true);
   });
 
   for (String how in <String>['close', 'shutdown']) {

@@ -210,7 +210,6 @@ class JsonBytesEncoder implements JsonWriter {
     _buffer[_length++] = 0x7D;
   }
 
-  @pragma('vm:prefer-inline')
   @override
   void string(String? value) {
     if (value == null) {
@@ -220,7 +219,6 @@ class JsonBytesEncoder implements JsonWriter {
     }
   }
 
-  @pragma('vm:prefer-inline')
   @override
   void integer(int? value) {
     if (value == null) {

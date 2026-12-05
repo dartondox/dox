@@ -229,10 +229,10 @@ packages:
     dependency: transitive
     description:
       name: dox_http_native
-      sha256: b030f23a595caa96f867c3662be917e6abccf65ea63f708e36cbea3e51c9944a
+      sha256: "36394850554135880db1bb23192c5f2be850df0fabb79eef5a3b1557da4e3ddc"
       url: "https://pub.dev"
     source: hosted
-    version: "3.2.7"
+    version: "3.2.10"
   dox_openapi:
     dependency: transitive
     description:

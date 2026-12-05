@@ -1,0 +1,117 @@
+name: dox_http_server libraries
+
+# Builds libdox_tls (BoringSSL and libdeflate, tool/build_tls.sh, and
+# tool/build_tls.ps1 on Windows) of dox_http_server for 5 targets and keeps
+# them as workflow artifacts, with SHA256SUMS. The names are those of the
+# dox-http-native release: dox_http_server-<os>-<cpu>.<so|dylib|dll>. The hook (hook/build.dart)
+# downloads them from the GitHub release of the tag
+# dox_http_server-v<version> and checks the sha256.
+#
+# No tag, no GitHub release, no pub.dev here. The release upload comes
+# later, as a job after `sums` (like dox-http-native's release.yaml): only
+# when github.event_name == 'push' and the ref is a dox_http_server-v* tag,
+# after the tests pass; then `dart run tool/native_hashes.dart` fills _sha256.
+on:
+  push:
+    branches:
+      - 'proto/dox-http-server-*'
+    paths:
+      - 'packages/dox-http-server/hook/**'
+      - 'packages/dox-http-server/tool/**'
+      - 'packages/dox-http-server/lib/src/tls.dart'
+      - 'packages/dox-http-server/lib/src/gzip.dart'
+      - '.github/workflows/server-native.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # the oldest glibc that the Linux library loads on (as dox-http-native)
+  GLIBC: "2.34"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { os: macos-latest, arch: arm64, file: libdox_tls.dylib, asset: dox_http_server-macos-arm64.dylib }
+          - { os: macos-latest, arch: x86_64, file: libdox_tls.dylib, asset: dox_http_server-macos-x64.dylib }
+          - { os: ubuntu-22.04, file: libdox_tls.so, asset: dox_http_server-linux-x64.so }
+          - { os: ubuntu-22.04-arm, file: libdox_tls.so, asset: dox_http_server-linux-arm64.so }
+          - { os: windows-latest, file: dox_tls.dll, asset: dox_http_server-windows-x64.dll }
+    runs-on: ${{ matrix.platform.os }}
+    # a BoringSSL build with no cache takes a few minutes
+    timeout-minutes: 30
+    defaults:
+      run:
+        # also on Windows (Git Bash): one script for all steps
+        shell: bash
+    env:
+      ARCH: ${{ matrix.platform.arch }}
+      FILE: ${{ matrix.platform.file }}
+      ASSET: ${{ matrix.platform.asset }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install cmake and ninja
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            # cmake and MSVC are on the runner; BoringSSL needs NASM
+            choco install nasm ninja -y --no-progress
+            echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
+          elif [ "$RUNNER_OS" = macOS ]; then
+            brew install ninja
+            cmake --version
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq cmake ninja-build
+          fi
+      - name: Build
+        working-directory: packages/dox-http-server
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            pwsh -NoProfile -File tool/build_tls.ps1 out
+          else
+            tool/build_tls.sh out
+          fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            tool/check_linux_lib.sh "out/$FILE" "$GLIBC"
+          fi
+          mkdir -p ../../dist
+          cp "out/$FILE" "../../dist/$ASSET"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.platform.asset }}
+          path: dist/${{ matrix.platform.asset }}
+          if-no-files-found: error
+
+  # all 5 libraries and their SHA256SUMS in one artifact: the files of the
+  # release, and the hashes for `_sha256` in hook/build.dart
+  sums:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          pattern: dox_http_server-*
+          merge-multiple: true
+      - name: SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum dox_http_server-* > SHA256SUMS
+          cat SHA256SUMS
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dox_http_server-libraries
+          path: dist/
+          if-no-files-found: error

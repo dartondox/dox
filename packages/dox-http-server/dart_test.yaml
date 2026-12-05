@@ -1,0 +1,3 @@
+# one test file at a time: the idle test (server_test.dart) reads the CPU
+# time of the whole process, so other files must not run next to it
+concurrency: 1

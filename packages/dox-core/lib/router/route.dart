@@ -6,7 +6,7 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_static_handler.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/utils/utils.dart';
-import 'package:dox_http_native/dox_http_native.dart';
+import 'package:dox_core/server/dox_server.dart';
 
 /// list of routes registered
 List<RouteData> _routes = <RouteData>[];
@@ -64,6 +64,21 @@ typedef WebSocketHandler = FutureOr<void> Function(
   DoxRequest req,
 );
 
+/// true when [req] asks for a WebSocket upgrade, on either server
+bool isWebSocketUpgrade(HttpRequest req) =>
+    DoxServer.adapter.isWebSocketUpgrade(req);
+
+/// Accepts the WebSocket upgrade of [req] on the server Dox runs on
+/// (dox_http_native or dox_http_server). For the raw handler of a
+/// [Route.mount] (like Socket.IO): [Route.websocket] does this itself.
+/// [protocol] is the subprotocol to answer with. A message or frame over
+/// [maxMessageSize] bytes closes the socket with 1009.
+Future<WebSocket> upgradeWebSocket(
+  HttpRequest req, {
+  String? protocol,
+  int maxMessageSize = 16 * 1024 * 1024,
+}) => DoxServer.adapter.upgradeWebSocket(req, protocol, maxMessageSize);
+
 /// upgrades the request, then gives the socket to the handler
 class _WebSocketRoute {
   _WebSocketRoute(this.handler, this.allowedOrigins, this.maxMessageSize);
@@ -78,7 +93,7 @@ class _WebSocketRoute {
   final int maxMessageSize;
 
   Future<WebSocket> call(DoxRequest req) async {
-    if (!NativeWebSocket.isUpgradeRequest(req.httpRequest)) {
+    if (!isWebSocketUpgrade(req.httpRequest)) {
       throw BadRequestException(message: 'WebSocket upgrade required');
     }
     List<String>? allowedOrigins =
@@ -91,7 +106,7 @@ class _WebSocketRoute {
         )) {
       throw ForbiddenHttpException(message: 'WebSocket origin not allowed');
     }
-    WebSocket socket = await NativeWebSocket.upgrade(
+    WebSocket socket = await upgradeWebSocket(
       req.httpRequest,
       maxMessageSize: maxMessageSize,
     );
