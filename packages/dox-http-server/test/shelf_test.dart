@@ -43,6 +43,27 @@ void main() {
     await server.close(force: true);
   });
 
+  test('content-length like dart:io: lists, add, bad values', () {
+    DoxHttpHeaders h = DoxHttpHeaders.response(DoxHttpHeaders.empty());
+    h.set('content-length', <String>['12']);
+    expect(h.contentLength, 12);
+    h.add('content-length', <String>[]);
+    expect(h.contentLength, 12);
+    h.add('content-length', <Object>['3', 4]);
+    expect(h.contentLength, 4);
+    h.set('content-length', <String>[]);
+    expect(h.contentLength, -1);
+    h.set('content-length', 7);
+    for (Object bad in <Object>['+5', ' 5', '0x10', 'abc', '', -1]) {
+      expect(() => h.set('content-length', bad), throwsA(isA<HttpException>()));
+    }
+    expect(
+      () => h.set('content-length', <String?>['1', null]),
+      throwsA(isA<HttpException>()),
+    );
+    expect(h.contentLength, 7);
+  });
+
   test('a GET gets the url, headers and a fixed-length body', () async {
     HttpClientRequest q = await client.getUrl(Uri.parse('$base/hi?x=1'));
     q.headers.set('x-a', 'A');
