@@ -16,7 +16,7 @@ name: Fuzz dox_http_server
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'proto/dox-http-server-*']
     paths:
       - 'packages/dox-http-server/**'
       - '.github/workflows/fuzz-http-server.yml'
