@@ -18,4 +18,5 @@ dev_dependencies:
   covfuzz: 0.1.1
   http2: ^3.2.0
   lints: ^6.1.0
+  shelf: ^1.4.3
   test: ^1.33.0
