@@ -792,7 +792,7 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       if (context != null) {
         conn.ssl = context.accept();
         if (conn.ssl == nullptr) {
-          c.close(fd);
+          c.closeSocket(fd);
           continue;
         }
         conn.shaking = true;

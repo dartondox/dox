@@ -397,6 +397,14 @@ int namedEvent(String name) =>
 
 // ---- the calls of the server, for each OS ----
 
+/// Windows: WSAStartup and the warm-up of the error calls, once per
+/// isolate. A server that joins a shared listener makes no socket, and
+/// its first WSAGetLastError read 127 (the symbol lookup) instead of
+/// WSAEWOULDBLOCK: it closed the client.
+void startup() {
+  if (isWindows) _wsStartup();
+}
+
 /// a new TCP socket, non-blocking: its fd (a SOCKET on Windows), or -1
 int socket(int family) {
   if (isWindows) {

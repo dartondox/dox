@@ -24,7 +24,14 @@ Future<String> get(int port, {int work = 0, bool close = true}) async {
       .timeout(const Duration(seconds: 20));
   s.destroy();
   String text = out.toString();
-  return text.substring(text.indexOf('\r\n\r\n') + 4);
+  int head = text.indexOf('\r\n\r\n');
+  if (head < 0) {
+    throw StateError(
+      'port $port: no whole answer, got ${text.length} bytes: '
+      '${jsonEncode(text)}',
+    );
+  }
+  return text.substring(head + 4);
 }
 
 /// [count] clients at once: the ids that answered

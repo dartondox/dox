@@ -65,6 +65,8 @@ final class SharedListener {
   ) {
     // the session namespace: the pid keeps other processes out
     String key = 'Local\\DOX_LISTEN_${pid}_${ip?.address ?? '*'}_$port';
+    // every isolate, also one that only joins (see c.startup)
+    c.startup();
     int mutex = c.lock(_lockName());
     ({Pointer<Int64> view, int handle})? shared;
     int event = 0;
