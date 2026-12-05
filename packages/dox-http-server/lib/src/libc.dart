@@ -258,7 +258,9 @@ int accept(int fd, Uint8List address, Uint32List len) {
   if (isWindows) {
     // non-blocking like the listen socket it came from
     int client = _wsAccept(fd, address.address, len.address);
-    return client == _invalidSocket ? -1 : client;
+    if (client != _invalidSocket) return client;
+    _wsFailed(fd);
+    return -1;
   }
   if (!isMac) {
     return _accept4(
@@ -315,10 +317,51 @@ external Pointer<Int32> _errorMac();
 
 /// errno of the last failed call. Read it right after the call: leaf calls
 /// do not leave Dart, so nothing in between sets it. (Not cached: errno is
-/// per thread, and an isolate may move to another thread.)
-int errno() => isWindows
-    ? _wsaGetLastError()
-    : (isMac ? _errorMac() : _errnoLocation()).value;
+/// per thread, and an isolate may move to another thread.) Windows: the
+/// error of a failed [recv], [send], [sendNative] or [accept] was read and
+/// checked by that call (see [_wsFailed]); else WSAGetLastError.
+int errno() {
+  if (!isWindows) return (isMac ? _errorMac() : _errnoLocation()).value;
+  int saved = _wsSaved;
+  if (saved < 0) return _wsaGetLastError();
+  _wsSaved = -1;
+  return saved;
+}
+
+/// Windows: the checked error of the last failed socket call, -1 for none
+int _wsSaved = -1;
+
+/// WSAPOLLFD for [_wsFailed]
+final Uint8List _probe = Uint8List(16);
+
+/// Windows: a socket call on [fd] failed: keeps its error for [errno].
+///
+/// The thread's last error is not kept by the VM: VM code that runs
+/// between the call and the read (a safepoint, a symbol lookup, a thread
+/// local read: TlsGetValue sets the last error to 0) can change it. A
+/// misread error made the server close clients that had only not sent yet
+/// (WSAEWOULDBLOCK read as 0 or 127). So an error other than "would block"
+/// is believed only when the socket shows it: WSAPoll reports an error or
+/// a hangup. ponytail: a real error with no such sign (a full accept
+/// queue of files, WSAEMFILE) reads as "would block".
+void _wsFailed(int fd) {
+  int err = _wsaGetLastError();
+  if (err != eAgain && err != eIntr) {
+    ByteData p = ByteData.sublistView(_probe);
+    p.setInt64(0, fd, Endian.host);
+    p.setInt16(8, 0x100, Endian.host); // POLLRDNORM
+    p.setInt16(10, 0, Endian.host);
+    int n = wsaPoll(_probe.address, 1, 0);
+    int revents = p.getInt16(10, Endian.host);
+    // POLLERR, POLLHUP, POLLNVAL
+    if (n >= 0 && revents & (0x1 | 0x2 | 0x4) == 0) {
+      err = eAgain;
+    } else if (err == 0) {
+      err = 10054; // WSAECONNRESET: the real code is lost
+    }
+  }
+  _wsSaved = err;
+}
 
 @Native<Int32 Function(Pointer<Uint8>, Pointer<Uint8>, Int32)>(symbol: 'setenv')
 external int setenv(Pointer<Uint8> name, Pointer<Uint8> value, int overwrite);
@@ -435,17 +478,28 @@ int getsockname(int fd, Uint8List address, Uint32List len) => isWindows
     : _getsockname(fd, address.address, len.address);
 
 /// bytes read into buf[0, n) (0: end of stream), or -1 and [errno]
-int recv(int fd, Uint8List buf, int n) =>
-    isWindows ? _wsRecv(fd, buf.address, n, 0) : _recv(fd, buf.address, n, 0);
+int recv(int fd, Uint8List buf, int n) {
+  if (!isWindows) return _recv(fd, buf.address, n, 0);
+  int got = _wsRecv(fd, buf.address, n, 0);
+  if (got < 0) _wsFailed(fd);
+  return got;
+}
 
 /// bytes of [data] sent, or -1 and [errno]
-int send(int fd, Uint8List data) => isWindows
-    ? _wsSend(fd, data.address, data.length, 0)
-    : _send(fd, data.address, data.length, msgNoSignal);
+int send(int fd, Uint8List data) {
+  if (!isWindows) return _send(fd, data.address, data.length, msgNoSignal);
+  int sent = _wsSend(fd, data.address, data.length, 0);
+  if (sent < 0) _wsFailed(fd);
+  return sent;
+}
 
 /// [send] of native memory
-int sendNative(int fd, Pointer<Uint8> data, int n) =>
-    isWindows ? _wsSend(fd, data, n, 0) : _send(fd, data, n, msgNoSignal);
+int sendNative(int fd, Pointer<Uint8> data, int n) {
+  if (!isWindows) return _send(fd, data, n, msgNoSignal);
+  int sent = _wsSend(fd, data, n, 0);
+  if (sent < 0) _wsFailed(fd);
+  return sent;
+}
 
 /// closes a socket (closesocket on Windows)
 int closeSocket(int fd) => isWindows ? _wsClose(fd) : _close(fd);
@@ -571,15 +625,33 @@ void _wsStartup() {
   _warmLastError();
 }
 
-/// The VM looks up a native symbol on its first call, and a failed lookup
-/// sets the last error (127, ERROR_PROC_NOT_FOUND). So GetLastError and
-/// WSAGetLastError are called once before they must read a real error.
+/// The VM looks up a native symbol of an `@Native` call when the code that
+/// calls it first runs: once per compiled copy of the call, so again in
+/// code that the JIT optimizes or inlines later. A lookup can set the last
+/// error (127, ERROR_PROC_NOT_FOUND). Between a recv that failed with
+/// WSAEWOULDBLOCK and the read of its error, a new copy of the error call
+/// read 127, and the server closed a client that had sent nothing yet. So
+/// the two error calls are function pointers, looked up here once per
+/// isolate (before any call whose error they read): a call through them
+/// never looks anything up.
 void _warmLastError() {
   if (_warm) return;
   _warm = true;
   _getLastError();
   _wsaGetLastError();
 }
+
+final int Function() _getLastError = DynamicLibrary.open('kernel32.dll')
+    .lookupFunction<Uint32 Function(), int Function()>(
+      'GetLastError',
+      isLeaf: true,
+    );
+
+final int Function() _wsaGetLastError = DynamicLibrary.open('ws2_32.dll')
+    .lookupFunction<Int32 Function(), int Function()>(
+      'WSAGetLastError',
+      isLeaf: true,
+    );
 
 bool _warm = false;
 
@@ -593,9 +665,6 @@ void _wsNonBlocking(int fd) {
   isLeaf: true,
 )
 external int _wsaStartup(int version, Pointer<Uint8> data);
-
-@Native<Int32 Function()>(symbol: 'WSAGetLastError', isLeaf: true)
-external int _wsaGetLastError();
 
 @Native<IntPtr Function(Int32, Int32, Int32)>(symbol: 'socket', isLeaf: true)
 external int _wsSocket(int family, int type, int protocol);
@@ -729,9 +798,6 @@ external int _unmapView(Pointer<Void> view);
 
 @Native<Int32 Function(IntPtr)>(symbol: 'CloseHandle', isLeaf: true)
 external int _closeHandle(int handle);
-
-@Native<Uint32 Function()>(symbol: 'GetLastError', isLeaf: true)
-external int _getLastError();
 
 @Native<
   IntPtr Function(
