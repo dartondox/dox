@@ -687,16 +687,19 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
     """;
   }
 
-  /// `readJson()` gives one key of toJson(), with no map. The template
-  /// engine of dox_view calls it for `{{ post.title }}`. It is made only
-  /// with [writeJson], so the same checks of [_canWriteJson] apply, and
-  /// only when the dox_annotation of the model has `JsonReadable`.
+  /// `readJson()` gives one column key of toJson(), with no map. The
+  /// template engine of dox_view calls it for `{{ post.title }}`. It is
+  /// made only with [writeJson], so the same checks of [_canWriteJson]
+  /// apply, and only when the dox_annotation of the model has
+  /// `JsonReadable`.
   ///
   /// Each value is the value of toJson(): the same expression as in
-  /// columnsToMap(), convertToMap() and setComputedValues(). It gives
-  /// [missing] when toJson() does not have the key, or when the JSON of
-  /// this row needs more (see `Model.$jsonHidden`). Then the caller uses
-  /// toJson().
+  /// columnsToMap(). Relations and computed values are not in the switch:
+  /// they give [missing], so the engine reads them from the toJson() map
+  /// that it keeps for the render. Thus a relation map is made, and a
+  /// computed getter runs, one time for each render, as before. It also
+  /// gives [missing] when toJson() does not have the key, or when the
+  /// JSON of this row needs more (see `Model.$jsonHidden`).
   String _getCodeForReadJson(ModelVisitor visitor, ClassElement element) {
     LibraryFragment library = element.firstFragment.libraryFragment;
     if (!seesAnnotationClass(library, 'JsonReadable')) return '';
@@ -706,16 +709,6 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
       content +=
           'case ${_str(values['jsonKey'])}: '
           'return ${_toMapValue(fieldName, values)};\n';
-    });
-    visitor.relations.forEach((key, value) {
-      String read = 'toMap(instance.$key)';
-      if (value['eager'] != true) {
-        read = 'getPreload().contains(${_str(key)}) ? $read : missing';
-      }
-      content += 'case ${_str(toSnakeCase(key))}: return $read;\n';
-    });
-    visitor.computed.forEach((getter, jsonKey) {
-      content += 'case ${_str(jsonKey)}: return instance.$getter;\n';
     });
     return """
       @override

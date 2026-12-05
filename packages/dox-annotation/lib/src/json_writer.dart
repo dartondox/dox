@@ -119,8 +119,10 @@ abstract interface class JsonWritable {
 /// all the fields for each row. With this interface, it reads the value
 /// directly.
 ///
-/// The generator of `@DoxModel` writes this method for a model. The value
-/// is the same as the value of the key in `toJson()`.
+/// The generator of `@DoxModel` writes this method for a model. It gives
+/// the value of a column, the same as the value of the key in `toJson()`.
+/// It gives `missing` for a relation and for a computed value, so the
+/// caller reads them from `toJson()`.
 abstract interface class JsonReadable {
   /// Gives the value of [key] in `toJson()`. Gives [missing] when this
   /// method does not know the key, or when `toJson()` does not have it.

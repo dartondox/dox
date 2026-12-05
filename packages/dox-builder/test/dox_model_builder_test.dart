@@ -942,46 +942,52 @@ class Post {
         }
       });
 
-      test('readJson(): each key of toJson(), with the same value', () async {
-        String out = await _generate(
-          model,
-          modelClass: modelClass,
-          jsonWriter: true,
-        );
-        String flat = out.replaceAll(RegExp(r'\s'), '');
-        expect(
-          flat,
-          contains(
-            'classPostGeneratorextendsModel<Post>'
-            'implementsJsonWritable,JsonReadable{',
-          ),
-        );
-        List<String> reads = <String>[
-          'Object?readJson(Stringkey,Object?missing){',
-          r'List<String>?hide=$jsonHidden;',
-          'if(hide==null||runtimeType!=Post||hide.contains(key)){'
-              'returnmissing;}',
-          "case'id':returninstance.id;",
-          "case'title':returninstance.title;",
-          "case'is_live':return_liveCast.set(instance.live);",
-          "case'published_at':returninstance.publishedAt?.toIso8601String();",
-          "case'ends_at':returninstance.endsAt;",
-          "case'meta':return_metaCast.set(instance.meta);",
-          "case'created_at':returninstance.createdAt?.toIso8601String();",
-          "case'children':returntoMap(instance.children);",
-          "case'parent_post':returngetPreload().contains('parentPost')"
-              '?toMap(instance.parentPost):missing;',
-          "case'label':returninstance.label;",
-          '}returnmissing;}',
-        ];
-        int at = flat.indexOf('Object?readJson(');
-        expect(at, isNot(-1));
-        for (String read in reads) {
-          int next = flat.indexOf(read, at);
-          expect(next, isNot(-1), reason: read);
-          at = next;
-        }
-      });
+      test(
+        'readJson(): each column key of toJson(), with the same value',
+        () async {
+          String out = await _generate(
+            model,
+            modelClass: modelClass,
+            jsonWriter: true,
+          );
+          String flat = out.replaceAll(RegExp(r'\s'), '');
+          expect(
+            flat,
+            contains(
+              'classPostGeneratorextendsModel<Post>'
+              'implementsJsonWritable,JsonReadable{',
+            ),
+          );
+          List<String> reads = <String>[
+            'Object?readJson(Stringkey,Object?missing){',
+            r'List<String>?hide=$jsonHidden;',
+            'if(hide==null||runtimeType!=Post||hide.contains(key)){'
+                'returnmissing;}',
+            "case'id':returninstance.id;",
+            "case'title':returninstance.title;",
+            "case'is_live':return_liveCast.set(instance.live);",
+            "case'published_at':returninstance.publishedAt?.toIso8601String();",
+            "case'ends_at':returninstance.endsAt;",
+            "case'meta':return_metaCast.set(instance.meta);",
+            "case'created_at':returninstance.createdAt?.toIso8601String();",
+            '}returnmissing;}',
+          ];
+          int at = flat.indexOf('Object?readJson(');
+          expect(at, isNot(-1));
+          for (String read in reads) {
+            int next = flat.indexOf(read, at);
+            expect(next, isNot(-1), reason: read);
+            at = next;
+          }
+
+          /// relations and computed values come from the toJson() map that
+          /// the template engine keeps for the render
+          String body = flat.substring(flat.indexOf('Object?readJson('));
+          for (String key in <String>['children', 'parent_post', 'label']) {
+            expect(body, isNot(contains("case'$key'")), reason: key);
+          }
+        },
+      );
 
       test('readJson(): not made with an older dox_annotation', () async {
         String out = await _generate(
