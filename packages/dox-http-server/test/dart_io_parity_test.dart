@@ -326,6 +326,20 @@ void main() {
       expect(dox, contains('set-cookie: a=1\r\nset-cookie: b=2\r\n'));
     });
 
+    test('noFolding works on a default header too', () async {
+      await pair.stop();
+      await pair.start((HttpRequest r) async {
+        r.response.headers.noFolding('x-d');
+        await r.response.close();
+      });
+      pair.dox.defaultResponseHeaders
+        ..add('x-d', 'a')
+        ..add('x-d', 'b');
+      const String r = 'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n';
+      await info(r);
+      expect(await doxSees(r), contains('x-d: a\r\nx-d: b\r\n'));
+    });
+
     test('x-forwarded-proto and x-forwarded-host are not read', () async {
       // a client can set them; dart:io trusts them in requestedUri
       const String r =

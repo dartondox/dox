@@ -433,6 +433,8 @@ class DoxHttpHeaders implements HttpHeaders {
   @override
   void noFolding(String name) {
     (_noFold ??= <String>{}).add(checkName(name.toLowerCase()));
+    // own lines: the shared head of the defaults folds all names
+    if (_mutable) _own();
   }
 
   Set<String>? _noFold;
