@@ -99,7 +99,7 @@ void main() {
     'https',
     // the tests need openssl 1.1.1 or newer (`-addext`). CI has it.
     skip:
-        skipOnDartIo('tls and http2 are set on the server in the binder') ??
+        skipNoTls('tls and http2 are set on the server in the binder') ??
         (problem == null
             ? null
             : 'openssl can not make the test certificate: $problem'),
@@ -429,7 +429,7 @@ void main() {
         // a test skip wins over the skip of the group
         skip: Platform.isWindows
             ? 'Windows runs one isolate'
-            : skipOnDartIo('tls is set on the server in the binder'),
+            : skipNoTls('tls is set on the server in the binder'),
         () async {
           await start(
             config(totalIsolate: 2, port: await freePort(), tls: tls),

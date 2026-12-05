@@ -66,7 +66,8 @@ void main() {
         environment: <String, String>{
           'GROUPS_PORT': '$port',
           'GROUPS_EXTRA': '$extra',
-          if (noCertificate == null && !onDartIo) 'GROUPS_TLS': '$secure',
+          if (noCertificate == null && skipNoTls('') == null)
+            'GROUPS_TLS': '$secure',
           'GROUPS_CERTS': certs.path,
           'GROUPS_FILES': files.path,
           'GROUPS_ISOLATES': '3',
@@ -195,7 +196,7 @@ void main() {
     test(
       'each group serves the TLS port of AppConfig.ports',
       skip: noCertificate == null
-          ? skipOnDartIo('tls and http2 are set on the server in the binder')
+          ? skipNoTls('tls and http2 are set on the server in the binder')
           : 'no openssl: $noCertificate',
       () async {
         Set<String> onSecure = <String>{};
@@ -222,7 +223,7 @@ void main() {
     test(
       'reloadCertificate in one group is for the TLS port of every group',
       skip: noCertificate == null
-          ? skipOnDartIo('tls and http2 are set on the server in the binder')
+          ? skipNoTls('tls and http2 are set on the server in the binder')
           : 'no openssl: $noCertificate',
       () async {
         File('${certs.path}/cert2.pem').copySync('${certs.path}/cert1.pem');

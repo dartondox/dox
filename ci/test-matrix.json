@@ -1,7 +1,7 @@
 [
-  {"name": "core", "packages": "dox-core", "services": "redis", "vars": "REDIS_PORT=6379", "group": "unit"},
-  {"name": "core on dox_http_server", "packages": "dox-core", "vars": "DOX_TEST_SERVER=dox", "group": "unit"},
-  {"name": "core on dart:io", "packages": "dox-core", "vars": "DOX_TEST_SERVER=io", "group": "unit"},
+  {"name": "core", "packages": "dox-core", "services": "redis", "vars": "REDIS_PORT=6379", "locks": "core", "group": "unit"},
+  {"name": "core on dox_http_server", "packages": "dox-core", "vars": "DOX_TEST_SERVER=dox DOX_TEST_NO_TLS=1", "locks": "core", "group": "unit"},
+  {"name": "core on dart:io", "packages": "dox-core", "vars": "DOX_TEST_SERVER=io", "locks": "core", "group": "unit"},
   {"name": "builder", "packages": "dox-builder", "group": "unit"},
   {"name": "small packages", "packages": "dox-annotation", "group": "unit"},
   {"name": "redis (cache)", "packages": "dox-cache", "services": "redis", "vars": "REDIS_PORT=6379", "group": "unit"}

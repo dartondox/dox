@@ -49,7 +49,7 @@ void main() {
   group(
     'AppConfig.ports',
     skip:
-        skipOnDartIo('tls and http2 are set on the server in the binder') ??
+        skipNoTls('tls and http2 are set on the server in the binder') ??
         (problem == null
             ? null
             : 'openssl can not make the test certificate: $problem'),
@@ -353,7 +353,7 @@ void main() {
 
   test(
     'a bad certificate of a port stops the start',
-    skip: skipOnDartIo('tls and http2 are set on the server in the binder'),
+    skip: skipNoTls('tls and http2 are set on the server in the binder'),
     () async {
       Dox().initialize(
         AppConfig(

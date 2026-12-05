@@ -1609,6 +1609,37 @@ void main() {
       expect(latin1.decode(got.takeBytes()), startsWith('HTTP/1.1 413 '));
     });
 
+    test('one big chunk over the limit gets its 413, not a reset', () async {
+      // dart:io HttpClient sends one add() as one chunk: the 413 comes at
+      // its size line, and the 3 MiB after it (over the 1 MiB cap) are a
+      // declared rest, so they are dropped, not cut
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder got = BytesBuilder();
+      Future<void> read = s
+          .listen(got.add, onError: (Object _) {}, cancelOnError: true)
+          .asFuture<void>();
+      int size = 3 << 20;
+      s.add(
+        latin1.encode(
+          'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n'
+          '${size.toRadixString(16)}\r\n',
+        ),
+      );
+      Uint8List part = Uint8List(64 * 1024);
+      for (int i = 0; i < size ~/ part.length; i++) {
+        s.add(part);
+        await s.flush();
+      }
+      s.add(latin1.encode('\r\n0\r\n\r\n'));
+      await s.flush();
+      await read.timeout(const Duration(seconds: 5));
+      s.destroy();
+      expect(latin1.decode(got.takeBytes()), startsWith('HTTP/1.1 413 '));
+    });
+
     test('a client that sends past the cap is cut before the time', () async {
       // the body limit here is 1 MiB: a fast client must be cut (a write
       // error) well before the 2 s of the lingering close
