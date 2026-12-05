@@ -447,7 +447,9 @@ class DoxHttpHeaders implements HttpHeaders {
   @override
   int get contentLength {
     if (_mutable) return _contentLength;
-    String? v = value(HttpHeaders.contentLengthHeader);
+    // the parser lets two content-length lines in only when they are the
+    // same, so the first is the length
+    String? v = _one(HttpHeaders.contentLengthHeader, false);
     return v == null ? -1 : int.tryParse(v) ?? -1;
   }
 

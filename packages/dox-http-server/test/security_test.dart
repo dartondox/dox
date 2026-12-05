@@ -156,6 +156,24 @@ void main() {
       });
     }
 
+    test(
+      'two same Content-Length lines: contentLength is the length',
+      () async {
+        int? length;
+        handler = (HttpRequest req) async {
+          length = req.contentLength;
+          await req.drain<void>();
+          await req.response.close();
+        };
+        String out = await raw(
+          'POST / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n'
+          'Content-Length: 4\r\nContent-Length: 4\r\n\r\nabcd',
+        );
+        expect(status(out), '200');
+        expect(length, 4);
+      },
+    );
+
     test('an unknown transfer coding gets 501', () async {
       for (String te in <String>['gzip', 'gzip, chunked', 'chunked, chunked']) {
         String out = await raw(
