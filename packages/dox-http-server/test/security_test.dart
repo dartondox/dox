@@ -1553,6 +1553,32 @@ void main() {
       expect(out, endsWith('\r\n\r\nrejected'));
     });
 
+    test('a body a bit over the limit gets its 413, not a reset', () async {
+      // the body limit here is 1 MiB: 3 MiB is past the old drop cap
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder got = BytesBuilder();
+      Future<void> read = s
+          .listen(got.add, onError: (Object _) {}, cancelOnError: true)
+          .asFuture<void>();
+      int size = 3 << 20;
+      s.add(
+        latin1.encode(
+          'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: $size\r\n\r\n',
+        ),
+      );
+      Uint8List part = Uint8List(64 * 1024);
+      for (int i = 0; i < size ~/ part.length; i++) {
+        s.add(part);
+        await s.flush();
+      }
+      await read.timeout(const Duration(seconds: 5));
+      s.destroy();
+      expect(latin1.decode(got.takeBytes()), startsWith('HTTP/1.1 413 '));
+    });
+
     test('a client that sends past the cap is cut before the time', () async {
       // the body limit here is 1 MiB: a fast client must be cut (a write
       // error) well before the 2 s of the lingering close

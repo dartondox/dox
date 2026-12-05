@@ -37,9 +37,11 @@ const int maxPipelined = 64 * 1024;
 const int lingerMs = 2000;
 
 /// The fewest bytes a closing connection may read and drop. The cap is
-/// this or the body limit, whichever is more: a client that answered
-/// early (404, 413) still sends the body it may send, and must see the
-/// answer, not a reset.
+/// this or the body limit, whichever is more, and up to 4 times that for
+/// the rest of a declared Content-Length: a client that got an early
+/// answer (404, 413, a file a bit too big) still sends its body, and must
+/// see the answer, not a reset. A far bigger body is cut. [lingerMs]
+/// bounds the time.
 const int lingerMax = 1 << 20;
 
 /// Over this many unsent bytes the connection reads and parses no more:
@@ -793,6 +795,8 @@ class Connection implements Exchange {
 
     _bodyLimit = form ? server.maxMultipartSize : server.maxBodySize;
     if (contentLength > _bodyLimit) {
+      // the closing linger may drop the body the client still sends
+      _bodyLeft = contentLength;
       return _bad(HttpStatus.requestEntityTooLarge);
     }
     DoxHttpRequest req = DoxHttpRequest(
@@ -1992,10 +1996,14 @@ class Connection implements Exchange {
   }
 
   /// While lingering: counts [n] dropped bytes; false (and the connection
-  /// is closed) past [lingerMax] or the body limit, whichever is more.
+  /// is closed) past the cap of [lingerMax].
   bool _dropped(int n) {
     _bodyTotal += n;
-    if (_bodyTotal <= lingerMax || _bodyTotal <= _bodyLimit) return true;
+    int cap = _bodyLimit > lingerMax ? _bodyLimit : lingerMax;
+    if (_bodyTotal <= cap ||
+        (_bodyLeft <= 4 * cap && _bodyTotal <= _bodyLeft)) {
+      return true;
+    }
     destroy();
     return false;
   }
