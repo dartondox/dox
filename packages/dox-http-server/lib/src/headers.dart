@@ -289,7 +289,7 @@ class DoxHttpHeaders implements HttpHeaders {
   @override
   void add(String name, Object value, {bool preserveHeaderCase = false}) {
     name = checkName(name.toLowerCase());
-    if (_special(name, value) || _locked()) return;
+    if (_special(name, value, true) || _locked()) return;
     List<String> values = _values(value);
     _own();
     (_map[name] ??= <String>[]).addAll(values);
@@ -325,7 +325,7 @@ class DoxHttpHeaders implements HttpHeaders {
     return name;
   }
 
-  bool _special(String name, Object value) {
+  bool _special(String name, Object value, [bool add = false]) {
     if (name == HttpHeaders.contentTypeHeader && _mutable) {
       // one value, like dart:io: add replaces it too
       Object? last = value is Iterable<Object?> ? value.lastOrNull : value;
@@ -334,9 +334,33 @@ class DoxHttpHeaders implements HttpHeaders {
     }
     if (name != HttpHeaders.contentLengthHeader) return false;
     if (!_locked()) {
-      contentLength = value is int ? value : int.parse(_text(value));
+      contentLength = _length(contentLength, value, add);
     }
     return true;
+  }
+
+  /// content-length as dart:io takes it: digits only. With a list the last
+  /// value wins; set of an empty list clears it, add of one keeps it.
+  static int _length(int old, Object value, bool add) {
+    if (value is! Iterable<Object?>) return _digits(value);
+    int n = add ? old : -1;
+    for (Object? v in value) {
+      n = _digits(v);
+    }
+    return n;
+  }
+
+  static int _digits(Object? v) {
+    if (v is int && v >= 0) return v;
+    if (v is String && v.isNotEmpty) {
+      bool ok = true;
+      for (int i = 0; i < v.length && ok; i++) {
+        int c = v.codeUnitAt(i);
+        ok = c >= 48 && c <= 57;
+      }
+      if (ok) return int.parse(v);
+    }
+    throw HttpException('Content-Length must contain only digits: $v');
   }
 
   static String _text(Object? value) =>
