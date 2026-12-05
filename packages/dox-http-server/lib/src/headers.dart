@@ -512,12 +512,10 @@ class DoxHttpHeaders implements HttpHeaders {
   String? get host {
     String? v = value(HttpHeaders.hostHeader);
     if (v == null) return null;
-    if (v.startsWith('[')) {
-      int end = v.indexOf(']');
-      return end < 0 ? v : v.substring(1, end);
-    }
-    int colon = v.indexOf(':');
-    return colon < 0 ? v : v.substring(0, colon);
+    // like dart:io: an IPv6 host keeps its brackets
+    int colon = v.lastIndexOf(':');
+    if (colon < 0 || v.startsWith('[') && v.endsWith(']')) return v;
+    return colon > 0 ? v.substring(0, colon) : null;
   }
 
   @override
@@ -525,24 +523,33 @@ class DoxHttpHeaders implements HttpHeaders {
     if (host == null) {
       removeAll(HttpHeaders.hostHeader);
     } else {
-      set(HttpHeaders.hostHeader, port == null ? host : '$host:$port');
+      int? p = value(HttpHeaders.hostHeader) == null ? null : port;
+      set(HttpHeaders.hostHeader, _hostValue(host, p));
     }
   }
 
+  /// The port of the host header, 80 when it has none (like dart:io).
   @override
   int? get port {
     String? v = value(HttpHeaders.hostHeader);
     if (v == null) return null;
     int colon = v.lastIndexOf(':');
-    if (colon < 0 || colon < v.lastIndexOf(']')) return null;
+    if (colon < 0 || v.startsWith('[') && v.endsWith(']')) {
+      return HttpClient.defaultHttpPort;
+    }
+    if (colon + 1 == v.length) return HttpClient.defaultHttpPort;
     return int.tryParse(v.substring(colon + 1));
   }
 
   @override
   set port(int? port) {
     String? h = host;
-    if (h != null) set(HttpHeaders.hostHeader, port == null ? h : '$h:$port');
+    if (h != null) set(HttpHeaders.hostHeader, _hostValue(h, port));
   }
+
+  /// the default port is left out, like dart:io
+  static String _hostValue(String host, int? port) =>
+      port == null || port == HttpClient.defaultHttpPort ? host : '$host:$port';
 
   @override
   String toString() {

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/headers.dart';
 import 'package:dox_http_server/src/response.dart';
+import 'package:dox_http_server/src/server.dart';
 import 'package:dox_http_server/src/target.dart';
 
 /// [HttpRequest] of the epoll server.
@@ -97,8 +98,15 @@ class DoxHttpRequest extends Stream<Uint8List> implements HttpRequest {
     if (absolute != null && absolute.hasScheme && absolute.hasAuthority) {
       return absolute;
     }
-    String host = headers.value(HttpHeaders.hostHeader) ?? '127.0.0.1';
-    return Uri.parse('http://$host$_target');
+    // x-forwarded-* are not read (a client could set them), unlike dart:io
+    DoxHttpServer server = connection.server;
+    String? host = headers.value(HttpHeaders.hostHeader);
+    if (host == null) {
+      String ip = server.address.host;
+      host = ip.contains(':') ? '[$ip]:${server.port}' : '$ip:${server.port}';
+    }
+    String scheme = server.tls == null ? 'http' : 'https';
+    return Uri.parse('$scheme://$host$_target');
   }
 
   DoxHttpResponse? _response;

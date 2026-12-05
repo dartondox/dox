@@ -442,7 +442,10 @@ final class H2Session {
     DoxHttpRequest? req;
     H2Stream stream = H2Stream._(this, id);
     req = _request(stream, fields);
-    if (req == null) return _streamError(id, _protocolError);
+    // a body length, but the request ends here: malformed (RFC 9113 8.1.1)
+    if (req == null || end && stream._length > 0) {
+      return _streamError(id, _protocolError);
+    }
     stream._open(req, end);
   }
 
@@ -460,6 +463,10 @@ final class H2Session {
           ne = o[4 * i + 1],
           vs = o[4 * i + 2],
           ve = o[4 * i + 3];
+      // RFC 9113 8.2.1: no NUL, CR or LF (nor other controls), no white
+      // space at the ends. A value with a line break would split the head
+      // of an HTTP/1.1 request that an app sends on.
+      if (!_fieldValue(bytes, vs, ve)) return null;
       if (bytes[ns] == 0x3a) {
         if (first < f.count) return null; // a pseudo field after a field
         if (Connection._bytesExact(bytes, ns, ne, ':method')) {
@@ -523,6 +530,23 @@ final class H2Session {
       }
     }
     if (method < 0 || path < 0 || scheme < 0) return null;
+    for (int j = o[4 * method + 2]; j < o[4 * method + 3]; j++) {
+      if (!Connection._isToken(bytes[j])) return null;
+    }
+    if (o[4 * method + 3] == o[4 * method + 2]) return null;
+    // origin form, or `*` for OPTIONS (RFC 9113 8.3.1)
+    int ps = o[4 * path + 2];
+    if (bytes[ps] != 0x2f &&
+        !(o[4 * path + 3] - ps == 1 &&
+            bytes[ps] == 0x2a &&
+            Connection._bytesExact(
+              bytes,
+              o[4 * method + 2],
+              o[4 * method + 3],
+              'OPTIONS',
+            ))) {
+      return null;
+    }
     String? target = Connection._target(
       bytes,
       o[4 * path + 2],
@@ -572,6 +596,16 @@ final class H2Session {
       // the path makes no second pass over the text
       plain: plainScan(bytes, o[4 * path + 2], o[4 * path + 3]),
     );
+  }
+
+  /// a field value b[at, end): no control byte but tab, no white space
+  /// at either end
+  static bool _fieldValue(Uint8List b, int at, int end) {
+    if (end == at) return true;
+    int first = b[at];
+    int last = b[end - 1];
+    if (first == 32 || first == 9 || last == 32 || last == 9) return false;
+    return Connection._cleanValue(b, Connection._dataOf(b), at, end);
   }
 
   // ---- errors and limits ----

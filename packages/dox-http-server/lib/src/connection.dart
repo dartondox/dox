@@ -451,6 +451,15 @@ class Connection implements Exchange {
       }
       // one request at a time: the next waits for this answer
       if (_req != null || at >= end) return at;
+      // empty lines before a request line are skipped (RFC 9112 2.2: eg.
+      // a CRLF a client sent after a body); the head timer runs
+      if (buf[at] == 13 || buf[at] == 10) {
+        while (at < end && (buf[at] == 13 || buf[at] == 10)) {
+          at++;
+        }
+        if (_headStart < 0) _headStart = server.now;
+        if (at >= end) return at;
+      }
       // one pass: the lines are checked as they come, -1 while the empty
       // line that ends the head is not here yet
       int headEnd = _head(buf, at, end);
@@ -549,9 +558,12 @@ class Connection implements Exchange {
 
   /// the headers [_head] acts on, by their name b[at, end) in any case:
   /// 1 content-length, 2 transfer-encoding, 3 expect, 4 content-type,
-  /// 5 connection, 0 any other. The length picks the one to compare.
+  /// 5 connection, 6 host, 0 any other. The length picks the one to
+  /// compare.
   static int _special(Uint8List b, int at, int end) {
     switch (end - at) {
+      case 4:
+        return _bytesAre(b, at, end, 'host') ? 6 : 0;
       case 14:
         return _bytesAre(b, at, end, 'content-length') ? 1 : 0;
       case 17:
@@ -623,6 +635,7 @@ class Connection implements Exchange {
     bool sawConnection = false;
     bool sawClose = false;
     bool sawKeepAlive = false;
+    bool sawHost = false;
     int contentLength = -1;
     bool chunked = false;
     bool expect = false;
@@ -697,6 +710,10 @@ class Connection implements Exchange {
           sawConnection = true;
           sawClose |= _hasBytes(b, vs, ve, 'close');
           sawKeepAlive |= _hasBytes(b, vs, ve, 'keep-alive');
+        case 6: // host: two are a 400 (RFC 9112 3.2), a proxy and the app
+          // could each take another one
+          if (sawHost) return _bad(HttpStatus.badRequest);
+          sawHost = true;
       }
       i = le + 1;
     }
@@ -876,15 +893,24 @@ class Connection implements Exchange {
       switch (_chunkState) {
         case 0 || 2 || 3:
           int le = _lineEnd(b, at, end);
-          if (le == end) {
-            // a line that does not end: too long is an error
-            if (end - at > 1024) {
-              _bodyFailed(400, 'bad chunk');
-              return end;
-            }
-            return at;
+          // a line that does not end: too long is an error (a whole line
+          // too, so the answer does not hang on how the bytes came)
+          int most = _chunkState == 3 ? maxHead - _chunkLeft : 1024;
+          if (le - at > most) {
+            _bodyFailed(
+              _chunkState == 3 ? HttpStatus.requestHeaderFieldsTooLarge : 400,
+              'bad chunk',
+            );
+            return end;
           }
-          int te = le > at && b[le - 1] == 13 ? le - 1 : le;
+          if (le == end) return at;
+          // CRLF only: a proxy that ends a line at a lone LF (or CR) would
+          // see another body end (request smuggling, as CVE-2025-55315)
+          if (le == at || b[le - 1] != 13) {
+            _bodyFailed(400, 'bad chunk');
+            return end;
+          }
+          int te = le - 1;
           if (_chunkState == 2) {
             if (te != at) {
               _bodyFailed(400, 'bad chunk');
@@ -892,8 +918,16 @@ class Connection implements Exchange {
             }
             _chunkState = 0;
           } else if (_chunkState == 3) {
-            // trailers are dropped, the empty line ends the body
-            if (te == at) _bodyEnd();
+            // trailers are dropped, the empty line ends the body;
+            // [_chunkLeft] counts their bytes
+            if (te == at) {
+              _bodyEnd();
+            } else if (!_cleanValue(b, _dataOf(b), at, te)) {
+              _bodyFailed(400, 'bad chunk');
+              return end;
+            } else {
+              _chunkLeft += le + 1 - at;
+            }
           } else {
             int size = 0;
             int k = at;
@@ -911,11 +945,20 @@ class Connection implements Exchange {
                 return end;
               }
             }
-            if (k == at || (k < te && b[k] != 59 && b[k] != 32)) {
+            // the size, then only whitespace before an extension (`3 3`
+            // is no size); an extension has no control byte
+            int ext = k;
+            while (ext < te && (b[ext] == 32 || b[ext] == 9)) {
+              ext++;
+            }
+            if (k == at ||
+                (ext < te &&
+                    (b[ext] != 59 || !_cleanValue(b, _dataOf(b), ext, te)))) {
               _bodyFailed(400, 'bad chunk');
               return end;
             }
             if (size == 0) {
+              _chunkLeft = 0;
               _chunkState = 3;
             } else {
               _chunkLeft = size;
@@ -1535,8 +1578,14 @@ class Connection implements Exchange {
   void _addLines(Map<String, List<String>> lines) {
     for (MapEntry<String, List<String>> e in lines.entries) {
       String name = e.key;
-      if (name == 'connection' || name == 'transfer-encoding') continue;
+      if (name == 'transfer-encoding') continue;
       for (String value in e.value) {
+        // the server writes close and keep-alive itself; other tokens
+        // (headers the app marks hop-by-hop) go out, like dart:io
+        if (name == 'connection') {
+          value = _otherTokens(value);
+          if (value.isEmpty) continue;
+        }
         _addAscii(name);
         _add(_colon);
         _addAscii(value);
@@ -1544,6 +1593,15 @@ class Connection implements Exchange {
       }
     }
   }
+
+  /// the tokens of a connection value but close and keep-alive
+  static String _otherTokens(String value) => <String>[
+    for (String token in value.split(','))
+      if (token.trim().isNotEmpty &&
+          token.trim().toLowerCase() != 'close' &&
+          token.trim().toLowerCase() != 'keep-alive')
+        token.trim(),
+  ].join(', ');
 
   static String _lastType = '';
   static Uint8List _lastTypeLine = Uint8List(0);
@@ -1770,7 +1828,11 @@ class Connection implements Exchange {
     H2Session? session = h2;
     if (session != null) {
       session.sweep(now);
-      if (session.isEmpty && now - lastActive > server.idleMs) destroy();
+      // GOAWAY first (RFC 9113 9.1), so the client does not send a request
+      // into a closing socket; the close follows the send
+      if (session.isEmpty && now - lastActive > server.idleMs) {
+        session.goAway();
+      }
       return;
     }
     if (_inBody) {

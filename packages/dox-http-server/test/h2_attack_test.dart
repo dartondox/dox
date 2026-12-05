@@ -1,0 +1,707 @@
+// HTTP/2 limits and floods, with raw frames: what a hostile client can
+// send, and what a careless one gets wrong.
+@Timeout(Duration(seconds: 60))
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dox_http_server/dox_http_server.dart';
+import 'package:test/test.dart';
+
+late DoxHttpServer server;
+late Future<void> Function(HttpRequest req) handler;
+
+const int data = 0, headers = 1, priority = 2, rst = 3, settings = 4;
+const int push = 5, ping = 6, goAway = 7, window = 8, continuation = 9;
+const int endStream = 1, endHeaders = 4;
+
+const int protocolError = 1, flowControlError = 3, streamClosed = 5;
+const int frameSizeError = 6, refusedStream = 7, compressionError = 9;
+const int enhanceYourCalm = 0xb;
+
+class Frame {
+  Frame(this.type, this.flags, this.id, this.payload);
+  final int type;
+  final int flags;
+  final int id;
+  final Uint8List payload;
+
+  /// the error code of a GOAWAY or RST_STREAM
+  int get code {
+    int at = type == goAway ? 4 : 0;
+    return payload[at] << 24 |
+        payload[at + 1] << 16 |
+        payload[at + 2] << 8 |
+        payload[at + 3];
+  }
+
+  @override
+  String toString() => 'Frame($type, $flags, $id, ${payload.length})';
+}
+
+/// An HPACK integer with an [n] bit prefix and the [flags] above it.
+List<int> hpackInt(int value, int n, int flags) {
+  int most = (1 << n) - 1;
+  if (value < most) return <int>[flags | value];
+  List<int> out = <int>[flags | most];
+  value -= most;
+  while (value >= 128) {
+    out.add(value % 128 + 128);
+    value ~/= 128;
+  }
+  out.add(value);
+  return out;
+}
+
+/// literal fields without indexing, no Huffman
+List<int> hpack(List<(String, String)> fields) => <int>[
+  for ((String, String) f in fields) ...<int>[
+    0,
+    ...hpackInt(f.$1.length, 7, 0),
+    ...latin1.encode(f.$1),
+    ...hpackInt(f.$2.length, 7, 0),
+    ...latin1.encode(f.$2),
+  ],
+];
+
+const List<(String, String)> getFields = <(String, String)>[
+  (':method', 'GET'),
+  (':scheme', 'http'),
+  (':path', '/'),
+  (':authority', 'a'),
+];
+
+List<int> frame(int type, int flags, int id, List<int> payload) => <int>[
+  payload.length >> 16,
+  (payload.length >> 8) & 0xff,
+  payload.length & 0xff,
+  type,
+  flags,
+  (id >> 24) & 0x7f,
+  (id >> 16) & 0xff,
+  (id >> 8) & 0xff,
+  id & 0xff,
+  ...payload,
+];
+
+final List<int> preface = <int>[
+  ...ascii.encode('PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n'),
+  ...frame(settings, 0, 0, <int>[]),
+];
+
+/// A raw HTTP/2 client: it sends bytes and collects the frames it gets.
+class Client {
+  Client._(this._socket) {
+    _socket.listen(
+      _onData,
+      onError: (Object _) {},
+      onDone: () {
+        if (!_closed.isCompleted) _closed.complete();
+        _wake();
+      },
+    );
+  }
+
+  static Future<Client> connect({bool sendPreface = true}) async {
+    Client c = Client._(
+      await Socket.connect(InternetAddress.loopbackIPv4, server.port),
+    );
+    if (sendPreface) c.send(preface);
+    return c;
+  }
+
+  final Socket _socket;
+  final BytesBuilder _in = BytesBuilder();
+  final List<Frame> frames = <Frame>[];
+  final Completer<void> _closed = Completer<void>();
+  Completer<void>? _more;
+
+  Future<void> get closed => _closed.future;
+
+  void send(List<int> bytes) {
+    try {
+      _socket.add(bytes);
+    } on Object catch (_) {
+      // the server closed already
+    }
+  }
+
+  void _onData(Uint8List bytes) {
+    _in.add(bytes);
+    Uint8List b = _in.takeBytes();
+    int at = 0;
+    while (b.length - at >= 9) {
+      int len = b[at] << 16 | b[at + 1] << 8 | b[at + 2];
+      if (b.length - at < 9 + len) break;
+      frames.add(
+        Frame(
+          b[at + 3],
+          b[at + 4],
+          (b[at + 5] & 0x7f) << 24 |
+              b[at + 6] << 16 |
+              b[at + 7] << 8 |
+              b[at + 8],
+          Uint8List.fromList(b.sublist(at + 9, at + 9 + len)),
+        ),
+      );
+      at += 9 + len;
+    }
+    _in.add(b.sublist(at));
+    _wake();
+  }
+
+  void _wake() {
+    Completer<void>? more = _more;
+    _more = null;
+    more?.complete();
+  }
+
+  /// waits for the first frame that [test] takes
+  Future<Frame> next(bool Function(Frame f) test) async {
+    DateTime end = DateTime.now().add(const Duration(seconds: 10));
+    while (true) {
+      for (Frame f in frames) {
+        if (test(f)) return f;
+      }
+      if (_closed.isCompleted) throw StateError('closed, got $frames');
+      if (DateTime.now().isAfter(end)) throw StateError('no frame in $frames');
+      _more = Completer<void>();
+      await _more!.future.timeout(
+        const Duration(milliseconds: 200),
+        onTimeout: () {},
+      );
+    }
+  }
+
+  Future<Frame> goAwayFrame() => next((Frame f) => f.type == goAway);
+
+  Future<Frame> rstOf(int id) => next((Frame f) => f.type == rst && f.id == id);
+
+  /// the :status of the answer on [id] (the encoder sends a static entry
+  /// or a literal with the code)
+  Future<String> statusOf(int id) async {
+    Frame f = await next((Frame f) => f.type == headers && f.id == id);
+    int b = f.payload[0];
+    const Map<int, String> statics = <int, String>{
+      0x88: '200',
+      0x89: '204',
+      0x8a: '206',
+      0x8b: '304',
+      0x8c: '400',
+      0x8d: '404',
+      0x8e: '500',
+    };
+    String? s = statics[b];
+    if (s != null) return s;
+    // a literal with the name index 8 (:status), value of 3 bytes
+    return latin1.decode(f.payload.sublist(2, 5));
+  }
+
+  void get(
+    int id, {
+    List<(String, String)> fields = getFields,
+    bool end = true,
+  }) {
+    send(frame(headers, endHeaders | (end ? endStream : 0), id, hpack(fields)));
+  }
+
+  void destroy() => _socket.destroy();
+}
+
+void main() {
+  setUp(() async {
+    handler = (HttpRequest req) async {
+      await req.drain<void>();
+      req.response.write('ok');
+      await req.response.close();
+    };
+    server = await DoxHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+      maxBodySize: 64 * 1024,
+      idleTimeout: const Duration(seconds: 2),
+      bodyTimeout: const Duration(seconds: 2),
+    );
+    server.http2 = true;
+    server.listen((HttpRequest req) => handler(req));
+  });
+
+  tearDown(() => server.close(force: true));
+
+  group('connection errors get GOAWAY', () {
+    Future<void> expectGoAway(List<int> bytes, int code) async {
+      Client c = await Client.connect();
+      c.send(bytes);
+      Frame g = await c.goAwayFrame();
+      expect(g.code, code, reason: '${c.frames}');
+      await c.closed.timeout(const Duration(seconds: 5));
+      c.destroy();
+    }
+
+    test('the first frame is not SETTINGS', () async {
+      Client c = await Client.connect(sendPreface: false);
+      c.send(<int>[
+        ...ascii.encode('PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n'),
+        ...frame(ping, 0, 0, Uint8List(8)),
+      ]);
+      expect((await c.goAwayFrame()).code, protocolError);
+      c.destroy();
+    });
+
+    test(
+      'a frame over the max frame size',
+      () => expectGoAway(
+        frame(data, 0, 1, Uint8List(16 * 1024 + 1)),
+        frameSizeError,
+      ),
+    );
+
+    test(
+      'a stream id that is even',
+      () => expectGoAway(
+        frame(headers, endHeaders | endStream, 2, hpack(getFields)),
+        protocolError,
+      ),
+    );
+
+    test('a stream id lower than one used before', () async {
+      Client c = await Client.connect();
+      c.get(5);
+      expect(await c.statusOf(5), '200');
+      c.get(3);
+      expect((await c.goAwayFrame()).code, streamClosed);
+      c.destroy();
+    });
+
+    test(
+      'PUSH_PROMISE from a client',
+      () => expectGoAway(
+        frame(push, endHeaders, 1, <int>[0, 0, 0, 2, ...hpack(getFields)]),
+        protocolError,
+      ),
+    );
+
+    test(
+      'a bad HPACK index',
+      () => expectGoAway(
+        frame(headers, endHeaders | endStream, 1, <int>[0x80 | 70]),
+        compressionError,
+      ),
+    );
+
+    test(
+      'a table size update over our SETTINGS',
+      () => expectGoAway(
+        frame(headers, endHeaders | endStream, 1, <int>[
+          ...hpackInt(100000, 5, 0x20),
+          ...hpack(getFields),
+        ]),
+        compressionError,
+      ),
+    );
+
+    test(
+      'a connection window over 2^31-1',
+      () => expectGoAway(<int>[
+        ...frame(window, 0, 0, <int>[0x7f, 0xff, 0xff, 0xff]),
+        ...frame(window, 0, 0, <int>[0x7f, 0xff, 0xff, 0xff]),
+      ], flowControlError),
+    );
+
+    test(
+      'a WINDOW_UPDATE of 0 on the connection',
+      () => expectGoAway(frame(window, 0, 0, <int>[0, 0, 0, 0]), protocolError),
+    );
+
+    test(
+      'a frame between HEADERS and its CONTINUATION',
+      () => expectGoAway(<int>[
+        ...frame(headers, endStream, 1, hpack(getFields)),
+        ...frame(ping, 0, 0, Uint8List(8)),
+      ], protocolError),
+    );
+
+    test(
+      'DATA on a stream that was never opened',
+      () => expectGoAway(frame(data, endStream, 7, <int>[1]), protocolError),
+    );
+  });
+
+  group('floods get GOAWAY ENHANCE_YOUR_CALM', () {
+    test('SETTINGS flood', () async {
+      Client c = await Client.connect();
+      c.send(<int>[
+        for (int i = 0; i < 150; i++) ...frame(settings, 0, 0, <int>[]),
+      ]);
+      expect((await c.goAwayFrame()).code, enhanceYourCalm);
+      c.destroy();
+    });
+
+    test('frames that carry no work (unknown types, empty DATA)', () async {
+      Client c = await Client.connect();
+      c.send(<int>[
+        for (int i = 0; i < 150; i++) ...frame(0x20, 0, 0, <int>[]),
+      ]);
+      expect((await c.goAwayFrame()).code, enhanceYourCalm);
+      c.destroy();
+      Client d = await Client.connect();
+      d.get(1, end: false);
+      d.send(<int>[
+        for (int i = 0; i < 150; i++) ...frame(data, 0, 1, <int>[]),
+      ]);
+      expect((await d.goAwayFrame()).code, enhanceYourCalm);
+      d.destroy();
+    });
+
+    test('CONTINUATION flood: a header block over 64 KiB', () async {
+      Client c = await Client.connect();
+      c.send(frame(headers, endStream, 1, hpack(getFields)));
+      List<int> part = hpack(<(String, String)>[('x', 'v' * 100)]);
+      c.send(<int>[
+        for (int i = 0; i < 1000; i++) ...frame(continuation, 0, 1, part),
+      ]);
+      expect((await c.goAwayFrame()).code, enhanceYourCalm);
+      c.destroy();
+    });
+
+    test('CONTINUATION flood: empty CONTINUATIONs', () async {
+      Client c = await Client.connect();
+      c.send(frame(headers, endStream, 1, hpack(getFields)));
+      c.send(<int>[
+        for (int i = 0; i < 200; i++) ...frame(continuation, 0, 1, <int>[]),
+      ]);
+      expect((await c.goAwayFrame()).code, enhanceYourCalm);
+      c.destroy();
+    });
+
+    test('rapid reset (CVE-2023-44487)', () async {
+      handler = (HttpRequest req) => Completer<void>().future;
+      Client c = await Client.connect();
+      List<int> burst = <int>[];
+      for (int i = 0; i < 3000; i++) {
+        int id = 1 + 2 * i;
+        burst
+          ..addAll(frame(headers, endHeaders | endStream, id, hpack(getFields)))
+          ..addAll(frame(rst, 0, id, <int>[0, 0, 0, 8]));
+      }
+      c.send(burst);
+      expect((await c.goAwayFrame()).code, enhanceYourCalm);
+      await c.closed.timeout(const Duration(seconds: 5));
+      c.destroy();
+    });
+
+    test('made-you-reset: malformed requests the server resets', () async {
+      Client c = await Client.connect();
+      List<int> burst = <int>[];
+      for (int i = 0; i < 3000; i++) {
+        burst.addAll(
+          frame(
+            headers,
+            endHeaders | endStream,
+            1 + 2 * i,
+            hpack(<(String, String)>[...getFields, ('X-Upper', '1')]),
+          ),
+        );
+      }
+      c.send(burst);
+      expect((await c.goAwayFrame()).code, enhanceYourCalm);
+      c.destroy();
+    });
+  });
+
+  group('stream errors: the connection goes on', () {
+    Map<String, List<(String, String)>> bad = <String, List<(String, String)>>{
+      'no :scheme': <(String, String)>[(':method', 'GET'), (':path', '/')],
+      'an upper case name': <(String, String)>[...getFields, ('X-Up', '1')],
+      'a connection header': <(String, String)>[
+        ...getFields,
+        ('connection', 'close'),
+      ],
+      'te other than trailers': <(String, String)>[
+        ...getFields,
+        ('te', 'gzip'),
+      ],
+      'transfer-encoding': <(String, String)>[
+        ...getFields,
+        ('transfer-encoding', 'chunked'),
+      ],
+      'a line break in a value': <(String, String)>[
+        ...getFields,
+        ('x', 'a\r\nb'),
+      ],
+      'NUL in a value': <(String, String)>[...getFields, ('x', 'a\u0000b')],
+      'a space at the start of a value': <(String, String)>[
+        ...getFields,
+        ('x', ' a'),
+      ],
+      'a line break in :authority': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', '/'),
+        (':authority', 'a\r\nx: y'),
+      ],
+      'a space in :method': <(String, String)>[
+        (':method', 'GET /x'),
+        (':scheme', 'http'),
+        (':path', '/'),
+      ],
+      'a :path that is not origin form': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', 'admin'),
+      ],
+      'a :path of * for GET': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', '*'),
+      ],
+      'an absolute :path': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', 'http://a/b'),
+      ],
+      'a space in :path': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', '/a b'),
+      ],
+      'a pseudo field after a field': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        ('x', '1'),
+        (':path', '/'),
+      ],
+      'a content-length, but the request ends': <(String, String)>[
+        ...getFields,
+        ('content-length', '5'),
+      ],
+    };
+    for (MapEntry<String, List<(String, String)>> c in bad.entries) {
+      test(c.key, () async {
+        int seen = 0;
+        handler = (HttpRequest req) async {
+          seen++;
+          req.response.write('ok');
+          await req.response.close();
+        };
+        Client client = await Client.connect();
+        client.get(1, fields: c.value);
+        expect((await client.rstOf(1)).code, protocolError);
+        client.get(3);
+        expect(await client.statusOf(3), '200');
+        expect(seen, 1);
+        client.destroy();
+      });
+    }
+
+    test('OPTIONS * is fine', () async {
+      String? path;
+      handler = (HttpRequest req) async {
+        path = req.uri.toString();
+        await req.response.close();
+      };
+      Client c = await Client.connect();
+      c.get(
+        1,
+        fields: <(String, String)>[
+          (':method', 'OPTIONS'),
+          (':scheme', 'http'),
+          (':path', '*'),
+        ],
+      );
+      expect(await c.statusOf(1), '200');
+      expect(path, '*');
+      c.destroy();
+    });
+
+    test('a header list over 16 KiB gets 431', () async {
+      Client c = await Client.connect();
+      c.send(
+        frame(
+          headers,
+          endStream,
+          1,
+          hpack(<(String, String)>[...getFields, ('x-a', 'v' * 10000)]),
+        ),
+      );
+      c.send(
+        frame(
+          continuation,
+          endHeaders,
+          1,
+          hpack(<(String, String)>[('x-b', 'v' * 10000)]),
+        ),
+      );
+      expect(await c.statusOf(1), '431');
+      c.get(3);
+      expect(await c.statusOf(3), '200');
+      c.destroy();
+    });
+
+    test('more streams than maxConcurrentStreams get REFUSED_STREAM', () async {
+      server.maxConcurrentStreams = 2;
+      Completer<void> go = Completer<void>();
+      handler = (HttpRequest req) async {
+        await go.future;
+        req.response.write('ok');
+        await req.response.close();
+      };
+      Client c = await Client.connect();
+      // the server's SETTINGS come first, then the client may open streams
+      await c.next((Frame f) => f.type == settings);
+      c.get(1);
+      c.get(3);
+      c.get(5);
+      expect((await c.rstOf(5)).code, refusedStream);
+      go.complete();
+      expect(await c.statusOf(1), '200');
+      expect(await c.statusOf(3), '200');
+      c.destroy();
+    });
+
+    test('DATA over the stream window gets FLOW_CONTROL_ERROR', () async {
+      // a body limit over the window, so the window is hit first
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBodySize: 8 * 1024 * 1024,
+      );
+      server.http2 = true;
+      server.listen((HttpRequest req) => handler(req));
+      handler = (HttpRequest req) => Completer<void>().future;
+      Client c = await Client.connect();
+      c.send(
+        frame(
+          headers,
+          endHeaders,
+          1,
+          hpack(<(String, String)>[
+            ...getFields.sublist(1),
+            (':method', 'POST'),
+            ('content-type', 'application/grpc'),
+          ]),
+        ),
+      );
+      // 1 MiB is the stream window; nobody reads the body
+      Uint8List part = Uint8List(16 * 1024);
+      c.send(<int>[for (int i = 0; i < 66; i++) ...frame(data, 0, 1, part)]);
+      expect((await c.rstOf(1)).code, flowControlError);
+      c.destroy();
+    });
+
+    test('a body over maxBodySize gets 413, other streams go on', () async {
+      Client c = await Client.connect();
+      c.send(
+        frame(
+          headers,
+          endHeaders,
+          1,
+          hpack(<(String, String)>[
+            (':method', 'POST'),
+            (':scheme', 'http'),
+            (':path', '/'),
+            ('content-length', '100000'),
+          ]),
+        ),
+      );
+      expect(await c.statusOf(1), '413');
+      c.get(3);
+      expect(await c.statusOf(3), '200');
+      c.destroy();
+    });
+
+    test('a body that stalls gets 408 on its stream', () async {
+      Client c = await Client.connect();
+      c.send(
+        frame(
+          headers,
+          endHeaders,
+          1,
+          hpack(<(String, String)>[
+            (':method', 'POST'),
+            (':scheme', 'http'),
+            (':path', '/'),
+          ]),
+        ),
+      );
+      c.send(frame(data, 0, 1, <int>[1, 2, 3]));
+      Frame f = await c.next(
+        (Frame f) => f.id == 1 && (f.type == headers || f.type == rst),
+      );
+      if (f.type == headers) {
+        expect(await c.statusOf(1), '408');
+      }
+      c.destroy();
+    });
+
+    test(
+      'PRIORITY frames are ignored, a self dependency is a stream error',
+      () async {
+        Client c = await Client.connect();
+        c.send(frame(priority, 0, 3, <int>[0, 0, 0, 1, 16]));
+        c.get(5);
+        expect(await c.statusOf(5), '200');
+        c.send(frame(priority, 0, 7, <int>[0, 0, 0, 7, 16]));
+        expect((await c.rstOf(7)).code, protocolError);
+        c.get(9);
+        expect(await c.statusOf(9), '200');
+        c.destroy();
+      },
+    );
+  });
+
+  group('idle and shutdown', () {
+    test(
+      'an idle connection gets GOAWAY and closes after idleTimeout',
+      () async {
+        Client c = await Client.connect();
+        c.get(1);
+        expect(await c.statusOf(1), '200');
+        await c.closed.timeout(const Duration(seconds: 8));
+        expect(c.frames.any((Frame f) => f.type == goAway), isTrue);
+        c.destroy();
+      },
+    );
+
+    test('a client GOAWAY: open streams still get their answers', () async {
+      Completer<void> go = Completer<void>();
+      handler = (HttpRequest req) async {
+        await go.future;
+        req.response.write('ok');
+        await req.response.close();
+      };
+      Client c = await Client.connect();
+      c.get(1);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      c.send(frame(goAway, 0, 0, <int>[0, 0, 0, 1, 0, 0, 0, 0]));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      go.complete();
+      expect(await c.statusOf(1), '200');
+      await c.closed.timeout(const Duration(seconds: 5));
+      c.destroy();
+    });
+
+    test('a graceful server close: GOAWAY, open streams finish', () async {
+      Completer<void> go = Completer<void>();
+      handler = (HttpRequest req) async {
+        await go.future;
+        req.response.write('ok');
+        await req.response.close();
+      };
+      Client c = await Client.connect();
+      c.get(1);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      Future<void> closing = server.close();
+      Frame g = await c.goAwayFrame();
+      expect(g.code, 0);
+      go.complete();
+      expect(await c.statusOf(1), '200');
+      await closing.timeout(const Duration(seconds: 5));
+      c.destroy();
+    });
+  });
+}

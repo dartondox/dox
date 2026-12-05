@@ -546,4 +546,56 @@ void main() {
     );
     await plain.close(force: true);
   });
+
+  test('requestedUri has the https scheme', () async {
+    handler = (HttpRequest req) async {
+      req.response.write('${req.requestedUri}');
+      await req.response.close();
+    };
+    HttpClient http = client();
+    HttpClientResponse res = await (await http.getUrl(url())).close();
+    expect(await utf8.decodeStream(res), 'https://127.0.0.1:${server.port}/');
+    http.close();
+  });
+
+  test('a handshake that stalls is cut at the idle timeout', () async {
+    DoxHttpServer quick = await DoxHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+      tls: options(2),
+      idleTimeout: const Duration(seconds: 1),
+    );
+    quick.listen((HttpRequest req) => req.response.close());
+    for (List<int> start in <List<int>>[
+      <int>[],
+      // the head of a handshake record, the rest never comes
+      <int>[0x16, 0x03, 0x01, 0x02, 0x00, 0x01],
+    ]) {
+      Socket s = await Socket.connect(InternetAddress.loopbackIPv4, quick.port);
+      s.add(start);
+      await s.drain<void>().timeout(const Duration(seconds: 5));
+      s.destroy();
+    }
+    expect(quick.connectionsInfo().total, 0);
+    await quick.close(force: true);
+  });
+
+  test('garbage after the handshake drops that client only', () async {
+    SecureSocket s = await tlsSocket(<String>['http/1.1']);
+    // a TLS record of an unknown type under the encrypted layer is not
+    // possible from SecureSocket: a raw socket sends a bad record instead
+    s.destroy();
+    Socket raw = await Socket.connect(
+      InternetAddress.loopbackIPv4,
+      server.port,
+    );
+    raw.add(<int>[0x17, 0x03, 0x03, 0x00, 0x05, 1, 2, 3, 4, 5]);
+    await raw.drain<void>().timeout(const Duration(seconds: 5));
+    raw.destroy();
+    HttpClient http = client();
+    HttpClientResponse res = await (await http.getUrl(url())).close();
+    expect(res.statusCode, 200);
+    await res.drain<void>();
+    http.close();
+  });
 }

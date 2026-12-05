@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha1;
 import 'package:dox_http_server/src/connection.dart';
 import 'package:dox_http_server/src/exchange.dart';
+import 'package:dox_http_server/src/headers.dart' show checkBytes;
 import 'package:dox_http_server/src/request.dart';
 
 /// A WebSocket on the epoll server.
@@ -208,6 +209,8 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     if (data is String) {
       _send(_text, utf8.encode(data));
     } else if (data is List<int>) {
+      // a value that is not a byte would go out cut to 8 bits
+      checkBytes(data);
       _send(_binary, data);
     } else {
       throw ArgumentError.value(data, 'data', 'must be a String or List<int>');
@@ -215,7 +218,10 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   }
 
   @override
-  void addUtf8Text(List<int> bytes) => _send(_text, bytes);
+  void addUtf8Text(List<int> bytes) {
+    checkBytes(bytes);
+    _send(_text, bytes);
+  }
 
   /// An error is not sent to the client, like `dart:io`.
   @override
@@ -421,11 +427,12 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     _closeCode ??= code;
     _closeReason ??= reason;
     if (_state == WebSocket.open) {
-      // echo the code, then the server closes the TCP connection
+      // echo the code and reason (like dart:io), then the server closes
+      // the TCP connection
       _state = WebSocket.closing;
       _sendClose(
         code == WebSocketStatus.noStatusReceived ? null : code,
-        const <int>[],
+        data.length > 2 ? Uint8List.sublistView(data, 2) : const <int>[],
       );
     }
     _conn.closeAfterSend();
