@@ -68,6 +68,11 @@ abstract class ServerAdapter {
   /// streams
   Uint8List? heldBody(HttpRequest req);
 
+  /// The whole body of [req] when the server reads it with no Dart
+  /// stream, else null: read the stream. Throws `PayloadTooLargeException`
+  /// past [max] bytes, `BadRequestException` when the body stops part way.
+  Future<Uint8List>? readBody(HttpRequest req, int max);
+
   /// true when [headers] are request headers of the server: they can not
   /// change
   bool fixedHeaders(HttpHeaders headers);

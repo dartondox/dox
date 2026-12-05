@@ -87,6 +87,22 @@ class NativeServerAdapter extends ServerAdapter {
     return req.isStreamed ? null : req.body;
   }
 
+  /// [NativeRequest.readBody] puts the parts of a big body in one buffer
+  /// of native memory, so a big body is no big list on the Dart heap.
+  @override
+  Future<Uint8List>? readBody(HttpRequest req, int max) =>
+      req is NativeRequest ? _readNative(req, max) : null;
+
+  static Future<Uint8List> _readNative(NativeRequest req, int max) async {
+    try {
+      return await req.readBody(max: max);
+    } on BodyTooLargeException {
+      throw PayloadTooLargeException();
+    } on HttpException {
+      throw BadRequestException(message: 'The request body did not come whole');
+    }
+  }
+
   @override
   bool fixedHeaders(HttpHeaders headers) => headers is NativeHeaders;
 

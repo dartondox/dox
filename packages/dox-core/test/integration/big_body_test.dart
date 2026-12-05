@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 
 import '../utils/test_app_key.dart';
 
-/// A body over 64 KiB streams from the native server to the route: Dox
+/// A body over 1 MiB streams from the native server to the route: Dox
 /// reads it after the route match, with the same limits.
 void main() {
   for (bool groups in <bool>[false, true]) {
@@ -21,8 +21,8 @@ void main() {
             appKey: testAppKey,
             serverPort: 0,
             totalIsolate: 1,
-            maxBodySize: 1 << 20,
-            maxMultipartSize: 4 << 20,
+            maxBodySize: 4 << 20,
+            maxMultipartSize: 8 << 20,
             flags: CoreFlags(isolateGroups: groups),
             responseHandler: _Handler(),
             exceptionHandler: const _Recording(),
@@ -51,21 +51,39 @@ void main() {
         await Dox().server.close();
       });
 
-      test('a JSON body over 64 KiB is read', () async {
+      test('a JSON body over 1 MiB is read', () async {
         String body = jsonEncode(<String, dynamic>{
-          'items': List<int>.filled(60000, 7),
+          'items': List<int>.filled(600000, 7),
         });
-        expect(body.length, greaterThan(64 * 1024));
+        expect(body.length, greaterThan(1 << 20));
         http.Response res = await http.post(
           Uri.parse('$base/json'),
           headers: <String, String>{'content-type': 'application/json'},
           body: body,
         );
-        expect(res.body, '{"count":60000}');
+        expect(res.body, '{"count":600000}');
       });
 
-      test('a multipart upload over 64 KiB is parsed', () async {
-        List<int> data = List<int>.generate(300000, (int i) => (i * 7) & 0xff);
+      test('a chunked JSON body over 1 MiB is read', () async {
+        HttpClient client = HttpClient();
+        HttpClientRequest req = await client.post(
+          '127.0.0.1',
+          Dox().server.httpServer.port,
+          '/json',
+        );
+        req.headers.contentType = ContentType.json;
+        req.contentLength = -1; // chunked: no length, read in parts
+        String body = jsonEncode(<String, dynamic>{
+          'items': List<int>.filled(700000, 3),
+        });
+        req.write(body);
+        HttpClientResponse res = await req.close();
+        expect(await utf8.decoder.bind(res).join(), '{"count":700000}');
+        client.close(force: true);
+      });
+
+      test('a multipart upload over 1 MiB is parsed', () async {
+        List<int> data = List<int>.generate(1500000, (int i) => (i * 7) & 0xff);
         http.MultipartRequest req =
             http.MultipartRequest('POST', Uri.parse('$base/form'))
               ..fields['name'] = 'doxie'
@@ -91,7 +109,7 @@ void main() {
         );
         req.headers.contentType = ContentType.json;
         req.contentLength = -1; // chunked: no early 413
-        req.add(List<int>.filled(2 << 20, 0x20));
+        req.add(List<int>.filled(5 << 20, 0x20));
         HttpClientResponse res = await req.close();
         expect(res.statusCode, 413);
         await res.drain<void>();
@@ -107,7 +125,7 @@ void main() {
           headers: <String, String>{
             'content-type': 'multipart/form-data; boundary=x',
           },
-          body: List<int>.filled(3 << 20, 0x41),
+          body: List<int>.filled(6 << 20, 0x41),
         );
         expect(res.statusCode, 404);
       });

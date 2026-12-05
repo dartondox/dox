@@ -103,6 +103,14 @@ class DoxServerAdapter extends ServerAdapter {
       req is DoxHttpRequest ? req.fullBody : null;
 
   @override
+  Future<Uint8List>? readBody(HttpRequest req, int max) {
+    Uint8List? held = heldBody(req);
+    if (held == null) return null;
+    if (held.length > max) throw PayloadTooLargeException();
+    return Future<Uint8List>.value(held);
+  }
+
+  @override
   bool fixedHeaders(HttpHeaders headers) => headers is DoxHttpHeaders;
 
   @override

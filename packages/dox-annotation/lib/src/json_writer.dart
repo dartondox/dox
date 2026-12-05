@@ -112,6 +112,27 @@ abstract interface class JsonWritable {
   void writeJson(JsonWriter writer);
 }
 
+/// Gives one key of `toJson()`, with no map.
+///
+/// A template that reads `{{ post.title }}` needs one value. Without this
+/// interface, the template engine calls `toJson()`, which makes a map of
+/// all the fields for each row. With this interface, it reads the value
+/// directly.
+///
+/// The generator of `@DoxModel` writes this method for a model. It gives
+/// the value of a column, the same as the value of the key in `toJson()`.
+/// It gives `missing` for a relation and for a computed value, so the
+/// caller reads them from `toJson()`.
+abstract interface class JsonReadable {
+  /// Gives the value of [key] in `toJson()`. Gives [missing] when this
+  /// method does not know the key, or when `toJson()` does not have it.
+  /// Then the caller must use `toJson()`.
+  ///
+  /// The type is `Object?` because `toJson()` gives a map of values of
+  /// all types.
+  Object? readJson(String key, Object? missing);
+}
+
 /// Writes the JSON of the objects of another class.
 ///
 /// The generator of `@Dto` makes one for a DTO. The JSON encoder of
