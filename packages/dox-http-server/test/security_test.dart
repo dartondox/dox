@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -334,11 +335,10 @@ void main() {
     // itself (an HttpException with the uri, made when the body failed or
     // the client left): the process stopped. Now such a target is a 400.
     for (String target in <String>[
-      '//[',
       'http://[',
       'http://x:abc/',
-      '//x:99999999999999999999/',
-      '//[x]',
+      'http://x:99999999999999999999/',
+      'http://[x]/',
     ]) {
       test(
         'POST $target, a body that the client leaves: the server lives',
@@ -449,7 +449,6 @@ void main() {
       'a path in the host': 'evil.com/admin?',
       'a backslash': 'x\\y',
       'a space': 'a b',
-      'an empty host': '',
       'a host that is not ASCII': 'é',
       'bad IPv6': '[zz]',
     };
@@ -481,6 +480,60 @@ void main() {
         );
         expect(status(out), '200', reason: host);
         expect(out, endsWith('/p'), reason: host);
+      }
+    });
+
+    test('an empty Host is allowed (RFC 9112 3.2): no authority', () async {
+      handler = (HttpRequest req) async {
+        req.response.write('${req.requestedUri}');
+        await req.response.close();
+      };
+      String out = await raw(
+        'GET /p HTTP/1.1\r\nHost: \r\nConnection: close\r\n\r\n',
+      );
+      expect(status(out), '200');
+      expect(out, endsWith('\r\n\r\nhttp:///p'));
+    });
+
+    test('requestedUri has the scheme of the connection, not of the '
+        'target', () async {
+      handler = (HttpRequest req) async {
+        req.response.write('${req.requestedUri}');
+        await req.response.close();
+      };
+      String out = await raw(
+        'GET https://a/x HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+      );
+      expect(status(out), '200');
+      expect(out, endsWith('\r\n\r\nhttp://a/x'));
+    });
+
+    test('an origin-form target is always a path (RFC 9112 3.2.1)', () async {
+      handler = (HttpRequest req) async {
+        req.response.write(
+          '${req.uri.path}|${req.uri.host}|${req.requestedUri.host}|'
+          '${req.requestedUri.path}',
+        );
+        await req.response.close();
+      };
+      for ((String, String) t in <(String, String)>[
+        ('//admin/secret', '//admin/secret'),
+        ('//stream', '//stream'),
+        ('//[', '//%5B'),
+      ]) {
+        String out = await raw(
+          'GET ${t.$1} HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+        );
+        expect(status(out), '200', reason: t.$1);
+        expect(out, endsWith('\r\n\r\n${t.$2}||a|${t.$2}'), reason: t.$1);
+      }
+      // Uri.parse reads `\` as `/`, so `/\admin` could be the host admin:
+      // the target check refuses a `\`
+      for (String t in <String>[r'/\admin/secret', r'/\admin/x?a=1']) {
+        String out = await raw(
+          'GET $t HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+        );
+        expect(status(out), '400', reason: t);
       }
     });
 
@@ -582,6 +635,17 @@ void main() {
       skip: _asserts ? false : 'the test hook runs in an assert',
     );
   });
+
+  test(
+    'a bug in serving with a zone of only zoneValues: the isolate lives',
+    () async {
+      // the error zone of such a zone is the root: the error goes to
+      // stderr, not to an uncaught error that stops the isolate
+      String out = await Isolate.run(_bugInValuesZone);
+      expect(out, endsWith('ok'));
+    },
+    skip: _asserts ? false : 'the test hook runs in an assert',
+  );
 
   group('WebSocket clients that do not read', () {
     test('a ping flood with no reads is closed with 1008, memory stays '
@@ -771,6 +835,218 @@ void main() {
         expect(seen, 0);
       });
     }
+  });
+
+  group('clients that do not read', () {
+    test('pipelined requests with no reads: no more answers are made past '
+        'the out cap', () async {
+      int count = 0;
+      handler = (HttpRequest req) async {
+        count++;
+        req.response.headers.set('x-pad', 'p' * 200);
+        await req.response.close();
+      };
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      unawaited(s.done.then<void>((Object? _) {}, onError: (Object _) {}));
+      StreamSubscription<Uint8List> sub = s.listen(
+        (Uint8List _) {},
+        onError: (Object _) {},
+      );
+      sub.pause();
+      const int total = 40000;
+      BytesBuilder all = BytesBuilder();
+      for (int i = 0; i < total; i++) {
+        all.add(latin1.encode('HEAD / HTTP/1.1\r\nHost: a\r\n\r\n'));
+      }
+      try {
+        s.add(all.takeBytes());
+        await s.flush().timeout(const Duration(seconds: 2));
+      } on Object {
+        // the server stopped reading
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      // each answer is over 200 bytes: past 1 MiB unsent (plus the socket
+      // buffers) the server stops
+      expect(count, lessThan(total ~/ 2));
+      s.destroy();
+    });
+
+    test('an answer that makes no write progress is dropped at the idle '
+        'timeout, though the client sends', () async {
+      handler = (HttpRequest req) async {
+        req.response.add(Uint8List(8 * 1024 * 1024));
+        await req.response.close();
+      };
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      unawaited(s.done.then<void>((Object? _) {}, onError: (Object _) {}));
+      bool closed = false;
+      StreamSubscription<Uint8List> sub = s.listen(
+        (Uint8List _) {},
+        onError: (Object _) => closed = true,
+        onDone: () => closed = true,
+      );
+      sub.pause();
+      s.add(latin1.encode('GET / HTTP/1.1\r\nHost: a\r\n\r\n'));
+      Stopwatch t = Stopwatch()..start();
+      // a byte of the next head each 0.3 s (reads used to count as
+      // progress); the idle timeout is 2 s
+      while (!closed && t.elapsedMilliseconds < 8000) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        try {
+          s.add(<int>[0x47]);
+          await s.flush().timeout(const Duration(milliseconds: 500));
+        } on Object {
+          // a flush after the server closed may not end
+        }
+        if (server.connectionsInfo().total == 0) closed = true;
+      }
+      expect(closed, isTrue);
+      expect(t.elapsedMilliseconds, lessThan(5000));
+      s.destroy();
+    });
+  });
+
+  group('WebSocket messages the app does not take', () {
+    test('a paused app stops the reads: the client is pushed back', () async {
+      Completer<StreamSubscription<dynamic>> listening =
+          Completer<StreamSubscription<dynamic>>();
+      int got = 0;
+      handler = (HttpRequest req) async {
+        WebSocket ws = await DoxWebSocket.upgrade(
+          req as DoxHttpRequest,
+          maxMessageSize: 1024 * 1024,
+        );
+        StreamSubscription<dynamic> sub = ws.listen((Object? m) {
+          got += (m as List<int>).length;
+        });
+        sub.pause();
+        listening.complete(sub);
+      };
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      unawaited(s.done.then<void>((Object? _) {}, onError: (Object _) {}));
+      s.listen((Uint8List _) {}, onError: (Object _) {});
+      s.write(
+        'GET / HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\n'
+        'Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n'
+        'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+      );
+      StreamSubscription<dynamic> app = await listening.future.timeout(
+        const Duration(seconds: 5),
+      );
+      const int size = 64 * 1024;
+      Uint8List frame = Uint8List(8 + size)
+        ..[0] = 0x82
+        ..[1] = 0x80 | 126
+        ..[2] = size >> 8 & 0xff
+        ..[3] = size & 0xff;
+      // a 64 KiB length needs the 64-bit form: 127 and 8 bytes
+      frame = Uint8List(14 + size)
+        ..[0] = 0x82
+        ..[1] = 0x80 | 127
+        ..[7] = size >> 16 & 0xff
+        ..[8] = size >> 8 & 0xff
+        ..[9] = size & 0xff;
+      int sent = 0;
+      try {
+        // up to 64 MiB: the server must push back long before
+        for (int i = 0; i < 1024; i++) {
+          s.add(frame);
+          await s.flush().timeout(const Duration(seconds: 1));
+          sent += size;
+        }
+      } on TimeoutException {
+        // pushed back
+      }
+      expect(sent, lessThan(32 * 1024 * 1024));
+      // the app takes messages again: reads go on
+      app.resume();
+      int before = got;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(got, greaterThan(before));
+      s.destroy();
+    });
+
+    test('a listener that closes the socket while messages are given: no '
+        'error', () async {
+      Completer<void> gone = Completer<void>();
+      handler = (HttpRequest req) async {
+        // 64 KiB messages: the backlog limit is 1 MiB
+        WebSocket ws = await DoxWebSocket.upgrade(
+          req as DoxHttpRequest,
+          maxMessageSize: 64 * 1024,
+        );
+        ws.listen((Object? _) {
+          // over the backlog limit at once: the socket is dropped
+          ws.add(Uint8List(2 * 1024 * 1024));
+        });
+        await ws.done;
+        gone.complete();
+      };
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      unawaited(s.done.then<void>((Object? _) {}, onError: (Object _) {}));
+      s.listen((Uint8List _) {}, onError: (Object _) {});
+      List<int> msg = <int>[0x82, 0x81, 1, 2, 3, 4, 9];
+      s.add(<int>[
+        ...latin1.encode(
+          'GET / HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\n'
+          'Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n'
+          'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+        ),
+        // three messages in one read: given in one turn
+        ...msg, ...msg, ...msg,
+      ]);
+      await gone.future.timeout(const Duration(seconds: 5));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      s.destroy();
+    });
+
+    test(
+      'a frame that stops half way is dropped at the idle timeout',
+      () async {
+        handler = (HttpRequest req) async {
+          WebSocket ws = await DoxWebSocket.upgrade(req as DoxHttpRequest);
+          ws.listen((Object? _) {}, onError: (Object _) {});
+        };
+        Socket s = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        );
+        unawaited(s.done.then<void>((Object? _) {}, onError: (Object _) {}));
+        Completer<void> closed = Completer<void>();
+        s.listen(
+          (Uint8List _) {},
+          onError: (Object _) {
+            if (!closed.isCompleted) closed.complete();
+          },
+          onDone: () {
+            if (!closed.isCompleted) closed.complete();
+          },
+        );
+        s.add(<int>[
+          ...latin1.encode(
+            'GET / HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\n'
+            'Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n'
+            'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+          ),
+          // the fuzz input: a masked frame of 8 bytes, 1 of them sent
+          0x82, 0x88, 0x02, 0xea, 0x61, 0x7d, 0x64,
+        ]);
+        await closed.future.timeout(const Duration(seconds: 6));
+        s.destroy();
+      },
+    );
   });
 
   group('app values that would change the framing', () {
@@ -1410,4 +1686,38 @@ Future<String> keepSending(String head) async {
   await closed.future.timeout(const Duration(seconds: 10));
   s.destroy();
   return latin1.decode(got.takeBytes());
+}
+
+/// In a new isolate: a server that listens in a zone with only zoneValues,
+/// a connection whose serving throws, then one good request.
+Future<String> _bugInValuesZone() async {
+  DoxHttpServer own = await DoxHttpServer.bind(
+    0,
+    address: InternetAddress.loopbackIPv4,
+  );
+  runZoned(() {
+    own.listen((HttpRequest req) {
+      req.response.write('ok');
+      req.response.close();
+    });
+  }, zoneValues: <Object, Object>{#test: 1});
+  Socket bad = await Socket.connect(InternetAddress.loopbackIPv4, own.port);
+  unawaited(bad.done.then<void>((Object? _) {}, onError: (Object _) {}));
+  int badPort = bad.port;
+  Connection.testHook = (Connection conn) {
+    if (conn.remotePort == badPort) throw StateError('a bug');
+  };
+  bad.write('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
+  await bad.drain<void>().catchError((Object _) {});
+  bad.destroy();
+  Connection.testHook = null;
+  Socket good = await Socket.connect(InternetAddress.loopbackIPv4, own.port);
+  good.write('GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n');
+  List<int> got = await good.fold<List<int>>(
+    <int>[],
+    (List<int> a, List<int> b) => a..addAll(b),
+  );
+  good.destroy();
+  await own.close(force: true);
+  return latin1.decode(got);
 }

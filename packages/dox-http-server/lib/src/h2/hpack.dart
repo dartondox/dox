@@ -343,6 +343,9 @@ class HpackDecoder {
         _lookup(_readInt(7));
         nlen = _eNameLen;
         vlen = _eData.length - nlen;
+        // over the limit nothing is kept: no copy (a client could repeat
+        // a reference to a big entry many times)
+        if (over) continue;
         out.ensureBytes(at + _eData.length);
         out.bytes.setRange(at, at + _eData.length, _eData);
       } else {
@@ -355,7 +358,10 @@ class HpackDecoder {
           _lookup(index);
           nlen = _eNameLen;
           out.ensureBytes(at + nlen);
-          out.bytes.setRange(at, at + nlen, _eData);
+          // over the limit the name is needed only for a new table entry
+          if (!over || indexing) {
+            out.bytes.setRange(at, at + nlen, _eData);
+          }
         }
         vlen = _readString(out, at + nlen);
       }

@@ -123,6 +123,10 @@ final class H2Session {
   /// bytes of DATA the client sent that we did not give back yet
   int _recvUsed = 0;
 
+  /// body bytes of the open streams that no handler took yet (a running
+  /// total, see [_giveConnWindow])
+  int _unread = 0;
+
   // a header block that waits for its CONTINUATION
   int _blockId = 0;
   int _blockFlags = 0;
@@ -163,6 +167,9 @@ final class H2Session {
       if (end - at < 9 + len) return at;
       int p = at + 9;
       at = p + len;
+      // only a whole frame counts as activity: a client that drips
+      // bytes reaches the idle timeout
+      conn.lastActive = server.now;
       _frame(type, flags, id, b, p, at);
     }
     return _dead ? end : at;
@@ -231,6 +238,7 @@ final class H2Session {
     _tickRate();
     if (++_settingsSeen > _maxSettings) return _fail(_enhanceYourCalm);
     _gotSettings = true;
+    conn._headStart = -1;
     for (int i = p; i < e; i += 6) {
       int key = b[i] << 8 | b[i + 1];
       int value = b[i + 2] << 24 | b[i + 3] << 16 | b[i + 4] << 8 | b[i + 5];
@@ -332,7 +340,6 @@ final class H2Session {
     if (_recvUsed > _connWindow) return _fail(_flowControlError);
     // the connection window comes back at once (an unread body only holds
     // its own stream), while the bodies not read yet stay under it
-    if (_recvUsed >= _connWindow ~/ 16) _giveConnWindow();
     H2Stream? s = _streams[id];
     if (s == null) {
       if (id > _lastId) return _fail(_protocolError);
@@ -341,7 +348,12 @@ final class H2Session {
     }
     if (s._remoteDone) return _streamError(id, _streamClosed);
     if (size > s._recvWindow) return _streamError(id, _flowControlError);
-    s._recvWindow -= size;
+    int pad = size - (e - p);
+    // padding is no body: its stream window comes back at once
+    s._recvWindow -= size - pad;
+    _unread += size - pad;
+    if (pad > 0) _windowUpdate(id, pad);
+    _giveConnWindow();
     if (e == p && flags & _endStream == 0) {
       _noWork();
     } else {
@@ -704,6 +716,7 @@ final class H2Session {
   void _close(H2Stream s, HttpException error) {
     if (s._closed) return;
     s._closed = true;
+    _unread -= _streamWindow - s._recvWindow;
     _streams.remove(s.id);
     _ready.remove(s);
     s._ended(error);
@@ -715,25 +728,22 @@ final class H2Session {
   void _done(H2Stream s) {
     if (s._closed) return;
     s._closed = true;
+    _unread -= _streamWindow - s._recvWindow;
     _streams.remove(s.id);
     if (_goingAway && _streams.isEmpty) conn.closeAfterSend();
     _giveConnWindow();
   }
 
-  /// Gives the connection window back, unless the bodies of the open
-  /// streams that are not read yet (each under its stream window) are
-  /// over the connection window: then the client waits until handlers
-  /// read. Else 250 streams x 1 MiB could wait in memory per connection.
-  /// The sum runs once per 1 MiB of DATA, or while the window is held.
+  /// Gives back the connection window that no unread body holds: the
+  /// unread bodies plus what the client may still send stay under
+  /// [_connWindow] (else 250 streams x 1 MiB could wait in memory per
+  /// connection). In steps of 1 MiB or more.
   void _giveConnWindow() {
-    if (_recvUsed < _connWindow ~/ 16 || _dead) return;
-    int unread = 0;
-    for (H2Stream s in _streams.values) {
-      unread += _streamWindow - s._recvWindow;
-    }
-    if (unread > _connWindow) return;
-    _windowUpdate(0, _recvUsed);
-    _recvUsed = 0;
+    if (_dead) return;
+    int give = _recvUsed - _unread;
+    if (give < _connWindow ~/ 16) return;
+    _windowUpdate(0, give);
+    _recvUsed -= give;
     server.markDirty(conn);
   }
 
@@ -1262,6 +1272,7 @@ final class H2Stream implements Exchange {
     if (credit < 16 * 1024) return;
     _credited += credit;
     _recvWindow += credit;
+    session._unread -= credit;
     session._windowUpdate(id, credit);
     server.markDirty(_conn);
     session._giveConnWindow();

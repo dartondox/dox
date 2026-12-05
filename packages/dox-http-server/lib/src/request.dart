@@ -107,17 +107,21 @@ class DoxHttpRequest extends Stream<Uint8List> implements HttpRequest {
   Uri get requestedUri {
     // the parser let through only targets that read here with no throw
     // (Connection.targetOk), and a checked host
+    DoxHttpServer server = connection.server;
+    // the scheme of the connection, not of the client's words: an
+    // `https://` target on a plain port (or `:scheme https` on h2c)
+    String scheme = server.tls == null ? 'http' : 'https';
     if (_target.isNotEmpty && _target.codeUnitAt(0) != 0x2f && _target != '*') {
-      return uri; // the absolute form
+      // the absolute form
+      return uri.scheme == scheme ? uri : uri.replace(scheme: scheme);
     }
     // x-forwarded-* are not read (a client could set them), unlike dart:io
-    DoxHttpServer server = connection.server;
     String? host = headers.value(HttpHeaders.hostHeader);
+    // no Host: the server address; an empty Host stays an empty authority
     if (host == null) {
       String ip = server.address.host;
       host = ip.contains(':') ? '[$ip]:${server.port}' : '$ip:${server.port}';
     }
-    String scheme = server.tls == null ? 'http' : 'https';
     // `OPTIONS *` asks about the server: no path
     return Uri.parse(
       _target == '*' ? '$scheme://$host' : '$scheme://$host$_target',

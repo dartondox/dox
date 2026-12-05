@@ -543,11 +543,6 @@ void main() {
         (':scheme', 'http'),
         (':path', '/\\evil/x'),
       ],
-      'a :path that Uri can not read': <(String, String)>[
-        (':method', 'GET'),
-        (':scheme', 'http'),
-        (':path', '//['),
-      ],
       'a content-length, but the request ends': <(String, String)>[
         ...getFields,
         ('content-length', '5'),
@@ -746,9 +741,9 @@ void main() {
     test('bodies nobody reads stop the connection window: memory per '
         'connection stays bounded', () async {
       // 40 streams x 1 MiB (each under its stream window) would be 40 MiB
-      // in memory. The server gives the connection window back only while
-      // the unread bodies are under it (16 MiB): the client must stop at
-      // about 2 x 16 MiB.
+      // in memory. The server gives back only the connection window that
+      // no unread body holds: unread bodies and what the client may still
+      // send stay under 16 MiB.
       await server.close(force: true);
       server = await DoxHttpServer.bind(
         0,
@@ -813,10 +808,132 @@ void main() {
         }
       }
       expect(c.frames.where((Frame f) => f.type == goAway), isEmpty);
-      expect(total, lessThanOrEqualTo(33 * 1024 * 1024));
+      expect(total, lessThanOrEqualTo(17 * 1024 * 1024));
       expect(total, lessThan(streams * 1024 * 1024));
       c.destroy();
     });
+
+    test('padding comes back to the stream window at once', () async {
+      handler = (HttpRequest req) => Completer<void>().future;
+      Client c = await Client.connect();
+      c.send(
+        frame(
+          headers,
+          endHeaders,
+          1,
+          hpack(<(String, String)>[
+            (':method', 'POST'),
+            (':scheme', 'http'),
+            (':path', '/'),
+          ]),
+        ),
+      );
+      // PADDED: 1 length byte, 3 data bytes, 200 bytes of padding
+      c.send(
+        frame(data, 0x8, 1, <int>[200, 1, 2, 3, ...List<int>.filled(200, 0)]),
+      );
+      Frame f = await c
+          .next((Frame f) => f.type == window_ && f.id == 1)
+          .timeout(const Duration(seconds: 5));
+      int inc =
+          (f.payload[0] & 0x7f) << 24 |
+          f.payload[1] << 16 |
+          f.payload[2] << 8 |
+          f.payload[3];
+      expect(inc, 201);
+      c.destroy();
+    });
+
+    test('a client that does not read gets no more answers made: the out '
+        'buffer stays bounded', () async {
+      int seen = 0;
+      handler = (HttpRequest req) async {
+        seen++;
+        req.response.headers.set('x-pad', 'p' * 200);
+        await req.response.close();
+      };
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      unawaited(s.done.then<void>((Object? _) {}, onError: (Object _) {}));
+      StreamSubscription<Uint8List> sub = s.listen(
+        (Uint8List _) {},
+        onError: (Object _) {},
+      );
+      sub.pause();
+      s.add(preface);
+      const int total = 40000;
+      BytesBuilder all = BytesBuilder();
+      for (int i = 0; i < total; i++) {
+        all.add(
+          frame(
+            headers,
+            endHeaders | endStream,
+            1 + 2 * i,
+            hpack(<(String, String)>[
+              (':method', 'HEAD'),
+              (':scheme', 'http'),
+              (':path', '/'),
+            ]),
+          ),
+        );
+      }
+      try {
+        s.add(all.takeBytes());
+        await s.flush().timeout(const Duration(seconds: 2));
+      } on Object {
+        // the server stopped reading: the client's writes wait
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      // each answer is over 200 bytes: past 1 MiB unsent (plus the socket
+      // buffers) the server stops
+      expect(seen, lessThan(total ~/ 2));
+      s.destroy();
+    });
+
+    for ((String, List<int>) c in <(String, List<int>)>[
+      (
+        'a SETTINGS that never ends',
+        <int>[
+          ...ascii.encode('PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n'),
+          ...<int>[0, 0x40, 0, settings, 0, 0, 0, 0, 0],
+        ],
+      ),
+      (
+        'a frame that never ends',
+        <int>[...preface, 0, 0x40, 0, data, 0, 0, 0, 0, 1],
+      ),
+    ]) {
+      test('${c.$1}, one byte at a time: closed at the idle timeout', () async {
+        Socket s = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        );
+        unawaited(s.done.then<void>((Object? _) {}, onError: (Object _) {}));
+        bool closed = false;
+        s.listen(
+          (Uint8List _) {},
+          onError: (Object _) => closed = true,
+          onDone: () => closed = true,
+        );
+        s.add(c.$2);
+        Stopwatch t = Stopwatch()..start();
+        // a byte each 0.5 s; the idle timeout is 2 s
+        while (!closed && t.elapsedMilliseconds < 8000) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          try {
+            s.add(<int>[0]);
+            await s.flush();
+          } on Object {
+            closed = true;
+          }
+        }
+        expect(closed, isTrue);
+        expect(t.elapsedMilliseconds, lessThan(5000));
+        s.destroy();
+      });
+    }
 
     test('a body over maxBodySize gets 413, other streams go on', () async {
       Client c = await Client.connect();

@@ -93,6 +93,8 @@ void main() {
       server.port,
       'GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
       'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n',
+      // the WebSocket stays open after the 101
+      mayHang: true,
     );
     // dox_http_server: a protocol the client did not offer is dropped (a
     // client line can not hold a line break), so nothing is injected and

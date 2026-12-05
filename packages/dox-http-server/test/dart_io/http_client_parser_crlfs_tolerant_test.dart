@@ -44,6 +44,8 @@ void main() {
         port,
         'GET / HTTP/1.1$end',
         wait: const Duration(milliseconds: 500),
+        // the head is not whole: the server may still wait for it
+        mayHang: true,
       );
       expect(handled, before);
       expect(statusOf(text), anyOf(400, 0));

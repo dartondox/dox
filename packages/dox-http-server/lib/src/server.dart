@@ -487,16 +487,24 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// of the app sees it), or to stderr when that is the root zone, where
   /// an uncaught error would stop the isolate.
   void connectionFailed(Connection conn, Object error, StackTrace stack) {
+    // the TLS BIOs are shared by all connections: a throw may have left
+    // bytes of this one in them
+    if (tls != null) {
+      Tls.dropIn();
+      Tls.outClear();
+    }
     try {
       conn.destroy();
     } on Object {
       // half destroyed: drop it from the list and the poll set (Windows
       // keeps a poll list: a stale entry would meet the next socket that
-      // gets this handle)
+      // gets this handle); removed() also ends a close that waits
       if (identical(_conns[conn.fd], conn)) removed(conn);
     }
     Zone? zone = _zone;
-    if (zone != null && !identical(zone, Zone.root)) {
+    // a zone with only zoneValues has the root error handler: an error
+    // there would stop the isolate
+    if (zone != null && !identical(zone.errorZone, Zone.root)) {
       zone.handleUncaughtError(error, stack);
     } else {
       stderr.writeln('dox_http_server: a connection failed: $error\n$stack');

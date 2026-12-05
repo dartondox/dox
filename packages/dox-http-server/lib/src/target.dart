@@ -101,12 +101,25 @@ String? plainQueryOf(String target) {
 
 /// A plain path (no query) skips the full parse. Same result.
 Uri targetUri(String target) {
+  if (!target.startsWith('/')) return Uri.parse(target);
   bool plain =
-      target.startsWith('/') &&
       !target.startsWith('//') &&
       !target.contains('?') &&
       !target.contains('#') &&
       // Uri.parse reads `\` as `/`
       !target.contains('\\');
-  return plain ? Uri(path: target) : Uri.parse(target);
+  if (plain) return Uri(path: target);
+  if (!target.startsWith('//')) {
+    Uri uri = Uri.parse(target);
+    if (!uri.hasAuthority) return uri;
+  }
+  // origin-form is always a path (RFC 9112 3.2.1): `//admin/x` and
+  // `/\admin/x` are paths, not the host admin (Uri.parse and dart:io read
+  // a host there)
+  Uri p = Uri.parse('http://a$target');
+  return Uri(
+    path: p.path,
+    query: p.hasQuery ? p.query : null,
+    fragment: p.hasFragment ? p.fragment : null,
+  );
 }

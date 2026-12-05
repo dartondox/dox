@@ -41,12 +41,15 @@ HttpClient newClient() {
 /// Sends [request] as latin1 on a raw socket. Returns everything that the
 /// server sends until it closes the connection or [wait] passes. When all
 /// that came is whole answers (see [wholeAnswers]), it waits only 200 ms
-/// more for other bytes: a keep-alive connection does not close.
+/// more for other bytes: a keep-alive connection does not close. When
+/// [wait] passes first, the test fails (a hang must not pass a check),
+/// unless [mayHang] (the test checks what came before a stop).
 Future<String> raw(
   int port,
   Object request, {
   Duration wait = const Duration(seconds: 3),
   Iterable<Object>? chunks,
+  bool mayHang = false,
 }) async {
   Socket socket = await Socket.connect('127.0.0.1', port);
   StringBuffer out = StringBuffer();
@@ -89,7 +92,15 @@ Future<String> raw(
   }
   sent = true;
   check();
-  await done.future.timeout(wait, onTimeout: () {});
+  await done.future.timeout(
+    wait,
+    onTimeout: () {
+      if (!mayHang) {
+        socket.destroy();
+        throw TimeoutException('no close and no whole answer: $out', wait);
+      }
+    },
+  );
   quiet?.cancel();
   socket.destroy();
   return out.toString();

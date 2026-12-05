@@ -26,7 +26,11 @@ import 'package:dox_http_server/src/request.dart';
 /// It implements the `dart:io` [WebSocket] API, the same as
 /// `NativeWebSocket` of dox_http_native.
 class DoxWebSocket extends Stream<dynamic> implements WebSocket {
-  DoxWebSocket._(this._conn, this.protocol, this._max);
+  DoxWebSocket._(this._conn, this.protocol, this._max) {
+    _messages
+      ..onListen = _resumed
+      ..onResume = _resumed;
+  }
 
   /// true when [request] asks for a WebSocket upgrade: GET, HTTP/1.1,
   /// `Upgrade: websocket`, `Connection: upgrade`, version 13 and a key.
@@ -131,6 +135,23 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     sync: true,
   );
   List<Object> _inbox = <Object>[];
+
+  /// bytes of messages that came while the app did not listen or had
+  /// paused: over 1 MiB the socket is not read (backpressure, like
+  /// dart:io), until the app listens or resumes
+  int _held = 0;
+
+  int get _cap => max(4 * _max, 1024 * 1024);
+
+  /// For the connection: true while it must not read. 1 MiB whatever the
+  /// message limit: a message in parts goes on when the app takes them.
+  bool get holding => _held > 1024 * 1024;
+
+  void _resumed() {
+    _held = 0;
+    _conn.readAgain();
+  }
+
   final Completer<void> _done = Completer<void>();
   int _state = WebSocket.open;
   int? _closeCode;
@@ -275,7 +296,7 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
 
   void _send(int opcode, List<int> data) {
     if (_state != WebSocket.open) return;
-    if (_conn.unsent + data.length > max(4 * _max, 1024 * 1024)) {
+    if (_conn.unsent + data.length > _cap) {
       // the client does not read: drop it (policy violation)
       _closeCode = WebSocketStatus.policyViolation;
       _conn.destroy();
@@ -406,6 +427,11 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   }
 
   void _queue(Object message) {
+    if (_messages.isPaused || !_messages.hasListener) {
+      _held += message is String
+          ? message.length
+          : (message as Uint8List).length;
+    }
     if (_inbox.isEmpty) scheduleMicrotask(_deliver);
     _inbox.add(message);
   }
@@ -416,6 +442,9 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     // messages that came before a close still count, like dart:io;
     // [_finish] runs after this microtask
     for (Object message in list) {
+      // the listener may have closed the socket (eg. an echo over the
+      // backlog limit): then the stream is closed, no more messages
+      if (_messages.isClosed) return;
       _messages.add(message);
     }
   }

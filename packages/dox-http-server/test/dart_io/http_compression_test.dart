@@ -102,6 +102,7 @@ void main() {
         server.port,
         'GET / HTTP/1.1\r\nAccept-Encoding: $encoding\r\nConnection: close\r\n\r\n',
       );
+      expect(text, startsWith('HTTP/1.1 200 '));
       expect(text.toLowerCase().contains('content-encoding: gzip'), valid);
     });
   });
@@ -116,6 +117,8 @@ void main() {
       server.port,
       'GET / HTTP/1.1\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n',
     );
+    expect(text, startsWith('HTTP/1.1 200 '));
+    expect(text, endsWith('data' * 100));
     expect(text.toLowerCase(), isNot(contains('content-encoding')));
   });
 }

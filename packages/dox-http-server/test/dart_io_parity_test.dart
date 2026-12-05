@@ -329,6 +329,18 @@ void main() {
       expect(await doxSees(r), contains('requested=http://a/p'));
     });
 
+    test('an origin-form target is always a path', () async {
+      // dart:io (Uri.parse) reads `//admin/secret` as the host admin and
+      // the path /secret; RFC 9112 3.2.1: origin-form is a path, so a
+      // route check on the path can not be passed by a second slash
+      const String r =
+          'GET //admin/secret HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n';
+      await info(r);
+      String dox = await doxSees(r);
+      expect(dox, contains('path=//admin/secret '));
+      expect(dox, contains('requested=http://a//admin/secret'));
+    });
+
     test('HTTP/1.0 gets an HTTP/1.1 status line', () async {
       // RFC 9110 2.5: the highest version the server speaks; dart:io
       // echoes HTTP/1.0. One cached status line per code, no second set.

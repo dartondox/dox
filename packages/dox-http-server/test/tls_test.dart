@@ -582,6 +582,41 @@ void main() {
     await quick.close(force: true);
   });
 
+  test('a handshake that drips one byte at a time is cut at the idle '
+      'timeout from the accept', () async {
+    DoxHttpServer quick = await DoxHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+      tls: options(2),
+      idleTimeout: const Duration(seconds: 1),
+    );
+    addTearDown(() => quick.close(force: true));
+    quick.listen((HttpRequest req) => req.response.close());
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, quick.port);
+    unawaited(s.done.then<void>((Object? _) {}, onError: (Object _) {}));
+    bool closed = false;
+    s.listen(
+      (Uint8List _) {},
+      onError: (Object _) => closed = true,
+      onDone: () => closed = true,
+    );
+    // a record of 16 KiB announced, then a byte each 0.3 s
+    s.add(<int>[0x16, 0x03, 0x01, 0x40, 0x00]);
+    Stopwatch t = Stopwatch()..start();
+    while (!closed && t.elapsedMilliseconds < 6000) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      try {
+        s.add(<int>[0x41]);
+        await s.flush().timeout(const Duration(milliseconds: 500));
+      } on Object {
+        // closed
+      }
+    }
+    expect(closed, isTrue);
+    expect(t.elapsedMilliseconds, lessThan(3000));
+    s.destroy();
+  });
+
   test('garbage after the handshake drops that client only', () async {
     SecureSocket s = await tlsSocket(<String>['http/1.1']);
     // a TLS record of an unknown type under the encrypted layer is not

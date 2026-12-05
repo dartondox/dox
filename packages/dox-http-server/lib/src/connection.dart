@@ -42,6 +42,11 @@ const int lingerMs = 2000;
 /// answer, not a reset.
 const int lingerMax = 1 << 20;
 
+/// Over this many unsent bytes the connection reads and parses no more:
+/// a client that sends requests but reads no answers can not make the
+/// server hold its answers with no end.
+const int outCap = 1 << 20;
+
 /// a WebSocket whose writes make no progress this long is dropped
 const int wsStallMs = 30 * 1000;
 
@@ -52,7 +57,12 @@ const int wsStallMs = 30 * 1000;
 /// pipelined request is parsed when the answer of the one before is done.
 class Connection implements Exchange {
   Connection(this.server, this.fd, Uint8List address, this.lastActive)
-    : _address = address;
+    : _address = address,
+      // the first head (after a TLS handshake, or the first HTTP/2
+      // SETTINGS) must be whole within the idle timeout from the accept:
+      // a client that drips one byte at a time is closed
+      _headStart = lastActive,
+      _wroteAt = lastActive;
 
   @override
   final DoxHttpServer server;
@@ -79,8 +89,13 @@ class Connection implements Exchange {
   /// ms of the server clock of the last read or write progress
   int lastActive;
 
-  /// when the first byte of the current head came, -1: no partial head
-  int _headStart = -1;
+  /// when the first byte of the current head came (the accept for the
+  /// first head), -1: no partial head
+  int _headStart;
+
+  /// ms of the last write progress, or of the start of a write that
+  /// waits: a stall is timed from it (reads do not count)
+  int _wroteAt;
 
   /// ms of the last body byte while a body is read
   int _bodyActive = 0;
@@ -224,9 +239,8 @@ class Connection implements Exchange {
         return destroy();
       }
       if (n == 0) return _eof();
-      // a WebSocket counts write progress only (see [sweep]): a client
-      // that sends but does not read is stalled
-      if (ws == null) lastActive = server.now;
+      // HTTP/2 counts whole frames only (see H2Session.parse)
+      if (h2 == null) lastActive = server.now;
       if (_lingering) {
         if (!_dropped(n)) return;
         continue;
@@ -264,9 +278,8 @@ class Connection implements Exchange {
           return destroy();
         }
         if (n == 0) return _eof();
-        // a WebSocket counts write progress only (see [sweep]): a client
-        // that sends but does not read is stalled
-        if (ws == null) lastActive = server.now;
+        // HTTP/2 counts whole frames only (see H2Session.parse)
+        if (h2 == null) lastActive = server.now;
         if (_lingering && !_dropped(n)) return;
         Tls.feed(raw, n);
         if (shaking) {
@@ -474,8 +487,9 @@ class Connection implements Exchange {
         if (_inBody || destroyed) return at;
         continue;
       }
-      // one request at a time: the next waits for this answer
-      if (_req != null || at >= end) return at;
+      // one request at a time: the next waits for this answer, and for
+      // room in the out buffer
+      if (_req != null || at >= end || unsent > outCap) return at;
       // the handler upgraded at once: the bytes after the upgrade request
       // are frames, never a next request
       socket = ws;
@@ -757,7 +771,8 @@ class Connection implements Exchange {
         case 6: // host: two are a 400 (RFC 9112 3.2), a proxy and the app
           // could each take another one; a value that is no host[:port]
           // is a 400 too (requestedUri reads it)
-          if (sawHost || !hostOk(b, vs, ve)) {
+          // an empty Host is allowed (RFC 9112 3.2: no authority)
+          if (sawHost || (ve > vs && !hostOk(b, vs, ve))) {
             return _bad(HttpStatus.badRequest);
           }
           sawHost = true;
@@ -1359,6 +1374,11 @@ class Connection implements Exchange {
     _answered();
   }
 
+  /// For the WebSocket: the app takes messages again, read again.
+  void readAgain() {
+    if (!destroyed) _updateInterest();
+  }
+
   /// Accepts the WebSocket upgrade of [req]: the `101` answer goes out
   /// and the bytes from now on are frames for [socket].
   void upgrade(
@@ -1480,7 +1500,7 @@ class Connection implements Exchange {
       }
       _filePos += n;
       _fileLeft -= n;
-      lastActive = server.now;
+      lastActive = _wroteAt = server.now;
     }
     _fileDone(null);
     return true;
@@ -1525,7 +1545,7 @@ class Connection implements Exchange {
       }
       _filePos += n;
       _fileLeft -= n;
-      lastActive = server.now;
+      lastActive = _wroteAt = server.now;
       // the socket is full: the next EPOLLOUT sends the rest
       Uint8List part = Uint8List.sublistView(buf, 0, n);
       if (ssl != nullptr ? !_tlsWrite(part) : !_sendPart(part)) return false;
@@ -1855,7 +1875,11 @@ class Connection implements Exchange {
   /// go out in one send.
   void flush() {
     if (destroyed) return;
-    if (_req == null && !_closeAfter && _pendingLen > 0 && !_lingering) {
+    if (_req == null &&
+        !_closeAfter &&
+        _pendingLen > 0 &&
+        !_lingering &&
+        unsent <= outCap) {
       _parseAndKeep(_pending, _pendingLen);
       if (destroyed) return;
     } else if (_inBody && _pendingLen > 0) {
@@ -1876,6 +1900,22 @@ class Connection implements Exchange {
   bool get _streaming => _req?.response.headSent ?? false;
 
   void _send() {
+    // the socket took all last time: a stall starts now
+    if (!_blocked) _wroteAt = server.now;
+    int before = unsent;
+    _sendNow();
+    if (destroyed) return;
+    int after = unsent;
+    if (after < before) {
+      _wroteAt = server.now;
+      // room again: the requests that wait are parsed
+      if (before > outCap && after <= outCap && _pendingLen > 0) {
+        server.markDirty(this);
+      }
+    }
+  }
+
+  void _sendNow() {
     if (ssl != nullptr) {
       // the records that wait first, then new ones (256 KiB at a time, so
       // a full socket stops the encrypting early)
@@ -1964,7 +2004,10 @@ class Connection implements Exchange {
     if (_readClosed) return false;
     if (_lingering) return true;
     if (_closeAfter) return false;
-    if (ws != null || h2 != null) return true;
+    DoxWebSocket? socket = ws;
+    if (socket != null) return !socket.holding;
+    if (unsent > outCap) return false;
+    if (h2 != null) return true;
     DoxHttpRequest? req = _req;
     if (_inBody) return req == null || _collecting != null || req.wantsBody;
     if (req != null) return _pendingLen < maxPipelined;
@@ -1991,19 +2034,28 @@ class Connection implements Exchange {
     if (socket != null) {
       // a write that makes no progress, or a close handshake that does
       // not finish: drop it
-      if (unsent > 0 && now - lastActive > wsStallMs ||
-          socket.closingSince > 0 && now - socket.closingSince > 5000) {
+      // a frame that stopped half way (no byte for the idle timeout)
+      // is dropped too; a quiet socket between frames stays, like dart:io
+      if (unsent > 0 && now - _wroteAt > wsStallMs ||
+          socket.closingSince > 0 && now - socket.closingSince > 5000 ||
+          _pendingLen > 0 &&
+              !socket.holding &&
+              now - lastActive > server.idleMs) {
         destroy();
       }
       return;
     }
     // a write that makes no progress: the client does not read
     if (unsent > 0 || _fileFd >= 0) {
-      if (now - lastActive > server.idleMs) destroy();
+      if (now - _wroteAt > server.idleMs) destroy();
       return;
     }
     H2Session? session = h2;
     if (session != null) {
+      // no whole SETTINGS within the idle timeout from the accept
+      if (_headStart >= 0 && now - _headStart > server.idleMs) {
+        return destroy();
+      }
       session.sweep(now);
       // GOAWAY first (RFC 9113 9.1), so the client does not send a request
       // into a closing socket; the close follows the send
