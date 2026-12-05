@@ -327,11 +327,14 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// resets per second that come back to the [http2ResetBurst] bucket
   int http2ResetRate = 100;
 
-  /// The maximum number of new TLS handshakes in one turn of the event
-  /// loop. A wave of new TLS clients must not stop the clients that are
-  /// already connected. The first step of a handshake signs with the
-  /// certificate key, and this takes approximately 1 ms for an RSA 2048
-  /// key. The other new clients wait in a queue for the next turns.
+  /// The maximum number of costly TLS handshake steps in one turn of the
+  /// event loop. A wave of new TLS clients must not stop the clients that
+  /// are already connected. A costly step signs with the certificate key
+  /// or decrypts with it. This takes approximately 1 ms for an RSA 2048
+  /// key. A usual TLS 1.3 handshake has one costly step. A TLS 1.3
+  /// handshake with a HelloRetryRequest, and a TLS 1.2 handshake, have
+  /// two. The other handshakes wait in a queue for the next turns. See
+  /// also [parkedHandshakes].
   ///
   /// A lower value gives a shorter wait to the connected clients, but the
   /// new clients connect more slowly. A higher value connects the new
@@ -352,6 +355,13 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
   }
 
   int _handshakesPerTick = 8;
+
+  /// The number of TLS handshake steps that waited for a later turn of
+  /// the event loop since the server started (see
+  /// [tlsHandshakesPerTick]). A number that increases quickly shows that
+  /// new clients wait to connect.
+  int get parkedHandshakes => _parked;
+  int _parked = 0;
 
   /// For a connection: costly handshake steps this tick may still run.
   int handshakeBudget = 0;
@@ -651,6 +661,7 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     if (handshakeBudget <= 0 &&
         conn.greeting &&
         events & (c.epollErr | c.epollHup) == 0) {
+      _parked++;
       conn.park();
       _handshakes.add(conn);
       return;

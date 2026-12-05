@@ -371,6 +371,18 @@ abstract final class Tls {
     return _status(ssl, rc);
   }
 
+  /// For a handshake that sent [flights] flights: true while a step to
+  /// come can still do costly crypto. TLS 1.3 is cheap after the flight
+  /// that answers the last ClientHello (the second one after a
+  /// HelloRetryRequest). TLS 1.2 stays costly to the end: a static RSA
+  /// key exchange decrypts in the second step.
+  static bool costlyAhead(SslPtr ssl, int flights) {
+    if (flights == 0 || _version(ssl) != _tls13) return true;
+    return flights < (_usedRetry(ssl) != 0 ? 2 : 1);
+  }
+
+  static const int _tls13 = 0x0304;
+
   /// Decrypted bytes into buf[0, n): the count, or [wait] (the in BIO is
   /// empty), [closed] or [failed].
   static int read(SslPtr ssl, Uint8List buf, int n) {
@@ -505,6 +517,15 @@ external int _bioReset(SslPtr bio);
 
 @Native<Void Function(SslPtr)>(symbol: 'SSL_set_accept_state')
 external void _acceptState(SslPtr ssl);
+
+@Native<Int Function(SslPtr)>(symbol: 'SSL_version', isLeaf: true)
+external int _version(SslPtr ssl);
+
+@Native<Int Function(SslPtr)>(
+  symbol: 'SSL_used_hello_retry_request',
+  isLeaf: true,
+)
+external int _usedRetry(SslPtr ssl);
 
 /// not a leaf: it calls the ALPN callback
 @Native<Int Function(SslPtr)>(symbol: 'SSL_do_handshake')

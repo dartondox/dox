@@ -86,6 +86,146 @@ Future<Uint8List> h2Get(
   return out.takeBytes();
 }
 
+/// The ClientHello record that a dart:io client sends (one record).
+Future<Uint8List> clientHello() async {
+  ServerSocket listener = await ServerSocket.bind(
+    InternetAddress.loopbackIPv4,
+    0,
+  );
+  Future<SecureSocket> client = SecureSocket.connect(
+    '127.0.0.1',
+    listener.port,
+    onBadCertificate: (X509Certificate c) => true,
+  );
+  unawaited(client.then(_drop, onError: _ignore));
+  Socket peer = await listener.first;
+  BytesBuilder got = BytesBuilder();
+  await for (Uint8List part in peer) {
+    got.add(part);
+    Uint8List b = got.toBytes();
+    if (b.length >= 5 && b.length >= 5 + (b[3] << 8 | b[4])) break;
+  }
+  peer.destroy();
+  await listener.close();
+  Uint8List b = got.toBytes();
+  return Uint8List.sublistView(b, 0, 5 + (b[3] << 8 | b[4]));
+}
+
+/// [hello] with an empty key_share list: the server must answer with a
+/// HelloRetryRequest
+Uint8List noKeyShares(Uint8List hello) {
+  ByteData d = ByteData.sublistView(hello);
+  int at = 5 + 4 + 2 + 32;
+  at += 1 + hello[at]; // session id
+  at += 2 + d.getUint16(at); // cipher suites
+  at += 1 + hello[at]; // compression
+  int extStart = at + 2;
+  int extEnd = extStart + d.getUint16(at);
+  for (int e = extStart; e < extEnd; e += 4 + d.getUint16(e + 2)) {
+    if (d.getUint16(e) != 0x0033) continue;
+    int old = d.getUint16(e + 2);
+    int cut = old - 2;
+    BytesBuilder out = BytesBuilder()
+      ..add(Uint8List.sublistView(hello, 0, e + 2))
+      ..add(<int>[0, 2, 0, 0])
+      ..add(Uint8List.sublistView(hello, e + 4 + old));
+    Uint8List b = out.toBytes();
+    ByteData o = ByteData.sublistView(b);
+    o.setUint16(3, o.getUint16(3) - cut); // record
+    int body = (b[6] << 16 | b[7] << 8 | b[8]) - cut; // handshake
+    b[6] = body >> 16;
+    b[7] = body >> 8;
+    b[8] = body;
+    o.setUint16(at, o.getUint16(at) - cut); // extensions
+    return b;
+  }
+  throw StateError('no key_share in the hello');
+}
+
+/// the random of a ServerHello that is a HelloRetryRequest (RFC 8446 4.1.3)
+const List<int> _retryRandom = <int>[
+  0xcf, 0x21, 0xad, 0x74, 0xe5, 0x9a, 0x61, 0x11, //
+  0xbe, 0x1d, 0x8c, 0x02, 0x1e, 0x65, 0xb8, 0x91,
+  0xc2, 0xa2, 0x11, 0x16, 0x7a, 0xbb, 0x8c, 0x5e,
+  0x07, 0x9e, 0x09, 0xe2, 0xc8, 0xa8, 0x33, 0x9c,
+];
+
+/// true when [flight] starts with a HelloRetryRequest
+bool isRetry(Uint8List flight) {
+  if (flight.length < 43 || flight[5] != 2) return false;
+  for (int i = 0; i < 32; i++) {
+    if (flight[11 + i] != _retryRandom[i]) return false;
+  }
+  return true;
+}
+
+/// A raw TCP client: the bytes that came since the last [next].
+class RawClient {
+  RawClient(this.socket) {
+    socket.listen(_onEvent);
+  }
+
+  final RawSocket socket;
+  final BytesBuilder _got = BytesBuilder();
+  Completer<Uint8List>? _wait;
+  Timer? _settle;
+
+  void _onEvent(RawSocketEvent e) {
+    if (e == RawSocketEvent.read) {
+      Uint8List? part = socket.read();
+      if (part != null) _got.add(part);
+      // the rest of a flight comes right after its first record
+      if (_wait != null && _got.length > 0) {
+        _settle ??= Timer(const Duration(milliseconds: 50), _give);
+      }
+    } else if (e == RawSocketEvent.readClosed) {
+      _give();
+    }
+  }
+
+  void _give() {
+    _settle = null;
+    Completer<Uint8List>? wait = _wait;
+    if (wait == null) return;
+    _wait = null;
+    wait.complete(_got.takeBytes());
+  }
+
+  /// the next answer of the server
+  Future<Uint8List> next() {
+    Completer<Uint8List> wait = _wait = Completer<Uint8List>();
+    if (_got.length > 0) {
+      _settle ??= Timer(const Duration(milliseconds: 50), _give);
+    }
+    return wait.future;
+  }
+}
+
+/// [n] raw clients on the server, accepted and idle
+Future<List<RawClient>> rawClients(int n) async {
+  List<RawClient> all = <RawClient>[
+    for (int i = 0; i < n; i++)
+      RawClient(await RawSocket.connect('127.0.0.1', server.port)),
+  ];
+  while (server.connectionsInfo().total < n) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+  return all;
+}
+
+/// writes [bytes] to every client in one synchronous loop (on loopback
+/// they are all in the server's sockets before its next turn), then
+/// waits for an answer on each
+Future<List<Uint8List>> wave(List<RawClient> all, Uint8List bytes) {
+  List<Future<Uint8List>> answers = <Future<Uint8List>>[
+    for (RawClient c in all) c.next(),
+  ];
+  for (RawClient c in all) {
+    expect(c.socket.write(bytes), bytes.length);
+  }
+  return Future.wait(answers).timeout(const Duration(seconds: 10));
+}
+
 Future<int> _status(HttpClient http) async {
   HttpClientResponse res = await (await http.getUrl(url())).close();
   await res.drain<void>();
@@ -207,6 +347,48 @@ void main() {
     expect(await Future.wait(codes), List<int>.filled(20, 200));
     for (HttpClient http in clients) {
       http.close();
+    }
+  });
+
+  test('tlsHandshakesPerTick: a wave of hellos is rationed, all get their '
+      'flight in turn', () async {
+    Uint8List hello = await clientHello();
+    server.tlsHandshakesPerTick = 1;
+    List<RawClient> all = await rawClients(10);
+    int before = server.parkedHandshakes;
+    List<Uint8List> flights = await wave(all, hello);
+    // one costly step in the turn, the 9 others waited
+    expect(server.parkedHandshakes - before, 9);
+    for (Uint8List f in flights) {
+      expect(f.length, greaterThan(500)); // the certificate came
+      expect(isRetry(f), isFalse);
+    }
+    // the next step of a usual TLS 1.3 handshake is cheap: never parked
+    before = server.parkedHandshakes;
+    await wave(all, Uint8List.fromList(List<int>.filled(16, 0x17)));
+    expect(server.parkedHandshakes - before, 0);
+    for (RawClient c in all) {
+      await c.socket.close();
+    }
+  });
+
+  test('tlsHandshakesPerTick: after a HelloRetryRequest the second hello is '
+      'rationed too', () async {
+    Uint8List hello = noKeyShares(await clientHello());
+    server.tlsHandshakesPerTick = 1;
+    List<RawClient> all = await rawClients(10);
+    int before = server.parkedHandshakes;
+    List<Uint8List> retries = await wave(all, hello);
+    expect(server.parkedHandshakes - before, 9);
+    for (Uint8List f in retries) {
+      expect(isRetry(f), isTrue);
+    }
+    // the step after the retry signs: it waits its turn like a first one
+    before = server.parkedHandshakes;
+    await wave(all, Uint8List.fromList(List<int>.filled(16, 0x16)));
+    expect(server.parkedHandshakes - before, 9);
+    for (RawClient c in all) {
+      await c.socket.close();
     }
   });
 

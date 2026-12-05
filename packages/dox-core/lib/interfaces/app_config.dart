@@ -207,12 +207,13 @@ class AppConfig {
   /// help a disk that is fast with many reads at once. Native server only.
   final int fileThreads;
 
-  /// The maximum number of new TLS handshakes in one turn of the event
-  /// loop of each server isolate. A wave of new TLS clients must not stop
-  /// the clients that are already connected. The first step of a
-  /// handshake signs with the certificate key, and this takes
-  /// approximately 1 ms for an RSA 2048 key. The other new clients wait
-  /// in a queue for the next turns.
+  /// The maximum number of costly TLS handshake steps in one turn of the
+  /// event loop of each server isolate. A wave of new TLS clients must not
+  /// stop the clients that are already connected. A costly step signs or
+  /// decrypts with the certificate key. This takes approximately 1 ms for
+  /// an RSA 2048 key. A usual TLS 1.3 handshake has one costly step. A
+  /// TLS 1.3 handshake with a HelloRetryRequest, and a TLS 1.2 handshake,
+  /// have two. The other handshakes wait in a queue for the next turns.
   ///
   /// A lower value gives a shorter wait to the connected clients, but the
   /// new clients connect more slowly. A higher value connects the new

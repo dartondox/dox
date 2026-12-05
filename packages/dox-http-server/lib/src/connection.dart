@@ -141,13 +141,14 @@ class Connection implements Exchange {
   /// the TLS handshake is not done yet
   bool shaking = false;
 
-  /// the server's first handshake flight is out: the costly step (the
-  /// certificate signature) is done
-  bool _greeted = false;
+  /// handshake flights the server sent, and whether a step to come can
+  /// still be costly (the certificate signature, an RSA decrypt)
+  int _flights = 0;
+  bool _costly = true;
 
-  /// a handshake whose costly step has not run: the server rations those
+  /// a handshake whose next step can be costly: the server rations those
   /// per tick (see [DoxHttpServer.tlsHandshakesPerTick])
-  bool get greeting => shaking && !_greeted;
+  bool get greeting => shaking && _costly;
 
   /// For the server: no events until it calls [onEvents] again (a
   /// handshake that waits for its turn)
@@ -241,9 +242,10 @@ class Connection implements Exchange {
         Tls.feed(raw, n);
         if (shaking) {
           int rc = Tls.handshake(ssl);
-          if (!_greeted && Tls.outLength > 0) {
-            _greeted = true;
+          // each step that may be costly and answered uses one unit
+          if (_costly && Tls.outLength > 0) {
             server.handshakeBudget--;
+            _costly = Tls.costlyAhead(ssl, ++_flights);
           }
           _tlsFlush();
           if (destroyed) return;
