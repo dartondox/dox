@@ -22,8 +22,9 @@ import 'dart:typed_data';
 import 'package:dox_http_server/src/libc.dart' as c;
 import 'package:ffi/ffi.dart' show StringUtf8Pointer, Utf8, Utf8Pointer, malloc;
 
-/// The certificate and key files of an HTTPS port (PEM). Linux and macOS
-/// only: Windows has no TLS library yet.
+/// The certificate and key files of an HTTPS port (PEM). Linux, macOS and
+/// Windows. Windows on arm64 has no ready-built TLS library: set the
+/// `lib_path` user define of dox_http_server to a library for that CPU.
 final class DoxTlsOptions {
   const DoxTlsOptions({required this.certificatePath, required this.keyPath});
 

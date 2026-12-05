@@ -6,8 +6,8 @@ enum ServerBackend {
 
   /// dox_http_server: pure Dart on epoll (Linux), kqueue (macOS) or
   /// WSAPoll (Windows). HTTP/1.1, HTTP/2, gRPC, WebSocket, sendfile for
-  /// files, and TLS through BoringSSL. On Windows there is no TLS yet, and
-  /// file bytes come through Dart.
+  /// files, and TLS through BoringSSL. On Windows, file bytes come through
+  /// Dart. Windows on arm64 has no ready-built TLS library.
   /// A prototype.
   dart,
 }

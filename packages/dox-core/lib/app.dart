@@ -225,11 +225,7 @@ class Dox {
     /// Windows has no SO_REUSEPORT: one isolate owns the listener (both
     /// servers).
     if (Platform.isWindows && isolatesToSpawn > 1) {
-      Logger.info(
-        'Windows: the server runs on one isolate',
-        null,
-        'server',
-      );
+      Logger.info('Windows: the server runs on one isolate', null, 'server');
       isolatesToSpawn = 1;
     }
 

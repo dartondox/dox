@@ -5,10 +5,11 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart' show calloc, malloc;
 
 /// gzip of response bodies through a native library, first that loads:
-/// libdeflate in libdox_tls (the hook bundles it, see tool/build_tls.sh),
-/// a system libdeflate (`libdeflate0`; both the fastest, levels 1 to 12,
-/// like dox_http_native), zlib (`libz.so.1`, on every Linux, levels 1 to
-/// 9). dart:io gzip only when none loads (on Windows: no dox_tls.dll).
+/// libdeflate in libdox_tls (dox_tls.dll on Windows; the hook bundles it,
+/// see tool/build_tls.sh), a system libdeflate (`libdeflate0`; both the
+/// fastest, levels 1 to 12, like dox_http_native), zlib (`libz.so.1`, on
+/// every Linux, levels 1 to 9). dart:io gzip only when none loads. On
+/// Windows only dox_tls.dll can load: with no dox_tls.dll, dart:io gzip.
 ///
 /// [compress] writes into one native buffer of the isolate that is reused,
 /// so a gzip makes no garbage on the Dart heap.

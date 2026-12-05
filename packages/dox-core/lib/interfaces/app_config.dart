@@ -265,7 +265,8 @@ class AppConfig {
 
   /// The HTTP server under Dox. Default [ServerBackend.native]. The env
   /// `DOX_SERVER=dart` (or `native`) wins over it. [ServerBackend.dart]
-  /// runs on Linux, macOS and Windows (on Windows without TLS).
+  /// runs on Linux, macOS and Windows. Windows on arm64 has no ready-built
+  /// TLS library.
   final ServerBackend serverBackend;
 
   AppConfig({

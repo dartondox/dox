@@ -59,8 +59,8 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// Linux, macOS and Windows: other systems throw an [UnsupportedError].
   /// On macOS the isolates of one port do not share the clients (BSD
   /// `SO_REUSEPORT` gives them all to one socket): fine for development.
-  /// Windows has no `SO_REUSEPORT`, so only one server can bind a port, and
-  /// [tls] is not available there yet (no TLS library is built for it).
+  /// Windows has no `SO_REUSEPORT`, so only one server can bind a port.
+  /// Windows on arm64 has no ready-built TLS library (see [DoxTlsOptions]).
   static Future<DoxHttpServer> bind(
     int port, {
     Object? address,
