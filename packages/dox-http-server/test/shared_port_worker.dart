@@ -50,9 +50,14 @@ class _Worker {
   final SendPort out;
   final ReceivePort commands = ReceivePort();
 
+  /// the `?n=` tags of the requests that came, for a failure message
+  final List<String> seen = <String>[];
+
   /// answers with the id; `?work=<ms>` holds the isolate that long first,
   /// so the other isolates take the next clients
   void answer(HttpRequest req) {
+    String? tag = req.uri.queryParameters['n'];
+    if (tag != null) seen.add(tag);
     int work = int.tryParse(req.uri.queryParameters['work'] ?? '') ?? 0;
     Stopwatch busy = Stopwatch()..start();
     while (busy.elapsedMilliseconds < work) {}
@@ -61,6 +66,13 @@ class _Worker {
   }
 
   Future<void> _onCommand(Object? message) async {
+    if (message == 'stats') {
+      HttpConnectionsInfo info = server.connectionsInfo();
+      out.send(
+        '$id: open ${info.total}, requests ${seen.length}: ${seen.join(',')}',
+      );
+      return;
+    }
     if (message != 'close') return;
     await server.close(force: true);
     commands.close();
@@ -114,6 +126,15 @@ class Worker {
       throw StateError('worker $id: $first');
     }
     return Worker._(id, it, first);
+  }
+
+  /// what the worker served (see _Worker.seen)
+  Future<String> stats() async {
+    _commands.send('stats');
+    if (!await _replies.moveNext().timeout(const Duration(seconds: 20))) {
+      return '$id: gone';
+    }
+    return '${_replies.current}';
   }
 
   Future<void> close() async {

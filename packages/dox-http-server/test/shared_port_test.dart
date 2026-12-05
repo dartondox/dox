@@ -10,10 +10,15 @@ import 'package:test/test.dart';
 import 'shared_port_worker.dart';
 
 /// one request on a new connection: the body (the id of the server)
-Future<String> get(int port, {int work = 0, bool close = true}) async {
+Future<String> get(
+  int port, {
+  int work = 0,
+  bool close = true,
+  String tag = '',
+}) async {
   Socket s = await Socket.connect(InternetAddress.loopbackIPv4, port);
   s.write(
-    'GET /?work=$work HTTP/1.1\r\nHost: x\r\n'
+    'GET /?work=$work&n=$tag HTTP/1.1\r\nHost: x\r\n'
     'Connection: ${close ? 'close' : 'keep-alive'}\r\n\r\n',
   );
   StringBuffer out = StringBuffer();
@@ -27,17 +32,30 @@ Future<String> get(int port, {int work = 0, bool close = true}) async {
   int head = text.indexOf('\r\n\r\n');
   if (head < 0) {
     throw StateError(
-      'port $port: no whole answer, got ${text.length} bytes: '
-      '${jsonEncode(text)}',
+      'port $port, request $tag: no whole answer, got ${text.length} '
+      'bytes: ${jsonEncode(text)}',
     );
   }
   return text.substring(head + 4);
 }
 
-/// [count] clients at once: the ids that answered
-Future<List<String>> burst(int port, int count) => Future.wait(<Future<String>>[
-  for (int i = 0; i < count; i++) get(port, work: 5),
-]);
+/// [count] clients at once: the ids that answered. On a failure the
+/// message lists what each of [workers] served.
+Future<List<String>> burst(
+  int port,
+  int count,
+  String name,
+  List<Worker> workers,
+) async {
+  try {
+    return await Future.wait(<Future<String>>[
+      for (int i = 0; i < count; i++) get(port, work: 5, tag: '$name$i'),
+    ]);
+  } catch (e) {
+    List<String> stats = <String>[for (Worker w in workers) await w.stats()];
+    throw StateError('$e\nworkers:\n${stats.join('\n')}');
+  }
+}
 
 /// BSD SO_REUSEPORT gives all clients of a port to one socket
 final bool spreads = !Platform.isMacOS;
@@ -48,14 +66,14 @@ Future<void> spreadAndClose({required bool groups}) async {
   for (int i = 0; i < 3; i++) {
     workers.add(await Worker.start(port, 'w$i', groups: groups));
   }
-  List<String> ids = await burst(port, 64);
+  List<String> ids = await burst(port, 64, 'a', workers);
   expect(ids, hasLength(64));
   expect(ids.toSet().difference(<String>{'w0', 'w1', 'w2'}), isEmpty);
   if (spreads) expect(ids.toSet().length, greaterThan(1), reason: '$ids');
 
   // one closes, the others still serve
   await workers.removeAt(0).close();
-  ids = await burst(port, 32);
+  ids = await burst(port, 32, 'b', workers);
   expect(ids, hasLength(32));
   expect(ids, isNot(contains('w0')));
 
