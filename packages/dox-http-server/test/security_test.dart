@@ -156,6 +156,24 @@ void main() {
       });
     }
 
+    test(
+      'two same Content-Length lines: contentLength is the length',
+      () async {
+        int? length;
+        handler = (HttpRequest req) async {
+          length = req.contentLength;
+          await req.drain<void>();
+          await req.response.close();
+        };
+        String out = await raw(
+          'POST / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n'
+          'Content-Length: 4\r\nContent-Length: 4\r\n\r\nabcd',
+        );
+        expect(status(out), '200');
+        expect(length, 4);
+      },
+    );
+
     test('an unknown transfer coding gets 501', () async {
       for (String te in <String>['gzip', 'gzip, chunked', 'chunked, chunked']) {
         String out = await raw(
@@ -1050,10 +1068,10 @@ void main() {
   });
 
   group('app values that would change the framing', () {
-    test('statusCode must be 200 to 999 (no 1xx, no 101)', () async {
+    test('statusCode must be 100 to 999, not 101', () async {
       List<Object?> errors = <Object?>[];
       handler = (HttpRequest req) async {
-        for (int code in <int>[101, 100, 99, -1, 1000]) {
+        for (int code in <int>[101, 99, -1, 1000]) {
           try {
             req.response.statusCode = code;
             errors.add(null);
@@ -1069,6 +1087,18 @@ void main() {
       );
       expect(status(out), '299');
       expect(errors, everyElement(isA<ArgumentError>()));
+    });
+
+    test('a 1xx final answer has no body framing and closes', () async {
+      handler = (HttpRequest req) async {
+        req.response.statusCode = 123;
+        await req.response.close();
+      };
+      String out = await raw('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
+      expect(status(out), '123');
+      expect(out.toLowerCase(), isNot(contains('transfer-encoding')));
+      expect(out.toLowerCase(), isNot(contains('content-length')));
+      expect(out.toLowerCase(), contains('connection: close'));
     });
 
     test('Connection tokens that name framing headers are not sent', () async {

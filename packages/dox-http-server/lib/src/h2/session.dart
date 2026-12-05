@@ -1090,6 +1090,8 @@ final class H2Stream implements Exchange {
   int get remotePort => _conn.remotePort;
   @override
   int get localPort => _conn.localPort;
+  @override
+  bool get socketClosed => _conn.destroyed;
 
   bool _closed = false;
   bool _inTurn = false;
