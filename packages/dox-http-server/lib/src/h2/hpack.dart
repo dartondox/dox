@@ -276,6 +276,18 @@ class HpackDecoder {
   Uint8List _eData = Uint8List(0);
   int _eNameLen = 0;
 
+  /// The last short Huffman string: its encoded bytes, then its decoded
+  /// bytes. A client sends the same `:path` again and again, and never
+  /// indexes it (nghttp2, gRPC), so the decode is skipped when the bytes
+  /// repeat. One entry per connection, made on first use.
+  /// ponytail: one entry; more when a client mixes several such strings.
+  Uint8List? _last;
+  int _lastIn = -1;
+  int _lastOut = 0;
+
+  /// longest encoded string the entry keeps
+  static const int _lastMax = 64;
+
   HpackDecoder({int maxTableSize = 4096})
     : _limit = maxTableSize,
       _max = maxTableSize,
@@ -442,9 +454,33 @@ class HpackDecoder {
       return len;
     }
     out.ensureBytes(at + len * 2);
-    int n = huffmanDecode(_block, from, from + len, out.bytes, at);
+    Uint8List dst = out.bytes;
+    Uint8List? last = _last;
+    if (last != null && len == _lastIn && _repeats(last, from, len)) {
+      int n = _lastOut;
+      dst.setRange(at, at + n, last, len);
+      return n;
+    }
+    int n = huffmanDecode(_block, from, from + len, dst, at);
     if (n < 0) throw HpackException('bad Huffman string');
+    if (len <= _lastMax) {
+      // decoded text is at most 8/5 of the encoded bytes
+      last ??= _last = Uint8List(_lastMax * 3);
+      last.setRange(0, len, _block, from);
+      last.setRange(len, len + n, dst, at);
+      _lastIn = len;
+      _lastOut = n;
+    }
     return n;
+  }
+
+  /// true when _block[from, from + len) is the encoded string in [last]
+  bool _repeats(Uint8List last, int from, int len) {
+    Uint8List block = _block;
+    for (int i = 0; i < len; i++) {
+      if (block[from + i] != last[i]) return false;
+    }
+    return true;
   }
 }
 

@@ -6,6 +6,13 @@ part of '../connection.dart';
 // same DoxHttpRequest and DoxHttpResponse as HTTP/1.1 ([H2Stream] is their
 // [Exchange]). Frames go into the out buffer of the connection.
 
+/// writes [v] as 2 bytes (little endian) at b[k]: the next index
+int _put16(Uint8List b, int k, int v) {
+  b[k] = v & 0xff;
+  b[k + 1] = v >> 8;
+  return k + 2;
+}
+
 /// The client preface (RFC 9113 3.4).
 final Uint8List _preface = Uint8List.fromList(
   'PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n'.codeUnits,
@@ -535,22 +542,23 @@ final class H2Session {
     int ae = addHost ? o[4 * authority + 3] : 0;
     int count = f.count - first + (addHost ? 1 : 0);
     int size = f.length - base + (addHost ? 4 + ae - as : 0);
-    Uint8List head = Uint8List(size)..setRange(0, f.length - base, bytes, base);
-    Uint16List offsets = Uint16List(count * 4);
-    int k = 0;
+    // the head bytes, then the offsets (2 bytes each): one list
+    Uint8List head = Uint8List(size + count * 8)
+      ..setRange(0, f.length - base, bytes, base);
+    int k = size;
     for (int i = first; i < f.count; i++) {
       for (int j = 0; j < 4; j++) {
-        offsets[k++] = o[4 * i + j] - base;
+        k = _put16(head, k, o[4 * i + j] - base);
       }
     }
     if (addHost) {
       int at = f.length - base;
       head.setRange(at, at + 4, _hostName);
       head.setRange(at + 4, at + 4 + ae - as, bytes, as);
-      offsets[k++] = at;
-      offsets[k++] = at + 4;
-      offsets[k++] = at + 4;
-      offsets[k++] = at + 4 + ae - as;
+      k = _put16(head, k, at);
+      k = _put16(head, k, at + 4);
+      k = _put16(head, k, at + 4);
+      _put16(head, k, at + 4 + ae - as);
     }
     stream._length = length;
     stream._limit = form ? server.maxMultipartSize : server.maxBodySize;
@@ -558,8 +566,11 @@ final class H2Session {
       stream,
       verb,
       target,
-      DoxHttpHeaders.raw(head, offsets, count, http10: false, persistent: true),
+      DoxHttpHeaders.packed(head, size, count, http10: false, persistent: true),
       '2.0',
+      // like HTTP/1.1: the path and query are scanned as bytes, so reading
+      // the path makes no second pass over the text
+      plain: plainScan(bytes, o[4 * path + 2], o[4 * path + 3]),
     );
   }
 

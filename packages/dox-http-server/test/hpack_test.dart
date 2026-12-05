@@ -328,4 +328,33 @@ void main() {
       expect(fieldsOf(f), <String>['x-dummy: $value']);
     });
   });
+
+  group('repeated Huffman strings', () {
+    test('a repeat decodes the same; another string of the same length '
+        'decodes its own bytes', () {
+      HpackDecoder d = HpackDecoder();
+      // :path (index 4) without indexing, Huffman: "/a" = 60 7f, "/c" = 60 9f
+      expect(decode(d, hex('04 82 607f')), <String>[':path: /a']);
+      expect(decode(d, hex('04 82 607f')), <String>[':path: /a']);
+      expect(decode(d, hex('04 82 609f')), <String>[':path: /c']);
+      expect(decode(d, hex('04 82 607f')), <String>[':path: /a']);
+      // a longer one, then a short one again
+      expect(decode(d, hex('04 8c f1e3c2e5f23a6ba0ab90f4ff')), <String>[
+        ':path: www.example.com',
+      ]);
+      expect(
+        decode(d, hex('04 8c f1e3c2e5f23a6ba0ab90f4ff 04 82 609f')),
+        <String>[':path: www.example.com', ':path: /c'],
+      );
+    });
+    test('a bad string after a cached one still fails', () {
+      HpackDecoder d = HpackDecoder();
+      expect(decode(d, hex('04 82 607f')), <String>[':path: /a']);
+      // EOS in the string
+      expect(
+        () => decode(d, hex('04 84 ffffffff')),
+        throwsA(isA<HpackException>()),
+      );
+    });
+  });
 }

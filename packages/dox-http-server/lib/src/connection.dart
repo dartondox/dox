@@ -686,9 +686,9 @@ class Connection implements Exchange {
       this,
       method,
       target,
-      DoxHttpHeaders.raw(
-        b.sublist(at, headEnd),
-        offs.sublist(0, count * 4),
+      DoxHttpHeaders.packed(
+        _packHead(b, at, headEnd, offs, count),
+        headEnd - at,
         count,
         http10: http10,
         persistent: sawConnection
@@ -724,6 +724,20 @@ class Connection implements Exchange {
       }
     }
     return headEnd;
+  }
+
+  /// the head bytes b[at, end) and the line offsets in one list
+  static Uint8List _packHead(
+    Uint8List b,
+    int at,
+    int end,
+    Uint16List offs,
+    int count,
+  ) {
+    int n = end - at;
+    Uint8List bytes = Uint8List(n + count * 8)..setRange(0, n, b, at);
+    DoxHttpHeaders.packOffsets(bytes, n, offs, count * 4);
+    return bytes;
   }
 
   /// the target as text: non-ASCII bytes are %-escaped, controls and
@@ -1450,8 +1464,16 @@ class Connection implements Exchange {
 
   // ---- the out buffer ----
 
+  /// Room for [extra] more bytes in the out buffer. Called for each
+  /// write, so the check is inlined and the rare growth is not.
+  @pragma('vm:prefer-inline')
   void _ensureOut(int extra) {
     if (_outEnd + extra <= _out.length) return;
+    _growOut(extra);
+  }
+
+  @pragma('vm:never-inline')
+  void _growOut(int extra) {
     // an idle connection holds no buffer: take one from the server pool
     if (_out.isEmpty) {
       _out = server.takeBuffer();
@@ -1551,6 +1573,7 @@ class Connection implements Exchange {
     _outEnd = at + digits;
   }
 
+  @pragma('vm:prefer-inline')
   void _add(Uint8List data) {
     int n = data.length;
     _ensureOut(n);

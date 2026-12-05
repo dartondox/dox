@@ -51,12 +51,46 @@ class DoxHttpHeaders implements HttpHeaders {
     int count, {
     required bool http10,
     required bool persistent,
+  }) : this.packed(
+         _pack(head, offsets, count),
+         head.length,
+         count,
+         http10: http10,
+         persistent: persistent,
+       );
+
+  /// Request headers in one list: the head bytes in bytes[0, headLength),
+  /// then the 4 offsets of each line as 16 bit numbers (little endian).
+  /// One object for both.
+  DoxHttpHeaders.packed(
+    Uint8List bytes,
+    int headLength,
+    int count, {
+    required bool http10,
+    required bool persistent,
   }) : _mutable = false,
        _http10 = http10, // ignore: prefer_initializing_formals
-       _head = head,
-       _offsets = offsets,
+       _head = bytes,
+       _offsetsAt = headLength,
        _count = count,
        _persistent = persistent; // ignore: prefer_initializing_formals
+
+  static Uint8List _pack(Uint8List head, Uint16List offsets, int count) {
+    Uint8List bytes = Uint8List(head.length + count * 8)
+      ..setRange(0, head.length, head);
+    packOffsets(bytes, head.length, offsets, count * 4);
+    return bytes;
+  }
+
+  /// For the parser: writes offsets[0, n) into bytes from [at], 2 bytes
+  /// each, for [DoxHttpHeaders.packed].
+  static void packOffsets(Uint8List bytes, int at, Uint16List offsets, int n) {
+    for (int k = 0; k < n; k++) {
+      int v = offsets[k];
+      bytes[at++] = v & 0xff;
+      bytes[at++] = v >> 8;
+    }
+  }
 
   /// Response headers: the map of [defaults], shared until one side
   /// changes. Then that side copies it first ([_own]).
@@ -83,7 +117,16 @@ class DoxHttpHeaders implements HttpHeaders {
   set _map(Map<String, List<String>> map) => _m = map;
 
   Uint8List? _head;
-  Uint16List? _offsets;
+
+  /// where the offsets start in [_head]
+  int _offsetsAt = 0;
+
+  /// offset [k] of the raw lines
+  int _offset(Uint8List b, int k) {
+    int at = _offsetsAt + k * 2;
+    return b[at] | b[at + 1] << 8;
+  }
+
   int _count = 0;
 
   /// for raw request headers: the connection header said so, worked out
@@ -100,17 +143,20 @@ class DoxHttpHeaders implements HttpHeaders {
 
   /// the name (part 0) or value (part 2) of header line [i]
   String _part(int i, int part) {
-    Uint16List o = _offsets!;
-    return String.fromCharCodes(_head!, o[i * 4 + part], o[i * 4 + part + 1]);
+    Uint8List b = _head!;
+    return String.fromCharCodes(
+      b,
+      _offset(b, i * 4 + part),
+      _offset(b, i * 4 + part + 1),
+    );
   }
 
   /// true when the name of header line [i] is [lower], in any case
   bool _nameIs(int i, String lower) {
-    Uint16List o = _offsets!;
-    int at = o[i * 4];
-    int n = o[i * 4 + 1] - at;
-    if (n != lower.length) return false;
     Uint8List b = _head!;
+    int at = _offset(b, i * 4);
+    int n = _offset(b, i * 4 + 1) - at;
+    if (n != lower.length) return false;
     for (int k = 0; k < n; k++) {
       int ch = b[at + k];
       if (ch >= 65 && ch <= 90) ch += 32;
