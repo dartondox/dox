@@ -5,6 +5,7 @@ import 'package:dox_core/isolate/dox_isolate.dart';
 import 'package:test/test.dart';
 
 import '../utils/test_app_key.dart';
+import '../utils/backend.dart';
 
 /// the last second of a 5 minute window
 DateTime endOfWindow() => DateTime.utc(2026, 1, 1, 13, 4, 59);
@@ -78,7 +79,7 @@ void main() {
       ),
       (DoxRequest req) => 'ok',
     ]);
-    await Dox().startServer();
+    await Dox().startServer(server: testServer);
   });
 
   tearDownAll(() async {

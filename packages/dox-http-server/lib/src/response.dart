@@ -48,6 +48,7 @@ class DoxHttpResponse implements HttpResponse {
   /// connection after it (the client still waits for a final answer).
   /// HTTP/2 has no 1xx final answer: 200 to 999. Else [ArgumentError].
   set statusCode(int code) {
+    if (headers.sent) return;
     int min = request.protocolVersion == '2.0' ? 200 : 100;
     if (code < min || code > 999 || code == 101) {
       throw ArgumentError.value(
@@ -56,7 +57,6 @@ class DoxHttpResponse implements HttpResponse {
         'must be $min to 999, not 101',
       );
     }
-    if (headers.sent) return;
     _statusCode = code;
   }
 

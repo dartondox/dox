@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../utils/free_port.dart';
 import '../utils/test_app_key.dart';
 import 'https_test.dart' show makeCertificate, trustedFor;
+import '../utils/backend.dart';
 
 /// one GET on a new connection, so the kernel can spread the requests
 /// over the isolates (SO_REUSEPORT). Gives the status, the body and the
@@ -65,7 +66,7 @@ void main() {
         environment: <String, String>{
           'GROUPS_PORT': '$port',
           'GROUPS_EXTRA': '$extra',
-          if (noCertificate == null) 'GROUPS_TLS': '$secure',
+          if (noCertificate == null && !onDartIo) 'GROUPS_TLS': '$secure',
           'GROUPS_CERTS': certs.path,
           'GROUPS_FILES': files.path,
           'GROUPS_ISOLATES': '3',
@@ -193,7 +194,9 @@ void main() {
 
     test(
       'each group serves the TLS port of AppConfig.ports',
-      skip: noCertificate == null ? null : 'no openssl: $noCertificate',
+      skip: noCertificate == null
+          ? skipOnDartIo('tls and http2 are set on the server in the binder')
+          : 'no openssl: $noCertificate',
       () async {
         Set<String> onSecure = <String>{};
         for (int i = 0; i < 40; i++) {
@@ -218,7 +221,9 @@ void main() {
 
     test(
       'reloadCertificate in one group is for the TLS port of every group',
-      skip: noCertificate == null ? null : 'no openssl: $noCertificate',
+      skip: noCertificate == null
+          ? skipOnDartIo('tls and http2 are set on the server in the binder')
+          : 'no openssl: $noCertificate',
       () async {
         File('${certs.path}/cert2.pem').copySync('${certs.path}/cert1.pem');
         File('${certs.path}/key2.pem').copySync('${certs.path}/key1.pem');
@@ -249,7 +254,7 @@ void main() {
 
     test('a memory session is seen by all the isolates', () async {
       (int, String, Cookie?) put = await get(port, '/put');
-      expect(put.$1, 200, reason: put.$2);
+      expect(put.$1, 200, reason: '${put.$2} $out');
       for (int i = 0; i < 30; i++) {
         (int, String, Cookie?) got = await get(port, '/get', put.$3);
         expect(got.$2.split(':').last, 'ann', reason: 'request $i');
@@ -336,6 +341,22 @@ void main() {
     'warning, then one group',
     () => brokenApp('hang'),
   );
+
+  test('isolate groups | each group opens every port with its own binder '
+      'of startServer(server:)', () async {
+    int extra = await freePort();
+    String text = await runApp(<String, String>{
+      'GROUPS_BINDER': '1',
+      'GROUPS_EXTRA': '$extra',
+    }, 'bound ');
+    expect(text, isNot(contains('CoreFlags.isolateGroups is on, but')));
+    String line = RegExp(r'bound ([^\n]*)').firstMatch(text)![1]!;
+    List<String> each = line.trim().split(' ');
+    expect(each.map((String s) => s.split(':').first), <String>['1', '2', '3']);
+    for (String one in each) {
+      expect(one, matches(RegExp('^\\d:\\d+,$extra\$')));
+    }
+  });
 
   test('isolate groups | a group that ends is started again', () async {
     String text = await runApp(<String, String>{'GROUPS_CRASH': '1'}, 'again ');

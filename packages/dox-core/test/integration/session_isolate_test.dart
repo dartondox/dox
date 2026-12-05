@@ -7,6 +7,7 @@ import 'package:dox_core/session/session_memory_store.dart';
 import 'package:test/test.dart';
 
 import '../utils/test_app_key.dart';
+import '../utils/backend.dart';
 
 /// one GET on a new connection, so the kernel spreads the requests over
 /// the isolates (SO_REUSEPORT). Gives the status, the body and the
@@ -78,7 +79,7 @@ void main() {
       const SessionMiddleware(),
       (DoxRequest req) => '${Dox().isolateId}:${req.session.get('name')}',
     ]);
-    await Dox().startServer();
+    await Dox().startServer(server: testServer);
   });
 
   tearDownAll(() async {

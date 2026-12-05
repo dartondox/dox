@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../utils/free_port.dart';
 import '../utils/test_app_key.dart';
 import 'https_test.dart' show makeCertificate, trustedFor;
+import '../utils/backend.dart';
 
 // top-level handlers: they go to the other isolate
 String portInfo(DoxRequest req) {
@@ -47,9 +48,11 @@ void main() {
 
   group(
     'AppConfig.ports',
-    skip: problem == null
-        ? null
-        : 'openssl can not make the test certificate: $problem',
+    skip:
+        skipOnDartIo('tls and http2 are set on the server in the binder') ??
+        (problem == null
+            ? null
+            : 'openssl can not make the test certificate: $problem'),
     () {
       late int plain;
       late int secureH2;
@@ -93,7 +96,7 @@ void main() {
             ],
           ),
         );
-        await Dox().startServer();
+        await Dox().startServer(server: testServer);
       });
 
       setUp(() {
@@ -291,6 +294,7 @@ void main() {
             Dox().server.listen(
               free,
               ports: <PortConfig>[for (int p in ports) PortConfig(p)],
+              server: testServer,
             ),
             throwsArgumentError,
           );
@@ -300,6 +304,7 @@ void main() {
             free,
             additionalPorts: <int>[other],
             ports: <PortConfig>[PortConfig(other, tls: tls)],
+            server: testServer,
           ),
           throwsArgumentError,
         );
@@ -310,6 +315,7 @@ void main() {
             free,
             additionalPorts: <int>[free],
             ports: <PortConfig>[PortConfig(other)],
+            server: testServer,
           ),
           throwsArgumentError,
         );
@@ -334,7 +340,10 @@ void main() {
         ports: <PortConfig>[PortConfig(port)],
       ),
     );
-    await expectLater(Dox().startServer(), throwsArgumentError);
+    await expectLater(
+      Dox().startServer(server: testServer),
+      throwsArgumentError,
+    );
     expect(DoxIsolate().isolates, isEmpty);
 
     /// nothing was bound
@@ -342,23 +351,30 @@ void main() {
     await again.close();
   });
 
-  test('a bad certificate of a port stops the start', () async {
-    Dox().initialize(
-      AppConfig(
-        appKey: testAppKey,
-        serverPort: 0,
-        totalIsolate: 1,
-        ports: <PortConfig>[
-          PortConfig(
-            0,
-            tls: TlsOptions(
-              certificatePath: '${made.path}/none.pem',
-              keyPath: '${made.path}/none.pem',
+  test(
+    'a bad certificate of a port stops the start',
+    skip: skipOnDartIo('tls and http2 are set on the server in the binder'),
+    () async {
+      Dox().initialize(
+        AppConfig(
+          appKey: testAppKey,
+          serverPort: 0,
+          totalIsolate: 1,
+          ports: <PortConfig>[
+            PortConfig(
+              0,
+              tls: TlsOptions(
+                certificatePath: '${made.path}/none.pem',
+                keyPath: '${made.path}/none.pem',
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-    await expectLater(Dox().startServer(), throwsA(isA<TlsException>()));
-  });
+          ],
+        ),
+      );
+      await expectLater(
+        Dox().startServer(server: testServer),
+        throwsA(isA<TlsException>()),
+      );
+    },
+  );
 }

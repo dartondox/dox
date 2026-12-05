@@ -234,7 +234,7 @@ void responseDataHandler(dynamic payload, HttpRequest request) {
   /// known length lets the client skip chunked decoding.
   /// dart:io only gzips when the length is not set, so skip it then.
   if (view == null) {
-    if (!Dox().config.compress) res.contentLength = bytes.length;
+    if (DoxServer.setsLength) res.contentLength = bytes.length;
     res.add(bytes);
     endResponse(res);
     return;
@@ -247,7 +247,7 @@ void responseDataHandler(dynamic payload, HttpRequest request) {
   // response lets go of the bytes, and the buffer is given back.
   try {
     res.headers.contentType = ContentType.json;
-    if (!Dox().config.compress) res.contentLength = bytes.length;
+    if (DoxServer.setsLength) res.contentLength = bytes.length;
     res.add(bytes);
     endResponse(res);
   } finally {
@@ -262,7 +262,7 @@ void _sendText(String text, HttpResponse res) {
   List<int> bytes = encoding is Utf8Codec
       ? utf8Bytes(text)
       : encoding.encode(text);
-  if (!Dox().config.compress) res.contentLength = bytes.length;
+  if (DoxServer.setsLength) res.contentLength = bytes.length;
   res.add(bytes);
   endResponse(res);
 }
@@ -407,6 +407,17 @@ Future<void> _sendFile(
     return;
   }
   int length = known ?? await file.length();
+
+  /// Dart streams the file of a controller: a file that is there but can
+  /// not be read is a 500 and a report, before the head goes out
+  if (ours && opened == null) {
+    try {
+      await (await file.open()).close();
+    } on FileSystemException {
+      res.statusCode = HttpStatus.internalServerError;
+      rethrow;
+    }
+  }
 
   int start = 0;
   int end = length - 1;

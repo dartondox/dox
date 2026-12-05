@@ -2,6 +2,7 @@ import 'package:dox_core/dox_core.dart';
 import 'package:test/test.dart';
 
 import '../utils/test_app_key.dart';
+import '../utils/backend.dart';
 
 class _Probe extends DoxProvider {
   static bool? seen;
@@ -27,7 +28,7 @@ void main() {
     expect(_Probe.seen, isFalse);
 
     Dox().doxProviders.clear();
-    await Dox().startServer();
+    await Dox().startServer(server: testServer);
     expect(_Probe.seen, isTrue);
     expect(Dox().isWebServer, isTrue);
     await Dox().server.close(force: true);

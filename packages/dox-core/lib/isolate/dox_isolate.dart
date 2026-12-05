@@ -27,6 +27,9 @@ class DoxIsolate extends IsolateSpawner {
   /// [_baseRoutes]
   List<StaticFolder> _baseStatics = <StaticFolder>[];
 
+  /// the binder of `startServer(server:)`, sent to each isolate
+  ServerBinder? server;
+
   /// create threads
   /// ```
   /// await DoxIsolate().spawn(3)
@@ -67,6 +70,7 @@ class DoxIsolate extends IsolateSpawner {
         computePort: ComputePool.instance.port,
         isolateCount: Dox().isolateCount,
         envExpand: Env().expanded,
+        server: server,
       ),
       onError: error,
       onExit: exit,

@@ -10,6 +10,7 @@ import '../utils/free_port.dart';
 import 'requirements/config/api_router.dart';
 import 'requirements/handler.dart';
 import '../utils/test_app_key.dart';
+import '../utils/backend.dart';
 
 AppConfig isolateConfig(int port) => AppConfig(
   /// application key
@@ -75,7 +76,7 @@ void main() {
       Dox().initialize(isolateConfig(port));
       Dox().addProvider(ExampleProvider());
       Dox().totalIsolate(5);
-      await Dox().startServer();
+      await Dox().startServer(server: testServer);
     });
 
     tearDownAll(() async {
