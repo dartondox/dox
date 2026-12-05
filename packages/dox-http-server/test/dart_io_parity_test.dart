@@ -304,20 +304,26 @@ void main() {
       expect(await doxSees(r), contains('\n/%C3%A9\n'));
     });
 
-    test('two values of a response header go out as two lines', () async {
-      // dart:io folds them into one line; both are the same field (RFC
-      // 9110 5.3). The values are written as they are, no join.
+    test('two values of a response header go out on one line', () async {
+      // like dart:io (shelf tests this): set-cookie and noFolding names
+      // keep a line each
       await pair.stop();
       await pair.start((HttpRequest r) async {
         r.response.headers.add('x-b', 'two');
         r.response.headers.add('x-b', 'three');
+        r.response.headers.noFolding('x-c');
+        r.response.headers.add('x-c', 'four');
+        r.response.headers.add('x-c', 'five');
+        r.response.headers.add('set-cookie', 'a=1');
+        r.response.headers.add('set-cookie', 'b=2');
         await r.response.close();
       });
       const String r = 'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n';
       await info(r);
       String dox = await doxSees(r);
-      expect(dox, contains('x-b: two\r\n'));
-      expect(dox, contains('x-b: three\r\n'));
+      expect(dox, contains('x-b: two, three\r\n'));
+      expect(dox, contains('x-c: four\r\nx-c: five\r\n'));
+      expect(dox, contains('set-cookie: a=1\r\nset-cookie: b=2\r\n'));
     });
 
     test('x-forwarded-proto and x-forwarded-host are not read', () async {

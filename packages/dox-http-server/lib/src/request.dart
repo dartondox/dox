@@ -169,7 +169,9 @@ class DoxHttpRequest extends Stream<Uint8List> implements HttpRequest {
       throw UnsupportedError('dox_http_server has no HttpSession');
 
   @override
-  HttpConnectionInfo get connectionInfo => connection;
+  /// null once the connection is closed, like dart:io
+  HttpConnectionInfo? get connectionInfo =>
+      connection.socketClosed ? null : connection;
 
   @override
   StreamSubscription<Uint8List> listen(

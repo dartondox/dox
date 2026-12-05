@@ -544,6 +544,10 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       StringBuffer sb = StringBuffer();
       lines.forEach((String name, List<String> values) {
         if (name == 'connection' || name == 'transfer-encoding') return;
+        // one line, like dart:io (set-cookie: a line each)
+        if (values.length > 1 && name != 'set-cookie') {
+          values = <String>[values.join(', ')];
+        }
         for (String value in values) {
           sb.write('$name: $value\r\n');
         }

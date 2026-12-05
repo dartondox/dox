@@ -135,6 +135,10 @@ class Connection implements Exchange {
   bool _lingering = false;
   bool destroyed = false;
 
+  /// a lingering close counts: the answer is out and the write side shut
+  @override
+  bool get socketClosed => destroyed || _lingering;
+
   // the answer being written
   bool _outChunked = false;
   bool _headOnly = false;
@@ -1309,6 +1313,8 @@ class Connection implements Exchange {
       body = Gzip.compress(body, server.compressLevel);
     }
     int length = body.length;
+    // a 1xx is no final answer: the client still waits, so close after it
+    if (status < 200) _closeAfter = true;
     // a HEAD answer keeps the length the handler set
     if (head && length == 0 && res.headers.contentLength > 0) {
       length = res.headers.contentLength;
@@ -1326,6 +1332,7 @@ class Connection implements Exchange {
     bool noBody =
         (status >= 100 && status < 200) || status == 204 || status == 304;
     _headOnly = noBody || res.request.method == 'HEAD';
+    if (status < 200) _closeAfter = true;
     int length = res.headers.contentLength;
     bool http10 = res.request.protocolVersion == '1.0';
     _outChunked = !noBody && length < 0 && !http10;
@@ -1614,7 +1621,7 @@ class Connection implements Exchange {
     } else {
       _add(_statusLine(res));
       if (type != null) _add(_typeLine(type));
-      _addLines(headers.lines);
+      _addLines(headers);
       if (headers.lines[HttpHeaders.dateHeader] == null) {
         _add(server.dateLine);
       }
@@ -1758,11 +1765,16 @@ class Connection implements Exchange {
     'connection: keep-alive\r\n'.codeUnits,
   );
 
-  void _addLines(Map<String, List<String>> lines) {
-    for (MapEntry<String, List<String>> e in lines.entries) {
+  void _addLines(DoxHttpHeaders headers) {
+    for (MapEntry<String, List<String>> e in headers.lines.entries) {
       String name = e.key;
       if (name == 'transfer-encoding') continue;
-      for (String value in e.value) {
+      List<String> values = e.value;
+      if (values.length > 1 && name != 'connection' && headers.folds(name)) {
+        // one line, like dart:io
+        values = <String>[values.join(', ')];
+      }
+      for (String value in values) {
         // the server writes close and keep-alive itself; other tokens
         // (headers the app marks hop-by-hop) go out, like dart:io
         if (name == 'connection') {

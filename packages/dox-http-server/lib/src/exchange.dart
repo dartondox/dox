@@ -10,6 +10,9 @@ import 'package:dox_http_server/src/server.dart';
 abstract interface class Exchange implements HttpConnectionInfo {
   DoxHttpServer get server;
 
+  /// true once the socket of the connection is closed
+  bool get socketClosed;
+
   /// `100 Continue` for a client that waits for it
   void sendContinue();
 

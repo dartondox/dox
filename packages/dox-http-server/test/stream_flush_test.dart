@@ -93,4 +93,45 @@ void main() {
     }
     expect(body.toString(), 'ab');
   });
+
+  test('transfer-encoding chunked: a small body goes out chunked', () async {
+    handler = (HttpRequest req) async {
+      HttpResponse res = req.response;
+      res.headers.chunkedTransferEncoding = false;
+      res.headers.set(HttpHeaders.transferEncodingHeader, 'chunked');
+      res.add(<int>[1, 2, 3, 4]);
+      await res.close();
+    };
+    HttpClientResponse res = await (await client.getUrl(url('/'))).close();
+    expect(res.headers.value(HttpHeaders.transferEncodingHeader), 'chunked');
+    expect(res.contentLength, -1);
+    expect(await res.expand((List<int> p) => p).toList(), <int>[1, 2, 3, 4]);
+  });
+
+  test('a small body with no ask for chunked keeps its length', () async {
+    handler = (HttpRequest req) async {
+      req.response.add(<int>[1, 2, 3, 4]);
+      await req.response.close();
+    };
+    HttpClientResponse res = await (await client.getUrl(url('/'))).close();
+    expect(res.contentLength, 4);
+    await res.drain<void>();
+  });
+
+  test('connectionInfo is null once the connection is closed', () async {
+    Completer<HttpRequest> got = Completer<HttpRequest>();
+    handler = (HttpRequest req) async {
+      expect(req.connectionInfo, isNotNull);
+      req.response.persistentConnection = false;
+      await req.response.close();
+      got.complete(req);
+    };
+    HttpClientResponse res = await (await client.getUrl(url('/'))).close();
+    await res.drain<void>();
+    HttpRequest req = await got.future;
+    for (int i = 0; i < 50 && req.connectionInfo != null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(req.connectionInfo, isNull);
+  });
 }

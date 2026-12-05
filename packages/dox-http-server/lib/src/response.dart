@@ -42,13 +42,19 @@ class DoxHttpResponse implements HttpResponse {
   int get statusCode => _statusCode;
 
   @override
-  /// 200 to 999. dart:io takes any int; here a code that is not 3 digits
-  /// would break the status line, and a 1xx is no final answer (`101`
-  /// would make a proxy open a tunnel; it comes only from a WebSocket
-  /// upgrade): [ArgumentError].
+  /// 100 to 999, like dart:io (a code that is not 3 digits would break the
+  /// status line), but not `101`: it would make a proxy open a tunnel, so
+  /// it comes only from a WebSocket upgrade. A 1xx answer closes the
+  /// connection after it (the client still waits for a final answer).
+  /// HTTP/2 has no 1xx final answer: 200 to 999. Else [ArgumentError].
   set statusCode(int code) {
-    if (code < 200 || code > 999) {
-      throw ArgumentError.value(code, 'statusCode', 'must be 200 to 999');
+    int min = request.protocolVersion == '2.0' ? 200 : 100;
+    if (code < min || code > 999 || code == 101) {
+      throw ArgumentError.value(
+        code,
+        'statusCode',
+        'must be $min to 999, not 101',
+      );
     }
     if (headers.sent) return;
     _statusCode = code;
@@ -418,6 +424,18 @@ class DoxHttpResponse implements HttpResponse {
     _end();
   }
 
+  /// the app asked for chunked (shelf sets `transfer-encoding: chunked`):
+  /// a body with no length then goes chunked, like dart:io, not with a
+  /// content-length. HTTP/1.1 only, not for an answer with no body.
+  bool _chunkedAsked() =>
+      headers.chunkedTransferEncoding &&
+      headers.contentLength < 0 &&
+      request.protocolVersion == '1.1' &&
+      request.method != 'HEAD' &&
+      _statusCode >= 200 &&
+      _statusCode != 204 &&
+      _statusCode != 304;
+
   void _startStream() {
     _checkCookies();
     int length = headers.contentLength;
@@ -480,6 +498,8 @@ class DoxHttpResponse implements HttpResponse {
     }
     _closed = true;
     if (_gone) return _complete();
+    // no throw here: cookies are checked above, and there is no length
+    if (!_streaming && _chunkedAsked()) _startStream();
     if (!_streaming) {
       _conn.finish(this);
     } else if (_left > 0) {

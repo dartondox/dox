@@ -332,6 +332,14 @@ class DoxHttpHeaders implements HttpHeaders {
       _setType(last == null ? null : checkHeaderValue(_text(last)), null);
       return true;
     }
+    if (name == HttpHeaders.transferEncodingHeader && _mutable) {
+      // like dart:io: chunked turns chunkedTransferEncoding on; the line
+      // itself is written by the server
+      if (_text(value).toLowerCase().contains('chunked') && !_locked()) {
+        _chunked = true;
+      }
+      return false;
+    }
     if (name != HttpHeaders.contentLengthHeader) return false;
     if (!_locked()) {
       contentLength = _length(contentLength, value, add);
@@ -423,7 +431,16 @@ class DoxHttpHeaders implements HttpHeaders {
   }
 
   @override
-  void noFolding(String name) {}
+  void noFolding(String name) {
+    (_noFold ??= <String>{}).add(checkName(name.toLowerCase()));
+  }
+
+  Set<String>? _noFold;
+
+  /// true when the values of [name] go out on one line, joined with ", ",
+  /// like dart:io: all names but set-cookie and those given to [noFolding]
+  bool folds(String name) =>
+      name != 'set-cookie' && !(_noFold?.contains(name) ?? false);
 
   @override
   int get contentLength {
