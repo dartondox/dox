@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:dox_http_server/dox_http_server.dart' show DartRequest;
+import 'package:dox_http_server/dox_http_server.dart' show DoxHttpRequest;
 import 'package:dox_http_native/dox_http_native.dart';
 
 final RegExp _slashes = RegExp(r'/+');
@@ -34,6 +34,6 @@ bool _isClean(String path) {
 /// native server gives a plain path with no [Uri].
 String requestPath(HttpRequest req) => req is NativeRequest
     ? req.path
-    : req is DartRequest
+    : req is DoxHttpRequest
     ? req.path
     : req.uri.path;

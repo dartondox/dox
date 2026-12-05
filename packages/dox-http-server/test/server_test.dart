@@ -7,7 +7,7 @@ import 'package:dox_http_server/dox_http_server.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:test/test.dart';
 
-late DartHttpServer server;
+late DoxHttpServer server;
 
 /// the handler of the current test
 late Future<void> Function(HttpRequest req) handler;
@@ -71,7 +71,7 @@ int cpuTicks() {
 void main() {
   setUp(() async {
     handler = _echo;
-    server = await DartHttpServer.bind(
+    server = await DoxHttpServer.bind(
       0,
       address: InternetAddress.loopbackIPv4,
       maxBodySize: 1024 * 1024,
@@ -363,7 +363,7 @@ void main() {
     // before the turn ends, so the unsent bytes drop at some hop
     bool dropped = false;
     handler = (HttpRequest req) async {
-      Exchange conn = (req as DartRequest).connection;
+      Exchange conn = (req as DoxHttpRequest).connection;
       Uint8List part = Uint8List(1024);
       int last = 0;
       for (int i = 0; i < 256; i++) {
@@ -414,7 +414,7 @@ void main() {
   test('big request body streams to the handler', () async {
     int got = 0;
     handler = (HttpRequest req) async {
-      expect((req as DartRequest).isStreamed, isTrue);
+      expect((req as DoxHttpRequest).isStreamed, isTrue);
       await for (List<int> part in req) {
         got += part.length;
         await Future<void>.delayed(Duration.zero);
@@ -592,7 +592,7 @@ void main() {
       await req.response.close();
     };
     // added while the waker of the first server already runs
-    DartHttpServer second = await DartHttpServer.bind(
+    DoxHttpServer second = await DoxHttpServer.bind(
       0,
       address: InternetAddress.loopbackIPv4,
     );
@@ -696,7 +696,7 @@ void main() {
 
   test('maxConnections holds new clients back', () async {
     await server.close(force: true);
-    server = await DartHttpServer.bind(
+    server = await DoxHttpServer.bind(
       0,
       address: InternetAddress.loopbackIPv4,
       maxConnections: 1,

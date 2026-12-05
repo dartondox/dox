@@ -12,7 +12,7 @@ import 'package:http2/http2.dart';
 import 'package:test/test.dart';
 
 late Directory dir;
-late DartHttpServer server;
+late DoxHttpServer server;
 late Future<void> Function(HttpRequest req) handler;
 
 /// a self-signed certificate for localhost: `cert<n>.pem` and `key<n>.pem`
@@ -39,7 +39,7 @@ void makeCert(int n) {
   if (made.exitCode != 0) throw StateError('openssl: ${made.stderr}');
 }
 
-DartTlsOptions options(int n) => DartTlsOptions(
+DoxTlsOptions options(int n) => DoxTlsOptions(
   certificatePath: '${dir.path}/cert$n.pem',
   keyPath: '${dir.path}/key$n.pem',
 );
@@ -104,7 +104,7 @@ void main() {
 
   setUp(() async {
     handler = _echo;
-    server = await DartHttpServer.bind(
+    server = await DoxHttpServer.bind(
       0,
       address: InternetAddress.loopbackIPv4,
       tls: options(1),
@@ -158,8 +158,8 @@ void main() {
     Uint8List data = pattern(700000);
     await f.writeAsBytes(data);
     handler = (HttpRequest req) async {
-      await (req.response as DartResponse).addOpened(
-        DartFile.open(<String>[f.path])!,
+      await (req.response as DoxHttpResponse).addOpened(
+        DoxFile.open(<String>[f.path])!,
       );
     };
     HttpClient http = client();
@@ -218,9 +218,9 @@ void main() {
 
   test('a bad file throws at bind and opens no port', () async {
     expect(
-      () => DartHttpServer.bind(
+      () => DoxHttpServer.bind(
         0,
-        tls: DartTlsOptions(
+        tls: DoxTlsOptions(
           certificatePath: '${dir.path}/none.pem',
           keyPath: '${dir.path}/key2.pem',
         ),
@@ -228,9 +228,9 @@ void main() {
       throwsA(isA<TlsException>()),
     );
     expect(
-      () => DartHttpServer.bind(
+      () => DoxHttpServer.bind(
         0,
-        tls: DartTlsOptions(
+        tls: DoxTlsOptions(
           certificatePath: '${dir.path}/cert2.pem',
           keyPath: '${dir.path}/key1.pem',
         ),
@@ -240,7 +240,7 @@ void main() {
   });
 
   test('a TLS hello on a plain port: 400 at once, no wait', () async {
-    DartHttpServer plain = await DartHttpServer.bind(
+    DoxHttpServer plain = await DoxHttpServer.bind(
       0,
       address: InternetAddress.loopbackIPv4,
     );

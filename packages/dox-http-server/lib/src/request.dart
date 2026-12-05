@@ -17,8 +17,8 @@ import 'package:dox_http_server/src/target.dart';
 /// the server stops reading the socket. When the body fails (over the
 /// size limit, the body timeout, the client goes away, or the answer
 /// ended before the body), the stream ends with an [HttpException].
-class DartRequest extends Stream<Uint8List> implements HttpRequest {
-  DartRequest(
+class DoxHttpRequest extends Stream<Uint8List> implements HttpRequest {
+  DoxHttpRequest(
     this.connection,
     this.method,
     this._target,
@@ -53,7 +53,7 @@ class DartRequest extends Stream<Uint8List> implements HttpRequest {
   final String _target;
 
   @override
-  final DartHeaders headers;
+  final DoxHttpHeaders headers;
 
   @override
   final String protocolVersion;
@@ -101,10 +101,10 @@ class DartRequest extends Stream<Uint8List> implements HttpRequest {
     return Uri.parse('http://$host$_target');
   }
 
-  DartResponse? _response;
+  DoxHttpResponse? _response;
 
   @override
-  DartResponse get response => _response ??= DartResponse(this);
+  DoxHttpResponse get response => _response ??= DoxHttpResponse(this);
 
   @override
   int get contentLength =>

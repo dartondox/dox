@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:dox_http_native/dox_http_native.dart' show NativeRequest;
-import 'package:dox_http_server/dox_http_server.dart' show DartRequest;
+import 'package:dox_http_server/dox_http_server.dart' show DoxHttpRequest;
 
 /// Decides when to believe `X-Forwarded-For` / `X-Forwarded-Proto`.
 ///
@@ -37,7 +37,7 @@ class TrustedProxy {
   /// TLS ports together (`AppConfig.ports`), so the port decides.
   static String directSchemeOf(HttpRequest req) {
     if (req is NativeRequest) return req.server.tls == null ? 'http' : 'https';
-    if (req is DartRequest) {
+    if (req is DoxHttpRequest) {
       return req.connection.server.tls == null ? 'http' : 'https';
     }
     return directScheme;

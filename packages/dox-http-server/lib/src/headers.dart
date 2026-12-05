@@ -41,11 +41,11 @@ Uint8List _tokenTable() {
 /// [HttpHeaders] of the epoll server. Names are lower case. Request
 /// headers can not change. Response headers ignore a change after the
 /// head went out ([sent]), like dox_http_native.
-class DartHeaders implements HttpHeaders {
+class DoxHttpHeaders implements HttpHeaders {
   /// Request headers: the head bytes and, per header line, 4 offsets into
   /// them (name start, name end, value start, value end). No string is
   /// made until a header is read.
-  DartHeaders.raw(
+  DoxHttpHeaders.raw(
     Uint8List head,
     Uint16List offsets,
     int count, {
@@ -60,7 +60,7 @@ class DartHeaders implements HttpHeaders {
 
   /// Response headers: the map of [defaults], shared until one side
   /// changes. Then that side copies it first ([_own]).
-  DartHeaders.response(DartHeaders defaults)
+  DoxHttpHeaders.response(DoxHttpHeaders defaults)
     : _mutable = true,
       _http10 = false,
       _shared = true,
@@ -69,7 +69,7 @@ class DartHeaders implements HttpHeaders {
       _m = defaults._share();
 
   /// An empty, mutable set (the server defaults).
-  DartHeaders.empty()
+  DoxHttpHeaders.empty()
     : _mutable = true,
       _http10 = false,
       _m = <String, List<String>>{};
@@ -122,7 +122,7 @@ class DartHeaders implements HttpHeaders {
   /// still raw: no map was made yet
   bool get _raw => _m == null && _head != null;
 
-  /// [_map] is also the map of another [DartHeaders]: copy before a change
+  /// [_map] is also the map of another [DoxHttpHeaders]: copy before a change
   bool _shared = false;
 
   Map<String, List<String>> _share() {

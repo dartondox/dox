@@ -6,7 +6,7 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_input.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
 import 'package:dox_http_server/dox_http_server.dart'
-    show DartHeaders, DartRequest;
+    show DoxHttpHeaders, DoxHttpRequest;
 import 'package:dox_http_native/dox_http_native.dart';
 
 /// What kind of body a request has.
@@ -90,7 +90,7 @@ class HttpBody {
   /// `contentType`.
   static ContentType? contentTypeOf(HttpHeaders headers) {
     // request headers that can not change: the cache is safe
-    if (headers is! NativeHeaders && headers is! DartHeaders) {
+    if (headers is! NativeHeaders && headers is! DoxHttpHeaders) {
       return headers.contentType;
     }
     String? text = headers.value(HttpHeaders.contentTypeHeader);
@@ -169,7 +169,7 @@ class HttpBody {
     if (request is NativeRequest) {
       return request.isStreamed ? null : request.body;
     }
-    if (request is DartRequest) return request.fullBody;
+    if (request is DoxHttpRequest) return request.fullBody;
     return null;
   }
 

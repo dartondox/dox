@@ -7,7 +7,7 @@ import 'package:dox_core/http/http_static_handler.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/utils/utils.dart';
 import 'package:dox_http_server/dox_http_server.dart'
-    show DartRequest, DartWebSocket;
+    show DoxHttpRequest, DoxWebSocket;
 import 'package:dox_http_native/dox_http_native.dart';
 
 /// list of routes registered
@@ -67,8 +67,8 @@ typedef WebSocketHandler = FutureOr<void> Function(
 );
 
 /// true when [req] asks for a WebSocket upgrade, on either server
-bool isWebSocketUpgrade(HttpRequest req) => req is DartRequest
-    ? DartWebSocket.isUpgradeRequest(req)
+bool isWebSocketUpgrade(HttpRequest req) => req is DoxHttpRequest
+    ? DoxWebSocket.isUpgradeRequest(req)
     : NativeWebSocket.isUpgradeRequest(req);
 
 /// Accepts the WebSocket upgrade of [req] on the server Dox runs on
@@ -80,8 +80,8 @@ Future<WebSocket> upgradeWebSocket(
   HttpRequest req, {
   String? protocol,
   int maxMessageSize = 16 * 1024 * 1024,
-}) => req is DartRequest
-    ? DartWebSocket.upgrade(
+}) => req is DoxHttpRequest
+    ? DoxWebSocket.upgrade(
         req,
         protocol: protocol,
         maxMessageSize: maxMessageSize,

@@ -24,8 +24,8 @@ import 'package:dox_http_server/src/request.dart';
 ///
 /// It implements the `dart:io` [WebSocket] API, the same as
 /// `NativeWebSocket` of dox_http_native.
-class DartWebSocket extends Stream<dynamic> implements WebSocket {
-  DartWebSocket._(this._conn, this.protocol, this._max);
+class DoxWebSocket extends Stream<dynamic> implements WebSocket {
+  DoxWebSocket._(this._conn, this.protocol, this._max);
 
   /// true when [request] asks for a WebSocket upgrade: GET, HTTP/1.1,
   /// `Upgrade: websocket`, `Connection: upgrade`, version 13 and a key.
@@ -57,7 +57,7 @@ class DartWebSocket extends Stream<dynamic> implements WebSocket {
   /// A request that is not an upgrade gets 400 and the future fails with a
   /// [WebSocketException], like `WebSocketTransformer.upgrade`.
   static Future<WebSocket> upgrade(
-    DartRequest request, {
+    DoxHttpRequest request, {
     String? protocol,
     int maxMessageSize = 16 * 1024 * 1024,
   }) async {
@@ -96,7 +96,7 @@ class DartWebSocket extends Stream<dynamic> implements WebSocket {
       sha1.convert(ascii.encode('$key$_guid')).bytes,
     );
     Connection conn = exchange;
-    DartWebSocket ws = DartWebSocket._(conn, protocol, maxMessageSize);
+    DoxWebSocket ws = DoxWebSocket._(conn, protocol, maxMessageSize);
     request.response.upgraded();
     conn.upgrade(request, ws, accept, protocol);
     return ws;

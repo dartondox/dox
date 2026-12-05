@@ -3,7 +3,7 @@ part of '../connection.dart';
 // HTTP/2 over cleartext TCP ("h2c" with prior knowledge, RFC 9113), the
 // same protocol as dox_http_native: the client preface picks HTTP/2 on a
 // port bound with `http2: true`. Each stream is one request, with the
-// same DartRequest and DartResponse as HTTP/1.1 ([H2Stream] is their
+// same DoxHttpRequest and DoxHttpResponse as HTTP/1.1 ([H2Stream] is their
 // [Exchange]). Frames go into the out buffer of the connection.
 
 /// The client preface (RFC 9113 3.4).
@@ -60,7 +60,7 @@ const int _wholeBody = 64 * 1024;
 
 /// answer bytes in the out buffer before more DATA frames are added: the
 /// rest waits in its stream, so streams take turns
-const int _hold = DartHttpServer.sendNow;
+const int _hold = DoxHttpServer.sendNow;
 
 /// floods: per second, and frames in a row that carry no work
 const int _maxSettings = 100;
@@ -82,7 +82,7 @@ final class H2Session {
         conn.server.now,
       ) {
     // our SETTINGS, then the bigger connection window
-    DartHttpServer server = conn.server;
+    DoxHttpServer server = conn.server;
     _frameHead(18, _fSettings, 0, 0);
     _setting(3, server.maxConcurrentStreams);
     _setting(4, _streamWindow);
@@ -92,7 +92,7 @@ final class H2Session {
   }
 
   final Connection conn;
-  DartHttpServer get server => conn.server;
+  DoxHttpServer get server => conn.server;
 
   final Map<int, H2Stream> _streams = <int, H2Stream>{};
 
@@ -432,7 +432,7 @@ final class H2Session {
     if (tooBig) {
       return _answerNow(id, HttpStatus.requestHeaderFieldsTooLarge);
     }
-    DartRequest? req;
+    DoxHttpRequest? req;
     H2Stream stream = H2Stream._(this, id);
     req = _request(stream, fields);
     if (req == null) return _streamError(id, _protocolError);
@@ -440,7 +440,7 @@ final class H2Session {
   }
 
   /// The request of [fields], or null when they break RFC 9113 8.3.
-  DartRequest? _request(H2Stream stream, HpackFields f) {
+  DoxHttpRequest? _request(H2Stream stream, HpackFields f) {
     Uint8List bytes = f.bytes;
     Uint16List o = f.offsets;
     int method = -1, path = -1, scheme = -1, authority = -1;
@@ -554,11 +554,11 @@ final class H2Session {
     }
     stream._length = length;
     stream._limit = form ? server.maxMultipartSize : server.maxBodySize;
-    return DartRequest(
+    return DoxHttpRequest(
       stream,
       verb,
       target,
-      DartHeaders.raw(head, offsets, count, http10: false, persistent: true),
+      DoxHttpHeaders.raw(head, offsets, count, http10: false, persistent: true),
       '2.0',
     );
   }
@@ -734,7 +734,7 @@ final class H2Session {
   }
 
   /// the trailers as the last HEADERS, with END_STREAM
-  void _trailerFrames(int id, DartHeaders trailers) {
+  void _trailerFrames(int id, DoxHttpHeaders trailers) {
     int at = 0;
     Map<String, List<String>> lines = trailers.lines;
     for (String name in lines.keys) {
@@ -755,9 +755,9 @@ final class H2Session {
   }
 
   /// The head of [res] as one header block in _scratch: the length of it.
-  int _encodeHead(DartResponse res, int length) {
+  int _encodeHead(DoxHttpResponse res, int length) {
     int at = HpackEncoder.writeStatus(_scratch, 0, res.statusCode);
-    DartHeaders headers = res.headers;
+    DoxHttpHeaders headers = res.headers;
     String? type = headers.type;
     if (type != null) {
       Uint8List field = _typeField(type);
@@ -873,7 +873,7 @@ final class H2Session {
   /// Adds DATA frames of the streams in turn, under the windows, while
   /// the out buffer holds less than [_hold] bytes. With [later] the send
   /// waits for the end of the event loop turn (see
-  /// DartHttpServer.markDirtyLater).
+  /// DoxHttpServer.markDirtyLater).
   void _pump({bool later = false}) {
     while (_ready.isNotEmpty && conn.unsent < _hold && !conn.destroyed) {
       H2Stream s = _ready.removeFirst();
@@ -894,7 +894,7 @@ final class H2Session {
         continue;
       }
       bool end = s._endQueued && n == left;
-      DartHeaders? trailers = end ? s._trailers : null;
+      DoxHttpHeaders? trailers = end ? s._trailers : null;
       // with trailers END_STREAM goes on them, not on the DATA
       if (trailers == null || n > 0) {
         _frameHead(n, _fData, end && trailers == null ? _endStream : 0, s.id);
@@ -967,12 +967,12 @@ final class H2Stream implements Exchange {
 
   final H2Session session;
   final int id;
-  DartRequest? req;
+  DoxHttpRequest? req;
 
   Connection get _conn => session.conn;
 
   @override
-  DartHttpServer get server => session.server;
+  DoxHttpServer get server => session.server;
 
   @override
   InternetAddress get remoteAddress => _conn.remoteAddress;
@@ -1002,8 +1002,8 @@ final class H2Stream implements Exchange {
   int _sendWindow;
   bool _endQueued = false;
 
-  /// sent after the body, with END_STREAM (see DartResponse.trailers)
-  DartHeaders? _trailers;
+  /// sent after the body, with END_STREAM (see DoxHttpResponse.trailers)
+  DoxHttpHeaders? _trailers;
 
   /// the body part that goes out first; the others wait in [_more] (a
   /// queue only for a body in parts: most answers are one)
@@ -1031,7 +1031,7 @@ final class H2Stream implements Exchange {
   String _filePath = '';
   Completer<void>? _fileSent;
 
-  void _open(DartRequest request, bool end) {
+  void _open(DoxHttpRequest request, bool end) {
     req = request;
     session._streams[id] = this;
     _bodyActive = server.now;
@@ -1072,7 +1072,7 @@ final class H2Stream implements Exchange {
       return session._streamError(id, _protocolError);
     }
     if (end) _remoteDone = true;
-    DartRequest r = req!;
+    DoxHttpRequest r = req!;
     if (!_dispatched) {
       BytesBuilder whole = _whole!;
       if (n > 0) whole.add(Uint8List.fromList(Uint8List.sublistView(b, p, e)));
@@ -1102,7 +1102,7 @@ final class H2Stream implements Exchange {
   /// the body is over the limit: 413 before the handler runs, else the
   /// body stream fails
   void _refuseBody(int status) {
-    DartRequest r = req!;
+    DoxHttpRequest r = req!;
     if (_dispatched) {
       session._close(this, HttpException('body over the limit', uri: r.uri));
       session._rstOut(id, _cancel);
@@ -1114,7 +1114,7 @@ final class H2Stream implements Exchange {
   }
 
   void _timeout() {
-    DartRequest r = req!;
+    DoxHttpRequest r = req!;
     if (!_dispatched) {
       session._close(this, HttpException('body timeout', uri: r.uri));
       session._answerNow(id, HttpStatus.requestTimeout);
@@ -1127,7 +1127,7 @@ final class H2Stream implements Exchange {
 
   /// the stream is gone: the body fails and the answer goes nowhere
   void _ended(HttpException error) {
-    DartRequest? r = req;
+    DoxHttpRequest? r = req;
     if (r != null) {
       r.bodyEnd(error);
       r.response.markGone();
@@ -1153,7 +1153,7 @@ final class H2Stream implements Exchange {
 
   @override
   void bodyTaken() {
-    DartRequest? r = req;
+    DoxHttpRequest? r = req;
     if (r == null || _closed || _remoteDone) return;
     int credit = _delivered - r.waitingBytes - _credited;
     if (credit < 16 * 1024) return;
@@ -1163,21 +1163,21 @@ final class H2Stream implements Exchange {
     server.markDirty(_conn);
   }
 
-  bool _owns(DartResponse res) => !_closed && identical(req, res.request);
+  bool _owns(DoxHttpResponse res) => !_closed && identical(req, res.request);
 
   // ---- the answer ----
 
   static bool _noBody(int status) =>
       (status >= 100 && status < 200) || status == 204 || status == 304;
 
-  void _head(DartResponse res, int length, bool end) {
+  void _head(DoxHttpResponse res, int length, bool end) {
     int n = session._encodeHead(res, length);
     session._headerFrames(id, n, end);
     res.headers.sent = true;
   }
 
   @override
-  void finish(DartResponse res) {
+  void finish(DoxHttpResponse res) {
     if (!_owns(res)) return;
     Uint8List body = res.takeBody();
     int status = res.statusCode;
@@ -1195,7 +1195,7 @@ final class H2Stream implements Exchange {
       length = res.headers.contentLength;
     }
     bool empty = noBody || head || body.isEmpty;
-    DartHeaders? trailers = noBody || head ? null : res.trailersOrNull;
+    DoxHttpHeaders? trailers = noBody || head ? null : res.trailersOrNull;
     _trailers = trailers;
     _head(res, noBody ? -1 : length, empty && trailers == null);
     if (empty) {
@@ -1214,7 +1214,7 @@ final class H2Stream implements Exchange {
       int rest = body.length - _partAt;
       // a big rest goes in a pooled buffer: a new one each answer costs
       // page faults (1 MB answers: 15% of the CPU)
-      Uint8List copy = rest > DartHttpServer.outSize
+      Uint8List copy = rest > DoxHttpServer.outSize
           ? (_pooled = server.grownBuffer(0, rest))
           : Uint8List(rest);
       copy.setRange(0, rest, body, _partAt);
@@ -1224,7 +1224,7 @@ final class H2Stream implements Exchange {
   }
 
   @override
-  void startStream(DartResponse res, Uint8List first) {
+  void startStream(DoxHttpResponse res, Uint8List first) {
     if (!_owns(res)) return;
     bool noBody = _noBody(res.statusCode) || res.request.method == 'HEAD';
     int length = res.headers.contentLength;
@@ -1234,7 +1234,7 @@ final class H2Stream implements Exchange {
   }
 
   @override
-  void streamPart(DartResponse res, List<int> data) {
+  void streamPart(DoxHttpResponse res, List<int> data) {
     if (!_owns(res) || data.isEmpty || _endQueued) return;
     _queue(Uint8List.fromList(data));
     session._wake(this);
@@ -1242,7 +1242,7 @@ final class H2Stream implements Exchange {
   }
 
   @override
-  void endStream(DartResponse res, {required bool ok}) {
+  void endStream(DoxHttpResponse res, {required bool ok}) {
     if (!_owns(res)) return;
     if (!ok) {
       // the client must see that the body is not whole
@@ -1336,13 +1336,15 @@ final class H2Stream implements Exchange {
 
   @override
   Future<void> room() {
-    if (_closed || _queued <= DartResponse.window) return Future<void>.value();
+    if (_closed || _queued <= DoxHttpResponse.window) {
+      return Future<void>.value();
+    }
     return (_roomWait ??= Completer<void>()).future;
   }
 
   void _wakeRoom() {
     Completer<void>? wait = _roomWait;
-    if (wait != null && (_closed || _queued <= DartResponse.window)) {
+    if (wait != null && (_closed || _queued <= DoxHttpResponse.window)) {
       _roomWait = null;
       wait.complete();
     }
@@ -1351,11 +1353,12 @@ final class H2Stream implements Exchange {
   // ---- a file answer ----
 
   @override
-  bool gzipFile(DartResponse res) => Connection._gzipWanted(res.request, res);
+  bool gzipFile(DoxHttpResponse res) =>
+      Connection._gzipWanted(res.request, res);
 
   @override
   void sendFile(
-    DartResponse res,
+    DoxHttpResponse res,
     int fd,
     String path,
     int start,

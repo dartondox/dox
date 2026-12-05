@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds libdox_tls.so: BoringSSL (libssl and libcrypto) and libdeflate
-# (gzip) in one shared library, for the TLS and the gzip of DartHttpServer.
+# (gzip) in one shared library, for the TLS and the gzip of DoxHttpServer.
 # The release CI (.github/workflows/server-native.yaml) runs it once per
 # CPU; users get the result from the release, they build nothing.
 #

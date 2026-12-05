@@ -16,18 +16,18 @@ import 'package:dox_http_server/src/request.dart';
 /// goes out in parts (chunked, or up to the content length). At most
 /// [window] bytes wait in the connection: [flush] and [addStream] wait
 /// for room, so a big body never sits in memory.
-class DartResponse implements HttpResponse {
-  DartResponse(this.request)
-    : headers = DartHeaders.response(
+class DoxHttpResponse implements HttpResponse {
+  DoxHttpResponse(this.request)
+    : headers = DoxHttpHeaders.response(
         request.connection.server.defaultResponseHeaders,
       );
 
-  final DartRequest request;
+  final DoxHttpRequest request;
 
   Exchange get _conn => request.connection;
 
   @override
-  final DartHeaders headers;
+  final DoxHttpHeaders headers;
 
   /// [addStream] starts a streamed answer from this many body bytes
   static const int streamAt = 64 * 1024;
@@ -184,15 +184,15 @@ class DartResponse implements HttpResponse {
     return (_goneWait ??= Completer<void>()).future;
   }
 
-  DartHeaders? _trailers;
+  DoxHttpHeaders? _trailers;
 
   /// Trailers: HTTP/2 sends them after the body (gRPC puts its status
   /// there). HTTP/1.1 drops them. Set them before [close].
-  DartHeaders get trailers => _trailers ??= DartHeaders.empty();
+  DoxHttpHeaders get trailers => _trailers ??= DoxHttpHeaders.empty();
 
   /// the trailers when one was set, for the connection
-  DartHeaders? get trailersOrNull {
-    DartHeaders? t = _trailers;
+  DoxHttpHeaders? get trailersOrNull {
+    DoxHttpHeaders? t = _trailers;
     return t == null || t.lines.isEmpty ? null : t;
   }
 
@@ -208,7 +208,7 @@ class DartResponse implements HttpResponse {
   /// [streamAt] bytes (not a 206 or a `content-range`) is read and sent
   /// like a buffered body, so it gets gzip under the same rules, like
   /// dox_http_native.
-  Future<void> addOpened(DartFile file, {int start = 0, int? length}) {
+  Future<void> addOpened(DoxFile file, {int start = 0, int? length}) {
     if (_closed) throw StateError('StreamSink is closed');
     if (_streaming || _bodyLength > 0) {
       throw StateError('addOpened after a body was written');

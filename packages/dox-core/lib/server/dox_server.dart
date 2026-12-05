@@ -16,7 +16,7 @@ class DoxServer {
   DoxServer._internal();
 
   /// the http server: a `NativeHttpServer` (dox_http_native, Rust owns
-  /// the sockets), or an `DartHttpServer` (dox_http_server, pure Dart)
+  /// the sockets), or an `DoxHttpServer` (dox_http_server, pure Dart)
   /// with `ServerBackend.dart`. Both have the `dart:io` `HttpServer` API.
   late HttpServer httpServer;
 
@@ -46,13 +46,11 @@ class DoxServer {
   /// true when [server] speaks HTTPS
   static bool isTls(HttpServer server) =>
       server is NativeHttpServer && server.tls != null ||
-      server is DartHttpServer && server.tls != null;
+      server is DoxHttpServer && server.tls != null;
 
   /// [tls] for the pure Dart server
-  static DartTlsOptions _dartTls(TlsOptions tls) => DartTlsOptions(
-    certificatePath: tls.certificatePath,
-    keyPath: tls.keyPath,
-  );
+  static DoxTlsOptions _dartTls(TlsOptions tls) =>
+      DoxTlsOptions(certificatePath: tls.certificatePath, keyPath: tls.keyPath);
 
   /// checks the files of [tls] with the library of the backend
   static void _checkTls(TlsOptions tls) {
@@ -219,7 +217,7 @@ class DoxServer {
         'must be 1 to 2^31 - 1',
       );
     }
-    DartHttpServer server = await DartHttpServer.bind(
+    DoxHttpServer server = await DoxHttpServer.bind(
       port,
       address: address,
       maxBodySize: config.maxBodySize,
@@ -369,7 +367,7 @@ class DoxServer {
     }
     for (HttpServer s in secure.values) {
       if (s is NativeHttpServer) await s.reloadCertificate();
-      if (s is DartHttpServer) await s.reloadCertificate();
+      if (s is DoxHttpServer) await s.reloadCertificate();
     }
   }
 
@@ -378,8 +376,8 @@ class DoxServer {
     if (server is NativeHttpServer) {
       TlsOptions? tls = server.tls;
       if (tls != null) return (tls.certificatePath, tls.keyPath);
-    } else if (server is DartHttpServer) {
-      DartTlsOptions? tls = server.tls;
+    } else if (server is DoxHttpServer) {
+      DoxTlsOptions? tls = server.tls;
       if (tls != null) return (tls.certificatePath, tls.keyPath);
     }
     return null;

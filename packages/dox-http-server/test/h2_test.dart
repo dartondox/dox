@@ -7,7 +7,7 @@ import 'package:dox_http_server/dox_http_server.dart';
 import 'package:http2/http2.dart';
 import 'package:test/test.dart';
 
-late DartHttpServer server;
+late DoxHttpServer server;
 late Future<void> Function(HttpRequest req) handler;
 
 Future<void> _echo(HttpRequest req) async {
@@ -74,7 +74,7 @@ Future<Answer> send(
 void main() {
   setUp(() async {
     handler = _echo;
-    server = await DartHttpServer.bind(
+    server = await DoxHttpServer.bind(
       0,
       address: InternetAddress.loopbackIPv4,
       maxBodySize: 4 * 1024 * 1024,
@@ -251,8 +251,8 @@ void main() {
     }
     await f.writeAsBytes(data);
     handler = (HttpRequest req) async {
-      DartFile file = DartFile.open(<String>[f.path])!;
-      await (req.response as DartResponse).addOpened(file);
+      DoxFile file = DoxFile.open(<String>[f.path])!;
+      await (req.response as DoxHttpResponse).addOpened(file);
     };
     ClientTransportConnection c = await connect();
     Answer a = await send(c, 'GET', '/f');
@@ -291,7 +291,7 @@ void main() {
 
   test('trailers after the body, and with no body', () async {
     handler = (HttpRequest req) async {
-      DartResponse res = req.response as DartResponse;
+      DoxHttpResponse res = req.response as DoxHttpResponse;
       res.trailers.set('grpc-status', '0');
       if (req.uri.path == '/body') res.add(utf8.encode('hi'));
       await res.close();

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_http_server/dox_http_server.dart'
-    show DartFile, DartResponse;
+    show DoxFile, DoxHttpResponse;
 import 'package:dox_http_native/dox_http_native.dart'
     show NativeFile, NativeRequest, NativeResponse;
 
@@ -11,7 +11,7 @@ import 'package:dox_http_native/dox_http_native.dart'
 sealed class OpenFile {
   /// true when the server of [res] sends files itself
   static bool supports(HttpResponse res) =>
-      res is NativeResponse || res is DartResponse;
+      res is NativeResponse || res is DoxHttpResponse;
 
   /// Opens the first of `paths[1..]` that is there, else `paths[0]`.
   /// null when `paths[0]` is not there (or no regular file), a
@@ -21,8 +21,8 @@ sealed class OpenFile {
     List<String> paths, {
     String folder = '',
   }) {
-    if (req.response is DartResponse) {
-      DartFile? file = DartFile.open(paths);
+    if (req.response is DoxHttpResponse) {
+      DoxFile? file = DoxFile.open(paths);
       return file == null ? null : _Dart(file);
     }
     FutureOr<NativeFile?> opening = NativeFile.open(
@@ -70,7 +70,7 @@ final class _Native extends OpenFile {
 final class _Dart extends OpenFile {
   _Dart(this.file);
 
-  final DartFile file;
+  final DoxFile file;
 
   @override
   String get path => file.path;
@@ -82,5 +82,5 @@ final class _Dart extends OpenFile {
   void close() => file.close();
   @override
   Future<void> send(HttpResponse res, int start, int length) =>
-      (res as DartResponse).addOpened(file, start: start, length: length);
+      (res as DoxHttpResponse).addOpened(file, start: start, length: length);
 }

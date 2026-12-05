@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:dox_http_server/src/libc.dart' as c;
 
 /// A file that is open, with its size and change time, ready for
-/// `DartResponse.addOpened`. The bytes go from the page cache to the
+/// `DoxHttpResponse.addOpened`. The bytes go from the page cache to the
 /// socket with `sendfile`: none come through Dart. Windows has no
 /// `sendfile`, so there the bytes come through Dart.
-final class DartFile {
-  DartFile._(this.path, this._fd, this.length, this._changed) {
+final class DoxFile {
+  DoxFile._(this.path, this._fd, this.length, this._changed) {
     _finalizer.attach(this, _fd, detach: this);
   }
 
@@ -38,14 +38,14 @@ final class DartFile {
   /// Opens the first of `paths[1..]` that is there, else `paths[0]`.
   /// `paths[0]` must be there: null when it is not (or is no regular
   /// file), a [FileSystemException] when it can not be opened.
-  static DartFile? open(List<String> paths) {
+  static DoxFile? open(List<String> paths) {
     for (String path in paths) {
       if (path.contains('\x00')) return null;
     }
-    DartFile? main = _one(paths[0]);
+    DoxFile? main = _one(paths[0]);
     if (main == null || paths.length == 1) return main;
     for (int i = 1; i < paths.length; i++) {
-      DartFile? other;
+      DoxFile? other;
       try {
         other = _one(paths[i]);
       } on FileSystemException {
@@ -59,7 +59,7 @@ final class DartFile {
     return main;
   }
 
-  static DartFile? _one(String path) {
+  static DoxFile? _one(String path) {
     ({int fd, int size, int ms})? f = c.openFile(path);
     if (f == null) {
       int err = c.openFileError;
@@ -70,6 +70,6 @@ final class DartFile {
         OSError('', err),
       );
     }
-    return DartFile._(path, f.fd, f.size, f.ms);
+    return DoxFile._(path, f.fd, f.size, f.ms);
   }
 }

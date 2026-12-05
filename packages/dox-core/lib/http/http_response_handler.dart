@@ -7,7 +7,7 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/open_file.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/json.dart' show giveBackJsonBytes, jsonBytesView;
-import 'package:dox_http_server/dox_http_server.dart' show DartResponse;
+import 'package:dox_http_server/dox_http_server.dart' show DoxHttpResponse;
 import 'package:dox_http_native/dox_http_native.dart' show NativeResponse;
 
 dynamic httpResponseHandler(dynamic payload, HttpRequest request) {
@@ -199,7 +199,7 @@ void responseDataHandler(dynamic payload, HttpRequest request) {
   List<int> bytes;
 
   /// the response, when [bytes] is a part of the buffer of the JSON
-  /// encoder: a NativeResponse or an DartResponse. Both copy the body
+  /// encoder: a NativeResponse or an DoxHttpResponse. Both copy the body
   /// when it ends.
   HttpResponse? view;
 
@@ -223,7 +223,7 @@ void responseDataHandler(dynamic payload, HttpRequest request) {
     // The native response copies the body into the memory of the server
     // when it ends, a few lines down. So the encoder does not make its
     // own copy first.
-    if (res is NativeResponse || res is DartResponse) {
+    if (res is NativeResponse || res is DoxHttpResponse) {
       bytes = jsonBytesView(payload);
       view = res;
     } else {
@@ -255,7 +255,7 @@ void responseDataHandler(dynamic payload, HttpRequest request) {
   } finally {
     if (view is NativeResponse) {
       view.takeBody();
-    } else if (view is DartResponse) {
+    } else if (view is DoxHttpResponse) {
       view.takeBody();
     }
     giveBackJsonBytes(bytes);
@@ -276,10 +276,10 @@ void _sendText(String text, HttpResponse res) {
 /// true when the head of [res] already went out (a flush or a streamed
 /// body). Then the status and headers are fixed and the body is running.
 /// Needs a server that tells it: `NativeResponse.headSent` or
-/// `DartResponse.headSent`.
+/// `DoxHttpResponse.headSent`.
 bool headSent(HttpResponse res) =>
     (res is NativeResponse && res.headSent) ||
-    (res is DartResponse && res.headSent);
+    (res is DoxHttpResponse && res.headSent);
 
 /// Sends [res] when nothing waits for it. The native server sends with no
 /// Future: the Future of `close()` would only keep the request alive until
@@ -289,7 +289,7 @@ bool headSent(HttpResponse res) =>
 void endResponse(HttpResponse res) {
   if (res is NativeResponse) {
     res.end();
-  } else if (res is DartResponse) {
+  } else if (res is DoxHttpResponse) {
     res.end();
   } else {
     res.close();
@@ -491,7 +491,7 @@ Future<void> _sendFile(
 /// true when the answer of [req] is already started or ended by its
 /// handler: the head is sent or the response is closed
 bool answerStarted(HttpResponse res) {
-  if (res is DartResponse) return res.headSent || res.isClosed;
+  if (res is DoxHttpResponse) return res.headSent || res.isClosed;
   return res is! NativeResponse || res.headSent || res.isClosed;
 }
 

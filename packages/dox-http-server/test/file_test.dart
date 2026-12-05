@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:dox_http_server/dox_http_server.dart';
 import 'package:test/test.dart';
 
-late DartHttpServer server;
+late DoxHttpServer server;
 late Directory dir;
 late File big;
 
@@ -37,18 +37,15 @@ void main() {
   tearDownAll(() => dir.deleteSync(recursive: true));
 
   setUp(() async {
-    server = await DartHttpServer.bind(
-      0,
-      address: InternetAddress.loopbackIPv4,
-    );
+    server = await DoxHttpServer.bind(0, address: InternetAddress.loopbackIPv4);
     server.listen((HttpRequest r) async {
-      DartRequest req = r as DartRequest;
+      DoxHttpRequest req = r as DoxHttpRequest;
       Uri u = req.uri;
       List<String> paths = <String>[
         '${dir.path}${u.path}',
         if (u.queryParameters['gz'] != null) '${dir.path}${u.path}.gz',
       ];
-      DartFile? file = DartFile.open(paths);
+      DoxFile? file = DoxFile.open(paths);
       if (file == null) {
         req.response.statusCode = 404;
         await req.response.close();
@@ -92,10 +89,10 @@ void main() {
   });
 
   test('missing file, folder, and the first other path that is there', () {
-    expect(DartFile.open(<String>['${dir.path}/none']), isNull);
-    expect(DartFile.open(<String>[dir.path]), isNull);
-    expect(DartFile.open(<String>['${dir.path}/a.txt/x']), isNull);
-    DartFile f = DartFile.open(<String>[
+    expect(DoxFile.open(<String>['${dir.path}/none']), isNull);
+    expect(DoxFile.open(<String>[dir.path]), isNull);
+    expect(DoxFile.open(<String>['${dir.path}/a.txt/x']), isNull);
+    DoxFile f = DoxFile.open(<String>[
       '${dir.path}/a.txt',
       '${dir.path}/a.txt.br',
       '${dir.path}/a.txt.gz',

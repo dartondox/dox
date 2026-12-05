@@ -8,7 +8,7 @@ import 'package:dox_http_server/src/server.dart';
 /// What one request talks to: an HTTP/1.1 connection, or one stream of
 /// an HTTP/2 connection. The request and the response only use this.
 abstract interface class Exchange implements HttpConnectionInfo {
-  DartHttpServer get server;
+  DoxHttpServer get server;
 
   /// `100 Continue` for a client that waits for it
   void sendContinue();
@@ -17,21 +17,21 @@ abstract interface class Exchange implements HttpConnectionInfo {
   void bodyTaken();
 
   /// A whole answer (not streamed).
-  void finish(DartResponse res);
+  void finish(DoxHttpResponse res);
 
   /// The head of a streamed answer, and its first part.
-  void startStream(DartResponse res, Uint8List first);
-  void streamPart(DartResponse res, List<int> data);
-  void endStream(DartResponse res, {required bool ok});
+  void startStream(DoxHttpResponse res, Uint8List first);
+  void streamPart(DoxHttpResponse res, List<int> data);
+  void endStream(DoxHttpResponse res, {required bool ok});
 
   /// For a file answer: true when it gets gzip (read and sent like a
   /// buffered body). Adds `vary` like a buffered body.
-  bool gzipFile(DartResponse res);
+  bool gzipFile(DoxHttpResponse res);
 
   /// The head of [res], then [length] bytes of the open file [fd] from
   /// [start]. Closes [fd]. [sent] completes when all is sent.
   void sendFile(
-    DartResponse res,
+    DoxHttpResponse res,
     int fd,
     String path,
     int start,

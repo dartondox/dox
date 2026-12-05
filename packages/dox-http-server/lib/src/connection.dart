@@ -49,7 +49,7 @@ class Connection implements Exchange {
     : _address = address;
 
   @override
-  final DartHttpServer server;
+  final DoxHttpServer server;
   final int fd;
   final Uint8List _address;
 
@@ -85,13 +85,13 @@ class Connection implements Exchange {
   int _pendingLen = 0;
 
   /// the request whose answer is not done yet
-  DartRequest? _req;
+  DoxHttpRequest? _req;
 
   /// after a WebSocket upgrade: the socket that reads the frames
-  DartWebSocket? ws;
+  DoxWebSocket? ws;
 
   /// the head of a request whose body is read before the handler runs
-  DartRequest? _collecting;
+  DoxHttpRequest? _collecting;
   BytesBuilder? _collected;
 
   /// a body of known length, read into one list of its size
@@ -397,7 +397,7 @@ class Connection implements Exchange {
 
   /// Parses heads and bodies from buf[at, end). Returns where it stopped.
   int _parse(Uint8List buf, int at, int end) {
-    DartWebSocket? socket = ws;
+    DoxWebSocket? socket = ws;
     if (socket != null) return _closeAfter ? end : socket.parse(buf, at, end);
     if (_fresh && server.http2) {
       // prior knowledge h2c: the client preface picks HTTP/2
@@ -682,11 +682,11 @@ class Connection implements Exchange {
     if (contentLength > _bodyLimit) {
       return _bad(HttpStatus.requestEntityTooLarge);
     }
-    DartRequest req = DartRequest(
+    DoxHttpRequest req = DoxHttpRequest(
       this,
       method,
       target,
-      DartHeaders.raw(
+      DoxHttpHeaders.raw(
         b.sublist(at, headEnd),
         offs.sublist(0, count * 4),
         count,
@@ -759,7 +759,7 @@ class Connection implements Exchange {
     return n;
   }
 
-  /// 4 offsets per header line, for [DartHeaders.raw]
+  /// 4 offsets per header line, for [DoxHttpHeaders.raw]
   static final Uint16List _offsetScratch = Uint16List(maxHeaders * 4);
 
   /// b[at, end) is [lower], in any case
@@ -814,7 +814,7 @@ class Connection implements Exchange {
     return String.fromCharCodes(b, at, end);
   }
 
-  void _dispatch(DartRequest req) {
+  void _dispatch(DoxHttpRequest req) {
     _req = req;
     server.dispatch(req);
   }
@@ -823,7 +823,7 @@ class Connection implements Exchange {
 
   /// Reads body bytes from buf[at, end). Returns where it stopped.
   int _readBody(Uint8List b, int at, int end) {
-    DartRequest? streaming = _collecting == null ? _req : null;
+    DoxHttpRequest? streaming = _collecting == null ? _req : null;
     while (at < end && _inBody) {
       if (streaming != null && !streaming.wantsBody) return at;
       if (!_chunked) {
@@ -915,7 +915,7 @@ class Connection implements Exchange {
       collected.add(view);
       if (collected.length > bufferBody) {
         // too big to wait for: the handler runs, the body streams
-        DartRequest req = _collecting!;
+        DoxHttpRequest req = _collecting!;
         _collecting = null;
         _collected = null;
         req.bodyPart(collected.takeBytes());
@@ -928,7 +928,7 @@ class Connection implements Exchange {
 
   void _bodyEnd() {
     _inBody = false;
-    DartRequest? collecting = _collecting;
+    DoxHttpRequest? collecting = _collecting;
     if (collecting != null) {
       _collecting = null;
       collecting.fullBody = _fixed ?? _collected!.takeBytes();
@@ -950,10 +950,10 @@ class Connection implements Exchange {
       _fixed = null;
       return _fail(status);
     }
-    DartRequest? req = _req;
+    DoxHttpRequest? req = _req;
     _closeAfter = true;
     if (req == null) return;
-    DartResponse res = req.response;
+    DoxHttpResponse res = req.response;
     if (status != HttpStatus.badRequest && !res.headSent && !res.isClosed) {
       // like dox_http_native: the server answers 413 or 408 itself, and a
       // later answer of the handler is dropped
@@ -1030,11 +1030,11 @@ class Connection implements Exchange {
   };
 
   /// true when [res] is the answer this connection waits for
-  bool _owns(DartResponse res) => !destroyed && identical(_req, res.request);
+  bool _owns(DoxHttpResponse res) => !destroyed && identical(_req, res.request);
 
   /// A whole answer (not streamed).
   @override
-  void finish(DartResponse res) {
+  void finish(DoxHttpResponse res) {
     if (!_owns(res)) return;
     Uint8List body = res.takeBody();
     int status = res.statusCode;
@@ -1060,7 +1060,7 @@ class Connection implements Exchange {
 
   /// The head of a streamed answer, and its first part.
   @override
-  void startStream(DartResponse res, Uint8List first) {
+  void startStream(DoxHttpResponse res, Uint8List first) {
     if (!_owns(res)) return;
     int status = res.statusCode;
     bool noBody =
@@ -1082,7 +1082,7 @@ class Connection implements Exchange {
   }
 
   @override
-  void streamPart(DartResponse res, List<int> part) {
+  void streamPart(DoxHttpResponse res, List<int> part) {
     if (!_owns(res) || _headOnly || part.isEmpty) return;
     // a typed copy: the plain List case is rare, and setRange from a
     // Uint8List is a memmove
@@ -1097,7 +1097,7 @@ class Connection implements Exchange {
     // Parts of one turn go out together; a full buffer goes out at once,
     // else many streams pile up tens of MB and the server idles. Cost: a
     // lone part under heavy stream load waits for the turn end (~0.5 ms).
-    if (unsent < DartHttpServer.sendNow) {
+    if (unsent < DoxHttpServer.sendNow) {
       server.markDirtyLater(this);
     } else {
       server.markDirty(this);
@@ -1105,7 +1105,7 @@ class Connection implements Exchange {
   }
 
   @override
-  void endStream(DartResponse res, {required bool ok}) {
+  void endStream(DoxHttpResponse res, {required bool ok}) {
     if (!_owns(res)) return;
     if (!ok) {
       // the client must see that the body is not whole: close
@@ -1121,8 +1121,8 @@ class Connection implements Exchange {
   /// Accepts the WebSocket upgrade of [req]: the `101` answer goes out
   /// and the bytes from now on are frames for [socket].
   void upgrade(
-    DartRequest req,
-    DartWebSocket socket,
+    DoxHttpRequest req,
+    DoxWebSocket socket,
     String accept,
     String? protocol,
   ) {
@@ -1181,7 +1181,7 @@ class Connection implements Exchange {
   /// with sendfile. [sent] completes when all is sent.
   @override
   void sendFile(
-    DartResponse res,
+    DoxHttpResponse res,
     int fd,
     String path,
     int start,
@@ -1317,7 +1317,7 @@ class Connection implements Exchange {
 
   /// the answer of [_req] is all in the out buffer
   void _answered() {
-    DartRequest req = _req!;
+    DoxHttpRequest req = _req!;
     _req = null;
     if (_inBody || !req.bodyEnded && req.isStreamed) {
       // the rest of the body is not read: drop it with the connection
@@ -1331,8 +1331,8 @@ class Connection implements Exchange {
   }
 
   /// [length] -1: none (chunked or close), -2: no body at all
-  void _writeHead(DartResponse res, int length, {bool chunked = false}) {
-    DartRequest req = res.request;
+  void _writeHead(DoxHttpResponse res, int length, {bool chunked = false}) {
+    DoxHttpRequest req = res.request;
     bool keep =
         !_closeAfter &&
         !_readClosed &&
@@ -1341,7 +1341,7 @@ class Connection implements Exchange {
         res.persistentConnection &&
         !(_inBody || (req.isStreamed && !req.bodyEnded));
     if (!keep) _closeAfter = true;
-    DartHeaders headers = res.headers;
+    DoxHttpHeaders headers = res.headers;
     String? type = headers.type;
     if (headers.shared) {
       // status, type, default lines and date: one cached copy
@@ -1381,18 +1381,18 @@ class Connection implements Exchange {
   /// For a file answer: true when it gets gzip, so it is read and sent
   /// like a buffered body. Adds `vary` like a buffered body.
   @override
-  bool gzipFile(DartResponse res) => _gzipWanted(res.request, res);
+  bool gzipFile(DoxHttpResponse res) => _gzipWanted(res.request, res);
 
-  static bool _gzip(DartRequest req, DartResponse res) {
+  static bool _gzip(DoxHttpRequest req, DoxHttpResponse res) {
     if (!_gzipWanted(req, res)) return false;
     res.headers.set(HttpHeaders.contentEncodingHeader, 'gzip');
     return true;
   }
 
   /// true when [res] may get gzip; adds `vary` when its type could
-  static bool _gzipWanted(DartRequest req, DartResponse res) {
+  static bool _gzipWanted(DoxHttpRequest req, DoxHttpResponse res) {
     if (res.statusCode == HttpStatus.partialContent) return false;
-    DartHeaders headers = res.headers;
+    DoxHttpHeaders headers = res.headers;
     if (headers.value(HttpHeaders.contentRangeHeader) != null) return false;
     if (headers.value(HttpHeaders.contentEncodingHeader) != null) return false;
     if (_compressed(headers.value(HttpHeaders.contentTypeHeader))) {
@@ -1518,7 +1518,7 @@ class Connection implements Exchange {
   static int _lastCode = -1;
   static Uint8List _lastStatus = Uint8List(0);
 
-  static Uint8List _statusLine(DartResponse res) {
+  static Uint8List _statusLine(DoxHttpResponse res) {
     int code = res.statusCode;
     String reason = res.reasonPhrase;
     if (reason.isEmpty && code == _lastCode) return _lastStatus;
@@ -1647,7 +1647,7 @@ class Connection implements Exchange {
 
   void _wakeRoom() {
     Completer<void>? room = _room;
-    if (room != null && (destroyed || unsent <= DartResponse.window)) {
+    if (room != null && (destroyed || unsent <= DoxHttpResponse.window)) {
       _room = null;
       room.complete();
     }
@@ -1656,7 +1656,7 @@ class Connection implements Exchange {
   /// completes when the out buffer has room (or the connection is gone)
   @override
   Future<void> room() {
-    if (destroyed || unsent <= DartResponse.window) {
+    if (destroyed || unsent <= DoxHttpResponse.window) {
       return Future<void>.value();
     }
     return (_room ??= Completer<void>()).future;
@@ -1682,7 +1682,7 @@ class Connection implements Exchange {
     if (_lingering) return true;
     if (_closeAfter) return false;
     if (ws != null || h2 != null) return true;
-    DartRequest? req = _req;
+    DoxHttpRequest? req = _req;
     if (_inBody) return req == null || _collecting != null || req.wantsBody;
     if (req != null) return _pendingLen < maxPipelined;
     return true;
@@ -1704,7 +1704,7 @@ class Connection implements Exchange {
       if (now - _lingerStart > lingerMs) destroy();
       return;
     }
-    DartWebSocket? socket = ws;
+    DoxWebSocket? socket = ws;
     if (socket != null) {
       // a write that makes no progress, or a close handshake that does
       // not finish: drop it
@@ -1782,7 +1782,7 @@ class Connection implements Exchange {
       );
       _fileSent = null;
     }
-    DartRequest? req = _req;
+    DoxHttpRequest? req = _req;
     _req = null;
     _collecting = null;
     _collected = null;

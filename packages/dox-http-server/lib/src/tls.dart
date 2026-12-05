@@ -1,4 +1,4 @@
-// TLS of DartHttpServer: BoringSSL (libdox_tls.so, see tool/build_tls.sh)
+// TLS of DoxHttpServer: BoringSSL (libdox_tls.so, see tool/build_tls.sh)
 // through dart:ffi. No dart:io TLS and no system OpenSSL.
 //
 // BoringSSL never touches the socket: it reads records from one memory
@@ -23,8 +23,8 @@ import 'package:ffi/ffi.dart' show StringUtf8Pointer, Utf8, Utf8Pointer, malloc;
 
 /// The certificate and key files of an HTTPS port (PEM). Linux and macOS
 /// only: Windows has no TLS library yet.
-final class DartTlsOptions {
-  const DartTlsOptions({required this.certificatePath, required this.keyPath});
+final class DoxTlsOptions {
+  const DoxTlsOptions({required this.certificatePath, required this.keyPath});
 
   /// A PEM file: the certificate first, then the intermediate certificates
   /// (eg. `fullchain.pem` of certbot).
@@ -33,7 +33,7 @@ final class DartTlsOptions {
   /// A PEM file with the private key of the certificate (eg. `privkey.pem`).
   final String keyPath;
 
-  /// Reads the two files as `DartHttpServer.bind` does, and throws a
+  /// Reads the two files as `DoxHttpServer.bind` does, and throws a
   /// [TlsException] when a file is bad or the key does not fit the
   /// certificate. It opens no port.
   void check() {
@@ -156,7 +156,7 @@ abstract final class Tls {
   /// empties the out BIO (its buffer stays)
   static void outClear() => _outMem[0] = 0;
 
-  /// a flag that is always 0 (no h2), for [DartTlsOptions.check]
+  /// a flag that is always 0 (no h2), for [DoxTlsOptions.check]
   static final Pointer<Uint8> noFlag = malloc<Uint8>()..value = 0;
 
   static int _selectAlpn(
@@ -205,7 +205,7 @@ abstract final class Tls {
   /// The files of [options] in one native block: [certificate length,
   /// key length] (2 Int64), then the bytes. Throws a [TlsException] when
   /// a file can not be read.
-  static Pointer<Int64> readFiles(DartTlsOptions options) {
+  static Pointer<Int64> readFiles(DoxTlsOptions options) {
     Uint8List cert;
     Uint8List key;
     try {
@@ -235,7 +235,7 @@ abstract final class Tls {
   /// and 1.3, ALPN from [flag] (1: h2 is on). Throws a [TlsException]
   /// for a bad certificate or key.
   static TlsContext context(
-    DartTlsOptions options,
+    DoxTlsOptions options,
     Pointer<Int64> pem,
     Pointer<Uint8> flag,
   ) {
@@ -315,7 +315,7 @@ abstract final class Tls {
   /// first one.
   // ponytail: slots and blocks are never freed, another isolate may read
   // them at any time (some KB per reload)
-  static Pointer<IntPtr> slot(DartTlsOptions options) {
+  static Pointer<IntPtr> slot(DoxTlsOptions options) {
     int hash = 0xcbf29ce484222325;
     for (int unit
         in '${options.certificatePath}\n${options.keyPath}'.codeUnits) {

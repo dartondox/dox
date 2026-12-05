@@ -6,15 +6,15 @@ import 'dart:typed_data';
 import 'package:dox_http_server/dox_http_server.dart';
 import 'package:test/test.dart';
 
-late DartHttpServer server;
-late Future<void> Function(DartRequest req) handler;
+late DoxHttpServer server;
+late Future<void> Function(DoxHttpRequest req) handler;
 
 String get url => 'ws://127.0.0.1:${server.port}/ws';
 
 /// echoes each message, with [maxMessageSize]
-Future<void> Function(DartRequest) echo({int max = 16 * 1024 * 1024}) {
-  return (DartRequest req) async {
-    WebSocket ws = await DartWebSocket.upgrade(req, maxMessageSize: max);
+Future<void> Function(DoxHttpRequest) echo({int max = 16 * 1024 * 1024}) {
+  return (DoxHttpRequest req) async {
+    WebSocket ws = await DoxWebSocket.upgrade(req, maxMessageSize: max);
     ws.listen(ws.add);
   };
 }
@@ -22,19 +22,16 @@ Future<void> Function(DartRequest) echo({int max = 16 * 1024 * 1024}) {
 void main() {
   setUp(() async {
     handler = echo();
-    server = await DartHttpServer.bind(
-      0,
-      address: InternetAddress.loopbackIPv4,
-    );
-    server.listen((HttpRequest req) => handler(req as DartRequest));
+    server = await DoxHttpServer.bind(0, address: InternetAddress.loopbackIPv4);
+    server.listen((HttpRequest req) => handler(req as DoxHttpRequest));
   });
 
   tearDown(() => server.close(force: true));
 
   test('echo text and binary, then a close code', () async {
     Completer<WebSocket> serverSide = Completer<WebSocket>();
-    handler = (DartRequest req) async {
-      WebSocket s = await DartWebSocket.upgrade(req);
+    handler = (DoxHttpRequest req) async {
+      WebSocket s = await DoxWebSocket.upgrade(req);
       serverSide.complete(s);
       s.listen(s.add);
     };
@@ -62,8 +59,8 @@ void main() {
 
   test('the server closes: the client gets the code', () async {
     Completer<WebSocket> serverSide = Completer<WebSocket>();
-    handler = (DartRequest req) async {
-      serverSide.complete(await DartWebSocket.upgrade(req));
+    handler = (DoxHttpRequest req) async {
+      serverSide.complete(await DoxWebSocket.upgrade(req));
     };
     WebSocket ws = await WebSocket.connect(url);
     Future<void> clientDone = ws.drain<void>();
@@ -157,9 +154,9 @@ void main() {
   });
 
   test('not an upgrade: 400', () async {
-    handler = (DartRequest req) async {
+    handler = (DoxHttpRequest req) async {
       await expectLater(
-        DartWebSocket.upgrade(req),
+        DoxWebSocket.upgrade(req),
         throwsA(isA<WebSocketException>()),
       );
     };
@@ -173,8 +170,8 @@ void main() {
   });
 
   test('protocol: only one the client offered', () async {
-    handler = (DartRequest req) async {
-      WebSocket ws = await DartWebSocket.upgrade(req, protocol: 'chat');
+    handler = (DoxHttpRequest req) async {
+      WebSocket ws = await DoxWebSocket.upgrade(req, protocol: 'chat');
       ws.listen(ws.add);
     };
     WebSocket ws = await WebSocket.connect(url, protocols: <String>['chat']);
@@ -192,8 +189,8 @@ void main() {
 
   test('pingInterval drops a client that never answers', () async {
     Completer<WebSocket> serverSide = Completer<WebSocket>();
-    handler = (DartRequest req) async {
-      WebSocket ws = await DartWebSocket.upgrade(req);
+    handler = (DoxHttpRequest req) async {
+      WebSocket ws = await DoxWebSocket.upgrade(req);
       ws.pingInterval = const Duration(milliseconds: 100);
       serverSide.complete(ws);
     };

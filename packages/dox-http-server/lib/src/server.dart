@@ -25,9 +25,9 @@ import 'package:dox_http_server/src/waker.dart';
 /// microtask per turn of the event loop.
 ///
 /// With `tls` the port speaks HTTPS only: BoringSSL through dart:ffi (see
-/// [DartTlsOptions]).
-class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
-  DartHttpServer._(
+/// [DoxTlsOptions]).
+class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
+  DoxHttpServer._(
     this._listenFd,
     this._poller,
     this.port,
@@ -61,7 +61,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// `SO_REUSEPORT` gives them all to one socket): fine for development.
   /// Windows has no `SO_REUSEPORT`, so only one server can bind a port, and
   /// [tls] is not available there yet (no TLS library is built for it).
-  static Future<DartHttpServer> bind(
+  static Future<DoxHttpServer> bind(
     int port, {
     Object? address,
     int maxBodySize = 100 * 1024 * 1024,
@@ -70,7 +70,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
     Duration idleTimeout = const Duration(seconds: 30),
     int? maxConnections,
     int backlog = 1024,
-    DartTlsOptions? tls,
+    DoxTlsOptions? tls,
   }) async {
     if (!c.isSupported) {
       throw UnsupportedError(
@@ -171,7 +171,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
       context?.free();
       rethrow;
     }
-    DartHttpServer server = DartHttpServer._(
+    DoxHttpServer server = DoxHttpServer._(
       fd,
       poller,
       d.getUint16(2),
@@ -249,7 +249,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   bool _http2 = false;
 
   /// the certificate files of an HTTPS port, else null
-  DartTlsOptions? tls;
+  DoxTlsOptions? tls;
   TlsContext? _tls;
 
   /// the ALPN flag of the TLS contexts (1: h2). Never freed: a handshake
@@ -267,7 +267,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// The servers of the other isolates of the process with the same files
   /// read them again before their next handshake.
   Future<void> reloadCertificate() async {
-    DartTlsOptions? options = tls;
+    DoxTlsOptions? options = tls;
     if (options == null) {
       throw StateError('reloadCertificate: the server has no tls');
     }
@@ -359,7 +359,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
 
   /// same defaults as dart:io
   @override
-  final DartHeaders defaultResponseHeaders = DartHeaders.empty()
+  final DoxHttpHeaders defaultResponseHeaders = DoxHttpHeaders.empty()
     ..set(HttpHeaders.contentTypeHeader, 'text/plain; charset=utf-8')
     ..set('x-frame-options', 'SAMEORIGIN')
     ..set('x-content-type-options', 'nosniff')
@@ -385,7 +385,7 @@ class DartHttpServer extends Stream<HttpRequest> implements HttpServer {
   }
 
   /// For a connection: a request is ready for the handler.
-  void dispatch(DartRequest req) {
+  void dispatch(DoxHttpRequest req) {
     _dispatched++;
     if (!_requests.isClosed) _requests.add(req);
   }

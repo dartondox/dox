@@ -1,5 +1,5 @@
 // Ships libdox_tls (BoringSSL and libdeflate, see tool/build_tls.sh) as a
-// code asset, for the TLS and the gzip of DartHttpServer: Linux (.so) and
+// code asset, for the TLS and the gzip of DoxHttpServer: Linux (.so) and
 // macOS (.dylib). Windows has no TLS library yet: no asset.
 //
 // Where the library comes from, first match wins:
