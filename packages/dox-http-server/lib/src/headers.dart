@@ -334,7 +334,9 @@ class DoxHttpHeaders implements HttpHeaders {
     }
     if (name != HttpHeaders.contentLengthHeader) return false;
     if (!_locked()) {
-      contentLength = value is int ? value : int.parse(_text(value));
+      // shelf sends a list (['12']), like dart:io accepts
+      Object? v = value is Iterable<Object?> ? value.lastOrNull : value;
+      contentLength = v is int ? v : (v == null ? -1 : int.parse(_text(v)));
     }
     return true;
   }
