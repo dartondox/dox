@@ -15,9 +15,10 @@ import 'package:dox_http_server/src/libc.dart' as c;
 /// A server that takes no clients (maxConnections, closed) passes a wake
 /// on ([giveBack]).
 ///
-/// The socket, a count of its servers and the port live in a named file
-/// mapping; a named mutex makes exactly one server create the socket. The
-/// last server to close closes it.
+/// The socket, a count of its servers, the port and the socket's own
+/// handle to the accept event live in a named file mapping; a named mutex
+/// makes exactly one server create the socket. The last server to close
+/// closes the socket and that handle.
 final class SharedListener {
   SharedListener._(
     this.fd,
@@ -36,7 +37,8 @@ final class SharedListener {
 
   final String _key;
 
-  /// socket 0, servers 8, port 16 (64-bit each)
+  /// socket 0, servers 8, port 16, the socket's event handle 24 (64-bit
+  /// each)
   Pointer<Int64> _view;
 
   /// the mapping's handle: open while this server runs, so the next bind
@@ -71,7 +73,7 @@ final class SharedListener {
     ({Pointer<Int64> view, int handle})? shared;
     int event = 0;
     try {
-      shared = c.sharedMemory('${key}_map', 24);
+      shared = c.sharedMemory('${key}_map', 32);
       if (shared == null) {
         throw SocketException('dox_http_server: no shared memory for $key');
       }
@@ -82,10 +84,16 @@ final class SharedListener {
       }
       if (view[1] == 0) {
         ({int fd, int port}) made = create(ip, port, backlog);
-        // FD_ACCEPT sets the shared event, never a server's own one
-        if (c.wsaEventSelect(made.fd, event, 8) != 0) {
+        // FD_ACCEPT sets the shared event, never a server's own one. The
+        // socket gets a handle of its own that lives as long as it does:
+        // Winsock keeps the handle value and gives it to each accepted
+        // socket (they inherit the event select), so a handle that a
+        // closed server closed broke the accepts of the others.
+        int own = c.namedEvent('${key}_accept');
+        if (own == 0 || c.wsaEventSelect(made.fd, own, 8) != 0) {
           int err = c.errno();
           c.closeSocket(made.fd);
+          if (own != 0) c.close(own);
           throw SocketException(
             'dox_http_server: WSAEventSelect failed',
             osError: OSError('', err),
@@ -94,6 +102,7 @@ final class SharedListener {
         }
         view[0] = made.fd;
         view[2] = made.port;
+        view[3] = own;
       }
       view[1] = view[1] + 1;
       return SharedListener._(
@@ -122,8 +131,10 @@ final class SharedListener {
       _view[1] = left;
       if (left <= 0) {
         c.closeSocket(fd);
+        c.close(_view[3]);
         _view[0] = 0;
         _view[2] = 0;
+        _view[3] = 0;
       }
     } finally {
       c.unlock(mutex);
