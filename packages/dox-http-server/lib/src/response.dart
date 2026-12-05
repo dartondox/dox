@@ -298,6 +298,8 @@ class DoxHttpResponse implements HttpResponse {
     checkBytes(data);
     if (!_streaming) {
       _bodyAdd(data);
+      // like dart:io: with bufferOutput false each part goes out now
+      if (!bufferOutput) _startStream();
       return;
     }
     if (_left >= 0) {
@@ -419,6 +421,8 @@ class DoxHttpResponse implements HttpResponse {
   void _startStream() {
     _checkCookies();
     int length = headers.contentLength;
+    // a HEAD answer has no body: its length is only a header
+    if (request.method == 'HEAD') length = -1;
     if (length >= 0 && _bodyLength > length) {
       throw HttpException(
         'Content size exceeds specified contentLength. '
