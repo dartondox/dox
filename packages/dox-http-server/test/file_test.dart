@@ -106,6 +106,14 @@ void main() {
     f.close();
   });
 
+  test('a path with UTF-8 bytes of more than one byte', () {
+    File('${dir.path}/café ü.txt').writeAsStringSync('utf8');
+    DoxFile f = DoxFile.open(<String>['${dir.path}/café ü.txt'])!;
+    expect(f.length, 4);
+    f.close();
+    expect(DoxFile.open(<String>['${dir.path}/cafe ü.txt']), isNull);
+  });
+
   test('pipelined: file answers come in order on one connection', () async {
     Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
     s.add(

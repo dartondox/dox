@@ -426,7 +426,10 @@ final Uint32List _read = Uint32List(1);
 ({int fd, int size, int ms})? openFile(String path) {
   openFileError = 0;
   if (isWindows) return _openWindows(path);
-  Uint8List name = Uint8List.fromList(<int>[...utf8.encode(path), 0]);
+  // a copy, not a spread: a spread walks the bytes one by one, and a
+  // static file answer opens two or three paths
+  Uint8List bytes = utf8.encode(path);
+  Uint8List name = Uint8List(bytes.length + 1)..setAll(0, bytes);
   int fd = _open(name.address, oRdOnly | oCloExec);
   if (fd < 0) {
     int err = errno();
