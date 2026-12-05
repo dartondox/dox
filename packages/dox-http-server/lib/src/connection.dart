@@ -138,6 +138,10 @@ class Connection implements Exchange {
   /// the BoringSSL connection of an HTTPS port, else nullptr
   Pointer<Void> ssl = nullptr;
 
+  /// For the server: the events of this connection while it waits in the
+  /// ready queue of the server, 0 when it is not there
+  int readyEvents = 0;
+
   /// the TLS handshake is not done yet
   bool shaking = false;
 

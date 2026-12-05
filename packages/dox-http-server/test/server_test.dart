@@ -694,6 +694,29 @@ void main() {
     }
   });
 
+  test('pipelined clients that are always ready are served in turn: none '
+      'starves', () async {
+    handler = (HttpRequest req) {
+      req.response.write('x');
+      return req.response.close();
+    };
+    // 512 connections with 16 requests each: more requests than one tick
+    // serves, and a ready count that is a multiple of the poll batch
+    // (before: the same 32 connections got all turns, the rest none)
+    int n = Platform.isMacOS ? 100 : 512;
+    List<PipelinedClient> all = <PipelinedClient>[
+      for (int i = 0; i < n; i++)
+        PipelinedClient(
+          await RawSocket.connect(InternetAddress.loopbackIPv4, server.port),
+        ),
+    ];
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    List<int> got = <int>[for (PipelinedClient c in all) c.stop()];
+    got.sort();
+    // each one had its turns: at least a few batches of 16
+    expect(got.first, greaterThanOrEqualTo(48), reason: 'least served');
+  });
+
   test('maxConnections holds new clients back', () async {
     await server.close(force: true);
     server = await DoxHttpServer.bind(
@@ -724,4 +747,51 @@ int _indexOf(Uint8List b, List<int> what, int from) {
     if (k == what.length) return i;
   }
   return -1;
+}
+
+/// A client that keeps 16 GET requests in flight on one connection: the
+/// next 16 go out when the answers of the last 16 came.
+class PipelinedClient {
+  PipelinedClient(this.socket) {
+    socket.listen(_onEvent);
+    _send();
+  }
+
+  final RawSocket socket;
+  static final Uint8List _batch = Uint8List.fromList(
+    List<String>.filled(
+      16,
+      'GET /p HTTP/1.1\r\nhost: x\r\n\r\n',
+    ).join().codeUnits,
+  );
+
+  /// answers that came
+  int answers = 0;
+  int _wait = 0;
+  String _carry = '';
+  bool _stopped = false;
+
+  void _send() {
+    _wait = 16;
+    socket.write(_batch);
+  }
+
+  void _onEvent(RawSocketEvent e) {
+    if (e != RawSocketEvent.read) return;
+    Uint8List? part = socket.read();
+    if (part == null) return;
+    String text = _carry + latin1.decode(part);
+    int found = 'HTTP/1.1 '.allMatches(text).length;
+    _carry = text.length > 8 ? text.substring(text.length - 8) : text;
+    answers += found;
+    _wait -= found;
+    if (_wait <= 0 && !_stopped) _send();
+  }
+
+  /// stops sending, closes, and gives the answers that came
+  int stop() {
+    _stopped = true;
+    socket.close();
+    return answers;
+  }
 }

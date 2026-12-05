@@ -613,11 +613,17 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
 
   /// At most this many requests per tick (HTTP/2 brings many per read):
   /// the handlers' microtasks run before the next batch, so the live set
-  /// stays small and dies young (no promotion to old space). The sockets
-  /// not read yet stay ready (level triggered): the next tick takes them.
+  /// stays small and dies young (no promotion to old space).
   /// (h2c, 256 connections x 100 streams: 317K req/s with no budget,
   /// 690K with one: no promotion, scavenges 15x shorter)
   static const int _tickBudget = 256;
+
+  /// Connections whose events came after the budget of a tick was used,
+  /// oldest first: the next tick serves them before new ones. Left to the
+  /// poller they lost their place (level triggered, they go back behind
+  /// the batch), so a connection at the wrong place in the batch waited
+  /// many ticks, or forever when the ready count was a multiple of it.
+  final Queue<Connection> _ready = Queue<Connection>();
 
   void _tick() {
     if (_closed) return;
@@ -630,6 +636,20 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       if (!conn.destroyed) conn.onEvents(c.epollIn);
       if (_closed) return;
     }
+    Queue<Connection> ready = _ready;
+    while (ready.isNotEmpty && _dispatched < _tickBudget) {
+      Connection conn = ready.removeFirst();
+      int events = conn.readyEvents;
+      conn.readyEvents = 0;
+      if (!conn.destroyed) _serve(conn, events);
+      if (_closed) return;
+    }
+    if (ready.isNotEmpty) {
+      // the budget is used: poll once the queue is served (a poll now
+      // only brings the queued ones again)
+      Timer.run(_tick);
+      return;
+    }
     Poller poller = _poller;
     int n = poller.waitNow();
     for (int i = 0; i < n; i++) {
@@ -639,15 +659,23 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
         _accept();
       } else {
         Connection? conn = _conns[fd];
-        if (conn != null) _serve(conn, events);
+        if (conn == null) continue;
+        if (conn.readyEvents != 0) {
+          // queued already: the poller reports it again (level triggered)
+          conn.readyEvents |= events;
+        } else if (_dispatched >= _tickBudget) {
+          conn.readyEvents = events;
+          ready.add(conn);
+        } else {
+          _serve(conn, events);
+        }
       }
       if (_closed) return;
-      if (_dispatched >= _tickBudget) break;
     }
     // events came: under load more come soon, so poll again after the
     // event loop had a turn (the flush microtask sends first). Only an
     // empty poll arms the waker: no isolate hop per event under load.
-    if (n > 0 || waiting.isNotEmpty) {
+    if (n > 0 || waiting.isNotEmpty || ready.isNotEmpty) {
       Timer.run(_tick);
     } else {
       _waker.arm();
@@ -874,6 +902,7 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     if (_closed) return;
     _closed = true;
     _handshakes.clear();
+    _ready.clear();
     _sweeper?.cancel();
     _sweeper = null;
     _waker.stop();
