@@ -355,7 +355,7 @@ class App {
       req.persistentConnection;
       req.method;
       req.protocolVersion;
-      req.connectionInfo.remotePort;
+      req.connectionInfo?.remotePort;
     } on Object catch (e, s) {
       _problem('request fields', e, s);
     }
