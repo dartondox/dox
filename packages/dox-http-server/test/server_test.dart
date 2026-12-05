@@ -700,10 +700,14 @@ void main() {
       req.response.write('x');
       return req.response.close();
     };
-    // 512 connections with 16 requests each: more requests than one tick
-    // serves, and a ready count that is a multiple of the poll batch
-    // (before: the same 32 connections got all turns, the rest none)
-    int n = Platform.isMacOS ? 100 : 512;
+    // 320 connections with 16 requests each: more ready sockets than one
+    // poll gives (256), and more requests than one tick serves (256, so
+    // about 16 connections). Before, the poller order decided who got a
+    // turn: with 320 ready the batches started at the same few places,
+    // and the least served connection had 16 answers (median 5248). On
+    // Windows the slots past 256 never came at all. 640 sockets: under
+    // the usual limit of 1024 files.
+    const int n = 320;
     List<PipelinedClient> all = <PipelinedClient>[
       for (int i = 0; i < n; i++)
         PipelinedClient(
@@ -713,9 +717,16 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 1500));
     List<int> got = <int>[for (PipelinedClient c in all) c.stop()];
     got.sort();
-    // each one had its turns: at least a few batches of 16
-    expect(got.first, greaterThanOrEqualTo(48), reason: 'least served');
-  });
+    int median = got[n ~/ 2];
+    // fair turns: the least served one is near the others, whatever the
+    // speed of the machine
+    expect(median, greaterThan(0));
+    expect(
+      got.first * 4,
+      greaterThanOrEqualTo(median),
+      reason: 'least served ${got.first}, median $median',
+    );
+  }, timeout: const Timeout(Duration(seconds: 10)));
 
   test('maxConnections holds new clients back', () async {
     await server.close(force: true);

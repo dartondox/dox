@@ -221,26 +221,44 @@ final class Poller {
     (_fds + i * 16 + 8).cast<Int16>().value = want;
   }
 
+  /// the slot (after slot 0) where the next scan of [_winWait] starts
+  int _scanFrom = 0;
+
   int _winWait() {
     // before the poll: an event after it sets it again for the waker
     c.resetWinEvent(fd);
     if (_count == 0) return 0;
     int n = c.wsaPoll(_fds, _count, 0);
     if (n <= 0) return 0;
-    int got = 0;
-    for (int i = 0; i < _count && got < max; i++) {
-      int r = (_fds + i * 16 + 10).cast<Int16>().value;
-      if (r == 0) continue;
-      int ev = 0;
-      if (r & (_pollRdNorm | _pollRdBand) != 0) ev |= c.epollIn;
-      if (r & _pollWrNorm != 0) ev |= c.epollOut;
-      if (r & _pollHup != 0) ev |= c.epollHup;
-      if (r & (_pollErr | _pollNval) != 0) ev |= c.epollErr;
-      _readyFd[got] = (_fds + i * 16).cast<IntPtr>().value;
-      _readyEvents[got] = ev;
-      got++;
+    // slot 0 (the first file set: the listener of the server) every
+    // time, then the others from where the last scan stopped. WSAPoll
+    // keeps no order (epoll and kqueue put a reported socket at the back),
+    // so a scan from slot 1 each time never got past [max] ready sockets.
+    int got = _winTake(0, 0);
+    int rest = _count - 1;
+    if (rest <= 0) return got;
+    int from = _scanFrom % rest;
+    int k = 0;
+    for (; k < rest && got < max; k++) {
+      got = _winTake(1 + (from + k) % rest, got);
     }
+    _scanFrom = (from + k) % rest;
     return got;
+  }
+
+  /// adds slot [i] to the ready list at [got] when it has events: the
+  /// new count
+  int _winTake(int i, int got) {
+    int r = (_fds + i * 16 + 10).cast<Int16>().value;
+    if (r == 0) return got;
+    int ev = 0;
+    if (r & (_pollRdNorm | _pollRdBand) != 0) ev |= c.epollIn;
+    if (r & _pollWrNorm != 0) ev |= c.epollOut;
+    if (r & _pollHup != 0) ev |= c.epollHup;
+    if (r & (_pollErr | _pollNval) != 0) ev |= c.epollErr;
+    _readyFd[got] = (_fds + i * 16).cast<IntPtr>().value;
+    _readyEvents[got] = ev;
+    return got + 1;
   }
 }
 

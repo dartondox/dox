@@ -39,7 +39,7 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     required this._idleTimeout,
     required this.maxConnections,
   }) : bodyMs = bodyTimeout.inMilliseconds {
-    _waker = Waker(_poller.fd, _tick);
+    _waker = Waker(_poller.fd, _wake);
   }
 
   /// Opens [port] with SO_REUSEPORT, so each isolate can bind its own
@@ -591,18 +591,28 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     _poller.set(fd, events);
     // Windows gives no new event for bytes that came while a socket was
     // not read: poll again soon (epoll and kqueue report them on the add)
-    if (c.isWindows && events != 0) _kick();
+    if (c.isWindows && events != 0) _scheduleTick();
   }
 
-  bool _kicked = false;
+  /// a tick waits in the event loop. All ticks go through
+  /// [_scheduleTick] (and the waker through [_wake]), so one chain of
+  /// ticks runs: two chains each had their own budget in one turn.
+  bool _tickPending = false;
 
-  void _kick() {
-    if (_kicked) return;
-    _kicked = true;
-    Timer.run(() {
-      _kicked = false;
-      _tick();
-    });
+  void _scheduleTick() {
+    if (_tickPending) return;
+    _tickPending = true;
+    Timer.run(_pendingTick);
+  }
+
+  void _pendingTick() {
+    _tickPending = false;
+    _tick();
+  }
+
+  /// the waker: a socket is ready while the isolate was idle
+  void _wake() {
+    if (!_tickPending) _tick();
   }
 
   /// One tick: the ready sockets, without waiting. When the batch was
@@ -647,7 +657,7 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     if (ready.isNotEmpty) {
       // the budget is used: poll once the queue is served (a poll now
       // only brings the queued ones again)
-      Timer.run(_tick);
+      _scheduleTick();
       return;
     }
     Poller poller = _poller;
@@ -676,7 +686,7 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     // event loop had a turn (the flush microtask sends first). Only an
     // empty poll arms the waker: no isolate hop per event under load.
     if (n > 0 || waiting.isNotEmpty || ready.isNotEmpty) {
-      Timer.run(_tick);
+      _scheduleTick();
     } else {
       _waker.arm();
     }
