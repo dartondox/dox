@@ -95,6 +95,9 @@ final List<int> preface = <int>[
 /// A raw HTTP/2 client: it sends bytes and collects the frames it gets.
 class Client {
   Client._(this._socket) {
+    // a write after the server closed fails `done` (on Windows also with
+    // WSAECONNABORTED): the frames read before count, not the write
+    unawaited(_socket.done.then<void>((Object? _) {}, onError: (Object _) {}));
     _socket.listen(
       _onData,
       onError: (Object _) {},
@@ -240,6 +243,32 @@ void main() {
       await c.closed.timeout(const Duration(seconds: 5));
       c.destroy();
     }
+
+    test('a client that keeps sending still gets the whole GOAWAY', () async {
+      // the server shuts down its sending side and drops what still comes
+      // (up to 2 s and 1 MiB): a close with unread bytes would send a reset
+      // that can throw away the GOAWAY the client did not read yet
+      Client c = await Client.connect();
+      c.send(<int>[
+        ...frame(headers, endStream, 1, hpack(getFields)),
+        ...frame(ping, 0, 0, Uint8List(8)),
+      ]);
+      List<int> more = <int>[
+        for (int i = 0; i < 950; i++) ...frame(ping, 0, 0, Uint8List(8)),
+      ];
+      for (int i = 0; i < 48 && !c._closed.isCompleted; i++) {
+        c.send(more);
+        try {
+          await c._socket.flush();
+        } on SocketException {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect((await c.goAwayFrame()).code, protocolError);
+      await c.closed.timeout(const Duration(seconds: 10));
+      c.destroy();
+    });
 
     test('the first frame is not SETTINGS', () async {
       Client c = await Client.connect(sendPreface: false);

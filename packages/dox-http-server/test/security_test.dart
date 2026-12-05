@@ -711,6 +711,82 @@ void main() {
     }, skip: Platform.isWindows ? 'no /dev/fd on Windows' : false);
   });
 
+  group('an error answer reaches a client that keeps sending', () {
+    // The server shuts down its sending side, then reads and drops what
+    // the client still sends (up to 2 s, and 1 MiB or the body limit, whichever is more) before it closes. A
+    // close with unread bytes would send a reset, and the client (Windows
+    // at once) could lose the answer it did not read yet.
+    test('400 for a bad head', () async {
+      String out = await keepSending(
+        'GET / HTTP/1.1\r\nHost: a\r\nBad Header: x\r\n\r\n',
+      );
+      expect(out, startsWith('HTTP/1.1 400 Bad Request\r\n'));
+      expect(out, endsWith('\r\n\r\n'));
+      expect(out, contains('connection: close'));
+    });
+
+    test('413 for a body over the limit', () async {
+      String out = await keepSending(
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 50000000\r\n\r\n',
+      );
+      expect(out, startsWith('HTTP/1.1 413 '));
+      expect(out, endsWith('\r\n\r\n'));
+    });
+
+    test('an early answer with a body, before the body is read', () async {
+      handler = (HttpRequest req) async {
+        req.response.statusCode = 400;
+        req.response.write('rejected');
+        await req.response.close();
+      };
+      String out = await keepSending(
+        'POST / HTTP/1.1\r\nHost: a\r\nExpect: 100-continue\r\n'
+        'Content-Length: 900000\r\n\r\n',
+      );
+      expect(out, contains('HTTP/1.1 400 Bad Request\r\n'));
+      expect(out, contains('connection: close'));
+      expect(out, endsWith('\r\n\r\nrejected'));
+    });
+
+    test('a client that sends past the cap is cut before the time', () async {
+      // the body limit here is 1 MiB: a fast client must be cut (a write
+      // error) well before the 2 s of the lingering close
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      s.listen((List<int> _) {}, onError: (Object _) {});
+      bool cut = false;
+      Future<void> done = s.done.then<void>(
+        (Object? _) {},
+        onError: (Object _) {
+          cut = true;
+        },
+      );
+      Stopwatch t = Stopwatch()..start();
+      Uint8List part = Uint8List(64 * 1024);
+      s.add(
+        latin1.encode(
+          'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 50000000\r\n\r\n',
+        ),
+      );
+      while (!cut && t.elapsedMilliseconds < 5000) {
+        s.add(part);
+        Future<void> sent = s.flush().then<void>(
+          (Object? _) {},
+          onError: (Object _) {
+            cut = true;
+          },
+        );
+        await Future.any(<Future<void>>[sent, done]);
+      }
+      int ms = t.elapsedMilliseconds;
+      s.destroy();
+      expect(cut, isTrue);
+      expect(ms, lessThan(1500));
+    });
+  });
+
   group('shutdown with work in flight', () {
     test(
       'close() lets a streaming upload finish, then the port is free',
@@ -772,3 +848,37 @@ void main() {
 }
 
 int count(String text, String part) => part.allMatches(text).length;
+
+/// Sends [head], then keeps sending 16 KiB parts (768 KiB in all, under
+/// the 1 MiB the server drops) while it reads. Returns all it read when
+/// the server closed. A write error (the server closed; on Windows
+/// WSAECONNABORTED or WSAECONNRESET) only stops the sending.
+Future<String> keepSending(String head) async {
+  Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+  BytesBuilder got = BytesBuilder();
+  Completer<void> closed = Completer<void>();
+  s.listen(
+    got.add,
+    onError: (Object _) {
+      if (!closed.isCompleted) closed.complete();
+    },
+    onDone: () {
+      if (!closed.isCompleted) closed.complete();
+    },
+  );
+  unawaited(s.done.then<void>((Object? _) {}, onError: (Object _) {}));
+  Uint8List part = Uint8List(16 * 1024);
+  try {
+    s.add(latin1.encode(head));
+    for (int i = 0; i < 48 && !closed.isCompleted; i++) {
+      s.add(part);
+      await s.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  } on SocketException {
+    // the server closed its side: read what came
+  }
+  await closed.future.timeout(const Duration(seconds: 10));
+  s.destroy();
+  return latin1.decode(got.takeBytes());
+}

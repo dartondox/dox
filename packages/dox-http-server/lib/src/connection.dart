@@ -36,6 +36,12 @@ const int maxPipelined = 64 * 1024;
 /// sends, so the client sees the last answer and not a reset.
 const int lingerMs = 2000;
 
+/// The fewest bytes a closing connection may read and drop. The cap is
+/// this or the body limit, whichever is more: a client that answered
+/// early (404, 413) still sends the body it may send, and must see the
+/// answer, not a reset.
+const int lingerMax = 1 << 20;
+
 /// a WebSocket whose writes make no progress this long is dropped
 const int wsStallMs = 30 * 1000;
 
@@ -208,7 +214,10 @@ class Connection implements Exchange {
       }
       if (n == 0) return _eof();
       lastActive = server.now;
-      if (_lingering) continue;
+      if (_lingering) {
+        if (!_dropped(n)) return;
+        continue;
+      }
       _take(buf, n);
       if (!_wantRead()) return;
       if (n < buf.length) return;
@@ -243,6 +252,7 @@ class Connection implements Exchange {
         }
         if (n == 0) return _eof();
         lastActive = server.now;
+        if (_lingering && !_dropped(n)) return;
         Tls.feed(raw, n);
         if (shaking) {
           int rc = Tls.handshake(ssl);
@@ -1774,6 +1784,8 @@ class Connection implements Exchange {
     if (_readClosed) return destroy();
     _lingering = true;
     _lingerStart = server.now;
+    // the body is done: its count now counts the dropped bytes
+    _bodyTotal = 0;
     _releasePending();
     if (ssl != nullptr) {
       Tls.shutdown(ssl);
@@ -1781,6 +1793,15 @@ class Connection implements Exchange {
       if (destroyed) return;
     }
     c.shutdownWrite(fd);
+  }
+
+  /// While lingering: counts [n] dropped bytes; false (and the connection
+  /// is closed) past [lingerMax] or the body limit, whichever is more.
+  bool _dropped(int n) {
+    _bodyTotal += n;
+    if (_bodyTotal <= lingerMax || _bodyTotal <= _bodyLimit) return true;
+    destroy();
+    return false;
   }
 
   bool _wantRead() {
