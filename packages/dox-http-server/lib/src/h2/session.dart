@@ -352,7 +352,10 @@ final class H2Session {
     // padding is no body: its stream window comes back at once
     s._recvWindow -= size - pad;
     _unread += size - pad;
-    if (pad > 0) _windowUpdate(id, pad);
+    if (pad > 0) {
+      _windowUpdate(id, pad);
+      server.markDirty(conn);
+    }
     _giveConnWindow();
     if (e == p && flags & _endStream == 0) {
       _noWork();
