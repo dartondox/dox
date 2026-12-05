@@ -226,12 +226,13 @@ packages:
     source: hosted
     version: "3.1.14"
   dox_http_native:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "/Users/zinkyawkyaw/projects/dox/dox-http-native/.worktrees/epoll/packages/dox-http-native"
-      relative: false
-    source: path
-    version: "3.2.9"
+      name: dox_http_native
+      sha256: "36394850554135880db1bb23192c5f2be850df0fabb79eef5a3b1557da4e3ddc"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.2.10"
   dox_openapi:
     dependency: transitive
     description:
