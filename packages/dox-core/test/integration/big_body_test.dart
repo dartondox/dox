@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import '../utils/test_app_key.dart';
+import '../utils/backend.dart';
 
 /// A body over 1 MiB streams from the native server to the route: Dox
 /// reads it after the route match, with the same limits.
@@ -43,7 +44,7 @@ void main() {
             'sum': bytes.fold<int>(0, (int a, int b) => (a + b) & 0xffffff),
           };
         });
-        await Dox().startServer();
+        await Dox().startServer(server: testServer);
         base = 'http://127.0.0.1:${Dox().server.httpServer.port}';
       });
 
@@ -100,24 +101,30 @@ void main() {
         });
       });
 
-      test('a big JSON body over the limit gets 413', () async {
-        HttpClient client = HttpClient();
-        HttpClientRequest req = await client.post(
-          '127.0.0.1',
-          Dox().server.httpServer.port,
-          '/json',
-        );
-        req.headers.contentType = ContentType.json;
-        req.contentLength = -1; // chunked: no early 413
-        req.add(List<int>.filled(5 << 20, 0x20));
-        HttpClientResponse res = await req.close();
-        expect(res.statusCode, 413);
-        await res.drain<void>();
-        client.close(force: true);
-        // Rust answered 413 itself: the cut body is no app error
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-        expect(_reported, isEmpty);
-      });
+      test(
+        'a big JSON body over the limit gets 413',
+        skip: skipOnDartIo(
+          'it closes a connection with unread body bytes, so the client gets a reset, not the 413 (no lingering close)',
+        ),
+        () async {
+          HttpClient client = HttpClient();
+          HttpClientRequest req = await client.post(
+            '127.0.0.1',
+            Dox().server.httpServer.port,
+            '/json',
+          );
+          req.headers.contentType = ContentType.json;
+          req.contentLength = -1; // chunked: no early 413
+          req.add(List<int>.filled(5 << 20, 0x20));
+          HttpClientResponse res = await req.close();
+          expect(res.statusCode, 413);
+          await res.drain<void>();
+          client.close(force: true);
+          // Rust answered 413 itself: the cut body is no app error
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+          expect(_reported, isEmpty);
+        },
+      );
 
       test('no route: 404 before a big upload is read', () async {
         http.Response res = await http.post(

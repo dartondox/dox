@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 
 import '../utils/free_port.dart';
 import '../utils/test_app_key.dart';
+import '../utils/backend.dart';
 
 /// Time for one request. The full test run is busy, so it is generous.
 const Duration _wait = Duration(seconds: 20);
@@ -97,9 +98,11 @@ void main() {
   group(
     'https',
     // the tests need openssl 1.1.1 or newer (`-addext`). CI has it.
-    skip: problem == null
-        ? null
-        : 'openssl can not make the test certificate: $problem',
+    skip:
+        skipNoTls('tls and http2 are set on the server in the binder') ??
+        (problem == null
+            ? null
+            : 'openssl can not make the test certificate: $problem'),
     () {
       late Directory dir;
       late TlsOptions tls;
@@ -164,7 +167,7 @@ void main() {
         Dox().initialize(config);
         // `Dox` keeps the count of the first start of this isolate
         Dox().totalIsolate(config.totalIsolate);
-        await Dox().startServer();
+        await Dox().startServer(server: testServer);
         started = true;
       }
 
@@ -423,8 +426,10 @@ void main() {
 
       test(
         '2 isolates: HTTPS works, one reloadCertificate reaches both',
-        // Windows runs one isolate
-        skip: Platform.isWindows,
+        // a test skip wins over the skip of the group
+        skip: Platform.isWindows
+            ? 'Windows runs one isolate'
+            : skipNoTls('tls is set on the server in the binder'),
         () async {
           await start(
             config(totalIsolate: 2, port: await freePort(), tls: tls),

@@ -6,6 +6,21 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/dox_isolate_groups.dart';
 import 'package:dox_core/middleware/rate_limit_counter.dart';
 import 'package:dox_core/session/session_memory_store.dart';
+import 'package:dox_http_native/dox_http_native.dart' show NativeHttpServer;
+
+import '../../utils/backend.dart';
+
+/// GROUPS_BINDER=1: each isolate opens its ports with its own `dart:io`
+/// binder, and the primary prints the ports each one bound (`bound`).
+final bool ownBinder = Platform.environment['GROUPS_BINDER'] == '1';
+
+/// the ports that the binder of this isolate bound
+final List<int> bound = <int>[];
+
+Future<HttpServer> recordingBinder(int port, Object? address) {
+  bound.add(port);
+  return bindDartIo(port, address);
+}
 
 /// An app that runs with `CoreFlags.isolateGroups` for the test of the
 /// isolate groups. The settings are in the environment (GROUPS_PORT,
@@ -16,6 +31,10 @@ import 'package:dox_core/session/session_memory_store.dart';
 /// The primary isolate prints what it sees from the other isolates:
 /// `ready`, `size`, `pongs`, `boot` and `session` lines.
 void main() async {
+  // load the native library now: a dart:io server does not, and the
+  // temp copy that `dart run` made can be gone before the first cookie
+  // is sealed (AES-GCM is native)
+  NativeHttpServer.ensureAvailable();
   // GROUPS_BROKEN: an app where `main()` of an isolate group does not
   // reach `startServer()`: `1` ends, `hang` waits for ever
   String broken = Platform.environment['GROUPS_BROKEN'] ?? '';
@@ -37,7 +56,8 @@ void main() async {
       // a TLS port with its own settings: `cert1.pem` and `key1.pem`
       // of the folder GROUPS_CERTS
       ports: <PortConfig>[
-        if (Platform.environment['GROUPS_TLS'] case String secure)
+        if (Platform.environment['GROUPS_TLS'] case String secure
+            when !ownBinder)
           PortConfig(
             int.parse(secure),
             tls: TlsOptions(
@@ -53,6 +73,7 @@ void main() async {
       routers: <Router>[GroupsRouter()],
       providers: <DoxProvider>[GroupsProvider()],
       session: const SessionConfig(driver: 'cache', store: 'memory'),
+      exceptionHandler: const _PrintErrors(),
       cache: const CacheConfig(
         defaultStore: 'memory',
         stores: <String, Map<String, dynamic>>{
@@ -66,7 +87,7 @@ void main() async {
   // the primary listens on the bus before the start: a fallback to one
   // group must keep this
   GroupsProbe? probe = Dox().isPrimary ? (GroupsProbe()..listen()) : null;
-  await Dox().startServer();
+  await Dox().startServer(server: ownBinder ? recordingBinder : testServer);
   if (probe == null) return;
   await probe.run(Dox().isolateCount);
   if (Platform.environment['GROUPS_CRASH'] == '1') {
@@ -132,6 +153,13 @@ class GroupsProvider extends DoxProvider {
     if (back is! Map || back['id'] != id) throw StateError('bad session');
     IsolateBus.instance.on('die').listen((Object? _) {
       Isolate.current.kill(priority: Isolate.immediate);
+    });
+    IsolateBus.instance.on('bound?').listen((Object? _) {
+      // only once the binder of this isolate opened all its ports
+      int ports = Platform.environment['GROUPS_EXTRA'] == null ? 1 : 2;
+      if (bound.length == ports) {
+        IsolateBus.instance.publish('bound', '$id:${bound.join(',')}');
+      }
     });
     IsolateBus.instance.on('ping').listen((Object? _) {
       IsolateBus.instance.publish('pong', <Object>[
@@ -199,5 +227,31 @@ class GroupsProbe {
       if (value is Map && value['id'] == id) saved.add(id);
     }
     stdout.writeln('session ${saved.join(',')}');
+    if (ownBinder) await _bound(count);
+  }
+
+  /// prints `bound 1:<ports> 2:<ports> ...`: the ports of each isolate
+  Future<void> _bound(int count) async {
+    Map<int, String> all = <int, String>{1: '1:${bound.join(',')}'};
+    StreamSubscription<Object?> answers = IsolateBus.instance
+        .on('bound')
+        .listen((Object? m) => all[int.parse('$m'.split(':').first)] = '$m');
+    for (int i = 0; i < 100 && all.length < count; i++) {
+      IsolateBus.instance.publish('bound?', 1);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await answers.cancel();
+    List<int> ids = all.keys.toList()..sort();
+    stdout.writeln('bound ${<String>[for (int id in ids) all[id]!].join(' ')}');
+  }
+}
+
+/// an error of a request goes to stderr: the test shows the app output
+class _PrintErrors extends ExceptionHandler {
+  const _PrintErrors();
+
+  @override
+  void report(Object error, StackTrace stackTrace) {
+    stderr.writeln('error ${Dox().isolateId}: $error\n$stackTrace');
   }
 }

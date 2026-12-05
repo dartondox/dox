@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
+import '../utils/backend.dart';
 
 AppConfig _config({int? level}) {
   return level == null
@@ -74,12 +75,18 @@ void main() {
   /// byte 8 of a gzip body (XFL) is 4 at level 1, 0 at levels 2 to 7 and
   /// 2 at levels 8 to 12
   for ((int?, int) want in <(int?, int)>[(null, 4), (1, 4), (6, 0), (12, 2)]) {
-    test('compressLevel ${want.$1 ?? 'default (1)'}', () async {
-      await startHttpServer(_config(level: want.$1));
-      List<int> body = _body(await _raw('/data'));
-      expect(body[8], want.$2);
-      expect(utf8.decode(gzip.decode(body)), JSON.stringify(_data()));
-    });
+    test(
+      'compressLevel ${want.$1 ?? 'default (1)'}',
+      skip: skipOnDartIo(
+        'compress and compressLevel are settings of the built-in servers',
+      ),
+      () async {
+        await startHttpServer(_config(level: want.$1));
+        List<int> body = _body(await _raw('/data'));
+        expect(body[8], want.$2);
+        expect(utf8.decode(gzip.decode(body)), JSON.stringify(_data()));
+      },
+    );
   }
 
   test('a level that is not 1 to 12 stops the start', () async {

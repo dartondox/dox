@@ -16,8 +16,9 @@ class DoxServer {
   DoxServer._internal();
 
   /// the http server: a `NativeHttpServer` (dox_http_native, Rust owns
-  /// the sockets), or a `DoxHttpServer` (dox_http_server, pure Dart)
-  /// with `ServerBackend.dox`. Both have the `dart:io` `HttpServer` API.
+  /// the sockets, the default), a `DoxHttpServer` (dox_http_server, pure
+  /// Dart), or the server of the binder of `startServer(server:)`. All
+  /// have the `dart:io` `HttpServer` API.
   late HttpServer httpServer;
 
   /// the server of [listen], null before it and after a close
@@ -27,33 +28,49 @@ class DoxServer {
   /// port and the `additionalPorts`, of each call
   List<HttpServer> _open = <HttpServer>[];
 
-  /// The server work of this isolate: the adapter of the backend. [listen]
-  /// sets it, before the first request. Before that (eg. a request object
-  /// in a unit test) it is the native one.
+  /// The server work of this isolate: the adapter of the type of the
+  /// server. [listen] sets it, before the first request. Before that (eg.
+  /// a request object in a unit test) it is the native one.
   static ServerAdapter adapter = const NativeServerAdapter();
 
-  /// The backend of [config]: the env `DOX_SERVER` (`dox` or `native`)
-  /// wins over `AppConfig.serverBackend`.
-  static ServerBackend backendFor(AppConfig config) {
-    String env = Env.get<String>('DOX_SERVER').trim().toLowerCase();
-    return switch (env) {
-      '' => config.serverBackend,
-      'native' => ServerBackend.native,
-      'dox' => ServerBackend.dox,
-      _ => throw ArgumentError.value(
-        env,
-        'DOX_SERVER',
-        'must be native or dox',
-      ),
-    };
-  }
+  /// true when a response may set its content length: the server does not
+  /// gzip (a server gzips only when no length is set). [listen] sets it
+  /// from the server, so the `autoCompress` of a binder counts too.
+  /// Before that (a unit test): from `compress` of the config.
+  static bool get setsLength => _setsLength ?? !Dox().config.compress;
+  static bool? _setsLength;
 
   /// true when [server] speaks HTTPS
   static bool isTls(HttpServer server) => adapter.isTls(server);
 
-  /// the adapter of the backend of [config]
-  static ServerAdapter adapterFor(AppConfig config) =>
-      ServerAdapter.of(backendFor(config));
+  /// Throws an `ArgumentError` when [server] is a binder of the app (not
+  /// a [BuiltInServer]) and [config] asks for `tls` or `http2`, on the
+  /// main port or on a port of `AppConfig.ports`. Only the built-in
+  /// servers read them: the binder sets them on its own server.
+  static void checkBinder(ServerBinder? server, AppConfig config) {
+    if (ServerAdapter.builtIn(server) != null) return;
+    bool tls = config.tls != null;
+    bool http2 = config.http2;
+    for (PortConfig port in config.ports) {
+      tls = tls || port.tls != null;
+      http2 = http2 || port.http2;
+    }
+    if (tls) {
+      throw ArgumentError(
+        'AppConfig.tls and PortConfig.tls are for the built-in servers. '
+            'With startServer(server:), set TLS on the server in the binder',
+        'tls',
+      );
+    }
+    if (http2) {
+      throw ArgumentError(
+        'AppConfig.http2 and PortConfig.http2 are for the built-in servers. '
+            'With startServer(server:), set HTTP/2 on the server in the '
+            'binder',
+        'http2',
+      );
+    }
+  }
 
   /// set responseHandler
   ResponseHandlerInterface? responseHandler;
@@ -81,45 +98,61 @@ class DoxServer {
   /// The isolate also listens on each of [additionalPorts], with the same
   /// handler and settings, and on each of [ports], with the `http2` and
   /// `tls` of that port. The returned server is the one of [port].
+  ///
+  /// [server] opens each port, see `Dox().startServer(server:)`. Default:
+  /// the native server.
   Future<HttpServer> listen(
     int port, {
     Object? address,
     Function? onError,
     List<int> additionalPorts = const <int>[],
     List<PortConfig> ports = const <PortConfig>[],
+    ServerBinder? server,
   }) async {
     AppConfig config = Dox().config;
     checkPorts(port, additionalPorts, ports);
-    adapter = adapterFor(config);
-    HttpServer server = await _bind(port, address, config.http2, config.tls);
+    checkBinder(server, config);
+    HttpServer main = await _bind(
+      server,
+      port,
+      address,
+      config.http2,
+      config.tls,
+    );
     List<HttpServer> more = <HttpServer>[];
     try {
       for (int extra in additionalPorts) {
-        more.add(await _bind(extra, address, config.http2, config.tls));
+        more.add(await _bind(server, extra, address, config.http2, config.tls));
       }
       for (PortConfig extra in ports) {
-        more.add(await _bind(extra.port, address, extra.http2, extra.tls));
+        more.add(
+          await _bind(server, extra.port, address, extra.http2, extra.tls),
+        );
       }
     } catch (_) {
       /// a port that is in use: close the ones that are bound
-      for (HttpServer s in <HttpServer>[server, ...more]) {
+      for (HttpServer s in <HttpServer>[main, ...more]) {
         await s.close(force: true);
       }
       rethrow;
     }
-    for (HttpServer s in <HttpServer>[server, ...more]) {
+
+    /// before the first request
+    adapter = ServerAdapter.of(main);
+    _setsLength = !main.autoCompress;
+    for (HttpServer s in <HttpServer>[main, ...more]) {
       _serve(s, onError);
     }
-    httpServer = server;
-    _main = server;
+    httpServer = main;
+    _main = main;
 
     /// for a request object that did not come from a server (unit tests)
-    TrustedProxy.directScheme = isTls(server) ? 'https' : 'http';
+    TrustedProxy.directScheme = isTls(main) ? 'https' : 'http';
     // a second listen keeps the servers of the first one, so close()
     // and shutdown() still close them
-    _open = <HttpServer>[..._open, server, ...more];
+    _open = <HttpServer>[..._open, main, ...more];
     StrictMode.startWatchdog();
-    return server;
+    return main;
   }
 
   /// Throws an `ArgumentError` when an app with [ports] lists a port two
@@ -148,9 +181,10 @@ class DoxServer {
     }
   }
 
-  /// a server on [port] with the settings of the app config, and the
-  /// [http2] and [tls] of that port
+  /// a server on [port] from [server]. A built-in one gets the settings
+  /// of the app config, and the [http2] and [tls] of that port.
   Future<HttpServer> _bind(
+    ServerBinder? server,
     int port,
     Object? address,
     bool http2,
@@ -165,7 +199,9 @@ class DoxServer {
       12,
       'compressLevel',
     );
-    return adapter.bind(port, address, http2, tls, config);
+    ServerAdapter? builtIn = ServerAdapter.builtIn(server);
+    if (builtIn == null) return server!(port, address);
+    return builtIn.bind(port, address, http2, tls, config);
   }
 
   /// handle the requests of [server]
@@ -201,7 +237,7 @@ class DoxServer {
     try {
       // completes when the open requests are done. WebSockets get 1001.
       await Future.wait(<Future<void>>[
-        for (HttpServer s in all) s.close().then(_ignore),
+        for (HttpServer s in all) adapter.closeGracefully(s),
       ]).timeout(timeout, onTimeout: _nothingList);
       for (HttpServer s in all) {
         await s.close(force: true);
@@ -222,15 +258,17 @@ class DoxServer {
   /// `AppConfig.ports`, are bad: it throws a `TlsException`.
   /// `Dox().startServer()` runs it once, before any isolate starts. Else
   /// each isolate fails on its own and is started again, in a loop. It
-  /// does nothing when no port has `tls`.
-  Future<void> checkCertificate() async {
+  /// does nothing when no port has `tls`, and for a binder of the app
+  /// ([server] that is not a [BuiltInServer]).
+  Future<void> checkCertificate({ServerBinder? server}) async {
     AppConfig config = Dox().config;
     TlsOptions? main = config.tls;
-    ServerAdapter server = adapterFor(config);
-    if (main != null) server.checkTls(main);
+    ServerAdapter? builtIn = ServerAdapter.builtIn(server);
+    if (builtIn == null) return;
+    if (main != null) builtIn.checkTls(main);
     for (PortConfig port in config.ports) {
       TlsOptions? tls = port.tls;
-      if (tls != null) server.checkTls(tls);
+      if (tls != null) builtIn.checkTls(tls);
     }
   }
 

@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
+import '../utils/backend.dart';
 
 /// Each request must see only its own bytes, and each response must carry
 /// only its own body. The native server keeps the headers and the body of
@@ -302,27 +303,42 @@ void main() {
     await _parallelRound(1000 * _scale);
   }, timeout: _timeout);
 
-  test('h2c: many streams over many connections', () async {
-    await startHttpServer(_config(http2: true));
-    await _h2cRound(8 * _scale, 2000 * _scale);
-  }, timeout: _timeout);
+  test(
+    'h2c: many streams over many connections',
+    skip: skipOnDartIo('tls and http2 are set on the server in the binder'),
+    () async {
+      await startHttpServer(_config(http2: true));
+      await _h2cRound(8 * _scale, 2000 * _scale);
+    },
+    timeout: _timeout,
+  );
 
-  test('h2c: many streams with gzip', () async {
-    await startHttpServer(_config(http2: true, compress: true));
-    await _h2cRound(4 * _scale, 1000 * _scale);
-  }, timeout: _timeout);
+  test(
+    'h2c: many streams with gzip',
+    skip: skipOnDartIo('tls and http2 are set on the server in the binder'),
+    () async {
+      await startHttpServer(_config(http2: true, compress: true));
+      await _h2cRound(4 * _scale, 1000 * _scale);
+    },
+    timeout: _timeout,
+  );
 
-  test('async code injected while the response is written', () async {
-    await startHttpServer(_config(http2: true));
-    _AsyncInjector.made.clear();
-    await _parallelRound(500 * _scale, 'inject');
-    await _h2cRound(4 * _scale, 1000 * _scale, 'inject');
-    // let the last Timers run
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(_AsyncInjector.made, hasLength(4 * 1500 * _scale));
-    for ((int, String) m in _AsyncInjector.made) {
-      expect(m.$2, JSON.stringify(_payload(m.$1 + 1000000)));
-    }
-    expect(jsonBytesLent, isFalse);
-  }, timeout: _timeout);
+  test(
+    'async code injected while the response is written',
+    skip: skipOnDartIo('tls and http2 are set on the server in the binder'),
+    () async {
+      await startHttpServer(_config(http2: true));
+      _AsyncInjector.made.clear();
+      await _parallelRound(500 * _scale, 'inject');
+      await _h2cRound(4 * _scale, 1000 * _scale, 'inject');
+      // let the last Timers run
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(_AsyncInjector.made, hasLength(4 * 1500 * _scale));
+      for ((int, String) m in _AsyncInjector.made) {
+        expect(m.$2, JSON.stringify(_payload(m.$1 + 1000000)));
+      }
+      expect(jsonBytesLent, isFalse);
+    },
+    timeout: _timeout,
+  );
 }

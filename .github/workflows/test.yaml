@@ -89,7 +89,9 @@ jobs:
   # - locks: what the entry can not share with another entry at the same
   #   time. See ci/run-group.py.
   # The server is native (dox_http_native). Its build hook downloads a
-  # ready-built library. There is no dart:io server.
+  # ready-built library. The dox-core suite also runs on dox_http_server
+  # and on plain dart:io (DOX_TEST_SERVER=dox or io, read in
+  # packages/dox-core/test/utils/backend.dart).
   # The database packages (dox_orm, dox_migration, dox_cache_database) and
   # their database tests live in dartondox/dox-orm. dox_auth, dox_openapi, dox_validation,
   # dox_socketio, dox_storage and the dox CLI have their own repos too.

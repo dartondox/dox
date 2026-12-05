@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../../dtos/dtos.dart';
 import '../../utils/test_app_key.dart';
+import '../../utils/backend.dart';
 
 String get baseUrl => 'http://localhost:${Dox().server.httpServer.port}';
 
@@ -59,7 +60,7 @@ void main() {
   // dartondox/dox-orm.
   setUpAll(() async {
     Dox().initialize(config);
-    await Dox().startServer();
+    await Dox().startServer(server: testServer);
   });
 
   tearDownAll(() async {

@@ -152,7 +152,8 @@ class AppConfig {
   /// on that port. Without [tls] it is HTTP/2 over plain TCP (h2c): use
   /// it behind a proxy that speaks h2c to the app (Caddy, nginx), eg. for
   /// gRPC. With [tls], browsers and gRPC clients use HTTP/2 with no
-  /// proxy. Native server only. Default false.
+  /// proxy. Built-in servers only: with your own server in
+  /// `startServer(server:)` it stops the start. Default false.
   final bool http2;
 
   /// The most open requests one HTTP/2 connection can have. Must be 1 or
@@ -167,7 +168,8 @@ class AppConfig {
   /// `https`, so cookies get `Secure`. A bad file throws a `TlsException`
   /// when the server starts. `Dox().server.reloadCertificate()` reads the
   /// files again, with no restart. For HTTPS on one port and plain HTTP
-  /// on another, see [ports]. Native server only. Default null: plain
+  /// on another, see [ports]. Built-in servers only: with your own server
+  /// in `startServer(server:)` it stops the start. Default null: plain
   /// HTTP.
   /// ```
   /// tls: TlsOptions(
@@ -220,7 +222,8 @@ class AppConfig {
   /// clients more quickly, but the connected clients wait longer. This
   /// setting has an effect only while many new TLS clients connect at the
   /// same time. The server does not start with a value less than 1.
-  /// [ServerBackend.dox] only: the native server ignores it. Default 8.
+  /// `BuiltInServer.doxHttpServer` only: the native server ignores it.
+  /// Default 8.
   final int tlsHandshakesPerTick;
 
   /// On SIGTERM or SIGINT the server stops taking new connections, and
@@ -279,12 +282,6 @@ class AppConfig {
   /// ```
   final StrictConfig strict;
 
-  /// The HTTP server under Dox. Default [ServerBackend.native]. The env
-  /// `DOX_SERVER=dox` (or `native`) wins over it. [ServerBackend.dox]
-  /// runs on Linux, macOS and Windows. Windows on arm64 has no ready-built
-  /// TLS library.
-  final ServerBackend serverBackend;
-
   AppConfig({
     required this.appKey,
     this.previousKeys = const <String>[],
@@ -334,7 +331,6 @@ class AppConfig {
     this.strict = const StrictConfig(),
     this.htmlErrors = false,
     this.errorPage = defaultErrorPage,
-    this.serverBackend = ServerBackend.native,
   }) : totalIsolate = totalIsolate ?? Processors.available;
 }
 

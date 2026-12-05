@@ -9,6 +9,7 @@ import '../utils/free_port.dart';
 import '../utils/test_app_key.dart';
 import 'requirements/config/api_router.dart';
 import 'requirements/handler.dart';
+import '../utils/backend.dart';
 
 void main() {
   late int port;
@@ -27,7 +28,7 @@ void main() {
         routers: <Router>[ApiRouter(), _IdRouter()],
       ),
     );
-    await Dox().startServer();
+    await Dox().startServer(server: testServer);
   });
 
   tearDownAll(() async {
@@ -64,7 +65,11 @@ void main() {
       int free = await freePort();
       try {
         await expectLater(
-          Dox().server.listen(free, additionalPorts: <int>[taken.port]),
+          Dox().server.listen(
+            free,
+            additionalPorts: <int>[taken.port],
+            server: testServer,
+          ),
           throwsA(isA<Object>()),
         );
 

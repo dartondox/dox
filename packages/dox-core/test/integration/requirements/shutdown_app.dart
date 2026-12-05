@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dox_core/dox_core.dart';
 
 import '../../utils/test_app_key.dart';
+import '../../utils/backend.dart';
 
 /// a small app for the SIGTERM test. Args: port, isolates.
 /// `/slow` prints `slow start` and answers after 700 ms. Prints `ready`
@@ -18,7 +19,7 @@ void main(List<String> args) async {
       providers: <DoxProvider>[CleanupProvider()],
     ),
   );
-  await Dox().startServer();
+  await Dox().startServer(server: testServer);
   stdout.writeln('ready');
 }
 

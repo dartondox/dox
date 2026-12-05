@@ -10,6 +10,7 @@ import 'package:dox_core/http/request/form_data_visitor.dart';
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
 import 'requirements/config/app.dart';
+import '../utils/backend.dart';
 
 /// the temp files of big uploads that exist now
 Set<String> tempFiles() {
@@ -408,22 +409,28 @@ void main() {
       return out;
     }
 
-    test('text fields over maxBodySize in all give 413', () async {
-      bool ran = false;
-      Route.post('/up/text', (DoxRequest req) {
-        ran = true;
-        return 'ok';
-      });
-      http.Response res = await http.post(
-        Uri.parse('${baseUrl()}/up/text'),
-        headers: <String, String>{
-          'content-type': 'multipart/form-data; boundary=$boundary',
-        },
-        body: parts(11, 1 << 20, files: false),
-      );
-      expect(res.statusCode, 413);
-      expect(ran, isFalse);
-    });
+    test(
+      'text fields over maxBodySize in all give 413',
+      skip: skipOnDartIo(
+        'it closes a connection with unread body bytes, so the client gets a reset, not the 413 (no lingering close)',
+      ),
+      () async {
+        bool ran = false;
+        Route.post('/up/text', (DoxRequest req) {
+          ran = true;
+          return 'ok';
+        });
+        http.Response res = await http.post(
+          Uri.parse('${baseUrl()}/up/text'),
+          headers: <String, String>{
+            'content-type': 'multipart/form-data; boundary=$boundary',
+          },
+          body: parts(11, 1 << 20, files: false),
+        );
+        expect(res.statusCode, 413);
+        expect(ran, isFalse);
+      },
+    );
 
     test('small files over maxBodySize in all go to temp files', () async {
       List<bool> onDisk = <bool>[];

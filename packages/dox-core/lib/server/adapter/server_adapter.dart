@@ -5,11 +5,15 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/open_file.dart';
 import 'package:dox_core/server/adapter/dox_server_adapter.dart';
+import 'package:dox_core/server/adapter/io_server_adapter.dart';
 import 'package:dox_core/server/adapter/native_server_adapter.dart';
+import 'package:dox_http_native/dox_http_native.dart' show NativeHttpServer;
+import 'package:dox_http_server/dox_http_server.dart' show DoxHttpServer;
 
-/// The work that differs between the two servers under Dox:
-/// dox_http_native ([NativeServerAdapter]) and dox_http_server
-/// ([DoxServerAdapter]). `DoxServer.adapter` holds the one of the app.
+/// The work that differs between the servers under Dox: dox_http_native
+/// ([NativeServerAdapter]), dox_http_server ([DoxServerAdapter]) and any
+/// other `dart:io` `HttpServer` ([IoServerAdapter]). `DoxServer.adapter`
+/// holds the one of the app.
 ///
 /// It takes the raw request and response of the server: no wrapper
 /// object per request. A request or response of another kind (eg. a
@@ -17,11 +21,22 @@ import 'package:dox_core/server/adapter/native_server_adapter.dart';
 abstract class ServerAdapter {
   const ServerAdapter();
 
-  /// the adapter of [backend]
-  static ServerAdapter of(ServerBackend backend) => switch (backend) {
-    ServerBackend.native => const NativeServerAdapter(),
-    ServerBackend.dox => const DoxServerAdapter(),
+  /// the adapter of [server], from its type
+  static ServerAdapter of(HttpServer server) => switch (server) {
+    NativeHttpServer() => const NativeServerAdapter(),
+    DoxHttpServer() => const DoxServerAdapter(),
+    _ => const IoServerAdapter(),
   };
+
+  /// The adapter of a built-in [binder] (null is the native server): it
+  /// binds with the settings of `AppConfig`. Null for another binder.
+  static ServerAdapter? builtIn(ServerBinder? binder) {
+    if (binder == null || binder == BuiltInServer.nativeHttpServer) {
+      return const NativeServerAdapter();
+    }
+    if (binder == BuiltInServer.doxHttpServer) return const DoxServerAdapter();
+    return null;
+  }
 
   /// Throws when the server can not run here, with the reason.
   void ensureAvailable();
@@ -52,6 +67,10 @@ abstract class ServerAdapter {
 
   /// reads the certificate files of [server] again
   Future<void> reloadCertificate(HttpServer server);
+
+  /// Stops [server] taking new connections. Completes when its open
+  /// requests are done.
+  Future<void> closeGracefully(HttpServer server) => server.close();
 
   /// The path of [req], with no query. The same as `req.uri.path`, with
   /// no [Uri] made.

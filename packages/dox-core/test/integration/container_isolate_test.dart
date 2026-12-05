@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import '../utils/free_port.dart';
 import 'requirements/container/app.dart';
+import '../utils/backend.dart';
 
 void main() {
   late String baseUrl;
@@ -13,7 +14,7 @@ void main() {
     int port = await freePort();
     baseUrl = 'http://localhost:$port';
     Dox().initialize(containerConfig(port: port, isolates: 3));
-    await Dox().startServer();
+    await Dox().startServer(server: testServer);
   });
 
   tearDownAll(() async {

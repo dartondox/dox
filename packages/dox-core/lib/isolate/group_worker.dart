@@ -18,8 +18,9 @@ class GroupWorker {
 
   /// Say hello to the primary, get its ports, then start the providers
   /// and the server like `isolateHandler`. Call it from `startServer()`,
-  /// after the providers of the config are added.
-  static Future<void> run(GroupIdentity identity) async {
+  /// after the providers of the config are added. [server] is the binder
+  /// that this isolate gave to its own `startServer(server:)`.
+  static Future<void> run(GroupIdentity identity, ServerBinder? server) async {
     ReceivePort inbox = ReceivePort();
     try {
       postSendPort(identity.primaryPort, inbox.sendPort);
@@ -44,6 +45,7 @@ class GroupWorker {
         address: DoxServer.hostFor(config.host),
         additionalPorts: config.additionalPorts,
         ports: config.ports,
+        server: server,
       );
 
       /// the primary sends a reply port here to stop this isolate

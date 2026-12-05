@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
+import '../utils/backend.dart';
 
 /// keeps what the app reports
 class RecordingHandler extends ExceptionHandler {
@@ -188,35 +189,43 @@ void main() {
     expect(RecordingHandler.seen, isEmpty);
   }, skip: Platform.isWindows ? 'chmod' : null);
 
-  test('gzip of the server does not compress a compressed file', () async {
-    // the file has a `.gz`: its bytes go out as they are, one coding
-    (HttpClientResponse, String) packed = await get(
-      '/packed/packed.css',
-      accept: 'gzip',
-    );
-    expect(packed.$2, gz);
-    expect(packed.$1.headers['content-encoding'], <String>['gzip']);
-    expect(packed.$1.headers['vary'], <String>['Accept-Encoding']);
+  test(
+    'gzip of the server does not compress a compressed file',
+    skip: skipOnDartIo('compress is a setting of the built-in servers'),
+    () async {
+      // the file has a `.gz`: its bytes go out as they are, one coding
+      (HttpClientResponse, String) packed = await get(
+        '/packed/packed.css',
+        accept: 'gzip',
+      );
+      expect(packed.$2, gz);
+      expect(packed.$1.headers['content-encoding'], <String>['gzip']);
+      expect(packed.$1.headers['vary'], <String>['Accept-Encoding']);
 
-    // no `.gz` file: the server gzips the text, as for a folder with no
-    // `precompressed`
-    for (String folder in <String>['packed', 'plain']) {
-      HttpClientRequest req = await client.get(
-        '127.0.0.1',
-        port,
-        '/$folder/big.css',
-      );
-      req.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
-      HttpClientResponse res = await req.close();
-      List<int> body = await res.fold<List<int>>(
-        <int>[],
-        (List<int> all, List<int> part) => all..addAll(part),
-      );
-      expect(res.headers['content-encoding'], <String>['gzip'], reason: folder);
-      expect(res.headers['vary'], <String>['Accept-Encoding'], reason: folder);
-      expect(String.fromCharCodes(gzip.decode(body)), 'a{color:red}' * 100);
-    }
-  });
+      // no `.gz` file: the server gzips the text, as for a folder with no
+      // `precompressed`
+      for (String folder in <String>['packed', 'plain']) {
+        HttpClientRequest req = await client.get(
+          '127.0.0.1',
+          port,
+          '/$folder/big.css',
+        );
+        req.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
+        HttpClientResponse res = await req.close();
+        List<int> body = await res.fold<List<int>>(
+          <int>[],
+          (List<int> all, List<int> part) => all..addAll(part),
+        );
+        expect(res.headers['content-encoding'], <String>[
+          'gzip',
+        ], reason: folder);
+        expect(res.headers['vary'], <String>[
+          'Accept-Encoding',
+        ], reason: folder);
+        expect(String.fromCharCodes(gzip.decode(body)), 'a{color:red}' * 100);
+      }
+    },
+  );
 
   test('an empty file is sent with no body', () async {
     for (String folder in <String>['packed', 'plain']) {

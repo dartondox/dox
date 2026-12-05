@@ -123,7 +123,7 @@ class Connection implements Exchange {
 
   // the body of the request being read
   bool _inBody = false;
-  int _bodyLeft = 0; // content-length bytes still to come
+  int _bodyLeft = 0; // content-length (or chunk) bytes still to come
   bool _chunked = false;
   int _chunkState = 0; // 0 size line, 1 data, 2 CRLF after data, 3 trailers
   int _chunkLeft = 0;
@@ -1134,8 +1134,12 @@ class Connection implements Exchange {
               _bodyFailed(400, 'bad chunk');
               return end;
             }
-            // a chunk that can not fit: 413 now, not after its bytes
+            // a chunk that can not fit: 413 now, not after its bytes. Its
+            // size is a declared length too: the lingering close may drop
+            // it (see lingerMax), so the client still sees the 413. 7: the
+            // end of the chunk and the last chunk (`\r\n0\r\n\r\n`)
             if (_bodyTotal + size > _bodyLimit) {
+              _bodyLeft = size + 7;
               _bodyFailed(HttpStatus.requestEntityTooLarge, 'body too big');
               return end;
             }

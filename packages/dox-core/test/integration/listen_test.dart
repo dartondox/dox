@@ -62,7 +62,7 @@ void main() {
       await startHttpServer(config);
       try {
         HttpServer server = Dox().server.httpServer;
-        expect(server, isBackendServer(config));
+        expect(server, isBackendServer());
         expect(server.port, port);
         expect(server.address, InternetAddress.loopbackIPv4);
         HttpClient client = HttpClient();
