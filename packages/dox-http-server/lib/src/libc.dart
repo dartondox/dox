@@ -329,26 +329,42 @@ external Pointer<Uint8> getenv(Pointer<Uint8> name);
 /// Windows: one word of memory that every isolate of the process that
 /// asks with [name] shares, 0 at first; nullptr when it fails. A named
 /// file mapping: Windows makes it once, also when two isolates ask at the
-/// same time (the CRT has no setenv). The view is never unmapped, so the
-/// mapping lives until the process ends.
-Pointer<IntPtr> sharedWord(String name) => sharedMemory(name, 8).cast();
+/// same time (the CRT has no setenv). Its handle stays open, so the name
+/// lives until the process ends (one handle per name and isolate).
+Pointer<IntPtr> sharedWord(String name) {
+  Pointer<IntPtr>? known = _words[name];
+  if (known != null) return known;
+  ({Pointer<Int64> view, int handle})? shared = sharedMemory(name, 8);
+  if (shared == null) return nullptr;
+  return _words[name] = shared.view.cast();
+}
+
+final Map<String, Pointer<IntPtr>> _words = <String, Pointer<IntPtr>>{};
 
 /// Windows: [bytes] of memory, 0 at first, that every isolate of the
-/// process that asks with [name] shares; nullptr when it fails. The
-/// mapping lives while a view is mapped: [unmap] each view.
-Pointer<Int64> sharedMemory(String name, int bytes) {
+/// process that asks with [name] shares; null when it fails. A view keeps
+/// the memory, but only an open handle keeps the name: a mapping with no
+/// open handle is not found by name (the next call makes a new one). Keep
+/// the handle while others must find it, and give both to [unmap].
+({Pointer<Int64> view, int handle})? sharedMemory(String name, int bytes) {
   Uint16List wide = _wide(name);
   // INVALID_HANDLE_VALUE: memory, no file; PAGE_READWRITE
   int h = _createFileMapping(-1, nullptr, 4, 0, bytes, wide.address);
-  if (h == 0) return nullptr;
+  if (h == 0) return null;
   // FILE_MAP_WRITE
   Pointer<Int64> view = _mapView(h, 2, 0, 0, bytes).cast();
-  _closeHandle(h); // the view holds the mapping
-  return view;
+  if (view == nullptr) {
+    _closeHandle(h);
+    return null;
+  }
+  return (view: view, handle: h);
 }
 
-/// Windows: unmaps a view of [sharedMemory]
-void unmap(Pointer<Int64> view) => _unmapView(view.cast());
+/// Windows: unmaps a view of [sharedMemory] and closes its handle
+void unmap(Pointer<Int64> view, int handle) {
+  _unmapView(view.cast());
+  _closeHandle(handle);
+}
 
 Uint16List _wide(String name) =>
     Uint16List(name.length + 1)..setRange(0, name.length, name.codeUnits);

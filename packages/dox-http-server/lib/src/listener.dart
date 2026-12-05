@@ -19,7 +19,14 @@ import 'package:dox_http_server/src/libc.dart' as c;
 /// mapping; a named mutex makes exactly one server create the socket. The
 /// last server to close closes it.
 final class SharedListener {
-  SharedListener._(this.fd, this.port, this._key, this._view, this.event);
+  SharedListener._(
+    this.fd,
+    this.port,
+    this._key,
+    this._view,
+    this._mapping,
+    this.event,
+  );
 
   /// the listening socket
   final int fd;
@@ -31,6 +38,10 @@ final class SharedListener {
 
   /// socket 0, servers 8, port 16 (64-bit each)
   Pointer<Int64> _view;
+
+  /// the mapping's handle: open while this server runs, so the next bind
+  /// finds the mapping by its name (a view alone does not keep the name)
+  final int _mapping;
 
   /// this server's handle to the accept event
   final int event;
@@ -55,13 +66,14 @@ final class SharedListener {
     // the session namespace: the pid keeps other processes out
     String key = 'Local\\DOX_LISTEN_${pid}_${ip?.address ?? '*'}_$port';
     int mutex = c.lock(_lockName());
-    Pointer<Int64> view = nullptr;
+    ({Pointer<Int64> view, int handle})? shared;
     int event = 0;
     try {
-      view = c.sharedMemory('${key}_map', 24);
-      if (view == nullptr) {
+      shared = c.sharedMemory('${key}_map', 24);
+      if (shared == null) {
         throw SocketException('dox_http_server: no shared memory for $key');
       }
+      Pointer<Int64> view = shared.view;
       event = c.namedEvent('${key}_accept');
       if (event == 0) {
         throw SocketException('dox_http_server: no accept event for $key');
@@ -82,9 +94,16 @@ final class SharedListener {
         view[2] = made.port;
       }
       view[1] = view[1] + 1;
-      return SharedListener._(view[0], view[2], key, view, event);
+      return SharedListener._(
+        view[0],
+        view[2],
+        key,
+        view,
+        shared.handle,
+        event,
+      );
     } catch (_) {
-      if (view != nullptr) c.unmap(view);
+      if (shared != null) c.unmap(shared.view, shared.handle);
       if (event != 0) c.close(event);
       rethrow;
     } finally {
@@ -107,7 +126,7 @@ final class SharedListener {
     } finally {
       c.unlock(mutex);
     }
-    c.unmap(_view);
+    c.unmap(_view, _mapping);
     _view = nullptr;
   }
 
