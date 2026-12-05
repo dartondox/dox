@@ -42,7 +42,14 @@ class DoxHttpResponse implements HttpResponse {
   int get statusCode => _statusCode;
 
   @override
+  /// 200 to 999. dart:io takes any int; here a code that is not 3 digits
+  /// would break the status line, and a 1xx is no final answer (`101`
+  /// would make a proxy open a tunnel; it comes only from a WebSocket
+  /// upgrade): [ArgumentError].
   set statusCode(int code) {
+    if (code < 200 || code > 999) {
+      throw ArgumentError.value(code, 'statusCode', 'must be 200 to 999');
+    }
     if (headers.sent) return;
     _statusCode = code;
   }

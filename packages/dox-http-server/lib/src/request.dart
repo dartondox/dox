@@ -9,6 +9,17 @@ import 'package:dox_http_server/src/response.dart';
 import 'package:dox_http_server/src/server.dart';
 import 'package:dox_http_server/src/target.dart';
 
+/// The uri of [req] for an error the server makes, or null: never a throw
+/// (the server runs it outside the handler's zone).
+Uri? uriOf(DoxHttpRequest? req) {
+  if (req == null) return null;
+  try {
+    return req.uri;
+  } on Object {
+    return null;
+  }
+}
+
 /// [HttpRequest] of the epoll server.
 ///
 /// A body of up to 64 KiB is read before the handler runs, so the stream
@@ -94,9 +105,10 @@ class DoxHttpRequest extends Stream<Uint8List> implements HttpRequest {
 
   @override
   Uri get requestedUri {
-    Uri? absolute = Uri.tryParse(_target);
-    if (absolute != null && absolute.hasScheme && absolute.hasAuthority) {
-      return absolute;
+    // the parser let through only targets that read here with no throw
+    // (Connection.targetOk), and a checked host
+    if (_target.isNotEmpty && _target.codeUnitAt(0) != 0x2f && _target != '*') {
+      return uri; // the absolute form
     }
     // x-forwarded-* are not read (a client could set them), unlike dart:io
     DoxHttpServer server = connection.server;
@@ -106,7 +118,10 @@ class DoxHttpRequest extends Stream<Uint8List> implements HttpRequest {
       host = ip.contains(':') ? '[$ip]:${server.port}' : '$ip:${server.port}';
     }
     String scheme = server.tls == null ? 'http' : 'https';
-    return Uri.parse('$scheme://$host$_target');
+    // `OPTIONS *` asks about the server: no path
+    return Uri.parse(
+      _target == '*' ? '$scheme://$host' : '$scheme://$host$_target',
+    );
   }
 
   DoxHttpResponse? _response;

@@ -372,7 +372,9 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
       case _close:
         _peerClose(data);
       case _ping:
-        if (_state == WebSocket.open) _conn.wsFrame(_pong, data);
+        // through [_send]: a client that sends pings but reads no pongs
+        // hits the backlog limit (1008), like one that reads no messages
+        _send(_pong, data);
       case _pong:
         break;
       default:

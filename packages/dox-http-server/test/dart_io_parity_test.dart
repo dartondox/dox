@@ -134,7 +134,7 @@ void main() {
     'an IPv6 host': 'GET /x HTTP/1.1\r\nHost: [::1]:9000\r\n$close\r\n',
     'no host': 'GET /x HTTP/1.1\r\n$close\r\n',
     'an absolute target':
-        'GET http://other.test:81/a?b HTTP/1.1\r\nHost: a\r\n$close\r\n',
+        'GET http://other.test:81/a?b HTTP/1.1\r\nHost: other.test:81\r\n$close\r\n',
     'a POST with a length':
         'POST /f HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\n'
         'Content-Type: text/plain; charset=latin1\r\n$close\r\nhello',
@@ -274,7 +274,12 @@ void main() {
 
   group('different on purpose (pinned)', () {
     Future<String> doxSees(String request) => raw(pair.dox.port, request);
-    Future<String> ioSees(String request) => raw(pair.io.port, request);
+
+    /// what dart:io does, shown when a test fails: it is no assertion, so
+    /// an SDK change can not fail these tests
+    Future<void> info(String request) async {
+      printOnFailure('dart:io gives: ${await raw(pair.io.port, request)}');
+    }
 
     test('a Connection value is not split on commas', () async {
       // dart:io splits the tokens of Connection (and Transfer-Encoding);
@@ -284,11 +289,9 @@ void main() {
       const String r =
           'GET / HTTP/1.1\r\nHost: a\r\nConnection: keep-alive, x-a\r\n'
           'Accept: a, b\r\n\r\n';
-      String io = await ioSees(r);
+      await info(r);
       String dox = await doxSees(r);
-      expect(io, contains('connection=keep-alive|x-a'));
       expect(dox, contains('connection=keep-alive, x-a'));
-      expect(io, contains('accept=a, b'));
       expect(dox, contains('accept=a, b'));
     });
 
@@ -297,7 +300,7 @@ void main() {
       // (é becomes %C3%83%C2%A9); dox_http_server keeps the bytes
       const String r =
           'GET /\u00c3\u00a9 HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n';
-      expect(await ioSees(r), contains('\n/%C3%83%C2%A9\n'));
+      await info(r);
       expect(await doxSees(r), contains('\n/%C3%A9\n'));
     });
 
@@ -311,7 +314,7 @@ void main() {
         await r.response.close();
       });
       const String r = 'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n';
-      expect(await ioSees(r), contains('x-b: two, three\r\n'));
+      await info(r);
       String dox = await doxSees(r);
       expect(dox, contains('x-b: two\r\n'));
       expect(dox, contains('x-b: three\r\n'));
@@ -322,7 +325,7 @@ void main() {
       const String r =
           'GET /p HTTP/1.1\r\nHost: a\r\nX-Forwarded-Proto: https\r\n'
           'X-Forwarded-Host: evil.test\r\nConnection: close\r\n\r\n';
-      expect(await ioSees(r), contains('requested=https://evil.test/p'));
+      await info(r);
       expect(await doxSees(r), contains('requested=http://a/p'));
     });
 
@@ -330,24 +333,30 @@ void main() {
       // RFC 9110 2.5: the highest version the server speaks; dart:io
       // echoes HTTP/1.0. One cached status line per code, no second set.
       const String r = 'GET / HTTP/1.0\r\n\r\n';
-      expect(await ioSees(r), startsWith('HTTP/1.0 200'));
+      await info(r);
       expect(await doxSees(r), startsWith('HTTP/1.1 200'));
     });
 
     test('bad requests get an answer (dart:io closes with none)', () async {
       const String r = 'GET / HTTP/1.1\r\nHost: a\r\nBad Header: x\r\n\r\n';
-      expect(await ioSees(r), isEmpty);
+      await info(r);
       expect(await doxSees(r), startsWith('HTTP/1.1 400'));
     });
 
-    test('obs-fold, TE with CL, two Hosts: 400 (dart:io takes them)', () async {
+    test('obs-fold, TE with CL, two Hosts, a bad Host, an absolute target '
+        'with another Host, CONNECT host:port: 400 (dart:io takes them)', () async {
       for (String r in <String>[
+        'GET / HTTP/1.1\r\nHost: evil.test/admin?\r\nConnection: close\r\n\r\n',
+        'GET / HTTP/1.1\r\nHost: x:99999\r\nConnection: close\r\n\r\n',
+        'GET http://other/x HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+        'CONNECT a:443 HTTP/1.1\r\nHost: a:443\r\nConnection: close\r\n\r\n',
+        'GET * HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
         'GET / HTTP/1.1\r\nHost: a\r\nX: a\r\n b\r\nConnection: close\r\n\r\n',
         'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n'
             'Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n',
         'GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\nConnection: close\r\n\r\n',
       ]) {
-        expect(await ioSees(r), startsWith('HTTP/1.1 200'), reason: r);
+        await info(r);
         expect(await doxSees(r), startsWith('HTTP/1.1 400'), reason: r);
       }
     });

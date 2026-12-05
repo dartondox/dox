@@ -98,6 +98,7 @@ void main() {
     // client line can not hold a line break), so nothing is injected and
     // upgrade does not throw
     expect(error, isNull);
+    expect(statusOf(text), 101);
     expect(text.toLowerCase(), isNot(contains('\r\ninjected')));
   });
 

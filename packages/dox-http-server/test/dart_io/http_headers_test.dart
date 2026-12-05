@@ -393,6 +393,8 @@ void main() {
       server.port,
       'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
     );
+    // an answer came (a hang or crash would give none)
+    expect(statusOf(text), 200);
     expect(text.toLowerCase(), isNot(contains('\r\ninjected')));
   });
 

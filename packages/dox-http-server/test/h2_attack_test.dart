@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
@@ -16,6 +17,7 @@ late Future<void> Function(HttpRequest req) handler;
 
 const int data = 0, headers = 1, priority = 2, rst = 3, settings = 4;
 const int push = 5, ping = 6, goAway = 7, window = 8, continuation = 9;
+const int window_ = window;
 const int endStream = 1, endHeaders = 4;
 
 const int protocolError = 1, flowControlError = 3, streamClosed = 5;
@@ -503,6 +505,44 @@ void main() {
         ('x', '1'),
         (':path', '/'),
       ],
+      'two host fields': <(String, String)>[
+        ...getFields,
+        ('host', 'a'),
+        ('host', 'a'),
+      ],
+      'a host field that is not :authority': <(String, String)>[
+        ...getFields,
+        ('host', 'evil.test'),
+      ],
+      'an empty field name': <(String, String)>[...getFields, ('', 'x')],
+      'a :scheme that is not http or https': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'ftp'),
+        (':path', '/'),
+      ],
+      'an :authority with a path': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', '/'),
+        (':authority', 'evil.test/admin?'),
+      ],
+      'an :authority with a bad port': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', '/'),
+        (':authority', 'a:99999999999999999999'),
+      ],
+      'an IPv6 :authority with no brackets': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', '/'),
+        (':authority', '::1'),
+      ],
+      'a :path that Uri can not read': <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', '//['),
+      ],
       'a content-length, but the request ends': <(String, String)>[
         ...getFields,
         ('content-length', '5'),
@@ -525,6 +565,82 @@ void main() {
         client.destroy();
       });
     }
+
+    test(':path //[ then a client reset: the server lives (it used to throw '
+        'outside the handler)', () async {
+      handler = (HttpRequest req) => Completer<void>().future;
+      Client c = await Client.connect();
+      c.get(
+        1,
+        fields: <(String, String)>[
+          (':method', 'GET'),
+          (':scheme', 'http'),
+          (':path', '//['),
+        ],
+      );
+      c.send(frame(rst, 0, 1, <int>[0, 0, 0, 8]));
+      handler = (HttpRequest req) async {
+        req.response.write('ok');
+        await req.response.close();
+      };
+      c.get(3);
+      expect(await c.statusOf(3), '200');
+      c.destroy();
+    });
+
+    test('every :path and :authority the parser takes reads with no throw', () async {
+      Random random = Random(11);
+      const List<String> starts = <String>['/', '//', '/a/', '*', '/?', '['];
+      const String chars = '/[]:%?#@\\a1.*!\$&\'()+,;=~-_2Fz';
+      const List<String> hosts = <String>[
+        'a',
+        'a:80',
+        '[::1]:9000',
+        '::1',
+        '[::1',
+        'x:abc',
+        'a:65536',
+        'é',
+      ];
+      handler = (HttpRequest req) async {
+        try {
+          '${req.uri}${req.uri.port}${req.requestedUri}${req.requestedUri.port}';
+          req.response.statusCode = 200;
+        } on Object {
+          req.response.statusCode = 500;
+        }
+        await req.response.close();
+      };
+      Client c = await Client.connect();
+      int ok = 0;
+      for (int n = 0; n < 300; n++) {
+        StringBuffer t = StringBuffer(starts[random.nextInt(starts.length)]);
+        for (int k = random.nextInt(8); k > 0; k--) {
+          t.write(chars[random.nextInt(chars.length)]);
+        }
+        int id = 1 + 2 * n;
+        c.get(
+          id,
+          fields: <(String, String)>[
+            (':method', random.nextInt(5) == 0 ? 'OPTIONS' : 'GET'),
+            (':scheme', 'http'),
+            (':path', '$t'),
+            (':authority', hosts[random.nextInt(hosts.length)]),
+          ],
+        );
+        Frame f = await c.next(
+          (Frame f) => f.id == id && (f.type == headers || f.type == rst),
+        );
+        if (f.type == rst) {
+          expect(f.code, protocolError);
+        } else {
+          expect(await c.statusOf(id), '200', reason: '$t');
+          ok++;
+        }
+      }
+      expect(ok, greaterThan(30));
+      c.destroy();
+    });
 
     test('OPTIONS * is fine', () async {
       String? path;
@@ -622,6 +738,81 @@ void main() {
       c.destroy();
     });
 
+    test('bodies nobody reads stop the connection window: memory per '
+        'connection stays bounded', () async {
+      // 40 streams x 1 MiB (each under its stream window) would be 40 MiB
+      // in memory. The server gives the connection window back only while
+      // the unread bodies are under it (16 MiB): the client must stop at
+      // about 2 x 16 MiB.
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBodySize: 8 * 1024 * 1024,
+      );
+      server.http2 = true;
+      server.listen((HttpRequest req) => handler(req));
+      handler = (HttpRequest req) => Completer<void>().future;
+      Client c = await Client.connect();
+      await c.next((Frame f) => f.type == settings && f.flags == 0);
+      const int streams = 40;
+      for (int i = 0; i < streams; i++) {
+        c.send(
+          frame(
+            headers,
+            endHeaders,
+            1 + 2 * i,
+            hpack(<(String, String)>[
+              (':method', 'POST'),
+              (':scheme', 'http'),
+              (':path', '/'),
+              ('content-type', 'application/grpc'),
+            ]),
+          ),
+        );
+      }
+      int window() {
+        int w = 65535;
+        for (Frame f in c.frames) {
+          if (f.type == window_ && f.id == 0) {
+            w +=
+                (f.payload[0] & 0x7f) << 24 |
+                f.payload[1] << 16 |
+                f.payload[2] << 8 |
+                f.payload[3];
+          }
+        }
+        return w;
+      }
+
+      Uint8List part = Uint8List(16 * 1024);
+      List<int> sent = List<int>.filled(streams, 0);
+      int total = 0;
+      int idle = 0;
+      while (idle < 10) {
+        bool moved = false;
+        for (int i = 0; i < streams; i++) {
+          if (sent[i] + part.length > 1024 * 1024) continue;
+          if (total + part.length > window()) break;
+          c.send(frame(data, 0, 1 + 2 * i, part));
+          sent[i] += part.length;
+          total += part.length;
+          moved = true;
+        }
+        if (moved) {
+          idle = 0;
+          await c._socket.flush();
+        } else {
+          idle++;
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+      expect(c.frames.where((Frame f) => f.type == goAway), isEmpty);
+      expect(total, lessThanOrEqualTo(33 * 1024 * 1024));
+      expect(total, lessThan(streams * 1024 * 1024));
+      c.destroy();
+    });
+
     test('a body over maxBodySize gets 413, other streams go on', () async {
       Client c = await Client.connect();
       c.send(
@@ -658,12 +849,14 @@ void main() {
         ),
       );
       c.send(frame(data, 0, 1, <int>[1, 2, 3]));
+      // the small body is read before the handler runs: the server
+      // answers 408 itself, then ends the stream (RST NO_ERROR)
       Frame f = await c.next(
         (Frame f) => f.id == 1 && (f.type == headers || f.type == rst),
       );
-      if (f.type == headers) {
-        expect(await c.statusOf(1), '408');
-      }
+      expect(f.type, headers);
+      expect(await c.statusOf(1), '408');
+      expect((await c.rstOf(1)).code, 0);
       c.destroy();
     });
 

@@ -190,13 +190,24 @@ class Connection implements Exchange {
 
   // ---- events ----
 
+  /// For tests only: runs at the start of [onEvents], in an assert (so a
+  /// release build has no call). A throw here stands for a bug in the
+  /// serving of one connection.
+  static void Function(Connection conn)? testHook;
+
   void onEvents(int events) {
     if (destroyed) return;
+    assert(_runTestHook());
     if (events & c.epollErr != 0) return destroy();
     if (events & c.epollOut != 0) _send();
     if (destroyed) return;
     if (events & (c.epollIn | c.epollHup) != 0) read();
     if (!destroyed) _updateInterest();
+  }
+
+  bool _runTestHook() {
+    testHook?.call(this);
+    return true;
   }
 
   /// Reads what the socket has (at most 4 reads, so one busy client does
@@ -213,7 +224,9 @@ class Connection implements Exchange {
         return destroy();
       }
       if (n == 0) return _eof();
-      lastActive = server.now;
+      // a WebSocket counts write progress only (see [sweep]): a client
+      // that sends but does not read is stalled
+      if (ws == null) lastActive = server.now;
       if (_lingering) {
         if (!_dropped(n)) return;
         continue;
@@ -251,7 +264,9 @@ class Connection implements Exchange {
           return destroy();
         }
         if (n == 0) return _eof();
-        lastActive = server.now;
+        // a WebSocket counts write progress only (see [sweep]): a client
+        // that sends but does not read is stalled
+        if (ws == null) lastActive = server.now;
         if (_lingering && !_dropped(n)) return;
         Tls.feed(raw, n);
         if (shaking) {
@@ -520,6 +535,19 @@ class Connection implements Exchange {
     return -1;
   }
 
+  /// a trailer line b[at, end): `token ":" value`, the value with no
+  /// control byte (RFC 9112 7.1.2: field syntax; no fold)
+  static bool _trailerLine(Uint8List b, int at, int end) {
+    int colon = at;
+    while (colon < end && b[colon] != 58) {
+      if (!_isToken(b[colon])) return false;
+      colon++;
+    }
+    return colon > at &&
+        colon < end &&
+        _cleanValue(b, _dataOf(b), colon + 1, end);
+  }
+
   /// a header value b[at, end) has no control byte but tab (and no DEL)
   static bool _cleanValue(Uint8List b, ByteData d, int at, int end) {
     int i = at;
@@ -646,6 +674,8 @@ class Connection implements Exchange {
     bool sawClose = false;
     bool sawKeepAlive = false;
     bool sawHost = false;
+    int hostStart = -1;
+    int hostEnd = -1;
     int contentLength = -1;
     bool chunked = false;
     bool expect = false;
@@ -721,14 +751,26 @@ class Connection implements Exchange {
           sawClose |= _hasBytes(b, vs, ve, 'close');
           sawKeepAlive |= _hasBytes(b, vs, ve, 'keep-alive');
         case 6: // host: two are a 400 (RFC 9112 3.2), a proxy and the app
-          // could each take another one
-          if (sawHost) return _bad(HttpStatus.badRequest);
+          // could each take another one; a value that is no host[:port]
+          // is a 400 too (requestedUri reads it)
+          if (sawHost || !hostOk(b, vs, ve)) {
+            return _bad(HttpStatus.badRequest);
+          }
           sawHost = true;
+          hostStart = vs;
+          hostEnd = ve;
       }
       i = le + 1;
     }
     // two lengths: a request smuggling try
     if (chunked && contentLength >= 0) return _bad(HttpStatus.badRequest);
+    // a target that is not a plain path: req.uri and requestedUri must
+    // read it without a throw (a throw outside the handler would stop the
+    // server), so it is checked now. A plain path costs nothing here.
+    int plain = plainScan(b, sp1 + 1, sp2);
+    if (plain < 0 && !targetOk(method, target, b, hostStart, hostEnd)) {
+      return _bad(HttpStatus.badRequest);
+    }
 
     _bodyLimit = form ? server.maxMultipartSize : server.maxBodySize;
     if (contentLength > _bodyLimit) {
@@ -750,7 +792,7 @@ class Connection implements Exchange {
       http10 ? '1.0' : '1.1',
       expectsContinue: expect,
       // a non-ASCII target was %-escaped: not plain, and its bytes say so
-      plain: plainScan(b, sp1 + 1, sp2),
+      plain: plain,
     );
     if (!chunked && contentLength <= 0) {
       req.fullBody = _none;
@@ -811,6 +853,98 @@ class Connection implements Exchange {
       }
     }
     return escaped.toString();
+  }
+
+  /// 1 for a byte of a host name (RFC 3986 unreserved): letters, digits,
+  /// `-._~`
+  static final Uint8List _hostByte = _hostTable();
+
+  static Uint8List _hostTable() {
+    Uint8List t = Uint8List(256);
+    for (int ch in '-._~'.codeUnits) {
+      t[ch] = 1;
+    }
+    for (int ch = 0x30; ch <= 0x39; ch++) {
+      t[ch] = 1;
+    }
+    for (int ch = 0x41; ch <= 0x5a; ch++) {
+      t[ch] = 1;
+      t[ch + 32] = 1;
+    }
+    return t;
+  }
+
+  /// b[at, end) is `host[:port]`: a name of [_hostByte]s or an IPv6
+  /// address in brackets, and a port of at most 5 digits up to 65535 (or
+  /// none after the colon). Anything else would leak into requestedUri
+  /// (`evil.com/admin?`) or make it throw (`[::1`, `x:abc`).
+  static bool hostOk(Uint8List b, int at, int end) {
+    if (end <= at) return false;
+    int i = at;
+    if (b[at] == 0x5b) {
+      int close = at + 1;
+      while (close < end && b[close] != 0x5d) {
+        close++;
+      }
+      if (close == end) return false;
+      try {
+        Uri.parseIPv6Address(String.fromCharCodes(b, at + 1, close));
+      } on FormatException {
+        return false;
+      }
+      i = close + 1;
+    } else {
+      while (i < end && b[i] != 0x3a) {
+        if (_hostByte[b[i]] == 0) return false;
+        i++;
+      }
+      if (i == at) return false;
+    }
+    if (i == end) return true;
+    if (b[i] != 0x3a || end - i > 6) return false;
+    int port = 0;
+    for (int k = i + 1; k < end; k++) {
+      int d = b[k] - 48;
+      if (d < 0 || d > 9) return false;
+      port = port * 10 + d;
+    }
+    return port <= 65535;
+  }
+
+  /// A target that is not a plain path: true when [DoxHttpRequest.uri]
+  /// and [DoxHttpRequest.requestedUri] read it with no throw. `*` only
+  /// for OPTIONS; an absolute form (http or https) only with the same
+  /// authority as the host b[hostAt, hostEnd) (when there is one, RFC
+  /// 9112 3.2.2: else the app and requestedUri see two hosts); no other
+  /// form (the server is no proxy: no CONNECT).
+  static bool targetOk(
+    String method,
+    String target,
+    Uint8List b,
+    int hostAt,
+    int hostEnd,
+  ) {
+    if (target == '*') return method == 'OPTIONS';
+    try {
+      Uri uri = targetUri(target);
+      if (target.codeUnitAt(0) == 0x2f) {
+        // requestedUri puts a checked host before it
+        Uri.parse('http://a$target').port;
+        uri.port;
+        return true;
+      }
+      if (uri.scheme != 'http' && uri.scheme != 'https') return false;
+      if (uri.host.isEmpty || uri.port > 65535 || uri.userInfo.isNotEmpty) {
+        return false;
+      }
+      if (hostAt < 0) return true;
+      Uri? host = Uri.tryParse(
+        '${uri.scheme}://${String.fromCharCodes(b, hostAt, hostEnd)}',
+      );
+      return host != null && host.host == uri.host && host.port == uri.port;
+    } on Object {
+      return false;
+    }
   }
 
   /// a content length: digits only
@@ -932,7 +1066,7 @@ class Connection implements Exchange {
             // [_chunkLeft] counts their bytes
             if (te == at) {
               _bodyEnd();
-            } else if (!_cleanValue(b, _dataOf(b), at, te)) {
+            } else if (!_trailerLine(b, at, te)) {
               _bodyFailed(400, 'bad chunk');
               return end;
             } else {
@@ -962,9 +1096,15 @@ class Connection implements Exchange {
               ext++;
             }
             if (k == at ||
+                (ext == te && ext > k) ||
                 (ext < te &&
                     (b[ext] != 59 || !_cleanValue(b, _dataOf(b), ext, te)))) {
               _bodyFailed(400, 'bad chunk');
+              return end;
+            }
+            // a chunk that can not fit: 413 now, not after its bytes
+            if (_bodyTotal + size > _bodyLimit) {
+              _bodyFailed(HttpStatus.requestEntityTooLarge, 'body too big');
               return end;
             }
             if (size == 0) {
@@ -1053,7 +1193,7 @@ class Connection implements Exchange {
       res.markGone();
       _fail(status);
     }
-    req.bodyEnd(HttpException(why, uri: req.uri));
+    req.bodyEnd(HttpException(why, uri: uriOf(req)));
   }
 
   /// The listener took body bytes (or left): read again.
@@ -1416,7 +1556,7 @@ class Connection implements Exchange {
       _inBody = false;
       _closeAfter = true;
       req.bodyEnd(
-        HttpException('answer sent before the body was read', uri: req.uri),
+        HttpException('answer sent before the body was read', uri: uriOf(req)),
       );
     }
     server.markDirty(this);
@@ -1605,13 +1745,20 @@ class Connection implements Exchange {
   }
 
   /// the tokens of a connection value but close and keep-alive
+  /// (and no framing header: a proxy that drops the headers a Connection
+  /// line names would frame the answer again)
   static String _otherTokens(String value) => <String>[
     for (String token in value.split(','))
-      if (token.trim().isNotEmpty &&
-          token.trim().toLowerCase() != 'close' &&
-          token.trim().toLowerCase() != 'keep-alive')
-        token.trim(),
+      if (!_framingName(token.trim().toLowerCase())) token.trim(),
   ].join(', ');
+
+  static bool _framingName(String token) =>
+      token.isEmpty ||
+      token == 'close' ||
+      token == 'keep-alive' ||
+      token == 'content-length' ||
+      token == 'transfer-encoding' ||
+      token == 'upgrade';
 
   static String _lastType = '';
   static Uint8List _lastTypeLine = Uint8List(0);
@@ -1919,7 +2066,7 @@ class Connection implements Exchange {
     _collected = null;
     _fixed = null;
     if (req != null) {
-      req.bodyEnd(HttpException('connection closed', uri: req.uri));
+      req.bodyEnd(HttpException('connection closed', uri: uriOf(req)));
       req.response.markGone();
     }
     ws?.gone();

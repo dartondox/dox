@@ -292,7 +292,7 @@ final class H2Session {
     if (!_spend(1)) return;
     // not remembered: frames in flight are only allowed after OUR reset,
     // the client must send nothing after its own (STREAM_CLOSED)
-    _close(s, HttpException('the client reset the stream', uri: s.req?.uri));
+    _close(s, HttpException('the client reset the stream', uri: uriOf(s.req)));
   }
 
   void _windowIn(int id, Uint8List b, int p, int e) {
@@ -330,13 +330,9 @@ final class H2Session {
     // the whole frame counts against the windows, padding too
     _recvUsed += size;
     if (_recvUsed > _connWindow) return _fail(_flowControlError);
-    if (_recvUsed >= _connWindow ~/ 16) {
-      // the connection window comes back at once: an unread body only
-      // holds its own stream
-      _windowUpdate(0, _recvUsed);
-      _recvUsed = 0;
-      server.markDirty(conn);
-    }
+    // the connection window comes back at once (an unread body only holds
+    // its own stream), while the bodies not read yet stay under it
+    if (_recvUsed >= _connWindow ~/ 16) _giveConnWindow();
     H2Stream? s = _streams[id];
     if (s == null) {
       if (id > _lastId) return _fail(_protocolError);
@@ -455,7 +451,7 @@ final class H2Session {
     Uint16List o = f.offsets;
     int method = -1, path = -1, scheme = -1, authority = -1;
     int first = f.count;
-    bool hasHost = false;
+    int host = -1;
     int length = -1;
     bool form = false;
     for (int i = 0; i < f.count; i++) {
@@ -466,7 +462,7 @@ final class H2Session {
       // RFC 9113 8.2.1: no NUL, CR or LF (nor other controls), no white
       // space at the ends. A value with a line break would split the head
       // of an HTTP/1.1 request that an app sends on.
-      if (!_fieldValue(bytes, vs, ve)) return null;
+      if (ne == ns || !_fieldValue(bytes, vs, ve)) return null;
       if (bytes[ns] == 0x3a) {
         if (first < f.count) return null; // a pseudo field after a field
         if (Connection._bytesExact(bytes, ns, ne, ':method')) {
@@ -499,7 +495,11 @@ final class H2Session {
             return null;
           }
         case 4:
-          if (Connection._bytesExact(bytes, ns, ne, 'host')) hasHost = true;
+          if (Connection._bytesExact(bytes, ns, ne, 'host')) {
+            // one host, a real one (the app reads it)
+            if (host >= 0 || !Connection.hostOk(bytes, vs, ve)) return null;
+            host = i;
+          }
         case 7:
           if (Connection._bytesExact(bytes, ns, ne, 'upgrade')) return null;
         case 10:
@@ -530,6 +530,26 @@ final class H2Session {
       }
     }
     if (method < 0 || path < 0 || scheme < 0) return null;
+    int ss = o[4 * scheme + 2], se = o[4 * scheme + 3];
+    if (!Connection._bytesExact(bytes, ss, se, 'http') &&
+        !Connection._bytesExact(bytes, ss, se, 'https')) {
+      return null;
+    }
+    if (authority >= 0) {
+      int as = o[4 * authority + 2], ae = o[4 * authority + 3];
+      if (!Connection.hostOk(bytes, as, ae)) return null;
+      // a host field that is not :authority: the app would see another
+      // host than the one the request was routed by
+      if (host >= 0 &&
+          !Connection._bytesAre(
+            bytes,
+            o[4 * host + 2],
+            o[4 * host + 3],
+            String.fromCharCodes(bytes, as, ae).toLowerCase(),
+          )) {
+        return null;
+      }
+    }
     for (int j = o[4 * method + 2]; j < o[4 * method + 3]; j++) {
       if (!Connection._isToken(bytes[j])) return null;
     }
@@ -558,10 +578,17 @@ final class H2Session {
       o[4 * method + 2],
       o[4 * method + 3],
     );
+    // like HTTP/1.1: the path and query are scanned as bytes, so reading
+    // the path makes no second pass over the text; a target that is not
+    // plain must read through req.uri and requestedUri with no throw
+    int plain = plainScan(bytes, o[4 * path + 2], o[4 * path + 3]);
+    if (plain < 0 && !Connection.targetOk(verb, target, bytes, -1, -1)) {
+      return null;
+    }
     // the fields after the pseudo ones are back to back in [bytes]: one
     // copy, and `host` from `:authority` when there is none
     int base = first < f.count ? o[4 * first] : f.length;
-    bool addHost = !hasHost && authority >= 0;
+    bool addHost = host < 0 && authority >= 0;
     int as = addHost ? o[4 * authority + 2] : 0;
     int ae = addHost ? o[4 * authority + 3] : 0;
     int count = f.count - first + (addHost ? 1 : 0);
@@ -592,9 +619,7 @@ final class H2Session {
       target,
       DoxHttpHeaders.packed(head, size, count, http10: false, persistent: true),
       '2.0',
-      // like HTTP/1.1: the path and query are scanned as bytes, so reading
-      // the path makes no second pass over the text
-      plain: plainScan(bytes, o[4 * path + 2], o[4 * path + 3]),
+      plain: plain,
     );
   }
 
@@ -623,7 +648,7 @@ final class H2Session {
     if (!_spend(1)) return;
     H2Stream? s = _streams[id];
     if (s != null) {
-      _close(s, HttpException('HTTP/2 stream error $code', uri: s.req?.uri));
+      _close(s, HttpException('HTTP/2 stream error $code', uri: uriOf(s.req)));
     }
     _rstOut(id, code);
   }
@@ -670,7 +695,7 @@ final class H2Session {
   void gone() {
     _dead = true;
     for (H2Stream s in List<H2Stream>.of(_streams.values)) {
-      _close(s, HttpException('connection closed', uri: s.req?.uri));
+      _close(s, HttpException('connection closed', uri: uriOf(s.req)));
     }
   }
 
@@ -683,6 +708,7 @@ final class H2Session {
     _ready.remove(s);
     s._ended(error);
     if (_goingAway && _streams.isEmpty) conn.closeAfterSend();
+    _giveConnWindow();
   }
 
   /// [s] is done both ways
@@ -691,6 +717,24 @@ final class H2Session {
     s._closed = true;
     _streams.remove(s.id);
     if (_goingAway && _streams.isEmpty) conn.closeAfterSend();
+    _giveConnWindow();
+  }
+
+  /// Gives the connection window back, unless the bodies of the open
+  /// streams that are not read yet (each under its stream window) are
+  /// over the connection window: then the client waits until handlers
+  /// read. Else 250 streams x 1 MiB could wait in memory per connection.
+  /// The sum runs once per 1 MiB of DATA, or while the window is held.
+  void _giveConnWindow() {
+    if (_recvUsed < _connWindow ~/ 16 || _dead) return;
+    int unread = 0;
+    for (H2Stream s in _streams.values) {
+      unread += _streamWindow - s._recvWindow;
+    }
+    if (unread > _connWindow) return;
+    _windowUpdate(0, _recvUsed);
+    _recvUsed = 0;
+    server.markDirty(conn);
   }
 
   /// Checks the body timeout of the streams, once a second.
@@ -1149,11 +1193,11 @@ final class H2Stream implements Exchange {
   void _refuseBody(int status) {
     DoxHttpRequest r = req!;
     if (_dispatched) {
-      session._close(this, HttpException('body over the limit', uri: r.uri));
+      session._close(this, HttpException('body over the limit', uri: uriOf(r)));
       session._rstOut(id, _cancel);
       return;
     }
-    session._close(this, HttpException('body over the limit', uri: r.uri));
+    session._close(this, HttpException('body over the limit', uri: uriOf(r)));
     session._answerNow(id, status);
     session._rstOut(id, _noError);
   }
@@ -1161,12 +1205,12 @@ final class H2Stream implements Exchange {
   void _timeout() {
     DoxHttpRequest r = req!;
     if (!_dispatched) {
-      session._close(this, HttpException('body timeout', uri: r.uri));
+      session._close(this, HttpException('body timeout', uri: uriOf(r)));
       session._answerNow(id, HttpStatus.requestTimeout);
       session._rstOut(id, _noError);
       return;
     }
-    session._close(this, HttpException('body timeout', uri: r.uri));
+    session._close(this, HttpException('body timeout', uri: uriOf(r)));
     session._rstOut(id, _cancel);
   }
 
@@ -1206,6 +1250,7 @@ final class H2Stream implements Exchange {
     _recvWindow += credit;
     session._windowUpdate(id, credit);
     server.markDirty(_conn);
+    session._giveConnWindow();
   }
 
   bool _owns(DoxHttpResponse res) => !_closed && identical(req, res.request);
@@ -1291,7 +1336,7 @@ final class H2Stream implements Exchange {
     if (!_owns(res)) return;
     if (!ok) {
       // the client must see that the body is not whole
-      session._close(this, HttpException('answer cut', uri: req?.uri));
+      session._close(this, HttpException('answer cut', uri: uriOf(req)));
       session._rstOut(id, _internalError);
       return;
     }
@@ -1330,7 +1375,7 @@ final class H2Stream implements Exchange {
         view.fillRange(got, n, 0);
         conn._outEnd += n;
         _fileDone(FileSystemException('The file could not be sent', _filePath));
-        session._close(this, HttpException('file cut', uri: req?.uri));
+        session._close(this, HttpException('file cut', uri: uriOf(req)));
         session._rstOut(id, _internalError);
         return;
       }
@@ -1367,7 +1412,7 @@ final class H2Stream implements Exchange {
       // 8.1), the handler sees the body cut
       session._close(
         this,
-        HttpException('answer sent before the body was read', uri: req?.uri),
+        HttpException('answer sent before the body was read', uri: uriOf(req)),
       );
       session._rstOut(id, _noError);
       return;

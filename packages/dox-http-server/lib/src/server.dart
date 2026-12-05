@@ -420,12 +420,36 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     void Function()? onDone,
     bool? cancelOnError,
   }) {
+    _zone = Zone.current;
     return _requests.stream.listen(
       onData,
       onError: onError,
       onDone: onDone,
       cancelOnError: cancelOnError,
     );
+  }
+
+  /// the zone of [listen]: where an error of the server itself goes
+  Zone? _zone;
+
+  /// An exception while one connection was served (a bug: no client input
+  /// should reach one). That connection closes; the others and the server
+  /// go on. The error goes to the zone of [listen] (a `runZonedGuarded`
+  /// of the app sees it), or to stderr when that is the root zone, where
+  /// an uncaught error would stop the isolate.
+  void connectionFailed(Connection conn, Object error, StackTrace stack) {
+    try {
+      conn.destroy();
+    } on Object {
+      // half destroyed: the sweep and close still drop it from the list
+      _conns.remove(conn.fd);
+    }
+    Zone? zone = _zone;
+    if (zone != null && !identical(zone, Zone.root)) {
+      zone.handleUncaughtError(error, stack);
+    } else {
+      stderr.writeln('dox_http_server: a connection failed: $error\n$stack');
+    }
   }
 
   /// For a connection: a request is ready for the handler.
@@ -643,7 +667,7 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     Queue<Connection> waiting = _handshakes;
     while (handshakeBudget > 0 && waiting.isNotEmpty) {
       Connection conn = waiting.removeFirst();
-      if (!conn.destroyed) conn.onEvents(c.epollIn);
+      if (!conn.destroyed) _serve(conn, c.epollIn, park: false);
       if (_closed) return;
     }
     Queue<Connection> ready = _ready;
@@ -694,9 +718,10 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
 
   /// Hands the events to [conn], or parks it when it is a handshake and
   /// this tick has no budget left.
-  void _serve(Connection conn, int events) {
+  void _serve(Connection conn, int events, {bool park = true}) {
     // an error or hangup comes also with no interest: never park it twice
-    if (handshakeBudget <= 0 &&
+    if (park &&
+        handshakeBudget <= 0 &&
         conn.greeting &&
         events & (c.epollErr | c.epollHup) == 0) {
       _parked++;
@@ -704,7 +729,13 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       _handshakes.add(conn);
       return;
     }
-    conn.onEvents(events);
+    // a throw while serving one connection closes it, not the server
+    // (a try costs nothing while nothing throws)
+    try {
+      conn.onEvents(events);
+    } on Object catch (e, s) {
+      connectionFailed(conn, e, s);
+    }
   }
 
   final Uint8List _peer = Uint8List(128);
@@ -809,7 +840,11 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     _date = null;
     int t = now = _clock.elapsedMilliseconds;
     for (Connection conn in List<Connection>.of(_conns.values)) {
-      conn.sweep(t);
+      try {
+        conn.sweep(t);
+      } on Object catch (e, s) {
+        connectionFailed(conn, e, s);
+      }
     }
   }
 
@@ -860,7 +895,11 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     _spare = list;
     for (Connection conn in list) {
       conn.queued = false;
-      conn.flush();
+      try {
+        conn.flush();
+      } on Object catch (e, s) {
+        connectionFailed(conn, e, s);
+      }
     }
     list.clear();
   }

@@ -7,10 +7,21 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
+import 'package:dox_http_server/src/connection.dart' show Connection;
 import 'package:test/test.dart';
+
+/// true when asserts run (dart test runs with them)
+final bool _asserts = _assertsOn();
+
+bool _assertsOn() {
+  bool on = false;
+  assert(on = true);
+  return on;
+}
 
 late DoxHttpServer server;
 
@@ -32,7 +43,8 @@ Future<void> _echo(HttpRequest req) async {
 }
 
 /// Sends [data] on a raw socket, returns all it reads until the server
-/// closes (or [wait] passes).
+/// closes. A server that does not close within [wait] fails the test (a
+/// hang must not pass a check that something is missing).
 Future<String> raw(
   Object data, {
   Duration wait = const Duration(seconds: 5),
@@ -48,7 +60,7 @@ Future<String> raw(
       if (!done.isCompleted) done.complete();
     },
   );
-  await done.future.timeout(wait, onTimeout: () {});
+  await done.future.timeout(wait);
   s.destroy();
   return latin1.decode(out.takeBytes());
 }
@@ -56,8 +68,17 @@ Future<String> raw(
 String status(String answer) =>
     answer.length < 12 ? '' : answer.substring(9, 12);
 
-/// open file descriptors of this process
-int openFds() => Directory('/dev/fd').listSync().length;
+/// open file descriptors of this process (a listing can fail while an fd
+/// closes under it: try again)
+int openFds() {
+  for (int i = 0; ; i++) {
+    try {
+      return Directory('/dev/fd').listSync(followLinks: false).length;
+    } on FileSystemException {
+      if (i == 5) rethrow;
+    }
+  }
+}
 
 void main() {
   setUp(() async {
@@ -202,7 +223,12 @@ void main() {
         req.response.write('${req.requestedUri}');
         await req.response.close();
       };
+      // RFC 9112 3.2 asks for 400. It stays accepted on purpose, like
+      // dart:io and dox_http_native: old clients and health checks send
+      // HTTP/1.1 with no Host, and an app that moves from either server
+      // must not start to fail them. A bad or second Host is still 400.
       String out = await raw('GET /p HTTP/1.1\r\nConnection: close\r\n\r\n');
+      expect(status(out), '200');
       // the server address and port, like dart:io
       expect(out, endsWith('http://127.0.0.1:${server.port}/p'));
     });
@@ -233,6 +259,10 @@ void main() {
       'a lone CR in a trailer': '3\r\nabc\r\n0\r\nX: a\rb\r\n\r\n',
       'a lone LF ends the last chunk': '3\r\nabc\r\n0\n\r\n',
       'a long extension, whole': '3;${'a' * 2000}\r\nabc\r\n0\r\n\r\n',
+      'white space after the size, no extension': '3 \r\nabc\r\n0\r\n\r\n',
+      'a trailer with no colon': '3\r\nabc\r\n0\r\nGARBAGE\r\n\r\n',
+      'a folded trailer': '3\r\nabc\r\n0\r\nX: a\r\n y: b\r\n\r\n',
+      'a trailer name that is no token': '3\r\nabc\r\n0\r\nX Y: b\r\n\r\n',
     };
     for (MapEntry<String, String> c in bad.entries) {
       test('400: ${c.key}', () async {
@@ -248,6 +278,12 @@ void main() {
         chunked('3;a=b\r\nabc\r\n2 ;x="y"\t\r\nde\r\n0\r\nX-T: 1\r\n\r\n'),
       );
       expect(out, endsWith('POST / abcde'));
+    });
+
+    test('a chunk size over maxBodySize gets 413 before its bytes', () async {
+      String out = await raw(chunked('${(2 << 20).toRadixString(16)}\r\nab'));
+      expect(status(out), '413', reason: out);
+      expect(seen, 0);
     });
 
     test('trailers over the head limit get 431', () async {
@@ -287,6 +323,352 @@ void main() {
     });
   });
 
+  group('request targets and Host (no throw outside the handler)', () {
+    // A target that Uri.parse can not read used to throw in the server
+    // itself (an HttpException with the uri, made when the body failed or
+    // the client left): the process stopped. Now such a target is a 400.
+    for (String target in <String>[
+      '//[',
+      'http://[',
+      'http://x:abc/',
+      '//x:99999999999999999999/',
+      '//[x]',
+    ]) {
+      test(
+        'POST $target, a body that the client leaves: the server lives',
+        () async {
+          Socket s = await Socket.connect(
+            InternetAddress.loopbackIPv4,
+            server.port,
+          );
+          s.write(
+            'POST $target HTTP/1.1\r\nHost: x\r\nContent-Length: 100000\r\n'
+            '\r\nabc',
+          );
+          await s.flush();
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          s.destroy();
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          String out = await raw(
+            'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+          );
+          expect(status(out), '200');
+        },
+      );
+    }
+
+    test('every target and Host the parser takes reads with no throw', () async {
+      // seeded: the same cases each run
+      Random random = Random(7);
+      const List<String> starts = <String>[
+        '/',
+        '//',
+        '/a/',
+        'http://',
+        'https://',
+        'http://a',
+        '*',
+        '',
+        'x:',
+        'http://a:',
+        '/?',
+        '/#',
+        '%',
+        '[',
+        'http://[::1]',
+      ];
+      const String bytes = '/[]:%?#@\\a1.*!\$&\'()+,;=~-_ 2Fzé';
+      const List<String> hosts = <String>[
+        'a',
+        'a:80',
+        'a:65535',
+        'a:65536',
+        '[::1]',
+        '[::1]:9000',
+        '::1',
+        '[::1',
+        'x:abc',
+        'x:99999999999999999999',
+        'evil.com/admin?',
+        'x\\y',
+        'a b',
+        'a:',
+        '1.2.3.4',
+        'é',
+        '[zz]',
+        '-',
+      ];
+      handler = (HttpRequest req) async {
+        String text;
+        try {
+          text =
+              '${req.uri}|${req.uri.port}|${req.requestedUri}|'
+              '${req.requestedUri.port}|${req.headers.host}|${req.headers.port}';
+        } on Object catch (e) {
+          text = 'THREW $e';
+        }
+        req.response.write(text);
+        await req.response.close();
+      };
+      int ok = 0;
+      for (int n = 0; n < 400; n++) {
+        StringBuffer t = StringBuffer(starts[random.nextInt(starts.length)]);
+        for (int k = random.nextInt(8); k > 0; k--) {
+          t.write(bytes[random.nextInt(bytes.length)]);
+        }
+        String method = random.nextInt(6) == 0 ? 'OPTIONS' : 'GET';
+        String host = hosts[random.nextInt(hosts.length)];
+        String head = random.nextInt(8) == 0 ? '' : 'Host: $host\r\n';
+        String out = await raw(
+          '$method $t HTTP/1.1\r\n${head}Connection: close\r\n\r\n',
+        );
+        expect(status(out), anyOf('200', '400', '505'), reason: '$t $host');
+        expect(out, isNot(contains('THREW')), reason: '$t $host');
+        if (status(out) == '200') ok++;
+      }
+      // many are valid: the check is not a 400 for all
+      expect(ok, greaterThan(50));
+    });
+
+    Map<String, String> badHost = <String, String>{
+      'an IPv6 address with no brackets': '::1',
+      'an open bracket': '[::1',
+      'a port that is no number': 'x:abc',
+      'a port of 20 digits': 'x:99999999999999999999',
+      'a port over 65535': 'x:65536',
+      'a path in the host': 'evil.com/admin?',
+      'a backslash': 'x\\y',
+      'a space': 'a b',
+      'an empty host': '',
+      'a host that is not ASCII': 'é',
+      'bad IPv6': '[zz]',
+    };
+    for (MapEntry<String, String> c in badHost.entries) {
+      test('Host 400: ${c.key}', () async {
+        String out = await raw(
+          'GET /p HTTP/1.1\r\nHost: ${c.value}\r\nConnection: close\r\n\r\n',
+        );
+        expect(status(out), '400', reason: out);
+        expect(seen, 0);
+      });
+    }
+
+    test('good Hosts: names, IPv4, IPv6, ports', () async {
+      handler = (HttpRequest req) async {
+        req.response.write('${req.requestedUri}');
+        await req.response.close();
+      };
+      for (String host in <String>[
+        'a',
+        'a.b-c_d~e:8080',
+        '1.2.3.4:65535',
+        '[::1]',
+        '[2001:db8::1]:9000',
+        'a:',
+      ]) {
+        String out = await raw(
+          'GET /p HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n',
+        );
+        expect(status(out), '200', reason: host);
+        expect(out, endsWith('/p'), reason: host);
+      }
+    });
+
+    test('an absolute target needs the authority of Host', () async {
+      handler = (HttpRequest req) async {
+        req.response.write('${req.requestedUri}');
+        await req.response.close();
+      };
+      String ok = await raw(
+        'GET http://A:81/x HTTP/1.1\r\nHost: a:81\r\nConnection: close\r\n\r\n',
+      );
+      expect(status(ok), '200');
+      expect(ok, endsWith('http://a:81/x'));
+      for (String r in <String>[
+        'GET http://other/x HTTP/1.1\r\nHost: a\r\n',
+        'GET http://a:81/x HTTP/1.1\r\nHost: a\r\n',
+        'GET ftp://a/x HTTP/1.1\r\nHost: a\r\n',
+        'GET http://u@a/x HTTP/1.1\r\nHost: a\r\n',
+      ]) {
+        expect(status(await raw('${r}Connection: close\r\n\r\n')), '400');
+      }
+    });
+
+    test('* only for OPTIONS, no CONNECT host:port', () async {
+      String options = await raw(
+        'OPTIONS * HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+      );
+      expect(status(options), '200');
+      for (String r in <String>[
+        'GET * HTTP/1.1\r\nHost: a\r\n',
+        'CONNECT a:443 HTTP/1.1\r\nHost: a:443\r\n',
+        'GET abc HTTP/1.1\r\nHost: a\r\n',
+      ]) {
+        expect(status(await raw('${r}Connection: close\r\n\r\n')), '400');
+      }
+    });
+  });
+
+  group('a bug while one connection is served stops only that one', () {
+    test(
+      'a throw in the serving closes that connection, the server goes on',
+      () async {
+        List<Object> errors = <Object>[];
+        Completer<DoxHttpServer> bound = Completer<DoxHttpServer>();
+        unawaited(
+          runZonedGuarded(() async {
+            DoxHttpServer own = await DoxHttpServer.bind(
+              0,
+              address: InternetAddress.loopbackIPv4,
+            );
+            own.listen((HttpRequest req) {
+              req.response.write('ok');
+              req.response.close();
+            });
+            bound.complete(own);
+          }, (Object e, StackTrace _) => errors.add(e)),
+        );
+        DoxHttpServer own = await bound.future;
+        addTearDown(() => own.close(force: true));
+        Socket bad = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          own.port,
+        );
+        unawaited(bad.done.then<void>((Object? _) {}, onError: (Object _) {}));
+        int badPort = bad.port;
+        Connection.testHook = (Connection conn) {
+          if (conn.remotePort == badPort) throw StateError('a bug');
+        };
+        addTearDown(() => Connection.testHook = null);
+        bad.write('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
+        // closed at once (a reset is fine: the connection had a bug)
+        await bad
+            .drain<void>()
+            .catchError((Object _) {})
+            .timeout(const Duration(seconds: 5));
+        bad.destroy();
+        Socket good = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          own.port,
+        );
+        good.write('GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n');
+        String out = latin1.decode(
+          await good
+              .fold<List<int>>(
+                <int>[],
+                (List<int> a, List<int> b) => a..addAll(b),
+              )
+              .timeout(const Duration(seconds: 5)),
+        );
+        good.destroy();
+        expect(out, endsWith('ok'));
+        expect(errors, isNotEmpty);
+        expect(errors.first, isA<StateError>());
+        for (int i = 0; i < 50 && own.connectionsInfo().total > 0; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        expect(own.connectionsInfo().total, 0);
+      },
+      skip: _asserts ? false : 'the test hook runs in an assert',
+    );
+  });
+
+  group('WebSocket clients that do not read', () {
+    test('a ping flood with no reads is closed with 1008, memory stays '
+        'bounded', () async {
+      Completer<WebSocket> opened = Completer<WebSocket>();
+      handler = (HttpRequest req) async {
+        // 64 KiB messages: the backlog limit is max(4 x 64 KiB, 1 MiB)
+        WebSocket ws = await DoxWebSocket.upgrade(
+          req as DoxHttpRequest,
+          maxMessageSize: 64 * 1024,
+        );
+        ws.listen((Object? _) {});
+        opened.complete(ws);
+      };
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      unawaited(s.done.then<void>((Object? _) {}, onError: (Object _) {}));
+      StreamSubscription<Uint8List> sub = s.listen(
+        (Uint8List _) {},
+        onError: (Object _) {},
+      );
+      s.write(
+        'GET / HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\n'
+        'Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n'
+        'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+      );
+      WebSocket ws = await opened.future.timeout(const Duration(seconds: 5));
+      // stop reading: the pongs pile up in the socket, then in the server
+      sub.pause();
+      Uint8List ping = Uint8List(131)
+        ..[0] = 0x89
+        ..[1] = 0x80 | 125;
+      BytesBuilder many = BytesBuilder();
+      for (int i = 0; i < 8000; i++) {
+        many.add(ping);
+      }
+      Uint8List chunk = many.takeBytes();
+      bool closed = false;
+      unawaited(ws.done.then((Object? _) => closed = true));
+      // at most 200 MB of pings: the server must stop it long before
+      try {
+        for (int i = 0; i < 200 && !closed; i++) {
+          s.add(chunk);
+          await s.flush().timeout(const Duration(seconds: 10));
+        }
+      } on SocketException {
+        // the server dropped the client
+      }
+      await ws.done.timeout(const Duration(seconds: 10));
+      expect(ws.closeCode, WebSocketStatus.policyViolation);
+      s.destroy();
+    });
+  });
+
+  group('app values that would change the framing', () {
+    test('statusCode must be 200 to 999 (no 1xx, no 101)', () async {
+      List<Object?> errors = <Object?>[];
+      handler = (HttpRequest req) async {
+        for (int code in <int>[101, 100, 99, -1, 1000]) {
+          try {
+            req.response.statusCode = code;
+            errors.add(null);
+          } on ArgumentError catch (e) {
+            errors.add(e);
+          }
+        }
+        req.response.statusCode = 299;
+        await req.response.close();
+      };
+      String out = await raw(
+        'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+      );
+      expect(status(out), '299');
+      expect(errors, everyElement(isA<ArgumentError>()));
+    });
+
+    test('Connection tokens that name framing headers are not sent', () async {
+      handler = (HttpRequest req) async {
+        req.response.headers.add(
+          'connection',
+          'content-length, Transfer-Encoding, upgrade, x-a',
+        );
+        req.response.write('ok');
+        await req.response.close();
+      };
+      String out = await raw(
+        'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+      );
+      expect(status(out), '200');
+      expect(out, contains('connection: x-a\r\n'));
+      expect(out.toLowerCase(), isNot(contains('connection: content-length')));
+      expect(out.toLowerCase(), isNot(contains('upgrade')));
+    });
+  });
+
   group('response splitting', () {
     Future<Object?> errorOf(void Function(HttpResponse res) act) async {
       Completer<Object?> got = Completer<Object?>();
@@ -307,6 +689,7 @@ void main() {
       String out = await raw(
         'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       );
+      expect(status(out), '200');
       expect(out.toLowerCase(), isNot(contains('\r\ninjected')));
       return got.future;
     }
@@ -369,13 +752,14 @@ void main() {
         } on Object catch (e) {
           error = e;
           req.response.cookies.clear();
+          await req.response.close();
         }
       };
       String out = await raw(
         'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
-        wait: const Duration(seconds: 3),
       );
       expect(error, isNotNull);
+      expect(status(out), '200');
       expect(out.toLowerCase(), isNot(contains('\r\ninjected')));
     });
 

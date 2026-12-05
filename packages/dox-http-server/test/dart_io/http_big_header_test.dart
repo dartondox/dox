@@ -4,7 +4,6 @@
 // Ported from dart-lang/sdk tests/standalone/io/http_big_header_test.dart.
 // ignore_for_file: unawaited_futures
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:dox_http_server/dox_http_server.dart';
@@ -39,8 +38,9 @@ void main() {
     expect(statusOf(ok), 200);
   });
 
-  // The server limits the size of a request head (16 KB on the native server).
-  for (int size in <int>[64, 6400, 640000, 64000000]) {
+  // The server limits the size of a request head to 16 KiB: 431. (The SDK
+  // test also sends 64 MB; 640 KB shows the same and keeps the run light.)
+  for (int size in <int>[64, 6400, 640000]) {
     test('request head with $size bytes of headers', () async {
       DoxHttpServer server = await serve((HttpRequest request) async {
         await request.response.close();
@@ -49,15 +49,13 @@ void main() {
       StringBuffer head = StringBuffer('GET / HTTP/1.1\r\n');
       for (int s = 0; s < size; s += 1000) {
         head.write('dummy: $str\r\n');
-        if (head.length > 70 * 1000 * 1000) break;
       }
       head.write('\r\n');
       String text = await raw(server.port, head.toString());
       if (size < 8000) {
         expect(statusOf(text), 200);
       } else {
-        // 431 (head too large), or the connection closes
-        expect(statusOf(text), anyOf(431, 400, 0));
+        expect(statusOf(text), 431);
         // and the server is still alive
         String ok = await raw(
           server.port,
@@ -87,8 +85,7 @@ void main() {
     });
     String head = 'GET / HTTP/1.1\r\nX: ${'a' * (limit - 4)}\r\n b\r\n\r\n';
     String text = await raw(server.port, head);
-    expect(statusOf(text), anyOf(431, 400, 0));
-    expect(utf8.encode(text), isNotNull);
+    expect(statusOf(text), 431);
     String ok = await raw(
       server.port,
       'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
