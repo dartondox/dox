@@ -628,4 +628,25 @@ void main() {
       await w.close();
     }
   });
+
+  test(
+    'Windows: HTTP and HTTPS servers do not share a port',
+    () async {
+      int port = await freePort();
+      DoxHttpServer plain = await DoxHttpServer.bind(
+        port,
+        address: InternetAddress.loopbackIPv4,
+      );
+      await expectLater(
+        DoxHttpServer.bind(
+          port,
+          address: InternetAddress.loopbackIPv4,
+          tls: options(1),
+        ),
+        throwsA(isA<SocketException>()),
+      );
+      await plain.close(force: true);
+    },
+    skip: Platform.isWindows ? false : 'SO_REUSEPORT: each server has a socket',
+  );
 }

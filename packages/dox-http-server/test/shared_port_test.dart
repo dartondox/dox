@@ -165,6 +165,78 @@ void main() {
     },
     skip: Platform.isWindows ? false : 'SO_REUSEPORT has no shared queue',
   );
+
+  test(
+    'maxConnections: a full isolate that is idle passes a new client on',
+    () async {
+      int port = await freePort();
+      Worker a = await Worker.start(port, 'a', maxConnections: 1);
+      Worker b = await Worker.start(port, 'b', maxConnections: 1);
+      Socket first = await Socket.connect(InternetAddress.loopbackIPv4, port);
+      String one = await _keepAlive(first);
+      // all idle: the wake of the next client may go to the full one
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      for (int i = 0; i < 4; i++) {
+        Socket next = await Socket.connect(InternetAddress.loopbackIPv4, port);
+        expect(await _keepAlive(next), isNot(one));
+        next.destroy();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      first.destroy();
+      await a.close();
+      await b.close();
+    },
+    skip: Platform.isWindows ? false : 'SO_REUSEPORT has no shared queue',
+  );
+
+  test(
+    'a graceful close drains while another server takes the clients',
+    () async {
+      int port = await freePort();
+      DoxHttpServer a = await DoxHttpServer.bind(
+        port,
+        address: InternetAddress.loopbackIPv4,
+      );
+      a.listen(_answerBody);
+      // only a takes clients now: this one sends half of its body
+      Socket slow = await Socket.connect(InternetAddress.loopbackIPv4, port);
+      Future<String> answer = slow
+          .cast<List<int>>()
+          .transform(latin1.decoder)
+          .join()
+          .timeout(const Duration(seconds: 20));
+      slow.write(
+        'POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 10\r\n\r\n12345',
+      );
+      await slow.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      Worker b = await Worker.start(port, 'b');
+      Stopwatch clock = Stopwatch()..start();
+      Future<void> closed = a.close();
+      // new clients go to b; on Windows a's waker may take their wakes
+      for (int i = 0; i < 4; i++) {
+        expect(await get(port), 'b');
+      }
+      slow.write('67890');
+      await slow.flush();
+      String text = await answer;
+      expect(text, startsWith('HTTP/1.1 200'));
+      expect(text, endsWith('main:10'));
+      await closed.timeout(const Duration(seconds: 5));
+      expect(clock.elapsed, lessThan(const Duration(seconds: 5)));
+      slow.destroy();
+      await b.close();
+    },
+  );
+}
+
+Future<void> _answerBody(HttpRequest req) async {
+  int n = 0;
+  await for (List<int> part in req) {
+    n += part.length;
+  }
+  req.response.write('main:$n');
+  await req.response.close();
 }
 
 /// one keep-alive request on [s]: the body. The connection stays open.

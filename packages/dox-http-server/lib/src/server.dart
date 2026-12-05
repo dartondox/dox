@@ -70,7 +70,11 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
   /// Linux, macOS and Windows: other systems throw an [UnsupportedError].
   /// On macOS the isolates of one port do not share the clients (BSD
   /// `SO_REUSEPORT` gives them all to one socket): fine for development.
-  /// Windows has no `SO_REUSEPORT`, so only one server can bind a port.
+  /// Windows has no `SO_REUSEPORT`. The servers of one process on a port
+  /// use one listening socket, and each new client goes to one of them.
+  /// These servers must all use [tls], or all not use it. If not, the
+  /// bind gives a [SocketException]. The port stays bound until the last
+  /// of these servers closes.
   /// Windows on arm64 has no ready-built TLS library (see [DoxTlsOptions]).
   static Future<DoxHttpServer> bind(
     int port, {
@@ -138,7 +142,13 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
     ({int fd, int port}) open;
     try {
       if (c.isWindows && port != 0) {
-        listener = SharedListener.open(ip, port, backlog, _openSocket);
+        listener = SharedListener.open(
+          ip,
+          port,
+          backlog,
+          tls != null,
+          _openSocket,
+        );
         open = (fd: listener.fd, port: listener.port);
       } else {
         open = _openSocket(ip, port, backlog);
@@ -661,6 +671,9 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       _wake();
     } else {
       _listener?.giveBack();
+      // the helper waits for an arm now: without one, the connections of
+      // this server (a full one, or one that drains) get no wakes
+      _waker.arm();
     }
   }
 
@@ -766,7 +779,13 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
         // new clients wait in the listen queue of the kernel
         _accepting = false;
         _poller.set(_listenFd, 0);
-        if (_listener != null) _waker.accepting = false;
+        if (_listener != null) {
+          _waker.accepting = false;
+          // this tick may run on an accept wake: pass it on, else the
+          // other servers sleep while clients wait (FD_ACCEPT comes again
+          // only after an accept)
+          _listener.giveBack();
+        }
         return;
       }
       _peerLen[0] = 128;
@@ -957,6 +976,8 @@ class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
       } else {
         _waker.accepting = false;
         listener.release();
+        // a tick that took an accept wake finds no listener now
+        listener.giveBack();
       }
       _listenFd = -1;
       _accepting = false;

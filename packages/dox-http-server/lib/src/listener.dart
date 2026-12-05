@@ -37,8 +37,8 @@ final class SharedListener {
 
   final String _key;
 
-  /// socket 0, servers 8, port 16, the socket's event handle 24 (64-bit
-  /// each)
+  /// socket 0, servers 8, port 16, the socket's event handle 24, kind 32
+  /// (1 HTTP, 2 HTTPS) (64-bit each)
   Pointer<Int64> _view;
 
   /// the mapping's handle: open while this server runs, so the next bind
@@ -58,11 +58,14 @@ final class SharedListener {
   static String _lockName() => 'Local\\DOX_LISTEN_LOCK_$pid';
 
   /// The socket of [ip] (null: all interfaces) and [port] in this
-  /// process, made by [create] when no server has it.
+  /// process, made by [create] when no server has it. A server with [tls]
+  /// does not join one without it, nor the reverse: a bind error, like a
+  /// port that another process holds.
   static SharedListener open(
     InternetAddress? ip,
     int port,
     int backlog,
+    bool tls,
     ({int fd, int port}) Function(InternetAddress?, int, int) create,
   ) {
     // the session namespace: the pid keeps other processes out
@@ -73,7 +76,7 @@ final class SharedListener {
     ({Pointer<Int64> view, int handle})? shared;
     int event = 0;
     try {
-      shared = c.sharedMemory('${key}_map', 32);
+      shared = c.sharedMemory('${key}_map', 40);
       if (shared == null) {
         throw SocketException('dox_http_server: no shared memory for $key');
       }
@@ -81,6 +84,16 @@ final class SharedListener {
       event = c.namedEvent('${key}_accept');
       if (event == 0) {
         throw SocketException('dox_http_server: no accept event for $key');
+      }
+      int kind = tls ? 2 : 1;
+      if (view[1] != 0 && view[4] != kind) {
+        throw SocketException(
+          'dox_http_server: bind failed: the port has a server '
+          '${view[4] == 2 ? 'with' : 'without'} TLS in this process',
+          osError: const OSError('', 10048), // WSAEADDRINUSE
+          address: ip,
+          port: port,
+        );
       }
       if (view[1] == 0) {
         ({int fd, int port}) made = create(ip, port, backlog);
@@ -103,6 +116,7 @@ final class SharedListener {
         view[0] = made.fd;
         view[2] = made.port;
         view[3] = own;
+        view[4] = kind;
       }
       view[1] = view[1] + 1;
       return SharedListener._(
@@ -123,6 +137,8 @@ final class SharedListener {
   }
 
   /// This server stops taking clients: the last one closes the socket.
+  /// An isolate that ends with no close never counts down: the port stays
+  /// bound until the process ends.
   void release() {
     if (_view == nullptr) return;
     int mutex = c.lock(_lockName());
@@ -135,6 +151,7 @@ final class SharedListener {
         _view[0] = 0;
         _view[2] = 0;
         _view[3] = 0;
+        _view[4] = 0;
       }
     } finally {
       c.unlock(mutex);

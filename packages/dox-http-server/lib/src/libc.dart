@@ -340,13 +340,15 @@ final Uint8List _probe = Uint8List(16);
 /// between the call and the read (a safepoint, a symbol lookup, a thread
 /// local read: TlsGetValue sets the last error to 0) can change it. A
 /// misread error made the server close clients that had only not sent yet
-/// (WSAEWOULDBLOCK read as 0 or 127). So an error other than "would block"
-/// is believed only when the socket shows it: WSAPoll reports an error or
-/// a hangup. ponytail: a real error with no such sign (a full accept
-/// queue of files, WSAEMFILE) reads as "would block".
+/// (WSAEWOULDBLOCK read as 0 or 127). So a value that is no Winsock code
+/// is believed only when the socket shows an error: WSAPoll reports an
+/// error or a hangup. Else it is "would block".
 void _wsFailed(int fd) {
   int err = _wsaGetLastError();
-  if (err != eAgain && err != eIntr) {
+  // a Winsock code (10000 to 11999) is believed, also a real WSAEMFILE
+  // (the server pauses accepts): only a code no socket call gives (0, 127
+  // from a symbol lookup) is checked
+  if (err < 10000 || err > 11999) {
     ByteData p = ByteData.sublistView(_probe);
     p.setInt64(0, fd, Endian.host);
     p.setInt16(8, 0x100, Endian.host); // POLLRDNORM
@@ -356,7 +358,7 @@ void _wsFailed(int fd) {
     // POLLERR, POLLHUP, POLLNVAL
     if (n >= 0 && revents & (0x1 | 0x2 | 0x4) == 0) {
       err = eAgain;
-    } else if (err == 0) {
+    } else {
       err = 10054; // WSAECONNRESET: the real code is lost
     }
   }

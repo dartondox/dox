@@ -1,4 +1,5 @@
 import 'dart:ffi';
+import 'dart:io' show sleep;
 import 'dart:isolate';
 
 import 'package:dox_http_server/src/libc.dart' as c;
@@ -167,6 +168,11 @@ class Waker {
           // a new client: the auto-reset event woke only this helper
           armed = 0;
           args.port.send(true);
+          continue;
+        }
+        if (r == 0xffffffff) {
+          // WAIT_FAILED (a bad handle): no spin
+          sleep(const Duration(milliseconds: 50));
           continue;
         }
         if (r != 0) continue; // timeout, or a new arm while armed
