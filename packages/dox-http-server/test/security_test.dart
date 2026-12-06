@@ -1396,7 +1396,9 @@ void main() {
         try {
           await req.drain<void>();
         } on HttpException {
-          bodyFailed?.complete();
+          // a cut from the loop above may fail late, after the probe
+          Completer<void>? failed = bodyFailed;
+          if (failed != null && !failed.isCompleted) failed.complete();
           return;
         }
         req.response.write('ok');
