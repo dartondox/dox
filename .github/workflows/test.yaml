@@ -86,12 +86,15 @@ jobs:
   # - vars: env vars for `dart test`.
   # - services: containers to start (redis).
   # - tls: true to build the TLS library of dox_http_server first.
+  # - when: folders that trigger the entry, instead of `packages`.
+  # - setup: a script to run before `pub get`.
   # - group: the job that runs it (`unit`).
   # The server is native (dox_http_native). Its build hook downloads a
   # ready-built library. The dox-core suite also runs on plain dart:io
   # (DOX_TEST_SERVER=io, read in packages/dox-core/test/utils/backend.dart).
-  # dox_core does not depend on dox_http_server: dox-test runs its e2e
-  # tests on it.
+  # dox_core does not depend on dox_http_server. "core on dox_http_server"
+  # adds it for that job only (ci/use-dox-http-server.sh) and runs the
+  # suite on it (DOX_TEST_SERVER=dox), when dox_http_server changes.
   # The database packages (dox_orm, dox_migration, dox_cache_database) and
   # their database tests live in dartondox/dox-orm. dox_auth, dox_openapi, dox_validation,
   # dox_socketio, dox_storage and the dox CLI have their own repos too.
@@ -154,6 +157,9 @@ jobs:
           restore-keys: pub-${{ runner.os }}-
       # CI only: the sqlite3 hook uses the runner's SQLite, no download.
       - run: ci/system-sqlite.sh pubspec.yaml
+      - name: Setup
+        if: matrix.entry.setup
+        run: ${{ matrix.entry.setup }}
       - run: ci/pub-get-retry.sh
       - name: Wait for services
         if: matrix.entry.services

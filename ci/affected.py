@@ -19,7 +19,8 @@ Rules:
 - Any other file (root pubspec, ci/, .github/, bin/, ...) runs everything.
 - A package is affected when it changed, or when it depends on an
   affected package (dependencies and dev_dependencies, transitively).
-- A test entry runs when one of its packages is affected. An example runs
+- A test entry runs when one of its packages is affected, or, with a
+  `when` field, when one of the `when` packages is. An example runs
   when it changed, or when it uses an affected package.
 """
 import glob
@@ -90,7 +91,9 @@ while grew:
 
 with open('ci/test-matrix.json') as fh:
     entries = json.load(fh)
-tests = [e for e in entries if set(e['packages'].split()) & affected]
+tests = [
+    e for e in entries if set(e.get('when', e['packages']).split()) & affected
+]
 examples = [
     f for f, deps in example_deps.items() if f in changed_examples or deps & affected
 ]
