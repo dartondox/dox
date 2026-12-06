@@ -27,9 +27,14 @@ const int maxHead = 16 * 1024;
 const int maxHeaders = 100;
 
 /// A body up to this size is read before the handler runs, into one list
-/// of its exact size: the handler gets it as one part, with no copy. A
-/// bigger body streams.
+/// of its exact size: the handler gets it as one part. A bigger body
+/// streams.
 const int bufferBody = 1024 * 1024;
+
+/// What a body list holds before its bytes come: it grows only with the
+/// bytes that came, so a head with a big `Content-Length` and no body
+/// costs at most this much.
+const int _bodyReserve = 64 * 1024;
 
 /// Pipelined bytes kept while a request is in flight. Then the server
 /// stops reading the connection until the answer is done.
@@ -126,6 +131,9 @@ class Connection implements Exchange {
   /// a body of known length, read into one list of its size
   Uint8List? _fixed;
   int _fixedLen = 0;
+
+  /// the `Content-Length` of the body in [_fixed]: its final size
+  int _fixedWant = 0;
 
   // the body of the request being read
   bool _inBody = false;
@@ -860,8 +868,9 @@ class Connection implements Exchange {
       if (chunked) {
         _collected = BytesBuilder();
       } else {
-        _fixed = Uint8List(contentLength);
+        _fixed = Uint8List(min(contentLength, _bodyReserve));
         _fixedLen = 0;
+        _fixedWant = contentLength;
       }
     }
     return headEnd;
@@ -1194,8 +1203,16 @@ class Connection implements Exchange {
     }
     Uint8List? fixed = _fixed;
     if (fixed != null) {
-      // the length is known and fits (_bodyLeft stops at its end)
-      fixed.setRange(_fixedLen, _fixedLen + view.length, view);
+      // the length is known (_bodyLeft stops at its end): the list grows
+      // to it, so the last list is the exact size
+      int need = _fixedLen + view.length;
+      if (need > fixed.length) {
+        Uint8List grown = Uint8List(
+          min(max(fixed.length * 2, need), _fixedWant),
+        )..setRange(0, _fixedLen, fixed);
+        _fixed = fixed = grown;
+      }
+      fixed.setRange(_fixedLen, need, view);
       _fixedLen += view.length;
       return;
     }

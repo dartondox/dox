@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -426,6 +427,40 @@ void main() {
     expect(await utf8.decodeStream(res), 'data: 1\n\n');
     client.close();
   }, timeout: const Timeout(Duration(seconds: 5)));
+
+  test('a body up to 1 MiB comes whole, as one part of its size', () async {
+    handler = (HttpRequest req) async {
+      List<int> sizes = <int>[];
+      await for (List<int> part in req) {
+        sizes.add(part.length);
+      }
+      req.response.write('${(req as DoxHttpRequest).isStreamed} $sizes');
+      await req.response.close();
+    };
+    HttpClient client = HttpClient();
+    // 100 KB grows the first 64 KiB list once; 1000000 grows it 4 times
+    for (int size in <int>[100000, 1000000]) {
+      for (bool chunked in <bool>[false, true]) {
+        HttpClientRequest r = await client.post('127.0.0.1', server.port, '/');
+        if (chunked) {
+          r.headers.chunkedTransferEncoding = true;
+          for (int i = 0; i < size; i += 30000) {
+            r.add(Uint8List(min(30000, size - i)));
+          }
+        } else {
+          r.contentLength = size;
+          r.add(Uint8List(size));
+        }
+        HttpClientResponse res = await r.close();
+        expect(
+          await utf8.decodeStream(res),
+          'false [$size]',
+          reason: 'size $size chunked $chunked',
+        );
+      }
+    }
+    client.close();
+  });
 
   test('big request body streams to the handler', () async {
     int got = 0;
