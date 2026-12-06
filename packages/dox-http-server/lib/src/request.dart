@@ -23,12 +23,13 @@ Uri? uriOf(DoxHttpRequest? req) {
 /// [HttpRequest] of the epoll server.
 ///
 /// A body of up to 1 MiB (HTTP/2: 64 KiB) is read before the handler
-/// runs, so the stream gives it at once. A bigger body (or one with `Expect: 100-continue`)
-/// comes in parts while the handler runs ([isStreamed]). While the
-/// listener is paused (or there is none yet), at most 1 MiB waits: then
-/// the server stops reading the socket. When the body fails (over the
-/// size limit, the body timeout, the client goes away, or the answer
-/// ended before the body), the stream ends with an [HttpException].
+/// runs, so the stream gives it at once. A bigger body (or one with
+/// `Expect: 100-continue`) comes in parts while the handler runs
+/// ([isStreamed]). While the listener is paused (or there is none
+/// yet), at most 1 MiB waits: then the server stops reading the socket.
+/// When the body fails (over the size limit, the body timeout, the
+/// client goes away, or the answer ended before the body), the stream
+/// ends with an [HttpException].
 class DoxHttpRequest extends Stream<Uint8List> implements HttpRequest {
   DoxHttpRequest(
     this.connection,

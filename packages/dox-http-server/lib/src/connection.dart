@@ -17,6 +17,7 @@ import 'package:dox_http_server/src/response.dart';
 import 'package:dox_http_server/src/server.dart';
 import 'package:dox_http_server/src/tls.dart';
 import 'package:dox_http_server/src/websocket.dart';
+import 'package:ffi/ffi.dart' show malloc;
 
 part 'h2/session.dart';
 
@@ -31,10 +32,9 @@ const int maxHeaders = 100;
 /// streams.
 const int bufferBody = 1024 * 1024;
 
-/// What a body list holds before its bytes come: it grows only with the
-/// bytes that came, so a head with a big `Content-Length` and no body
-/// costs at most this much.
-const int _bodyReserve = 64 * 1024;
+/// A body list over this size comes from malloc (see `_bodyList` in
+/// [Connection]).
+const int _mallocBody = 64 * 1024;
 
 /// Pipelined bytes kept while a request is in flight. Then the server
 /// stops reading the connection until the answer is done.
@@ -131,9 +131,6 @@ class Connection implements Exchange {
   /// a body of known length, read into one list of its size
   Uint8List? _fixed;
   int _fixedLen = 0;
-
-  /// the `Content-Length` of the body in [_fixed]: its final size
-  int _fixedWant = 0;
 
   // the body of the request being read
   bool _inBody = false;
@@ -868,13 +865,23 @@ class Connection implements Exchange {
       if (chunked) {
         _collected = BytesBuilder();
       } else {
-        _fixed = Uint8List(min(contentLength, _bodyReserve));
+        _fixed = _bodyList(contentLength);
         _fixedLen = 0;
-        _fixedWant = contentLength;
       }
     }
     return headEnd;
   }
+
+  /// The list for a body of [n] bytes. Over 64 KiB it comes from malloc,
+  /// freed by a native finalizer that also tells the GC its size:
+  /// - the system gives the pages only as bytes are written, so a head
+  ///   with a big `Content-Length` and no body holds almost no memory;
+  /// - malloc gives a freed block again, while a big Dart list takes new,
+  ///   zeroed pages for each request.
+  /// The handler gets it only when every byte is written.
+  static Uint8List _bodyList(int n) => n <= _mallocBody
+      ? Uint8List(n)
+      : malloc<Uint8>(n).asTypedList(n, finalizer: malloc.nativeFree);
 
   /// the head bytes b[at, end) and the line offsets in one list
   static Uint8List _packHead(
@@ -1203,16 +1210,8 @@ class Connection implements Exchange {
     }
     Uint8List? fixed = _fixed;
     if (fixed != null) {
-      // the length is known (_bodyLeft stops at its end): the list grows
-      // to it, so the last list is the exact size
-      int need = _fixedLen + view.length;
-      if (need > fixed.length) {
-        Uint8List grown = Uint8List(
-          min(max(fixed.length * 2, need), _fixedWant),
-        )..setRange(0, _fixedLen, fixed);
-        _fixed = fixed = grown;
-      }
-      fixed.setRange(_fixedLen, need, view);
+      // the length is known and fits (_bodyLeft stops at its end)
+      fixed.setRange(_fixedLen, _fixedLen + view.length, view);
       _fixedLen += view.length;
       return;
     }

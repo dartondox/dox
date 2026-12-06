@@ -1416,7 +1416,8 @@ void main() {
             '${'a' * 70000}',
         'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nab',
         'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n'
-            '${(0x200000).toRadixString(16)}\r\n${'a' * 70000}',
+            // over 1 MiB of it: the handler runs, then the client leaves
+            '${(0x200000).toRadixString(16)}\r\n${'a' * 0x110000}',
         'GET / HTTP/1.1\r\nHost: a\r\n\r\n',
         'GET /slow HTTP/1.1\r\nHost: a\r\n\r\n',
       ];
