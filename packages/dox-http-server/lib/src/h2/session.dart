@@ -114,7 +114,7 @@ final class H2Session {
   int _goAwayId = _maxWindow;
 
   /// ids of streams that closed with a reset, newest last
-  final List<int> _reset = <int>[];
+  final LinkedHashSet<int> _reset = LinkedHashSet<int>();
 
   bool _gotSettings = false;
   bool _goingAway = false;
@@ -210,7 +210,9 @@ final class H2Session {
         return _ping(flags, id, b, p, e);
       case _fGoAway:
         if (id != 0) return _fail(_protocolError);
-        // the client leaves: open streams still get their answers
+        // the client leaves: open streams still get their answers, later
+        // ones are ignored (their frames dropped, see [_goAwayId])
+        if (!_goingAway) _goAwayId = _lastId;
         _goingAway = true;
         if (_streams.isEmpty) conn.closeAfterSend();
         return;
@@ -370,7 +372,10 @@ final class H2Session {
       if (id > _lastId) return _fail(_protocolError);
       // a stream we reset, or one we ignored after our GOAWAY (its client
       // sent it before it saw the GOAWAY): dropped
-      if (id > _goAwayId || _reset.contains(id)) return _giveConnWindow();
+      if (id > _goAwayId || _reset.contains(id)) {
+        if (size == 0) _noWork(); // an empty one is no work: a flood
+        return _giveConnWindow();
+      }
       return _fail(_streamClosed);
     }
     if (s._remoteDone) return _streamError(id, _streamClosed);
@@ -760,7 +765,7 @@ final class H2Session {
 
   void _remember(int id) {
     if (_reset.length >= max(_resets, server.maxConcurrentStreams)) {
-      _reset.removeAt(0);
+      _reset.remove(_reset.first);
     }
     _reset.add(id);
   }
