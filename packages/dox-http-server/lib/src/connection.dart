@@ -2191,6 +2191,14 @@ class Connection implements Exchange {
     // flush microtask go out with no epoll_ctl at all
     int want = (_wantRead() ? c.epollIn : 0) | (_blocked ? c.epollOut : 0);
     if (want == _interest) return;
+    // the read stops or starts in a body: count the time up to here with
+    // the old state, so a resume just before the sweep does not count the
+    // pause. `now` can be a second old after a pause, so read the clock.
+    if (_inBody && (want ^ _interest) & c.epollIn != 0) {
+      int t = server.clockMs;
+      if (_interest & c.epollIn != 0 && !_waitsContinue) _rateMs += t - _rateAt;
+      _rateAt = t;
+    }
     _interest = want;
     server.modify(fd, want);
   }
