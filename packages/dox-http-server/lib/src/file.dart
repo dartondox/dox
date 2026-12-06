@@ -77,10 +77,11 @@ final class DoxFile {
 
   /// Like [open], but a file of at most [maxCached] bytes is kept in
   /// memory, and a later call gives it from there: one `stat` checks that
-  /// it is still the same file (size, inode, change and modify time), and
-  /// there is no open, read or close. A file is kept only when it did not
-  /// change in the last 2 seconds, so a file that is being written is not
-  /// kept half done. At most 16 MB per isolate. Not on Windows.
+  /// it is still the same file (device, size, inode, change and modify
+  /// time), and there is no open, read or close. A file is kept only when
+  /// it did not change in the last 2 seconds, so a file that is being
+  /// written is not kept half done. At most 16 MB per isolate; a full
+  /// cache is cleared. Not on Windows.
   static DoxFile? openCached(List<String> paths) {
     if (c.isWindows) return open(paths);
     for (String path in paths) {
