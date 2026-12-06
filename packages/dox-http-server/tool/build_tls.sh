@@ -26,6 +26,15 @@ out=$(cd "${1:-build/tls}" && pwd)
 src=$(mktemp -d)
 trap 'rm -rf "$src"' EXIT
 
+# quiet <command...>: hides the output, but shows it if the command fails
+quiet() {
+  if ! "$@" >"$src/log" 2>&1; then
+    cat "$src/log" >&2
+    echo "error: failed: $*" >&2
+    exit 1
+  fi
+}
+
 # clone <repo> <tag> <commit> <dir>
 clone() {
   git clone --quiet --depth 1 --branch "$2" "$1" "$4"
@@ -51,16 +60,16 @@ fi
 clone https://boringssl.googlesource.com/boringssl "$TAG" "$SHA" "$src/ssl"
 # BORINGSSL_SHARED_LIBRARY: the public API is exported from the .so (a
 # static build hides it)
-cmake -S "$src/ssl" -B "$src/ssl/build" "${cmake_args[@]}" \
+quiet cmake -S "$src/ssl" -B "$src/ssl/build" "${cmake_args[@]}" \
   -DCMAKE_C_FLAGS=-DBORINGSSL_SHARED_LIBRARY \
-  -DCMAKE_CXX_FLAGS=-DBORINGSSL_SHARED_LIBRARY >/dev/null
-ninja -C "$src/ssl/build" ssl crypto >/dev/null
+  -DCMAKE_CXX_FLAGS=-DBORINGSSL_SHARED_LIBRARY
+quiet ninja -C "$src/ssl/build" ssl crypto
 
 clone https://github.com/ebiggers/libdeflate "$DEFLATE_TAG" "$DEFLATE_SHA" \
   "$src/deflate"
-cmake -S "$src/deflate" -B "$src/deflate/build" "${cmake_args[@]}" \
-  -DLIBDEFLATE_BUILD_SHARED_LIB=OFF -DLIBDEFLATE_BUILD_GZIP=OFF >/dev/null
-ninja -C "$src/deflate/build" >/dev/null
+quiet cmake -S "$src/deflate" -B "$src/deflate/build" "${cmake_args[@]}" \
+  -DLIBDEFLATE_BUILD_SHARED_LIB=OFF -DLIBDEFLATE_BUILD_GZIP=OFF
+quiet ninja -C "$src/deflate/build"
 
 libs=("$src/ssl/build/libssl.a" "$src/ssl/build/libcrypto.a"
   "$src/deflate/build/libdeflate.a")
