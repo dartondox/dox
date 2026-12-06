@@ -17,7 +17,6 @@ import 'package:dox_http_server/src/response.dart';
 import 'package:dox_http_server/src/server.dart';
 import 'package:dox_http_server/src/tls.dart';
 import 'package:dox_http_server/src/websocket.dart';
-import 'package:ffi/ffi.dart' show malloc;
 
 part 'h2/session.dart';
 
@@ -32,9 +31,11 @@ const int maxHeaders = 100;
 /// streams.
 const int bufferBody = 1024 * 1024;
 
-/// A body list over this size comes from malloc (see `_bodyList` in
-/// [Connection]).
-const int _mallocBody = 64 * 1024;
+/// A `Content-Length` body up to this size gets its list at the head. A
+/// bigger one gets it when a quarter of the body came (the bytes before
+/// wait in small lists): a head with a big `Content-Length` and no body
+/// takes no memory, and a client must send a quarter of a list to get it.
+const int _bodyAtHead = 64 * 1024;
 
 /// Pipelined bytes kept while a request is in flight. Then the server
 /// stops reading the connection until the answer is done.
@@ -131,6 +132,10 @@ class Connection implements Exchange {
   /// a body of known length, read into one list of its size
   Uint8List? _fixed;
   int _fixedLen = 0;
+
+  /// the `Content-Length` of a body that waits in [_collected] until a
+  /// quarter of it came (see [_bodyAtHead]); 0 for a chunked body
+  int _fixedWant = 0;
 
   // the body of the request being read
   bool _inBody = false;
@@ -862,26 +867,19 @@ class Connection implements Exchange {
       _dispatch(req);
     } else {
       _collecting = req;
+      _fixedLen = 0;
+      _fixedWant = 0;
       if (chunked) {
         _collected = BytesBuilder();
+      } else if (contentLength <= _bodyAtHead) {
+        _fixed = Uint8List(contentLength);
       } else {
-        _fixed = _bodyList(contentLength);
-        _fixedLen = 0;
+        _collected = BytesBuilder();
+        _fixedWant = contentLength;
       }
     }
     return headEnd;
   }
-
-  /// The list for a body of [n] bytes. Over 64 KiB it comes from malloc,
-  /// freed by a native finalizer that also tells the GC its size:
-  /// - the system gives the pages only as bytes are written, so a head
-  ///   with a big `Content-Length` and no body holds almost no memory;
-  /// - malloc gives a freed block again, while a big Dart list takes new,
-  ///   zeroed pages for each request.
-  /// The handler gets it only when every byte is written.
-  static Uint8List _bodyList(int n) => n <= _mallocBody
-      ? Uint8List(n)
-      : malloc<Uint8>(n).asTypedList(n, finalizer: malloc.nativeFree);
 
   /// the head bytes b[at, end) and the line offsets in one list
   static Uint8List _packHead(
@@ -1218,6 +1216,19 @@ class Connection implements Exchange {
     BytesBuilder? collected = _collected;
     if (collected != null) {
       collected.add(view);
+      int want = _fixedWant;
+      if (want > 0) {
+        // a quarter came: the list of the whole body, then the rest goes
+        // straight in (the last part of the body makes it at the latest)
+        if (collected.length * 4 >= want) {
+          int n = collected.length;
+          _fixed = Uint8List(want)..setRange(0, n, collected.takeBytes());
+          _fixedLen = n;
+          _collected = null;
+          _fixedWant = 0;
+        }
+        return;
+      }
       if (collected.length > bufferBody) {
         // too big to wait for: the handler runs, the body streams
         DoxHttpRequest req = _collecting!;
