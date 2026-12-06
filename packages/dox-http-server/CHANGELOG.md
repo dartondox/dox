@@ -1,3 +1,8 @@
+## 0.0.1-alpha.2
+
+- Fixed: on Windows, a server with TLS gave "no TLS library" also when `dox_tls.dll` was there. Thus TLS did not work on Windows in 0.0.1-alpha.1.
+- Fixed: when the download of the TLS library fails (no network, or GitHub does not answer), the next build tries the download again. Before, the build kept the result with no library until the package changed.
+
 ## 0.0.1-alpha.1
 
 - First alpha. An HTTP server in pure Dart, with the `dart:io` `HttpServer` API.

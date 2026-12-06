@@ -5,7 +5,7 @@ name: Windows server
 on:
   push:
     branches:
-      - 'proto/dox-http-server-*'
+      - '**'
     paths:
       - 'packages/dox-http-server/**'
       - '.github/workflows/windows-server.yaml'

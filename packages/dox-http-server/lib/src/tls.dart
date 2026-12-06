@@ -97,13 +97,18 @@ abstract final class Tls {
     try {
       // with no asset the SSL names resolve to the BoringSSL of the Dart
       // VM (other structs: a crash). Same address as the process's: no asset.
+      // Not on Windows: there DynamicLibrary.process() searches every loaded
+      // module, also dox_tls.dll, so the address is always the same. The VM
+      // exports no SSL names there, so with no asset the lookup throws.
       Pointer<Void> ours =
           Native.addressOf<NativeFunction<SslPtr Function(SslPtr)>>(_ctxNew)
               .cast<Void>();
-      DynamicLibrary vm = DynamicLibrary.process();
-      if (vm.providesSymbol('SSL_CTX_new') &&
-          vm.lookup<Void>('SSL_CTX_new') == ours) {
-        throw ArgumentError('no libdox_tls');
+      if (!c.isWindows) {
+        DynamicLibrary vm = DynamicLibrary.process();
+        if (vm.providesSymbol('SSL_CTX_new') &&
+            vm.lookup<Void>('SSL_CTX_new') == ours) {
+          throw ArgumentError('no libdox_tls');
+        }
       }
       _clearError();
       _loaded = true;

@@ -40,7 +40,6 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       unit: ${{ steps.diff.outputs.unit }}
-      unit_services: ${{ steps.diff.outputs.unit_services }}
       examples: ${{ steps.diff.outputs.examples }}
       examples_json: ${{ steps.diff.outputs.examples_json }}
     steps:
@@ -82,12 +81,12 @@ jobs:
         run: dart format --output=none --set-exit-if-changed .
 
   # The test entries are in ci/test-matrix.json. Each entry has:
+  # - name: the name of its job, `unit (<name>)`.
   # - packages: folders under packages/ to run `dart test` in.
   # - vars: env vars for `dart test`.
   # - services: containers to start (redis).
+  # - tls: true to build the TLS library of dox_http_server first.
   # - group: the job that runs it (`unit`).
-  # - locks: what the entry can not share with another entry at the same
-  #   time. See ci/run-group.py.
   # The server is native (dox_http_native). Its build hook downloads a
   # ready-built library. The dox-core suite also runs on dox_http_server
   # and on plain dart:io (DOX_TEST_SERVER=dox or io, read in
@@ -96,16 +95,18 @@ jobs:
   # their database tests live in dartondox/dox-orm. dox_auth, dox_openapi, dox_validation,
   # dox_socketio, dox_storage and the dox CLI have their own repos too.
   #
-  # One job, not one job per entry: each job waits in the queue and pays
-  # about 30s of setup. ci/run-group.py runs the entries in parallel, each
-  # in its own copy of the repo, so they share no files.
-  # The job is skipped when no entry is picked.
-
-  # Redis is started when an entry needs it.
+  # One job per entry (matrix), on its own runner, so the 3 dox-core runs
+  # go at the same time. A failed entry does not cancel the others.
+  # The matrix is empty (job skipped) when no entry is picked.
   unit:
     needs: changes
     if: needs.changes.outputs.unit != '[]'
+    name: unit (${{ matrix.entry.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        entry: ${{ fromJSON(needs.changes.outputs.unit) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # dox_openapi, dox_validation, ioredis and dox_http_native from the
@@ -122,9 +123,26 @@ jobs:
             ../dox-http-native/packages/dox-http-native/native -> target
       # Builds the native library of the clone, for this machine only.
       - run: ci/use-siblings.sh build
+      # An entry with "tls": libdox_tls of dox_http_server, built here and
+      # kept in a cache keyed on the build script (it pins the BoringSSL and
+      # libdeflate commits). The hook takes build/tls/ first. Not the
+      # library of the GitHub release: a new version has no release yet.
+      - id: tls
+        if: matrix.entry.tls
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/dox-http-server/build/tls
+          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-http-server/tool/build_tls.sh') }}
+      - name: Build the TLS library
+        if: matrix.entry.tls && steps.tls.outputs.cache-hit != 'true'
+        working-directory: packages/dox-http-server
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build
+          tool/build_tls.sh build/tls
       - name: Start services
-        if: needs.changes.outputs.unit_services != ''
-        run: ci/start-services.sh ${{ needs.changes.outputs.unit_services }}
+        if: matrix.entry.services
+        run: ci/start-services.sh ${{ matrix.entry.services }}
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: stable
@@ -137,12 +155,13 @@ jobs:
       - run: ci/system-sqlite.sh pubspec.yaml
       - run: ci/pub-get-retry.sh
       - name: Wait for services
-        if: needs.changes.outputs.unit_services != ''
-        run: ci/wait-services.sh ${{ needs.changes.outputs.unit_services }}
+        if: matrix.entry.services
+        run: ci/wait-services.sh ${{ matrix.entry.services }}
       - name: Run tests
         env:
-          ENTRIES: ${{ needs.changes.outputs.unit }}
-        run: ci/run-group.py
+          TEST_PACKAGES: ${{ matrix.entry.packages }}
+          TEST_VARS: ${{ matrix.entry.vars }}
+        run: ci/run-tests.sh
 
   # The apps in examples/ hold the code of docs/tutorial and docs/guides.
   # They use the local packages (pubspec_overrides.yaml) and SQLite, so
