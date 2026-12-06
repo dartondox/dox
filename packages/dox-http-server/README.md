@@ -50,6 +50,30 @@ Future<void> main() async {
 
 HTTP/2 is off by default. Set `server.http2 = true` to accept h2c (prior knowledge) and, with TLS, ALPN `h2`.
 
+## Use it with shelf
+
+Bind the server, then give it to `shelf_io.serveRequests`. Your shelf handlers and middleware do not change.
+
+```dart
+import 'package:dox_http_server/dox_http_server.dart';
+import 'package:shelf/shelf.dart';
+import 'package:shelf/shelf_io.dart' as shelf_io;
+
+Future<void> main() async {
+  DoxHttpServer server = await DoxHttpServer.bind(3000);
+  Handler handler = const Pipeline()
+      .addMiddleware(logRequests())
+      .addHandler(hello);
+  shelf_io.serveRequests(server, handler);
+}
+
+Response hello(Request request) {
+  return Response.ok('Hello');
+}
+```
+
+More examples are in the [example](example) folder.
+
 ## The TLS library
 
 TLS and gzip use a small native library (`libdox_tls`, with BoringSSL and libdeflate). A build hook (`hook/build.dart`) gets the library. It tries these sources in this order:
