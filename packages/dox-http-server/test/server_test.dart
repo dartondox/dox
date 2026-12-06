@@ -9,6 +9,20 @@ import 'package:test/test.dart';
 
 late DoxHttpServer server;
 
+/// A server with a bigger body limit: a body streams only over 1 MiB
+/// (`bufferBody`), and the shared server allows 1 MiB.
+Future<void> _bigLimit(int maxBodySize) async {
+  await server.close(force: true);
+  server = await DoxHttpServer.bind(
+    0,
+    address: InternetAddress.loopbackIPv4,
+    maxBodySize: maxBodySize,
+    idleTimeout: const Duration(seconds: 2),
+    bodyTimeout: const Duration(seconds: 2),
+  );
+  server.listen((HttpRequest req) => handler(req));
+}
+
 /// the handler of the current test
 late Future<void> Function(HttpRequest req) handler;
 
@@ -207,11 +221,13 @@ void main() {
       req.response.statusCode = 413;
       await req.response.close();
     };
+    // streams over 1 MiB, fails over 2 MiB
+    await _bigLimit(2 << 20);
     Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
     s.write('POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n');
     Uint8List part = Uint8List(100000);
     Future<void> done = s.drain<void>();
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 30; i++) {
       s.write('${part.length.toRadixString(16)}\r\n');
       s.add(part);
       s.write('\r\n');
@@ -422,12 +438,13 @@ void main() {
       req.response.write('$got');
       await req.response.close();
     };
+    await _bigLimit(4 << 20);
     HttpClient client = HttpClient();
     HttpClientRequest r = await client.post('127.0.0.1', server.port, '/');
-    r.contentLength = 900000;
-    r.add(Uint8List(900000));
+    r.contentLength = 2000000;
+    r.add(Uint8List(2000000));
     HttpClientResponse res = await r.close();
-    expect(await utf8.decodeStream(res), '900000');
+    expect(await utf8.decodeStream(res), '2000000');
     client.close();
   });
 

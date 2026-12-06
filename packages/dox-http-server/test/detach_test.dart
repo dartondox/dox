@@ -253,7 +253,8 @@ void main() {
   test(
     'a chunked body: the bytes the body did not take go to the socket',
     () async {
-      const int size = 200000;
+      // over 1 MiB (`bufferBody`): the body streams, the handler runs first
+      const int size = 3 << 20;
       const String tail = '\r\n0\r\n\r\nEND';
       Completer<(int, String)> got = Completer<(int, String)>();
       handler = (HttpRequest req) async {

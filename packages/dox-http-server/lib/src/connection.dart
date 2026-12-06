@@ -26,8 +26,10 @@ const int maxHead = 16 * 1024;
 /// Most headers of one request. More gets 431.
 const int maxHeaders = 100;
 
-/// A body up to this size is read before the handler runs.
-const int bufferBody = 64 * 1024;
+/// A body up to this size is read before the handler runs, into one list
+/// of its exact size: the handler gets it as one part, with no copy. A
+/// bigger body streams.
+const int bufferBody = 1024 * 1024;
 
 /// Pipelined bytes kept while a request is in flight. Then the server
 /// stops reading the connection until the answer is done.
