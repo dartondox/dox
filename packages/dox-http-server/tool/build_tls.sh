@@ -60,9 +60,14 @@ fi
 clone https://boringssl.googlesource.com/boringssl "$TAG" "$SHA" "$src/ssl"
 # BORINGSSL_SHARED_LIBRARY: the public API is exported from the .so (a
 # static build hides it)
+ssl_flags=-DBORINGSSL_SHARED_LIBRARY
+if [ "$(uname)" = Linux ]; then
+  # BoringSSL builds with -Werror. GCC on the ubuntu-26.04 GitHub runner gives a false
+  # stringop-overflow warning in keccak.cc.inc; keep it a warning.
+  ssl_flags+=" -Wno-error=stringop-overflow"
+fi
 quiet cmake -S "$src/ssl" -B "$src/ssl/build" "${cmake_args[@]}" \
-  -DCMAKE_C_FLAGS=-DBORINGSSL_SHARED_LIBRARY \
-  -DCMAKE_CXX_FLAGS=-DBORINGSSL_SHARED_LIBRARY
+  -DCMAKE_C_FLAGS="$ssl_flags" -DCMAKE_CXX_FLAGS="$ssl_flags"
 quiet ninja -C "$src/ssl/build" ssl crypto
 
 clone https://github.com/ebiggers/libdeflate "$DEFLATE_TAG" "$DEFLATE_SHA" \
