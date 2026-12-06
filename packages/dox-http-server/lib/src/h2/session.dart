@@ -106,11 +106,18 @@ final class H2Session {
   /// the highest stream id the client opened
   int _lastId = 0;
 
+  /// the highest stream id whose reset by the client took a token
+  int _rstCounted = 0;
+
   /// ids of streams that closed with a reset, newest last
   final List<int> _reset = <int>[];
 
   bool _gotSettings = false;
   bool _goingAway = false;
+
+  /// the reset bucket ran out once: we drain (GOAWAY NO_ERROR). Out again:
+  /// ENHANCE_YOUR_CALM.
+  bool _calm = false;
   bool _dead = false;
 
   // the client's settings
@@ -296,8 +303,19 @@ final class H2Session {
     if (e - p != 4) return _fail(_frameSizeError);
     if (id > _lastId) return _fail(_protocolError);
     H2Stream? s = _streams[id];
-    if (s == null) return; // closed already
+    if (s == null) {
+      // A stream we answered at once (a sync handler) is closed when its
+      // reset comes. It costs a token once, else a rapid reset flood on
+      // a fast route is never cut. More resets of it are free (RFC 9113
+      // 5.4.2: they may cross our answer).
+      if (id > _rstCounted) {
+        _rstCounted = id;
+        _spend(1);
+      }
+      return;
+    }
     if (!_spend(1)) return;
+    _rstCounted = max(_rstCounted, id);
     // not remembered: frames in flight are only allowed after OUR reset,
     // the client must send nothing after its own (STREAM_CLOSED)
     _close(s, HttpException('the client reset the stream', uri: uriOf(s.req)));
@@ -343,12 +361,17 @@ final class H2Session {
     H2Stream? s = _streams[id];
     if (s == null) {
       if (id > _lastId) return _fail(_protocolError);
-      if (_reset.contains(id)) return;
+      if (_reset.contains(id)) return _giveConnWindow();
       return _fail(_streamClosed);
     }
     if (s._remoteDone) return _streamError(id, _streamClosed);
     if (size > s._recvWindow) return _streamError(id, _flowControlError);
     int pad = size - (e - p);
+    if (s._dispatched &&
+        _unread + size - pad > _connWindow &&
+        !_evict(s, size - pad)) {
+      return _giveConnWindow(); // this stream held the most: it is reset
+    }
     // padding is no body: its stream window comes back at once
     s._recvWindow -= size - pad;
     _unread += size - pad;
@@ -441,7 +464,12 @@ final class H2Session {
       return _fail(_streamClosed);
     }
     _lastId = id;
-    if (_goingAway) return;
+    // a refused stream still cost an HPACK decode (a flood after the
+    // drain ends in ENHANCE_YOUR_CALM)
+    if (_goingAway) {
+      _spend(1);
+      return;
+    }
     if (selfDependent) return _streamError(id, _protocolError);
     if (_streams.length >= server.maxConcurrentStreams) {
       if (!_spend(1)) return;
@@ -469,6 +497,7 @@ final class H2Session {
     int host = -1;
     int length = -1;
     bool form = false;
+    int cookies = 0;
     for (int i = 0; i < f.count; i++) {
       int ns = o[4 * i],
           ne = o[4 * i + 1],
@@ -515,6 +544,8 @@ final class H2Session {
             if (host >= 0 || !Connection.hostOk(bytes, vs, ve)) return null;
             host = i;
           }
+        case 6:
+          if (Connection._bytesExact(bytes, ns, ne, 'cookie')) cookies++;
         case 7:
           if (Connection._bytesExact(bytes, ns, ne, 'upgrade')) return null;
         case 10:
@@ -606,13 +637,21 @@ final class H2Session {
     bool addHost = host < 0 && authority >= 0;
     int as = addHost ? o[4 * authority + 2] : 0;
     int ae = addHost ? o[4 * authority + 3] : 0;
+    // RFC 9113 8.2.3: the cookie fields reach the app as one, joined with
+    // "; ". They leave the offsets, and one joined field goes at the end.
+    Uint8List? cookie = cookies > 1 ? _joinedCookie(f, first) : null;
     int count = f.count - first + (addHost ? 1 : 0);
     int size = f.length - base + (addHost ? 4 + ae - as : 0);
+    if (cookie != null) {
+      count += 1 - cookies;
+      size += 6 + cookie.length;
+    }
     // the head bytes, then the offsets (2 bytes each): one list
     Uint8List head = Uint8List(size + count * 8)
       ..setRange(0, f.length - base, bytes, base);
     int k = size;
     for (int i = first; i < f.count; i++) {
+      if (cookie != null && _isCookie(bytes, o[4 * i], o[4 * i + 1])) continue;
       for (int j = 0; j < 4; j++) {
         k = _put16(head, k, o[4 * i + j] - base);
       }
@@ -624,7 +663,16 @@ final class H2Session {
       k = _put16(head, k, at);
       k = _put16(head, k, at + 4);
       k = _put16(head, k, at + 4);
-      _put16(head, k, at + 4 + ae - as);
+      k = _put16(head, k, at + 4 + ae - as);
+    }
+    if (cookie != null) {
+      int at = f.length - base + (addHost ? 4 + ae - as : 0);
+      head.setRange(at, at + 6, _cookieName);
+      head.setRange(at + 6, at + 6 + cookie.length, cookie);
+      k = _put16(head, k, at);
+      k = _put16(head, k, at + 6);
+      k = _put16(head, k, at + 6);
+      _put16(head, k, at + 6 + cookie.length);
     }
     stream._length = length;
     stream._limit = form ? server.maxMultipartSize : server.maxBodySize;
@@ -636,6 +684,22 @@ final class H2Session {
       '2.0',
       plain: plain,
     );
+  }
+
+  static bool _isCookie(Uint8List b, int ns, int ne) =>
+      Connection._bytesExact(b, ns, ne, 'cookie');
+
+  /// the values of the cookie fields of [f] from [first], joined with "; "
+  static Uint8List _joinedCookie(HpackFields f, int first) {
+    Uint8List b = f.bytes;
+    Uint16List o = f.offsets;
+    BytesBuilder out = BytesBuilder(copy: false);
+    for (int i = first; i < f.count; i++) {
+      if (!_isCookie(b, o[4 * i], o[4 * i + 1])) continue;
+      if (out.isNotEmpty) out.add(_cookieJoin);
+      out.add(Uint8List.sublistView(b, o[4 * i + 2], o[4 * i + 3]));
+    }
+    return out.takeBytes();
   }
 
   /// a field value b[at, end): no control byte but tab, no white space
@@ -650,12 +714,21 @@ final class H2Session {
 
   // ---- errors and limits ----
 
-  /// takes [cost] reset tokens; false (and the connection fails) when the
-  /// client resets too fast
+  /// Takes [cost] reset tokens. Like dox_http_native: the first time the
+  /// bucket is empty the connection drains (GOAWAY NO_ERROR), so the open
+  /// streams (other users behind a proxy) still get their answers and new
+  /// ones are refused. The bucket gets one more burst for the frames in
+  /// flight. Empty again: ENHANCE_YOUR_CALM, and false.
   bool _spend(double cost) {
     if (_bucket.take(server.now, cost)) return true;
-    _fail(_enhanceYourCalm);
-    return false;
+    if (_calm) {
+      _fail(_enhanceYourCalm);
+      return false;
+    }
+    _calm = true;
+    _bucket.refill(cost);
+    goAway();
+    return true;
   }
 
   /// A stream error: RST_STREAM, and the stream is gone.
@@ -737,13 +810,42 @@ final class H2Session {
     _giveConnWindow();
   }
 
-  /// Gives back the connection window that no unread body holds: the
-  /// unread bodies plus what the client may still send stay under
-  /// [_connWindow] (else 250 streams x 1 MiB could wait in memory per
-  /// connection). In steps of 1 MiB or more.
+  /// Like dox_http_native: [n] more body bytes for [s] would pass
+  /// [_connWindow] of unread bodies. Resets the streams that hold the most
+  /// (ties: the oldest) until they fit, with ENHANCE_YOUR_CALM (gRPC maps
+  /// it to RESOURCE_EXHAUSTED). So one user of a proxy connection that
+  /// pins the cap with slow handlers loses its own streams, not the next
+  /// user's. No reset token: the client broke no rule. False when [s]
+  /// itself was reset.
+  bool _evict(H2Stream s, int n) {
+    while (_unread + n > _connWindow) {
+      H2Stream? victim;
+      int most = 0;
+      for (H2Stream o in _streams.values) {
+        int owed = _streamWindow - o._recvWindow;
+        if (owed > most || owed == most && victim != null && o.id < victim.id) {
+          if (owed == 0) continue;
+          most = owed;
+          victim = o;
+        }
+      }
+      if (victim == null) break;
+      _close(
+        victim,
+        HttpException('too many unread body bytes', uri: uriOf(victim.req)),
+      );
+      _rstOut(victim.id, _enhanceYourCalm);
+      if (identical(victim, s)) return false;
+    }
+    return true;
+  }
+
+  /// Gives back the connection window at once, so an unread body only
+  /// holds its own stream. The unread bodies stay under [_connWindow]
+  /// (see [_evict]). In steps of 1 MiB or more.
   void _giveConnWindow() {
     if (_dead) return;
-    int give = _recvUsed - _unread;
+    int give = _recvUsed;
     if (give < _connWindow ~/ 16) return;
     _windowUpdate(0, give);
     _recvUsed -= give;
@@ -1060,6 +1162,11 @@ final class _Bucket {
     return true;
   }
 
+  /// one more burst, less [cost]
+  void refill(double cost) {
+    _tokens = max(_burst - cost, 0);
+  }
+
   void give(double n) {
     _tokens += n;
     if (_tokens > _burst) _tokens = _burst;
@@ -1068,6 +1175,8 @@ final class _Bucket {
 
 /// One stream of an [H2Session]: the [Exchange] of its request.
 final Uint8List _hostName = Uint8List.fromList('host'.codeUnits);
+final Uint8List _cookieName = Uint8List.fromList('cookie'.codeUnits);
+final Uint8List _cookieJoin = Uint8List.fromList('; '.codeUnits);
 
 /// the body of a request with no body (shared: a Uint8List(0) is immutable)
 final Uint8List _emptyBody = Uint8List(0);
@@ -1213,28 +1322,21 @@ final class H2Stream implements Exchange {
 
   /// the body is over the limit: 413 before the handler runs, else the
   /// body stream fails
-  void _refuseBody(int status) {
+  void _refuseBody(int status) => _failBody(status, 'body over the limit');
+
+  void _timeout() => _failBody(HttpStatus.requestTimeout, 'body timeout');
+
+  /// The body failed. Like HTTP/1.1 and dox_http_native: while the head
+  /// of the answer is not out, the server answers [status] itself and a
+  /// later answer of the handler is dropped. Else the stream is reset.
+  void _failBody(int status, String why) {
     DoxHttpRequest r = req!;
-    if (_dispatched) {
-      session._close(this, HttpException('body over the limit', uri: uriOf(r)));
-      session._rstOut(id, _cancel);
-      return;
-    }
-    session._close(this, HttpException('body over the limit', uri: uriOf(r)));
+    DoxHttpResponse res = r.response;
+    bool answer = !_dispatched || !res.headSent && !res.isClosed;
+    session._close(this, HttpException(why, uri: uriOf(r)));
+    if (!answer) return session._rstOut(id, _cancel);
     session._answerNow(id, status);
     session._rstOut(id, _noError);
-  }
-
-  void _timeout() {
-    DoxHttpRequest r = req!;
-    if (!_dispatched) {
-      session._close(this, HttpException('body timeout', uri: uriOf(r)));
-      session._answerNow(id, HttpStatus.requestTimeout);
-      session._rstOut(id, _noError);
-      return;
-    }
-    session._close(this, HttpException('body timeout', uri: uriOf(r)));
-    session._rstOut(id, _cancel);
   }
 
   /// no window for the answer for [DoxHttpServer.idleTimeout]

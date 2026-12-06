@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/server/adapter/native_grpc_stream.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_http_native/dox_http_native.dart';
 
@@ -162,6 +163,14 @@ class NativeServerAdapter extends ServerAdapter {
 
   static ServerFile? _wrap(NativeFile? file) =>
       file == null ? null : _NativeOpenFile(file);
+
+  @override
+  GrpcStream? grpcStream(HttpRequest req) =>
+      req is NativeRequest ? NativeGrpcStream(req) : null;
+
+  @override
+  HttpHeaders? trailers(HttpResponse res) =>
+      res is NativeResponse ? res.trailers : null;
 
   @override
   Future<void>? addFile(HttpResponse res, String path, int start, int length) =>

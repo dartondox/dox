@@ -105,6 +105,57 @@ void main() {
     await c.finish();
   });
 
+  test('many cookie fields reach the app as one, joined with "; "', () async {
+    handler = (HttpRequest req) async {
+      req.response.write(
+        '${req.headers[HttpHeaders.cookieHeader]}|${req.cookies.length}',
+      );
+      await req.response.close();
+    };
+    ClientTransportConnection c = await connect();
+    ClientTransportStream stream = c.makeRequest(<Header>[
+      Header.ascii(':method', 'GET'),
+      Header.ascii(':scheme', 'http'),
+      Header.ascii(':path', '/'),
+      Header.ascii(':authority', 'example.test'),
+      Header.ascii('cookie', 'a=1'),
+      Header.ascii('x-other', 'y'),
+      Header.ascii('cookie', 'b=2'),
+    ], endStream: true);
+    BytesBuilder out = BytesBuilder();
+    await for (StreamMessage m in stream.incomingMessages) {
+      if (m is DataStreamMessage) out.add(m.bytes);
+    }
+    expect(utf8.decode(out.takeBytes()), '[a=1; b=2]|2');
+    await c.finish();
+  });
+
+  test('a streamed body over maxBodySize gets 413 from the server, after '
+      'the handler started', () async {
+    handler = (HttpRequest req) async {
+      try {
+        await req.drain<void>();
+      } on HttpException {
+        // the body failed: the server answers 413
+      }
+      req.response.write('too late');
+      await req.response.close();
+    };
+    ClientTransportConnection c = await connect();
+    Answer a = await send(
+      c,
+      'POST',
+      '/',
+      // gRPC streams to the handler at once, and has no length
+      body: Uint8List(4 * 1024 * 1024 + 1),
+      extra: <String, String>{'content-type': 'application/grpc'},
+    );
+    expect(a.status, 413);
+    expect(a.text, isNot('too late'));
+    expect((await send(c, 'GET', '/next')).status, 200);
+    await c.finish();
+  });
+
   test('host from :authority, many streams at once', () async {
     ClientTransportConnection c = await connect();
     List<Answer> all = await Future.wait(<Future<Answer>>[
