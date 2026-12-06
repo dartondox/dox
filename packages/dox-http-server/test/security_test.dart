@@ -1603,13 +1603,24 @@ void main() {
         InternetAddress.loopbackIPv4,
         server.port,
       );
-      Future<List<int>> got = s.fold<List<int>>(
-        <int>[],
-        (List<int> x, List<int> y) => x..addAll(y),
+      BytesBuilder got = BytesBuilder();
+      Completer<void> answered = Completer<void>();
+      s.listen(
+        (List<int> b) {
+          got.add(b);
+          if (latin1.decode(got.toBytes()).contains('\r\n\r\n') &&
+              !answered.isCompleted) {
+            answered.complete();
+          }
+        },
+        onError: (Object _) {},
+        cancelOnError: true,
       );
       s.write('POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 100000\r\n\r\n');
-      // a byte every 300 ms: far under 1000 a second
-      for (int i = 0; i < 12; i++) {
+      // a byte every 300 ms: far under 1000 a second. It stops at the
+      // answer: a write after the close of the server can reset the
+      // socket and lose the answer
+      for (int i = 0; i < 30 && !answered.isCompleted; i++) {
         try {
           s.add(<int>[97]);
           await s.flush();
@@ -1618,7 +1629,8 @@ void main() {
         }
         await Future<void>.delayed(const Duration(milliseconds: 300));
       }
-      String out = latin1.decode(await got.timeout(const Duration(seconds: 5)));
+      await answered.future.timeout(const Duration(seconds: 5));
+      String out = latin1.decode(got.toBytes());
       s.destroy();
       expect(out, startsWith('HTTP/1.1 408 '));
       expect(seen, 0);
@@ -1722,47 +1734,67 @@ void main() {
       expect(got.toString(), endsWith('abc'));
     });
 
-    test('an answer that waits for the client does not make the body too '
-        'slow', () async {
-      await rated();
-      handler = (HttpRequest req) async {
-        // 16 MiB out first: the client reads nothing for 3 s, so the
-        // server stops reading
-        req.response.add(Uint8List(16 << 20));
-        // to the socket now; it waits for the client
-        unawaited(req.response.flush());
-        int n = 0;
-        await for (Uint8List b in req) {
-          n += b.length;
-        }
-        req.response.add(latin1.encode('[$n]'));
-        await req.response.close();
-      };
-      Socket s = await Socket.connect(
-        InternetAddress.loopbackIPv4,
-        server.port,
-      );
-      // over 1 MiB: it streams, so the handler runs before the body
-      const int size = 2 << 20;
-      s.write(
-        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: $size\r\n'
-        'Connection: close\r\n\r\n',
-      );
-      await s.flush();
-      await Future<void>.delayed(const Duration(seconds: 3));
-      Future<List<int>> got = s.fold<List<int>>(
-        <int>[],
-        (List<int> x, List<int> y) => x..addAll(y),
-      );
-      s.add(Uint8List(size));
-      await s.flush();
-      String out = latin1.decode(
-        await got.timeout(const Duration(seconds: 10)),
-      );
-      s.destroy();
-      expect(out, startsWith('HTTP/1.1 200 '));
-      expect(out, contains('[$size]'));
-    });
+    test(
+      'an answer that waits for the client does not make the body too '
+      'slow',
+      () async {
+        // grace 2 s: the 3 s that the client does not read would pass it
+        // if they counted
+        await server.close(force: true);
+        server = await DoxHttpServer.bind(
+          0,
+          address: InternetAddress.loopbackIPv4,
+          maxBodySize: 4 << 20,
+          minBodyRate: 1000,
+          minBodyRateGrace: const Duration(seconds: 2),
+        );
+        server.listen((HttpRequest req) => handler(req));
+        handler = (HttpRequest req) async {
+          // 16 MiB out first: the client reads nothing for 3 s, so the
+          // server stops reading
+          req.response.add(Uint8List(16 << 20));
+          // to the socket now; it waits for the client
+          unawaited(req.response.flush());
+          int n = 0;
+          await for (Uint8List b in req) {
+            n += b.length;
+          }
+          req.response.add(latin1.encode('[$n]'));
+          await req.response.close();
+        };
+        Socket s = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        );
+        // over 1 MiB: it streams, so the handler runs before the body
+        const int size = 2 << 20;
+        s.write(
+          'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: $size\r\n'
+          'Connection: close\r\n\r\n',
+        );
+        await s.flush();
+        await Future<void>.delayed(const Duration(seconds: 3));
+        Future<List<int>> got = s.fold<List<int>>(
+          <int>[],
+          (List<int> x, List<int> y) => x..addAll(y),
+        );
+        // the answer drains; the body comes 1 s later (under the grace)
+        await Future<void>.delayed(const Duration(seconds: 1));
+        s.add(Uint8List(size));
+        await s.flush();
+        String out = latin1.decode(
+          await got.timeout(const Duration(seconds: 10)),
+        );
+        s.destroy();
+        expect(out, startsWith('HTTP/1.1 200 '));
+        expect(out, contains('[$size]'));
+        // Windows loopback takes the whole answer in its socket buffer: the
+        // out buffer never fills, so the server reads and the wait counts
+      },
+      skip: Platform.isWindows
+          ? 'no full out buffer on Windows loopback'
+          : false,
+    );
 
     test('0 turns the check off', () async {
       await server.close(force: true);

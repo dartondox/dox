@@ -1479,6 +1479,13 @@ class Connection implements Exchange {
       '${protocol == null ? '' : 'sec-websocket-protocol: $protocol\r\n'}'
       '\r\n',
     );
+    if (_inBody) {
+      // the bytes after the head are frames: a body of the upgrade request
+      // ends here
+      _inBody = false;
+      _chunked = false;
+      req.bodyEnd();
+    }
     _req = null;
     ws = socket;
     server.markDirty(this);
