@@ -560,6 +560,10 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// 2% of the CPU.
   int now = 0;
 
+  /// ms since the server started, read now: for the few places where a
+  /// second-old [now] is wrong
+  int get clockMs => _clock.elapsedMilliseconds;
+
   String? _date;
 
   /// the `Date` header value, made at most once a second: the sweeper
