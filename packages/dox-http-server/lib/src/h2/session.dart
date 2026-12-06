@@ -1445,6 +1445,7 @@ final class H2Stream implements Exchange {
     bool noBody = _noBody(status);
     bool head = res.request.method == 'HEAD';
     if (server.autoCompress &&
+        !res.noGzip &&
         body.length > 256 &&
         !noBody &&
         Connection._gzip(res.request, res)) {

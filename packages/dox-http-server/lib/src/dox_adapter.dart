@@ -180,7 +180,7 @@ final class DoxServerAdapter extends ServerAdapter {
     List<String> paths,
     String folder,
   ) {
-    DoxFile? file = DoxFile.open(paths);
+    DoxFile? file = DoxFile.openCached(paths);
     return file == null ? null : _DoxServerFile(file);
   }
 

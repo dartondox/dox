@@ -185,6 +185,12 @@ external int _open(Pointer<Uint8> path, int flags);
 @Native<Int32 Function(Int32, Pointer<Uint8>)>(symbol: 'fstat', isLeaf: true)
 external int _fstat(int fd, Pointer<Uint8> stat);
 
+@Native<Int32 Function(Pointer<Uint8>, Pointer<Uint8>)>(
+  symbol: 'stat',
+  isLeaf: true,
+)
+external int _statPath(Pointer<Uint8> path, Pointer<Uint8> stat);
+
 @Native<IntPtr Function(Int32, Pointer<Uint8>, Size, Int64)>(
   symbol: 'pread',
   isLeaf: true,
@@ -564,6 +570,45 @@ final Uint32List _read = Uint32List(1);
       st.getInt64(statMtimeAt, Endian.host) * 1000 +
       st.getInt64(statMtimeAt + 8, Endian.host) ~/ 1000000;
   return (fd: fd, size: size, ms: ms);
+}
+
+/// What [statFile] gives: size, inode, and the change and modify times
+/// in nanoseconds. Two of them that are equal are the same file version.
+typedef FileVersion = ({int size, int ino, int mtime, int ctime});
+
+/// The version of the regular file at [path], or null (not there, no
+/// regular file, or Windows). A single `stat`: no open, no close.
+FileVersion? statFile(String path) {
+  if (isWindows) return null;
+  Uint8List bytes = utf8.encode(path);
+  Uint8List name = Uint8List(bytes.length + 1)..setAll(0, bytes);
+  if (_statPath(name.address, _stat.address) != 0) return null;
+  return _version();
+}
+
+/// The version of the open file [fd], or null (no regular file, or
+/// Windows).
+FileVersion? fstatFile(int fd) {
+  if (isWindows) return null;
+  if (_fstat(fd, _stat.address) != 0) return null;
+  return _version();
+}
+
+FileVersion? _version() {
+  ByteData st = ByteData.sublistView(_stat);
+  if (st.getUint32(statModeAt, Endian.host) & 0xf000 != 0x8000) return null;
+  // st_ino is at 8 on Linux (x64 and arm64) and on macOS; ctime follows
+  // mtime (16 bytes later) on both
+  return (
+    size: st.getInt64(statSizeAt, Endian.host),
+    ino: st.getInt64(8, Endian.host),
+    mtime:
+        st.getInt64(statMtimeAt, Endian.host) * 1000000000 +
+        st.getInt64(statMtimeAt + 8, Endian.host),
+    ctime:
+        st.getInt64(statMtimeAt + 16, Endian.host) * 1000000000 +
+        st.getInt64(statMtimeAt + 24, Endian.host),
+  );
 }
 
 /// the error of the last [openFile] that failed for another reason than a

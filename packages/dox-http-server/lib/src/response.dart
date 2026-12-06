@@ -237,6 +237,8 @@ class DoxHttpResponse implements HttpResponse {
     RangeError.checkValueInInterval(n, 0, file.length - start, 'length');
     _checkCookies();
     _no101();
+    Uint8List? kept = file.bytes;
+    if (kept != null) return _addKept(kept, start, n);
     int fd = file.take();
     _closed = true;
     if (_gone) {
@@ -272,6 +274,31 @@ class DoxHttpResponse implements HttpResponse {
     _conn.sendFile(this, fd, file.path, start, n, sent);
     return sent.future.whenComplete(_complete);
   }
+
+  /// A file from memory ([DoxFile.openCached]): a buffered body, so the
+  /// head and the body go out in one write. gzip follows the rules of a
+  /// file: only under [streamAt] bytes.
+  Future<void> _addKept(Uint8List kept, int start, int n) {
+    if (_gone) {
+      _closed = true;
+      _complete();
+      return Future<void>.error(
+        const HttpException('The client is gone before the file was sent'),
+      );
+    }
+    noGzip =
+        !(_conn.server.autoCompress &&
+            n > 256 &&
+            n < streamAt &&
+            _conn.gzipFile(this));
+    headers.contentLength = n;
+    if (n > 0) _bodyAdd(Uint8List.sublistView(kept, start, start + n));
+    _end();
+    return Future<void>.value();
+  }
+
+  /// For the connection: this body is a file that must not get gzip.
+  bool noGzip = false;
 
   /// A WebSocket upgrade took the connection: this answer is done.
   void upgraded() {
