@@ -52,8 +52,10 @@ void main() {
       ids.add((await http.get(Uri.parse('http://localhost:$extra/id'))).body);
     }
     // Linux spreads new connections over the isolates (SO_REUSEPORT):
-    // more than one id means the spawned isolate listens on it too
-    if (Platform.isLinux) {
+    // more than one id means the spawned isolate listens on it too. The
+    // dart:io server shares one listener between the isolates: which one
+    // accepts a connection is not sure, so it is not checked there.
+    if (Platform.isLinux && !onDartIo) {
       expect(ids.length, greaterThan(1), reason: 'served by $ids');
     }
   });
