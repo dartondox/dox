@@ -556,7 +556,13 @@ class Connection implements Exchange {
       if (headEnd == _failed) return end;
       if (headEnd < 0) {
         if (end - at > maxHead) {
-          _fail(HttpStatus.requestHeaderFieldsTooLarge);
+          // no space in the line yet: the method alone is too long, a
+          // bad request line (431 is for the header fields)
+          _fail(
+            _hasSpace(buf, at, at + maxHead)
+                ? HttpStatus.requestHeaderFieldsTooLarge
+                : HttpStatus.badRequest,
+          );
           return end;
         }
         if (_firstHead && !_methodSoFar(buf, at, end)) {
@@ -705,7 +711,8 @@ class Connection implements Exchange {
       }
       if (!_isToken(b[i])) return _bad(HttpStatus.badRequest);
     }
-    if (sp1 <= at) return _bad(HttpStatus.badRequest);
+    // a method past the head limit is a bad request line, not a big head
+    if (sp1 <= at || sp1 - at > maxHead) return _bad(HttpStatus.badRequest);
     int sp2 = -1;
     for (int i = textEnd - 1; i > sp1; i--) {
       if (b[i] == 32) {
@@ -714,19 +721,17 @@ class Connection implements Exchange {
       }
     }
     if (sp2 <= sp1 + 1 || textEnd - sp2 != 9) {
-      return _bad(HttpStatus.badRequest);
+      return _badLine(b, sp2, textEnd);
     }
     bool http10;
     if (_bytesExact(b, sp2 + 1, textEnd, 'HTTP/1.1')) {
       http10 = false;
     } else if (_bytesExact(b, sp2 + 1, textEnd, 'HTTP/1.0')) {
       http10 = true;
+    } else if (_bytesExact(b, sp2 + 1, sp2 + 6, 'HTTP/')) {
+      return _bad(HttpStatus.httpVersionNotSupported);
     } else {
-      return _bad(
-        _bytesExact(b, sp2 + 1, sp2 + 6, 'HTTP/')
-            ? HttpStatus.httpVersionNotSupported
-            : HttpStatus.badRequest,
-      );
+      return _badLine(b, sp2, textEnd);
     }
     String method = _method(b, at, sp1);
     String? target = _target(b, sp1 + 1, sp2);
@@ -743,6 +748,10 @@ class Connection implements Exchange {
     int hostEnd = -1;
     int contentLength = -1;
     bool chunked = false;
+    // a transfer-encoding error: 400 for a framing that can not be
+    // read, 501 for a coding the server does not know. Decided after
+    // all lines: a content-length too makes it a 400 (smuggling)
+    int teError = 0;
     bool expect = false;
     bool form = false;
     int i = lineEnd + 1;
@@ -796,12 +805,14 @@ class Connection implements Exchange {
           contentLength = n;
         case 2: // transfer-encoding
           if (http10 || chunked) return _bad(HttpStatus.badRequest);
-          if (!_bytesAre(b, vs, ve, 'chunked')) {
-            return _bad(HttpStatus.notImplemented);
+          int codings = _codings(b, vs, ve);
+          if (codings == 1) {
+            chunked = true;
+          } else if (teError == 0) {
+            teError = codings;
           }
-          chunked = true;
-        case 3: // expect
-          expect |= _bytesAre(b, vs, ve, '100-continue');
+        case 3: // expect: an HTTP/1.0 client gets no 1xx (RFC 9110 15.2)
+          expect |= !http10 && _bytesAre(b, vs, ve, '100-continue');
         case 4: // content-type
           int semi = vs;
           while (semi < ve && b[semi] != 59) {
@@ -818,8 +829,9 @@ class Connection implements Exchange {
         case 6: // host: two are a 400 (RFC 9112 3.2), a proxy and the app
           // could each take another one; a value that is no host[:port]
           // is a 400 too (requestedUri reads it)
-          // an empty Host is allowed (RFC 9112 3.2: no authority)
-          if (sawHost || (ve > vs && !hostOk(b, vs, ve))) {
+          // an empty Host is a 400 too: the server always has an
+          // authority, so the client must name it (RFC 9112 3.2)
+          if (sawHost || !hostOk(b, vs, ve)) {
             return _bad(HttpStatus.badRequest);
           }
           sawHost = true;
@@ -829,7 +841,12 @@ class Connection implements Exchange {
       i = le + 1;
     }
     // two lengths: a request smuggling try
-    if (chunked && contentLength >= 0) return _bad(HttpStatus.badRequest);
+    if ((chunked || teError != 0) && contentLength >= 0) {
+      return _bad(HttpStatus.badRequest);
+    }
+    if (teError != 0) return _bad(teError);
+    // HTTP/1.1 must send Host (RFC 9112 3.2). HTTP/1.0 may leave it out
+    if (!http10 && !sawHost) return _bad(HttpStatus.badRequest);
     // a target that is not a plain path: req.uri and requestedUri must
     // read it without a throw (a throw outside the handler would stop the
     // server), so it is checked now. A plain path costs nothing here.
@@ -859,7 +876,6 @@ class Connection implements Exchange {
       ),
       http10 ? '1.0' : '1.1',
       expectsContinue: expect,
-      // a non-ASCII target was %-escaped: not plain, and its bytes say so
       plain: plain,
     );
     if (!chunked && contentLength <= 0) {
@@ -909,25 +925,145 @@ class Connection implements Exchange {
     return bytes;
   }
 
-  /// the target as text: non-ASCII bytes are %-escaped, controls and
-  /// spaces are an error (null)
+  /// the target as text: controls, spaces and non-ASCII bytes are an
+  /// error (null). A target is ASCII (RFC 9112 3.2, RFC 3986 2.1): a
+  /// client sends other bytes %-escaped, as browsers do
   static String? _target(Uint8List b, int at, int end) {
-    StringBuffer? escaped;
     for (int i = at; i < end; i++) {
       int ch = b[i];
-      if (ch <= 32 || ch == 127) return null;
-      if (ch >= 128) escaped ??= StringBuffer();
+      if (ch <= 32 || ch >= 127) return null;
     }
-    if (escaped == null) return String.fromCharCodes(b, at, end);
-    for (int i = at; i < end; i++) {
-      int ch = b[i];
-      if (ch < 128) {
-        escaped.writeCharCode(ch);
+    return String.fromCharCodes(b, at, end);
+  }
+
+  /// A `Transfer-Encoding` value b[at, end): 1 when it is `chunked`
+  /// (one coding, any case), 400 when the list can not be read (empty,
+  /// an empty element, `chunked` twice or not last), 501 for a coding
+  /// the server does not know (RFC 9112 6.1, 6.3). An empty element is
+  /// a 400, not skipped: a proxy that skips it and one that does not
+  /// would frame the body in two ways.
+  static int _codings(Uint8List b, int at, int end) {
+    int n = 0;
+    bool chunkedSeen = false;
+    bool other = false;
+    int i = at;
+    while (true) {
+      int s = i;
+      while (i < end && b[i] != 44) {
+        i++;
+      }
+      int vs = s;
+      int ve = i;
+      while (vs < ve && (b[vs] == 32 || b[vs] == 9)) {
+        vs++;
+      }
+      while (ve > vs && (b[ve - 1] == 32 || b[ve - 1] == 9)) {
+        ve--;
+      }
+      if (ve == vs) return HttpStatus.badRequest;
+      n++;
+      if (_bytesAre(b, vs, ve, 'chunked')) {
+        if (chunkedSeen) return HttpStatus.badRequest;
+        chunkedSeen = true;
       } else {
-        escaped.write('%${ch.toRadixString(16).toUpperCase().padLeft(2, '0')}');
+        if (chunkedSeen) return HttpStatus.badRequest; // not last
+        other = true;
+      }
+      if (i >= end) break;
+      i++; // the comma
+    }
+    if (other) {
+      return chunkedSeen ? HttpStatus.notImplemented : HttpStatus.badRequest;
+    }
+    return n == 1 ? 1 : HttpStatus.badRequest;
+  }
+
+  /// Chunk extensions b[at, end), from the first `;` (RFC 9112 7.1.1):
+  /// `;` name, or `;` name `=` token or quoted string, again and again,
+  /// with optional whitespace around. A bare `;` or a byte that is no
+  /// token is false: a proxy may read the size line in another way.
+  static bool _chunkExt(Uint8List b, int at, int end) {
+    int i = at;
+    while (i < end) {
+      if (b[i] != 59) return false; // ;
+      i++;
+      while (i < end && (b[i] == 32 || b[i] == 9)) {
+        i++;
+      }
+      int name = i;
+      while (i < end && _isToken(b[i])) {
+        i++;
+      }
+      if (i == name) return false;
+      while (i < end && (b[i] == 32 || b[i] == 9)) {
+        i++;
+      }
+      if (i < end && b[i] == 61) {
+        // =
+        i++;
+        while (i < end && (b[i] == 32 || b[i] == 9)) {
+          i++;
+        }
+        if (i < end && b[i] == 34) {
+          // a quoted string: no control byte, \ escapes one byte
+          i++;
+          bool closed = false;
+          while (i < end) {
+            int ch = b[i];
+            if (ch == 34) {
+              closed = true;
+              i++;
+              break;
+            }
+            if (ch == 92) {
+              i++;
+              if (i >= end) return false;
+              ch = b[i];
+            }
+            if ((ch < 32 && ch != 9) || ch == 127) return false;
+            i++;
+          }
+          if (!closed) return false;
+        } else {
+          int v = i;
+          while (i < end && _isToken(b[i])) {
+            i++;
+          }
+          if (i == v) return false;
+        }
+        while (i < end && (b[i] == 32 || b[i] == 9)) {
+          i++;
+        }
       }
     }
-    return escaped.toString();
+    return true;
+  }
+
+  /// true when b[at, end) has a space
+  static bool _hasSpace(Uint8List b, int at, int end) {
+    for (int i = at; i < end && i < b.length; i++) {
+      if (b[i] == 32) return true;
+    }
+    return false;
+  }
+
+  /// A request line with no `HTTP/` version (from b[sp], the last space,
+  /// to b[end]). On a port that also speaks HTTP/2 the first one may be
+  /// a broken HTTP/2 preface: the connection closes with no answer, as
+  /// HTTP/2 asks (RFC 9113 3.4). An HTTP/1.1 answer there would be read
+  /// as a frame. Else a 400.
+  int _badLine(Uint8List b, int sp, int end) {
+    if (server.http2 &&
+        _firstHead &&
+        (sp < 0 ||
+            !_bytesExact(b, sp + 1, sp + 6 < end ? sp + 6 : end, 'HTTP/'))) {
+      _inBody = false;
+      _closeAfter = true;
+      _pendingLen = 0;
+      if (_req == null) closeAfterSend();
+      return _failed;
+    }
+    return _bad(HttpStatus.badRequest);
   }
 
   /// 1 for a byte of a host name (RFC 3986 unreserved): letters, digits,
@@ -1177,8 +1313,7 @@ class Connection implements Exchange {
             }
             if (k == at ||
                 (ext == te && ext > k) ||
-                (ext < te &&
-                    (b[ext] != 59 || !_cleanValue(b, _dataOf(b), ext, te)))) {
+                (ext < te && !_chunkExt(b, ext, te))) {
               _bodyFailed(400, 'bad chunk');
               return end;
             }

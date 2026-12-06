@@ -25,7 +25,7 @@ void main() {
       await request.response.close();
     });
     Socket socket = await Socket.connect('127.0.0.1', server.port);
-    socket.write('GET /big HTTP/1.1\r\nConnection: close\r\n\r\n');
+    socket.write('GET /big HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n');
     int total = 0;
     await socket.forEach((List<int> d) => total += d.length);
     socket.destroy();
@@ -33,7 +33,7 @@ void main() {
     // a normal request still works
     String ok = await raw(
       server.port,
-      'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
     );
     expect(statusOf(ok), 200);
   });
@@ -46,7 +46,7 @@ void main() {
         await request.response.close();
       });
       String str = 'a' * 1000;
-      StringBuffer head = StringBuffer('GET / HTTP/1.1\r\n');
+      StringBuffer head = StringBuffer('GET / HTTP/1.1\r\nHost: a\r\n');
       for (int s = 0; s < size; s += 1000) {
         head.write('dummy: $str\r\n');
       }
@@ -59,7 +59,7 @@ void main() {
         // and the server is still alive
         String ok = await raw(
           server.port,
-          'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+          'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
         );
         expect(statusOf(ok), 200);
       }
@@ -72,7 +72,8 @@ void main() {
       handled++;
       await request.response.close();
     });
-    String head = 'GET / HTTP/1.1\r\nX: ${'a' * (2 * 1024 * 1024)}\r\n\r\n';
+    String head =
+        'GET / HTTP/1.1\r\nHost: a\r\nX: ${'a' * (2 * 1024 * 1024)}\r\n\r\n';
     String text = await raw(server.port, head);
     expect(statusOf(text), 431);
     expect(handled, 0);
@@ -83,12 +84,13 @@ void main() {
     DoxHttpServer server = await serve((HttpRequest request) async {
       await request.response.close();
     });
-    String head = 'GET / HTTP/1.1\r\nX: ${'a' * (limit - 4)}\r\n b\r\n\r\n';
+    String head =
+        'GET / HTTP/1.1\r\nHost: a\r\nX: ${'a' * (limit - 4)}\r\n b\r\n\r\n';
     String text = await raw(server.port, head);
     expect(statusOf(text), 431);
     String ok = await raw(
       server.port,
-      'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
     );
     expect(statusOf(ok), 200);
     await Future<void>.delayed(Duration.zero);

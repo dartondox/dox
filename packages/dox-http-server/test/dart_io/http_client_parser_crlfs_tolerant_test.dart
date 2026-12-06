@@ -26,9 +26,11 @@ void main() {
   for (String end in <String>['\n\n', '\r\n\n', '\n\r\n', '\r\n\r\n']) {
     test('request head ended by ${end.codeUnits}', () async {
       int port = await port0();
+      // HTTP/1.1 needs a Host: the request line ends with \n, the Host
+      // line with the sequence under test
       String text = await raw(
         port,
-        'GET / HTTP/1.1$end',
+        'GET / HTTP/1.1\nHost: a$end',
         wait: const Duration(milliseconds: 500),
       );
       expect(statusOf(text), 200);

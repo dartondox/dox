@@ -1,3 +1,14 @@
+## Unreleased
+
+- Changed: an HTTP/1.1 request with no `Host` header gets `400` (RFC 9112 3.2). An HTTP/1.0 request can still have no `Host`. Before, the server accepted the request, like `dart:io` and the native server.
+- Changed: an empty `Host` header gets `400` (RFC 9112 3.2). Before, the server accepted it, and `requestedUri` was `http:///path`.
+- Changed: a request target with a byte that is not ASCII gets `400` (RFC 9112 3.2, RFC 3986). A client must send other characters %-escaped, as browsers do. Before, the server escaped the bytes.
+- Fixed: a `Transfer-Encoding` value that cannot frame the body gets `400`, not `501` (RFC 9112 6.1 and 6.3). This includes an empty value, an empty list element, `chunked` two times, and `chunked` that is not the last coding. An unknown coding before `chunked` (for example `gzip, chunked`) still gets `501`. With a `Content-Length` too, all of them get `400`.
+- Fixed: a chunk extension must be `;` with a token name, and an optional token or quoted value (RFC 9112 7.1.1). A bare `;` or a name that is not a token gets `400`. Before, the server accepted them.
+- Fixed: an HTTP/1.0 client that sends `Expect: 100-continue` does not get `100 Continue` (RFC 9110 15.2).
+- Fixed: a method that is longer than the head limit gets `400`, not `431`.
+- Fixed: on a port with HTTP/2, a first request line with no `HTTP/` version closes the connection with no answer. A broken HTTP/2 preface is an example (RFC 9113 3.4). Before, the server sent an HTTP/1.1 `400`, and an HTTP/2 client read it as a frame.
+
 ## 0.0.1
 
 - Fixed: on HTTP/1.1, an answer that started before the request body was read stopped the read of the body. The handler waited for ever. This hit a handler that sends its answer while it reads the body, for example a progress stream or an echo. Now the server reads the whole body, then closes the connection, as before.

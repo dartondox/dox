@@ -27,15 +27,15 @@ void main() {
       Socket socket = await Socket.connect('127.0.0.1', server.port);
       socket.write(
         i.isEven
-            ? 'POST / HTTP/1.1\r\nContent-Length: 100\r\n\r\nabc'
-            : 'POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nab',
+            ? 'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\nabc'
+            : 'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nab',
       );
       await socket.flush();
       socket.destroy();
     }
     String ok = await raw(
       server.port,
-      'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
     );
     expect(statusOf(ok), 200);
     await server.close().timeout(const Duration(seconds: 5));

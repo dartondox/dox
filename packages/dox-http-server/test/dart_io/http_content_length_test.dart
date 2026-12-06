@@ -69,7 +69,7 @@ void main() {
       request.response.write('x');
       request.response.close();
     });
-    String s = await raw(server.port, 'GET / HTTP/1.1\r\n\r\n');
+    String s = await raw(server.port, 'GET / HTTP/1.1\r\nHost: a\r\n\r\n');
     // never a Content-Length that is smaller than the bytes that follow
     RegExpMatch? m = RegExp(
       r'content-length: (\d+)',
@@ -238,7 +238,7 @@ void main() {
       });
       String s = await raw(
         server.port,
-        'GET / HTTP/1.1\r\n\r\nGET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+        'GET / HTTP/1.1\r\nHost: a\r\n\r\nGET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       );
       // two answers, each with a length that matches its body
       expect('HTTP/1.1 200'.allMatches(s).length, 2);

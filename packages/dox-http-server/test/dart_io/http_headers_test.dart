@@ -391,7 +391,7 @@ void main() {
     });
     String text = await raw(
       server.port,
-      'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
     );
     // an answer came (a hang or crash would give none)
     expect(statusOf(text), 200);

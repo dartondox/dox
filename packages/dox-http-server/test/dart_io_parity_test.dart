@@ -132,7 +132,6 @@ void main() {
     'a host with a port':
         'GET /x HTTP/1.1\r\nHost: example.test:8080\r\n$close\r\n',
     'an IPv6 host': 'GET /x HTTP/1.1\r\nHost: [::1]:9000\r\n$close\r\n',
-    'no host': 'GET /x HTTP/1.1\r\n$close\r\n',
     'an absolute target':
         'GET http://other.test:81/a?b HTTP/1.1\r\nHost: other.test:81\r\n$close\r\n',
     'a POST with a length':
@@ -295,13 +294,23 @@ void main() {
       expect(dox, contains('accept=a, b'));
     });
 
-    test('a raw UTF-8 target is escaped as its bytes', () async {
+    test('a raw UTF-8 target gets 400', () async {
       // dart:io reads the bytes as latin1 and escapes them as UTF-8 again
-      // (é becomes %C3%83%C2%A9); dox_http_server keeps the bytes
+      // (é becomes %C3%83%C2%A9). A target is ASCII (RFC 9112 3.2, RFC
+      // 3986): dox_http_server refuses it, as the HttpArena compliance
+      // suite (Http11Probe) asks
       const String r =
           'GET /\u00c3\u00a9 HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n';
       await info(r);
-      expect(await doxSees(r), contains('\n/%C3%A9\n'));
+      expect(await raw(pair.dox.port, r), startsWith('HTTP/1.1 400'));
+    });
+
+    test('HTTP/1.1 with no Host gets 400', () async {
+      // dart:io takes it; RFC 9112 3.2 asks for 400. HTTP/1.0 may leave
+      // Host out (see the HTTP/1.0 case above)
+      const String r = 'GET /x HTTP/1.1\r\nConnection: close\r\n\r\n';
+      await info(r);
+      expect(await raw(pair.dox.port, r), startsWith('HTTP/1.1 400'));
     });
 
     test('two values of a response header go out on one line', () async {

@@ -6,6 +6,7 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_input.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
 import 'package:dox_core/server/dox_server.dart';
+import 'package:dox_core/utils/request_header.dart';
 
 /// What kind of body a request has.
 enum BodyKind {
@@ -91,7 +92,7 @@ class HttpBody {
     if (!DoxServer.adapter.fixedHeaders(headers)) {
       return headers.contentType;
     }
-    String? text = headers.value(HttpHeaders.contentTypeHeader);
+    String? text = firstRequestHeader(headers, HttpHeaders.contentTypeHeader);
     if (text == null) return null;
     ContentType? type = _types[text];
     if (type != null) return type;

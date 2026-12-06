@@ -27,7 +27,10 @@ void main() {
         await response.close();
         got.complete(<Object?>[flushed, added, response]);
       });
-      await raw(server.port, 'GET / HTTP/1.1\r\nConnection: close\r\n\r\n');
+      await raw(
+        server.port,
+        'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+      );
       List<Object?> v = await got.future;
       expect(v[0], same(v[2]));
       expect(v[1], same(v[2]));
@@ -54,7 +57,7 @@ void main() {
       Socket socket = await Socket.connect('127.0.0.1', server.port);
       Completer<void> done = Completer<void>();
       socket.listen((_) {}, onDone: done.complete);
-      socket.write('GET / HTTP/1.1\r\nConnection: close\r\n\r\n');
+      socket.write('GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n');
       if (closeRequest) await socket.close();
       await done.future.timeout(const Duration(seconds: 10));
       socket.destroy();

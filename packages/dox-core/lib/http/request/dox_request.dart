@@ -9,6 +9,7 @@ import 'package:dox_core/http/request/trusted_proxy.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/utils.dart';
+import 'package:dox_core/utils/request_header.dart';
 
 class DoxRequest implements IDoxRequest {
   final RouteData route;
@@ -130,11 +131,11 @@ class DoxRequest implements IDoxRequest {
 
   /// [expectsJson] for the [headers] of a request.
   static bool expectsJsonFor(HttpHeaders headers) {
-    if (headers.value('x-inertia') != null) return false;
-    String accept = headers.value(HttpHeaders.acceptHeader) ?? '';
+    if (requestHeader(headers, 'x-inertia') != null) return false;
+    String accept = requestHeader(headers, HttpHeaders.acceptHeader) ?? '';
     if (accept.contains('/json') || accept.contains('+json')) return true;
     return HttpBody.isJson(HttpBody.contentTypeOf(headers)) ||
-        headers.value('x-requested-with') == 'XMLHttpRequest';
+        requestHeader(headers, 'x-requested-with') == 'XMLHttpRequest';
   }
 
   /// the query string, read on first use. bracket keys nest, like the
@@ -584,7 +585,7 @@ class DoxRequest implements IDoxRequest {
   /// ```
   @override
   String? header(String key) {
-    return httpHeaders.value(key);
+    return requestHeader(httpHeaders, key);
   }
 
   /// Get all headers value

@@ -173,22 +173,26 @@ void main() {
   test('bad requests', () async {
     expect(await raw('GARBAGE\r\n\r\n'), startsWith('HTTP/1.1 400'));
     expect(
-      await raw('GET / HTTP/1.1\r\nBad Header: x\r\n\r\n'),
+      await raw('GET / HTTP/1.1\r\nHost: a\r\nBad Header: x\r\n\r\n'),
       startsWith('HTTP/1.1 400'),
     );
     expect(
       await raw(
-        'POST / HTTP/1.1\r\nContent-Length: 3\r\n'
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n'
         'Transfer-Encoding: chunked\r\n\r\n',
       ),
       startsWith('HTTP/1.1 400'),
     );
     expect(
-      await raw('POST / HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n'),
+      await raw(
+        'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip, chunked\r\n\r\n',
+      ),
       startsWith('HTTP/1.1 501'),
     );
     expect(
-      await raw('POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n'),
+      await raw(
+        'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n',
+      ),
       startsWith('HTTP/1.1 400'),
     );
     expect(await raw('GET / HTTP/2.0\r\n\r\n'), startsWith('HTTP/1.1 505'));
@@ -196,17 +200,19 @@ void main() {
 
   test('limits: head size, header count, body size', () async {
     expect(
-      await raw('GET / HTTP/1.1\r\nX: ${'a' * 20000}\r\n\r\n'),
+      await raw('GET / HTTP/1.1\r\nHost: a\r\nX: ${'a' * 20000}\r\n\r\n'),
       startsWith('HTTP/1.1 431'),
     );
-    StringBuffer many = StringBuffer('GET / HTTP/1.1\r\n');
+    StringBuffer many = StringBuffer('GET / HTTP/1.1\r\nHost: a\r\n');
     for (int i = 0; i < 101; i++) {
       many.write('x$i: y\r\n');
     }
     many.write('\r\n');
     expect(await raw(many.toString()), startsWith('HTTP/1.1 431'));
     expect(
-      await raw('POST / HTTP/1.1\r\nContent-Length: 2000000\r\n\r\nabc'),
+      await raw(
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2000000\r\n\r\nabc',
+      ),
       startsWith('HTTP/1.1 413'),
     );
   });
@@ -225,7 +231,7 @@ void main() {
     // streams over 1 MiB, fails over 2 MiB
     await _bigLimit(2 << 20);
     Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
-    s.write('POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n');
+    s.write('POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n');
     Uint8List part = Uint8List(100000);
     Future<void> done = s.drain<void>();
     for (int i = 0; i < 30; i++) {
@@ -524,7 +530,9 @@ void main() {
       await req.response.close();
     };
     Stopwatch sw = Stopwatch()..start();
-    String out = await raw('GET / HTTP/1.1\r\nConnection: close\r\n\r\n');
+    String out = await raw(
+      'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+    );
     expect(out, endsWith('late'));
     expect(sw.elapsedMilliseconds, lessThan(1000));
   });
@@ -543,10 +551,14 @@ void main() {
       }
       await req.response.close();
     };
-    String head = await raw('HEAD / HTTP/1.1\r\nConnection: close\r\n\r\n');
+    String head = await raw(
+      'HEAD / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+    );
     expect(head, contains('content-length: 4'));
     expect(head, endsWith('\r\n\r\n'));
-    String no = await raw('GET /204 HTTP/1.1\r\nConnection: close\r\n\r\n');
+    String no = await raw(
+      'GET /204 HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+    );
     expect(no, startsWith('HTTP/1.1 204'));
     expect(no, isNot(contains('content-length')));
 
@@ -560,7 +572,7 @@ void main() {
       }
     }).asFuture<void>();
     s.write(
-      'POST / HTTP/1.1\r\nExpect: 100-continue\r\nContent-Length: 3\r\n'
+      'POST / HTTP/1.1\r\nHost: a\r\nExpect: 100-continue\r\nContent-Length: 3\r\n'
       'Connection: close\r\n\r\n',
     );
     await cont.future.timeout(const Duration(seconds: 5));
@@ -646,7 +658,7 @@ void main() {
       }
     };
     String out = await raw(
-      'GET / HTTP/1.1\r\nCookie: a=1\r\nConnection: close\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nCookie: a=1\r\nConnection: close\r\n\r\n',
     );
     expect(out, startsWith('HTTP/1.1 201 Created'));
     expect(out, contains('set-cookie: s=v'));
@@ -666,7 +678,9 @@ void main() {
     // 100 ticks a second: a busy poll would use about 200
     expect(used, lessThan(10), reason: 'CPU ticks in 2 s idle: $used');
     Stopwatch sw = Stopwatch()..start();
-    String out = await raw('GET / HTTP/1.1\r\nConnection: close\r\n\r\n');
+    String out = await raw(
+      'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+    );
     expect(out, startsWith('HTTP/1.1 200'));
     expect(sw.elapsedMilliseconds, lessThan(200));
     idle.destroy();
@@ -718,14 +732,16 @@ void main() {
     Timer t = Timer.periodic(const Duration(milliseconds: 300), (_) {
       s.write('X-A: b\r\n');
     });
-    s.write('GET / HTTP/1.1\r\n');
+    s.write('GET / HTTP/1.1\r\nHost: a\r\n');
     await done.timeout(const Duration(seconds: 6));
     t.cancel();
     s.destroy();
   });
 
   test('body timeout gets 408', () async {
-    String out = await raw('POST / HTTP/1.1\r\nContent-Length: 10\r\n\r\nabc');
+    String out = await raw(
+      'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\n\r\nabc',
+    );
     expect(out, startsWith('HTTP/1.1 408'));
   });
 
@@ -737,7 +753,7 @@ void main() {
       req.response.write('done');
       await req.response.close();
     };
-    Future<String> out = raw('GET / HTTP/1.1\r\n\r\n');
+    Future<String> out = raw('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
     await started.future;
     await server.close();
     expect(await out, endsWith('done'));
@@ -754,7 +770,7 @@ void main() {
       res = req.response;
       started.complete();
     };
-    Future<String> out = raw('GET / HTTP/1.1\r\n\r\n');
+    Future<String> out = raw('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
     await started.future;
     await server.close(force: true);
     expect(await out, '');
@@ -772,7 +788,7 @@ void main() {
     int n = Platform.isMacOS ? 100 : 300;
     List<Future<String>> all = <Future<String>>[
       for (int i = 0; i < n; i++)
-        raw('GET /$i HTTP/1.1\r\nConnection: close\r\n\r\n'),
+        raw('GET /$i HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n'),
     ];
     List<String> out = await Future.wait(all);
     for (int i = 0; i < n; i++) {
@@ -827,7 +843,9 @@ void main() {
       server.port,
     );
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    Future<String> second = raw('GET / HTTP/1.1\r\nConnection: close\r\n\r\n');
+    Future<String> second = raw(
+      'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+    );
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(server.connectionsInfo().total, 1);
     first.destroy();

@@ -199,10 +199,10 @@ void main() {
   }
 
   group('valid requests', () {
-    valid('GET /', 'GET / HTTP/1.1\r\n\r\n', 'GET', '/');
+    valid('GET /', 'GET / HTTP/1.1\r\nHost: a\r\n\r\n', 'GET', '/');
     valid(
       'GET /index.html',
-      'GET /index.html HTTP/1.1\r\n\r\n',
+      'GET /index.html HTTP/1.1\r\nHost: a\r\n\r\n',
       'GET',
       '/index.html',
     );
@@ -233,7 +233,7 @@ void main() {
     ]) {
       valid(
         'method $method',
-        '$method / HTTP/1.1\r\n\r\n',
+        '$method / HTTP/1.1\r\nHost: a\r\n\r\n',
         method,
         '/',
         lf: false,
@@ -249,14 +249,19 @@ void main() {
     );
     valid(
       'one header',
-      'POST /test HTTP/1.1\r\nAAA: AAA\r\n\r\n',
+      'POST /test HTTP/1.1\r\nHost: a\r\nAAA: AAA\r\n\r\n',
       'POST',
       '/test',
     );
-    valid('no header', 'POST /test HTTP/1.1\r\n\r\n', 'POST', '/test');
+    valid(
+      'no header',
+      'POST /test HTTP/1.1\r\nHost: a\r\n\r\n',
+      'POST',
+      '/test',
+    );
     valid(
       'header values keep inner spaces',
-      'POST /test HTTP/1.1\r\nHeader-A: AAA  aaa\r\nX-Header-B: bbb  BBB\r\n\r\n',
+      'POST /test HTTP/1.1\r\nHost: a\r\nHeader-A: AAA  aaa\r\nX-Header-B: bbb  BBB\r\n\r\n',
       'POST',
       '/test',
       headers: <String, String?>{
@@ -266,7 +271,7 @@ void main() {
     );
     valid(
       'header values are trimmed',
-      'POST /test HTTP/1.1\r\nHeader-A:   \t AAA  aaa \t \r\nX-Header-B:   \t bbb  BBB  \t \r\n\r\n',
+      'POST /test HTTP/1.1\r\nHost: a\r\nHeader-A:   \t AAA  aaa \t \r\nX-Header-B:   \t bbb  BBB  \t \r\n\r\n',
       'POST',
       '/test',
       headers: <String, String?>{
@@ -276,35 +281,35 @@ void main() {
     );
     valid(
       'empty header values',
-      'POST /test HTTP/1.1\r\nEmpty-Header-1:\r\nEmpty-Header-2:\t  \t \r\n\r\n',
+      'POST /test HTTP/1.1\r\nHost: a\r\nEmpty-Header-1:\r\nEmpty-Header-2:\t  \t \r\n\r\n',
       'POST',
       '/test',
       headers: <String, String?>{'empty-header-1': '', 'empty-header-2': ''},
     );
     valid(
       'latin1 header value',
-      'POST /test HTTP/1.1\r\nlatin1:   blåbærgrød\r\n\r\n',
+      'POST /test HTTP/1.1\r\nHost: a\r\nlatin1:   blåbærgrød\r\n\r\n',
       'POST',
       '/test',
       headers: <String, String?>{'latin1': 'blåbærgrød'},
     );
     valid(
       'Content-Length',
-      'POST /test HTTP/1.1\r\nContent-Length: 10\r\n\r\n0123456789',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\n\r\n0123456789',
       'POST',
       '/test',
       bodyLength: 10,
     );
     valid(
       'Connection: close',
-      'GET /test HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET /test HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       'GET',
       '/test',
     );
     const String chunkedBody = '5\r\n01234\r\n5\r\n56789\r\n0\r\n\r\n';
     valid(
       'chunked',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n$chunkedBody',
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n$chunkedBody',
       'POST',
       '/test',
       bodyLength: 10,
@@ -312,7 +317,7 @@ void main() {
     );
     valid(
       'LWS around chunked',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding:   \t   chunked  \t \r\n\r\n$chunkedBody',
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding:   \t   chunked  \t \r\n\r\n$chunkedBody',
       'POST',
       '/test',
       bodyLength: 10,
@@ -320,7 +325,7 @@ void main() {
     );
     valid(
       'upper and lower case chunk size hex',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n'
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n'
           '1E\r\n012345678901234567890123456789\r\n1e\r\n012345678901234567890123456789\r\n0\r\n\r\n',
       'POST',
       '/test',
@@ -329,7 +334,7 @@ void main() {
     );
     valid(
       'chunk extensions',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n'
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n'
           '1E;xxx\r\n012345678901234567890123456789\r\n1E;yyy=zzz\r\n012345678901234567890123456789\r\n0\r\n\r\n',
       'POST',
       '/test',
@@ -353,8 +358,8 @@ void main() {
     // RFC 9112 5.2: a server MUST reject a folded header, or replace the
     // fold with spaces. dart:io joins the lines. Native: see the checks.
     for (String request in <String>[
-      'POST /test HTTP/1.1\r\nHeader-A: h\r\n ell\r\n o\r\nX-Header-B: w\r\n o\r\n r\r\n l\r\n d\r\n\r\n',
-      'POST /test HTTP/1.1\r\nEmpty-Header-1:\r\nEmpty-Header-2:\r\n        \r\n\r\n',
+      'POST /test HTTP/1.1\r\nHost: a\r\nHeader-A: h\r\n ell\r\n o\r\nX-Header-B: w\r\n o\r\n r\r\n l\r\n d\r\n\r\n',
+      'POST /test HTTP/1.1\r\nHost: a\r\nEmpty-Header-1:\r\nEmpty-Header-2:\r\n        \r\n\r\n',
     ]) {
       test('obs-fold is rejected or joined, never a second header', () async {
         String text = await send(request);
@@ -373,7 +378,9 @@ void main() {
     test(
       'obs-fold is joined like dart:io (h ell o)',
       () async {
-        await send('POST /test HTTP/1.1\r\nHeader-A: h\r\n ell\r\n o\r\n\r\n');
+        await send(
+          'POST /test HTTP/1.1\r\nHost: a\r\nHeader-A: h\r\n ell\r\n o\r\n\r\n',
+        );
         expect(seen.single.headers['header-a'], <String>['h ell o']);
       },
       skip: 'like dox_http_native: a folded header gets 400 (stricter, RFC 9112 5.2)',
@@ -385,74 +392,74 @@ void main() {
     const String smuggled = 'GET /admin HTTP/1.1\r\nHost: backend\r\n\r\n';
     invalid(
       'Transfer-Encoding: gzip with Content-Length',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding: gzip\r\nContent-Length: 38\r\n\r\n$smuggled',
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip\r\nContent-Length: 38\r\n\r\n$smuggled',
       statuses: <int>[400, 501],
     );
     invalid(
       'Transfer-Encoding: chunked, gzip with Content-Length',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding: chunked, gzip\r\nContent-Length: 38\r\n\r\n$smuggled',
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked, gzip\r\nContent-Length: 38\r\n\r\n$smuggled',
       statuses: <int>[400, 501],
     );
     invalid(
       'chunked then gzip in two lines',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: gzip\r\nContent-Length: 38\r\n\r\n$smuggled',
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: gzip\r\nContent-Length: 38\r\n\r\n$smuggled',
       statuses: <int>[400, 501],
     );
     invalid(
       'Transfer-Encoding: x chunked',
-      'POST /test HTTP/1.1\r\nContent-Length: 10\r\nTransfer-Encoding: x chunked\r\n\r\n0123456789',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\nTransfer-Encoding: x chunked\r\n\r\n0123456789',
       statuses: <int>[400, 501],
     );
     invalid(
       'Transfer-Encoding: x<TAB>chunked',
-      'POST /test HTTP/1.1\r\nContent-Length: 10\r\nTransfer-Encoding: x\tchunked\r\n\r\n0123456789',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\nTransfer-Encoding: x\tchunked\r\n\r\n0123456789',
       statuses: <int>[400, 501],
     );
     // dart:io accepts these and drops the Content-Length. The native server
     // refuses a request with both (RFC 9112 6.3: it SHOULD be an error).
     invalid(
       'Content-Length and Transfer-Encoding: chunked',
-      'POST /test HTTP/1.1\r\nContent-Length: 10\r\nTransfer-Encoding: chunked\r\n\r\n$chunkedBody',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\nTransfer-Encoding: chunked\r\n\r\n$chunkedBody',
     );
     invalid(
       'Transfer-Encoding: chunked and Content-Length',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 10\r\n\r\n$chunkedBody',
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nContent-Length: 10\r\n\r\n$chunkedBody',
     );
     invalid(
       'CL.TE smuggling: Content-Length 4 hides a request after the chunks',
-      'POST / HTTP/1.1\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n'
+      'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n'
           '0\r\n\r\n$smuggled',
     );
     invalid(
       'TE.CL smuggling',
-      'POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 6\r\n\r\n0\r\n\r\nX$smuggled',
+      'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nContent-Length: 6\r\n\r\n0\r\n\r\nX$smuggled',
     );
     invalid(
       'Transfer-Encoding: gzip, chunked',
-      'POST /test HTTP/1.1\r\nContent-Length: 10\r\nTransfer-Encoding: gzip, chunked\r\n\r\n$chunkedBody',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\nTransfer-Encoding: gzip, chunked\r\n\r\n$chunkedBody',
       statuses: <int>[400, 501],
     );
     invalid(
       'Transfer-Encoding: identity, chunked',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding: identity, chunked\r\n\r\n$chunkedBody',
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: identity, chunked\r\n\r\n$chunkedBody',
       statuses: <int>[400, 501],
     );
     invalid(
       'Transfer-Encoding in two lines: gzip, chunked',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding: gzip\r\nTransfer-Encoding: chunked\r\n\r\n$chunkedBody',
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip\r\nTransfer-Encoding: chunked\r\n\r\n$chunkedBody',
       statuses: <int>[400, 501],
     );
     invalid(
       'two Transfer-Encoding: chunked lines',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n$chunkedBody',
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n$chunkedBody',
     );
     invalid(
       'Transfer-Encoding with a leading space in the name',
-      'POST /test HTTP/1.1\r\n Transfer-Encoding: chunked\r\n\r\n$chunkedBody',
+      'POST /test HTTP/1.1\r\nHost: a\r\n Transfer-Encoding: chunked\r\n\r\n$chunkedBody',
     );
     invalid(
       'Transfer-Encoding with a space before the colon',
-      'POST /test HTTP/1.1\r\nTransfer-Encoding : chunked\r\nContent-Length: 4\r\n\r\n$chunkedBody',
+      'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding : chunked\r\nContent-Length: 4\r\n\r\n$chunkedBody',
     );
     invalid(
       'Transfer-Encoding: chunked in an HTTP/1.0 request',
@@ -460,48 +467,48 @@ void main() {
     );
     invalid(
       'two different Content-Length',
-      'POST /test HTTP/1.1\r\nContent-Length: 5\r\nContent-Length: 10\r\n\r\n0123456789',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nContent-Length: 10\r\n\r\n0123456789',
     );
     invalid(
       'Content-Length list 5, 10',
-      'POST /test HTTP/1.1\r\nContent-Length: 5, 10\r\n\r\n0123456789',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: 5, 10\r\n\r\n0123456789',
     );
     invalid(
       'Content-Length +5',
-      'POST /test HTTP/1.1\r\nContent-Length: +5\r\n\r\n01234',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: +5\r\n\r\n01234',
     );
     invalid(
       'Content-Length -1',
-      'POST /test HTTP/1.1\r\nContent-Length: -1\r\n\r\n01234',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: -1\r\n\r\n01234',
     );
     invalid(
       'Content-Length 0x5',
-      'POST /test HTTP/1.1\r\nContent-Length: 0x5\r\n\r\n01234',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: 0x5\r\n\r\n01234',
     );
     invalid(
       'Content-Length 5.0',
-      'POST /test HTTP/1.1\r\nContent-Length: 5.0\r\n\r\n01234',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: 5.0\r\n\r\n01234',
     );
     invalid(
       'Content-Length empty',
-      'POST /test HTTP/1.1\r\nContent-Length:\r\n\r\n01234',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length:\r\n\r\n01234',
     );
     invalid(
       'Content-Length x',
-      'POST /test HTTP/1.1\r\nContent-Length: x\r\n\r\n01234',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: x\r\n\r\n01234',
     );
     invalid(
       'Content-Length overflow',
-      'POST /test HTTP/1.1\r\nContent-Length: 99999999999999999999999\r\n\r\n01234',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length: 99999999999999999999999\r\n\r\n01234',
       statuses: <int>[400, 413],
     );
     invalid(
       'Content-Length with a space before the colon',
-      'POST /test HTTP/1.1\r\nContent-Length : 5\r\n\r\n01234',
+      'POST /test HTTP/1.1\r\nHost: a\r\nContent-Length : 5\r\n\r\n01234',
     );
     test('two equal Content-Length: no second request, one body', () async {
       String text = await send(
-        'POST /t HTTP/1.1\r\nContent-Length: 5\r\nContent-Length: 5\r\n\r\n01234',
+        'POST /t HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nContent-Length: 5\r\n\r\n01234',
       );
       // RFC 9110 8.6: equal values may be merged, or refused. Never two bodies.
       if (statusOf(text) == 200) {
@@ -515,7 +522,7 @@ void main() {
       'the bytes after a Content-Length body are the next request',
       () async {
         String text = await send(
-          'POST /one HTTP/1.1\r\nContent-Length: 3\r\n\r\nabcGET /two HTTP/1.1\r\n\r\n',
+          'POST /one HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n\r\nabcGET /two HTTP/1.1\r\nHost: a\r\n\r\n',
           quiet: const Duration(milliseconds: 400),
         );
         expect('HTTP/1.1 200'.allMatches(text).length, 2);
@@ -533,7 +540,7 @@ void main() {
       'a chunked body ends at the last chunk; the rest is the next request',
       () async {
         String text = await send(
-          'POST /one HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\nGET /two HTTP/1.1\r\n\r\n',
+          'POST /one HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\nGET /two HTTP/1.1\r\nHost: a\r\n\r\n',
           quiet: const Duration(milliseconds: 400),
         );
         expect('HTTP/1.1 200'.allMatches(text).length, 2);
@@ -547,7 +554,7 @@ void main() {
 
   group('bad chunked bodies', () {
     String chunked(String body) =>
-        'POST /test HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n$body';
+        'POST /test HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n$body';
     // the handler may start before the body is whole on some servers, the
     // native server reads the body first: it must never see a bad body
     for (MapEntry<String, String> c in <String, String>{
@@ -627,21 +634,27 @@ void main() {
   group('bad request lines', () {
     invalid('no version', 'GET /\r\n\r\n');
     invalid('space, no version', 'GET / \r\n\r\n');
-    invalid('no method', '/ HTTP/1.1\r\n\r\n');
-    invalid('no target', 'GET HTTP/1.1\r\n\r\n');
-    invalid('leading space', ' / HTTP/1.1\r\n\r\n');
-    invalid('bad method char', '@ / HTTP/1.1\r\n\r\n');
+    invalid('no method', '/ HTTP/1.1\r\nHost: a\r\n\r\n');
+    invalid('no target', 'GET HTTP/1.1\r\nHost: a\r\n\r\n');
+    invalid('leading space', ' / HTTP/1.1\r\nHost: a\r\n\r\n');
+    invalid('bad method char', '@ / HTTP/1.1\r\nHost: a\r\n\r\n');
     invalid('bad version name', 'GET / TTP/1.1\r\n\r\n');
     invalid('short version', 'GET / HTTP/1.\r\n\r\n');
     invalid(
       'bad header line',
-      'GET / HTTP/1.1\r\nKeep-Alive: False\r\nbadheader\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nKeep-Alive: False\r\nbadheader\r\n\r\n',
     );
-    invalid('two spaces in the request line', 'GET  / HTTP/1.1\r\n\r\n');
-    invalid('tab in the request line', 'GET\t/ HTTP/1.1\r\n\r\n');
-    invalid('NUL in the target', 'GET /a\u0000b HTTP/1.1\r\n\r\n');
-    invalid('control char in the target', 'GET /a\u0001b HTTP/1.1\r\n\r\n');
-    invalid('space in the target', 'GET /a b HTTP/1.1\r\n\r\n');
+    invalid(
+      'two spaces in the request line',
+      'GET  / HTTP/1.1\r\nHost: a\r\n\r\n',
+    );
+    invalid('tab in the request line', 'GET\t/ HTTP/1.1\r\nHost: a\r\n\r\n');
+    invalid('NUL in the target', 'GET /a\u0000b HTTP/1.1\r\nHost: a\r\n\r\n');
+    invalid(
+      'control char in the target',
+      'GET /a\u0001b HTTP/1.1\r\nHost: a\r\n\r\n',
+    );
+    invalid('space in the target', 'GET /a b HTTP/1.1\r\nHost: a\r\n\r\n');
     invalid('lower case http', 'GET / http/1.1\r\n\r\n');
     invalid('HTTP/1.2', 'GET / HTTP/1.2\r\n\r\n', statuses: <int>[400, 505]);
     invalid(
@@ -652,29 +665,47 @@ void main() {
     invalid('HTTP/0.9', 'GET /\r\n', statuses: <int>[400, 505]);
     invalid(
       'bare CR in the request line',
-      'GET /\rHTTP/1.1\r\n\r\n',
+      'GET /\rHTTP/1.1\r\nHost: a\r\n\r\n',
       lf: false,
     );
     invalid(
       'bare CR in a header value',
-      'GET / HTTP/1.1\r\nX: a\rb\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nX: a\rb\r\n\r\n',
       lf: false,
     );
-    invalid('NUL in a header value', 'GET / HTTP/1.1\r\nX: a\u0000b\r\n\r\n');
-    invalid('NUL in a header name', 'GET / HTTP/1.1\r\nX\u0000Y: a\r\n\r\n');
-    invalid('space before the colon', 'GET / HTTP/1.1\r\nX : a\r\n\r\n');
-    invalid('space inside a header name', 'GET / HTTP/1.1\r\nX Y: a\r\n\r\n');
-    invalid('header name with a bad char', 'GET / HTTP/1.1\r\nX(Y): a\r\n\r\n');
-    invalid('empty header name', 'GET / HTTP/1.1\r\n: a\r\n\r\n');
+    invalid(
+      'NUL in a header value',
+      'GET / HTTP/1.1\r\nHost: a\r\nX: a\u0000b\r\n\r\n',
+    );
+    invalid(
+      'NUL in a header name',
+      'GET / HTTP/1.1\r\nHost: a\r\nX\u0000Y: a\r\n\r\n',
+    );
+    invalid(
+      'space before the colon',
+      'GET / HTTP/1.1\r\nHost: a\r\nX : a\r\n\r\n',
+    );
+    invalid(
+      'space inside a header name',
+      'GET / HTTP/1.1\r\nHost: a\r\nX Y: a\r\n\r\n',
+    );
+    invalid(
+      'header name with a bad char',
+      'GET / HTTP/1.1\r\nHost: a\r\nX(Y): a\r\n\r\n',
+    );
+    invalid('empty header name', 'GET / HTTP/1.1\r\nHost: a\r\n: a\r\n\r\n');
     invalid(
       'header line starts with a colon and a space',
-      'GET / HTTP/1.1\r\n : a\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\n : a\r\n\r\n',
     );
-    invalid('header with no colon', 'GET / HTTP/1.1\r\nXYZ\r\n\r\n');
-    invalid('DEL in a header name', 'GET / HTTP/1.1\r\nX\u007fY: a\r\n\r\n');
+    invalid('header with no colon', 'GET / HTTP/1.1\r\nHost: a\r\nXYZ\r\n\r\n');
+    invalid(
+      'DEL in a header name',
+      'GET / HTTP/1.1\r\nHost: a\r\nX\u007fY: a\r\n\r\n',
+    );
     invalid(
       'control char in a header value',
-      'GET / HTTP/1.1\r\nX: a\u0001b\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nX: a\u0001b\r\n\r\n',
     );
   });
 
@@ -690,7 +721,7 @@ void main() {
     });
     test('a second request in the head bytes is not run twice', () async {
       await send(
-        'GET /one HTTP/1.1\r\nX: a\r\n\r\nGET /two HTTP/1.1\r\nConnection: close\r\n\r\n',
+        'GET /one HTTP/1.1\r\nHost: a\r\nX: a\r\n\r\nGET /two HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
         quiet: const Duration(milliseconds: 400),
       );
       expect(
@@ -702,13 +733,15 @@ void main() {
 
   group('limits', () {
     test('head over 16 KB gets 431', () async {
-      String text = await send('GET / HTTP/1.1\r\nX: ${'a' * 20000}\r\n\r\n');
+      String text = await send(
+        'GET / HTTP/1.1\r\nHost: a\r\nX: ${'a' * 20000}\r\n\r\n',
+      );
       expect(statusOf(text), 431);
       expect(seen, isEmpty);
     });
     test('head over 16 KB in pieces of 1000 bytes gets 431', () async {
       String text = await send(
-        'GET / HTTP/1.1\r\nX: ${'a' * 20000}\r\n\r\n',
+        'GET / HTTP/1.1\r\nHost: a\r\nX: ${'a' * 20000}\r\n\r\n',
         chunk: 1000,
       );
       expect(statusOf(text), 431);
@@ -716,19 +749,21 @@ void main() {
     });
     test('a head that never ends is cut at the limit', () async {
       String text = await send(
-        'GET / HTTP/1.1\r\nX: ${'a' * 200000}',
+        'GET / HTTP/1.1\r\nHost: a\r\nX: ${'a' * 200000}',
         quiet: const Duration(milliseconds: 500),
       );
       expect(statusOf(text), anyOf(431, 0));
       expect(seen, isEmpty);
     });
     test('very long target gets 414, 431 or 400', () async {
-      String text = await send('GET /${'a' * 100000} HTTP/1.1\r\n\r\n');
+      String text = await send(
+        'GET /${'a' * 100000} HTTP/1.1\r\nHost: a\r\n\r\n',
+      );
       expect(statusOf(text), anyOf(414, 431, 400));
       expect(seen, isEmpty);
     });
     test('many headers', () async {
-      StringBuffer b = StringBuffer('GET / HTTP/1.1\r\n');
+      StringBuffer b = StringBuffer('GET / HTTP/1.1\r\nHost: a\r\n');
       for (int i = 0; i < 5000; i++) {
         b.write('H$i: v\r\n');
       }
@@ -739,7 +774,7 @@ void main() {
     });
     test('a body over maxBodySize with Content-Length gets 413', () async {
       String text = await send(
-        'POST / HTTP/1.1\r\nContent-Length: 2000000\r\nExpect: 100-continue\r\n\r\n',
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2000000\r\nExpect: 100-continue\r\n\r\n',
       );
       expect(statusOf(text), 413);
       expect(seen, isEmpty);
@@ -747,14 +782,16 @@ void main() {
     test(
       'a request that is cut in the middle of the head is never run',
       () async {
-        await send('GET / HTTP/1.1\r\nX: a');
+        await send('GET / HTTP/1.1\r\nHost: a\r\nX: a');
         expect(seen, isEmpty);
       },
     );
     test(
       'a request that is cut in the middle of the body is never run',
       () async {
-        await send('POST / HTTP/1.1\r\nContent-Length: 10\r\n\r\n012');
+        await send(
+          'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\n\r\n012',
+        );
         expect(seen, isEmpty);
       },
     );
@@ -763,7 +800,7 @@ void main() {
   group('upgrade', () {
     test('Upgrade: irc/1.2 is a normal request (no protocol switch)', () async {
       String text = await send(
-        'GET /irc HTTP/1.1\r\nUpgrade: irc/1.2\r\nConnection: Upgrade\r\n\r\n',
+        'GET /irc HTTP/1.1\r\nHost: a\r\nUpgrade: irc/1.2\r\nConnection: Upgrade\r\n\r\n',
       );
       expect(statusOf(text), 200);
       expect(seen.single.uri, '/irc');

@@ -54,7 +54,7 @@ void main() {
           expect(requests, 0);
           String ok = await raw(
             server.port,
-            'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+            'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
           );
           expect(statusOf(ok), 200);
           expect(requests, 1);
@@ -72,26 +72,26 @@ void main() {
   early('G', 'G');
   early('GET /', 'GET /');
   early('GET / HTTP/1.1', 'GET / HTTP/1.1');
-  early('GET / HTTP/1.1 and CRLF', 'GET / HTTP/1.1\r\n');
+  early('GET / HTTP/1.1 and CRLF', 'GET / HTTP/1.1\r\nHost: a\r\n');
   // close while sending the content
   early(
     'content',
-    'GET / HTTP/1.1\r\nContent-Length: 100\r\n\r\n',
+    'GET / HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n',
     expectRequest: true,
   );
   early(
     'content, 1 byte',
-    'GET / HTTP/1.1\r\nContent-Length: 100\r\n\r\n1',
+    'GET / HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n1',
     expectRequest: true,
   );
 
   // a cut body can not end: the connection closes at once, not after
   // `bodyTimeout`, so a graceful close does not wait for it
   for (String cut in <String>[
-    'POST / HTTP/1.1\r\nContent-Length: 100\r\n\r\n1',
-    'POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n3',
-    'POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r',
-    'POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r',
+    'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n1',
+    'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n3',
+    'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r',
+    'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r',
   ]) {
     test('cut body closes at once: ${cut.split('\r\n\r\n').last}', () async {
       DoxHttpServer server = await serve((HttpRequest request) {
@@ -122,7 +122,7 @@ void main() {
     });
     for (int i = 0; i < 10; i++) {
       Socket socket = await Socket.connect('127.0.0.1', server.port);
-      socket.write('GET / HTTP/1.1\r\nContent-Length: 0\r\n\r\n');
+      socket.write('GET / HTTP/1.1\r\nHost: a\r\nContent-Length: 0\r\n\r\n');
       socket.close();
       await socket.done;
       socket.destroy();
@@ -143,7 +143,7 @@ void main() {
       request.response.close();
     });
     Socket socket = await Socket.connect('127.0.0.1', server.port);
-    socket.write('GET / HTTP/1.1\r\nContent-Length: 10\r\n\r\ndata');
+    socket.write('GET / HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\n\r\ndata');
     socket.close();
     socket.listen((_) {}, onError: (Object _) {});
     socket.done.catchError((Object _) {});
@@ -152,7 +152,7 @@ void main() {
     expect(requests, 0);
     String ok = await raw(
       server.port,
-      'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
     );
     expect(statusOf(ok), 200);
   });

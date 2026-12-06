@@ -36,7 +36,7 @@ void main() {
     expect(requests, 0);
     String ok = await raw(
       server.port,
-      'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
     );
     expect(statusOf(ok), 200);
   });
@@ -72,7 +72,7 @@ void main() {
       expect(statusOf(text), anyOf(400, 0));
       String ok = await raw(
         server.port,
-        'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+        'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       );
       expect(statusOf(ok), 200);
     },

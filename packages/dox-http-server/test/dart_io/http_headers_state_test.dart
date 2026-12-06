@@ -115,7 +115,10 @@ void main() {
         response.close();
         request.response.done.then((_) => null);
       });
-      await raw(server.port, 'GET / HTTP/1.1\r\nConnection: close\r\n\r\n');
+      await raw(
+        server.port,
+        'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+      );
       expect(problems, isEmpty);
     },
     skip:

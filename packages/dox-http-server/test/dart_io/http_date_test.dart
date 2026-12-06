@@ -36,7 +36,7 @@ void main() {
     });
     String text = await raw(
       server.port,
-      'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
     );
     expect(
       text.toLowerCase(),
