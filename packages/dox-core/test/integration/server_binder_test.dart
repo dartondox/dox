@@ -5,11 +5,13 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/dox_isolate.dart';
 import 'package:dox_core/server/adapter/io_server_adapter.dart';
 import 'package:dox_core/server/adapter/native_server_adapter.dart';
+import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_http_native/dox_http_native.dart';
 import 'package:test/test.dart';
 
 import '../utils/backend.dart';
+import 'https_test.dart' show makeCertificate, trusted;
 import '../utils/free_port.dart';
 import '../utils/test_app_key.dart';
 import 'requirements/config/api_router.dart';
@@ -339,6 +341,151 @@ void main() {
       await res.drain<void>();
       client.close(force: true);
       expect(res.headers.value('content-encoding'), 'gzip');
+    });
+  });
+
+  group('BuiltInServer.ioHttpServer |', () {
+    test('it opens a dart:io server with the settings it has', () async {
+      Dox().initialize(
+        AppConfig(
+          appKey: testAppKey,
+          compress: true,
+          idleTimeout: const Duration(seconds: 9),
+          responseHandler: ResponseHandler(),
+          routers: <Router>[ApiRouter()],
+        ),
+      );
+      HttpServer server = await Dox().server.listen(
+        0,
+        address: '127.0.0.1',
+        server: BuiltInServer.ioHttpServer,
+      );
+      expect(server, isNot(isA<NativeHttpServer>()));
+      expect(DoxServer.adapter, isA<IoServerAdapter>());
+      expect(server.autoCompress, isTrue);
+      expect(server.idleTimeout, const Duration(seconds: 9));
+      expect(server.defaultResponseHeaders.value('X-XSS-Protection'), '0');
+      expect(DoxServer.isTls(server), isFalse);
+      expect(await _ping(server.port), 'pong');
+    });
+
+    test('http2 stops the start, before a port is open', () async {
+      int port = await freePort();
+      Dox().initialize(_config(port: port, http2: true));
+      await expectLater(
+        Dox().startServer(server: BuiltInServer.ioHttpServer),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError e) => e.message,
+            'message',
+            contains('has no HTTP/2'),
+          ),
+        ),
+      );
+      await expectLater(
+        Socket.connect('127.0.0.1', port),
+        throwsA(isA<SocketException>()),
+      );
+    });
+
+    group('tls |', () {
+      late Directory dir;
+      String? noCert;
+
+      setUpAll(() {
+        dir = Directory.systemTemp.createTempSync('dox_io_tls');
+        noCert = makeCertificate(dir, 1);
+      });
+
+      tearDownAll(() => dir.deleteSync(recursive: true));
+
+      test('it serves HTTPS with the files of AppConfig.tls', () async {
+        if (noCert != null) markTestSkipped('openssl: $noCert');
+        if (noCert != null) return;
+        Dox().initialize(
+          _config(
+            tls: TlsOptions(
+              certificatePath: '${dir.path}/cert1.pem',
+              keyPath: '${dir.path}/key1.pem',
+            ),
+          ),
+        );
+        HttpServer server = await Dox().server.listen(
+          0,
+          address: '127.0.0.1',
+          server: BuiltInServer.ioHttpServer,
+        );
+        expect(DoxServer.isTls(server), isTrue);
+        HttpClient client = HttpClient()
+          ..badCertificateCallback = (X509Certificate cert, String h, int p) =>
+              trusted(cert);
+        addTearDown(() => client.close(force: true));
+        HttpClientResponse res = await (await client.getUrl(
+          Uri.parse('https://127.0.0.1:${server.port}/api/ping'),
+        )).close();
+        expect(await res.transform(SystemEncoding().decoder).join(), 'pong');
+        await expectLater(
+          Dox().server.reloadCertificate(),
+          throwsUnsupportedError,
+        );
+      });
+
+      test('each port gives its own scheme', () async {
+        if (noCert != null) markTestSkipped('openssl: $noCert');
+        if (noCert != null) return;
+        const IoServerAdapter io = IoServerAdapter();
+        ServerSettings plain = ServerAdapters.settings(_config(), false, null);
+        ServerSettings secure = ServerAdapters.settings(
+          _config(),
+          false,
+          TlsOptions(
+            certificatePath: '${dir.path}/cert1.pem',
+            keyPath: '${dir.path}/key1.pem',
+          ),
+        );
+        List<HttpServer> servers = <HttpServer>[
+          await io.bind(0, '127.0.0.1', plain),
+          await io.bind(0, '127.0.0.1', secure),
+        ];
+        for (HttpServer server in servers) {
+          addTearDown(() => server.close(force: true));
+          server.listen((HttpRequest req) {
+            req.response
+              ..write(io.scheme(req))
+              ..close();
+          });
+        }
+        HttpClient client = HttpClient()
+          ..badCertificateCallback = (X509Certificate cert, String h, int p) =>
+              trusted(cert);
+        addTearDown(() => client.close(force: true));
+        List<String> got = <String>[];
+        for ((String, HttpServer) one in <(String, HttpServer)>[
+          ('http', servers[0]),
+          ('https', servers[1]),
+        ]) {
+          HttpClientResponse res = await (await client.getUrl(
+            Uri.parse('${one.$1}://127.0.0.1:${one.$2.port}/'),
+          )).close();
+          got.add(await res.transform(SystemEncoding().decoder).join());
+        }
+        expect(got, <String>['http', 'https']);
+      });
+
+      test('a bad certificate file stops the start', () async {
+        Dox().initialize(
+          _config(
+            tls: TlsOptions(
+              certificatePath: '${dir.path}/missing.pem',
+              keyPath: '${dir.path}/missing.pem',
+            ),
+          ),
+        );
+        await expectLater(
+          DoxServer().checkCertificate(server: BuiltInServer.ioHttpServer),
+          throwsA(anyOf(isA<TlsException>(), isA<FileSystemException>())),
+        );
+      });
     });
   });
 }

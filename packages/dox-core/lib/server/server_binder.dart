@@ -13,14 +13,21 @@ import 'package:dox_core/server/adapter/native_server_adapter.dart';
 /// `dart:io`.
 typedef ServerBinder = Future<HttpServer> Function(int port, Object? address);
 
-/// The server that ships with Dox.
+/// The servers that come with Dox. They use the settings of `AppConfig`.
 /// ```
-/// await Dox().startServer(server: BuiltInServer.nativeHttpServer);
+/// await Dox().startServer(server: BuiltInServer.ioHttpServer);
 /// ```
 abstract final class BuiltInServer {
   /// dox_http_native: Rust owns the sockets. HTTP/1.1, HTTP/2, TLS,
   /// WebSocket, native file sending. The default of `startServer()`.
   static const ServerAdapter nativeHttpServer = NativeServerAdapter();
+
+  /// The `dart:io` `HttpServer` of the Dart SDK: HTTP/1.1, TLS,
+  /// WebSocket. No package to add. It has no HTTP/2: `http2` in
+  /// `AppConfig` stops the start. Of the other settings it uses
+  /// `compress` and `idleTimeout`. `reloadCertificate()` throws: restart
+  /// the app.
+  static const ServerAdapter ioHttpServer = IoServerAdapter();
 }
 
 /// A server that [binder] opens, with the `dart:io` `HttpServer` API:

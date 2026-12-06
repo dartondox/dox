@@ -18,7 +18,7 @@ final bool onDartIo = testServerName == 'io';
 /// the server for `startServer(server:)` and `listen(server:)`
 final ServerAdapter? testServer = switch (testServerName) {
   '' || 'native' => null,
-  'io' => dartIo,
+  'io' => BuiltInServer.ioHttpServer,
   _ => throw ArgumentError.value(
     testServerName,
     'DOX_TEST_SERVER',

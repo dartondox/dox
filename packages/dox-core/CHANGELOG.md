@@ -3,6 +3,7 @@
 - New: `Dox().startServer(server:)` lets the app run on a different HTTP server. Give a `ServerAdapter` (from `package:dox_annotation/server.dart`, exported by dox_core). Dox opens each port with it, with the settings of `AppConfig`. With no `server`, Dox uses the native server, as before.
 - New: to use dox_http_server, add it to the `pubspec.yaml` of the app, then use `startServer(server: DoxHttpServer.binder)`. dox_core does not depend on dox_http_server.
 - New: `BuiltInServer.nativeHttpServer` is the adapter of the native server, the default.
+- New: `BuiltInServer.ioHttpServer` runs the `dart:io` `HttpServer` of the Dart SDK. There is no package to add. It uses `AppConfig.tls`, `compress` and `idleTimeout`. Dox checks `maxBodySize` and `maxMultipartSize` when it reads a body. `dart:io` has no HTTP/2, so `http2` stops the start. `reloadCertificate()` throws, because a running `dart:io` server keeps its certificate.
 - New: `CustomServer(binder)` runs any server with the `dart:io` `HttpServer` API. The binder is a function `Future<HttpServer> Function(int port, Object? address)`. Dox calls it in each server isolate, for the main port and for each other port. Dox treats the server as plain HTTP. A WebSocket on it has no `maxMessageSize`.
 - New: with a `CustomServer`, `AppConfig.tls`, `AppConfig.http2` and the `tls` and `http2` of `AppConfig.ports` stop the start with an `ArgumentError`. Set TLS and HTTP/2 on the server in the binder.
 - Fixed: on a plain `dart:io` server, a stop now waits for the open requests. Before, `dart:io` closed them at once.

@@ -5,6 +5,7 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_request_handler.dart';
 import 'package:dox_core/http/request/trusted_proxy.dart';
 import 'package:dox_core/utils/log_buffer.dart';
+import 'package:dox_core/server/adapter/io_server_adapter.dart';
 import 'package:dox_core/server/adapter/native_server_adapter.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_core/utils/strict_mode.dart';
@@ -45,14 +46,25 @@ class DoxServer {
   /// Throws an `ArgumentError` when [server] is a [CustomServer] and
   /// [config] asks for `tls` or `http2`, on the main port or on a port of
   /// `AppConfig.ports`. Its binder sets them on its own server.
+  /// It also throws for `BuiltInServer.ioHttpServer` with `http2`:
+  /// `dart:io` has no HTTP/2.
   static void checkBinder(ServerAdapter? server, AppConfig config) {
-    if (ServerAdapters.builtIn(server) != null) return;
     bool tls = config.tls != null;
     bool http2 = config.http2;
     for (PortConfig port in config.ports) {
       tls = tls || port.tls != null;
       http2 = http2 || port.http2;
     }
+    // the built-in one only: a subclass (eg. a CustomServer) binds its own
+    if (server.runtimeType == IoServerAdapter && http2) {
+      throw ArgumentError(
+        'The dart:io server (BuiltInServer.ioHttpServer) has no HTTP/2. '
+            'Remove AppConfig.http2 and PortConfig.http2, or use the native '
+            'server',
+        'http2',
+      );
+    }
+    if (ServerAdapters.builtIn(server) != null) return;
     if (tls) {
       throw ArgumentError(
         'AppConfig.tls and PortConfig.tls are for the built-in servers. '
