@@ -1583,6 +1583,251 @@ void main() {
     }, skip: Platform.isWindows ? 'no /dev/fd on Windows' : false);
   });
 
+  group('minBodyRate: a body that comes too slowly', () {
+    /// a server that wants 1000 body bytes a second after 1 s
+    Future<void> rated() async {
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBodySize: 4 << 20,
+        minBodyRate: 1000,
+        minBodyRateGrace: const Duration(seconds: 1),
+      );
+      server.listen((HttpRequest req) => handler(req));
+    }
+
+    test('a trickle gets 408 although each byte resets bodyTimeout', () async {
+      await rated();
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder got = BytesBuilder();
+      Completer<void> answered = Completer<void>();
+      s.listen(
+        (List<int> b) {
+          got.add(b);
+          if (latin1.decode(got.toBytes()).contains('\r\n\r\n') &&
+              !answered.isCompleted) {
+            answered.complete();
+          }
+        },
+        onError: (Object _) {},
+        cancelOnError: true,
+      );
+      s.write('POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 100000\r\n\r\n');
+      // a byte every 300 ms: far under 1000 a second. It stops at the
+      // answer: a write after the close of the server can reset the
+      // socket and lose the answer
+      for (int i = 0; i < 30 && !answered.isCompleted; i++) {
+        try {
+          s.add(<int>[97]);
+          await s.flush();
+        } on Object {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      await answered.future.timeout(const Duration(seconds: 5));
+      String out = latin1.decode(got.toBytes());
+      s.destroy();
+      expect(out, startsWith('HTTP/1.1 408 '));
+      expect(seen, 0);
+    });
+
+    test('a header with no body at all gets 408 after the grace', () async {
+      await rated();
+      Stopwatch sw = Stopwatch()..start();
+      String out = await raw(
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 500000\r\n\r\n',
+      );
+      expect(out, startsWith('HTTP/1.1 408 '));
+      // under bodyTimeout (2 s in setUp is not used here: 120 s default)
+      expect(sw.elapsed, lessThan(const Duration(seconds: 10)));
+    });
+
+    test('a body the handler pauses is not too slow', () async {
+      // 2 MiB a second: the 3 s pause would fail the 3 MiB body if it
+      // counted
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBodySize: 4 << 20,
+        minBodyRate: 2 << 20,
+        minBodyRateGrace: const Duration(seconds: 1),
+      );
+      server.listen((HttpRequest req) => handler(req));
+      handler = (HttpRequest req) async {
+        int n = 0;
+        StreamSubscription<Uint8List> sub = req.listen((Uint8List b) {
+          n += b.length;
+        });
+        // the handler takes nothing for 3 s: the server stops reading
+        sub.pause();
+        await Future<void>.delayed(const Duration(seconds: 3));
+        sub.resume();
+        await sub.asFuture<void>();
+        req.response.write('$n');
+        await req.response.close();
+      };
+      // over 1 MiB, so it streams and the handler sees it while it comes
+      const int size = 3 << 20;
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      Future<List<int>> got = s.fold<List<int>>(
+        <int>[],
+        (List<int> x, List<int> y) => x..addAll(y),
+      );
+      s.write(
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: $size\r\n'
+        'Connection: close\r\n\r\n',
+      );
+      s.add(Uint8List(size));
+      await s.flush();
+      String out = latin1.decode(
+        await got.timeout(const Duration(seconds: 15)),
+      );
+      s.destroy();
+      expect(out, startsWith('HTTP/1.1 200 '));
+      expect(out, endsWith('$size'));
+    });
+
+    test('100-continue: the wait for the handler is not too slow', () async {
+      await rated();
+      handler = (HttpRequest req) async {
+        // the handler checks something for 2.5 s before it reads
+        await Future<void>.delayed(const Duration(milliseconds: 2500));
+        String body = latin1.decode(
+          await req.fold<List<int>>(<int>[], (List<int> a, List<int> b) {
+            return a..addAll(b);
+          }),
+        );
+        req.response.write(body);
+        await req.response.close();
+      };
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      StringBuffer got = StringBuffer();
+      Completer<void> cont = Completer<void>();
+      Completer<void> done = Completer<void>();
+      s.listen((List<int> b) {
+        got.write(latin1.decode(b));
+        if (!cont.isCompleted && got.toString().contains('100 Continue')) {
+          cont.complete();
+        }
+      }, onDone: done.complete);
+      s.write(
+        'POST / HTTP/1.1\r\nHost: a\r\nExpect: 100-continue\r\n'
+        'Content-Length: 3\r\nConnection: close\r\n\r\n',
+      );
+      await cont.future.timeout(const Duration(seconds: 5));
+      s.write('abc');
+      await done.future.timeout(const Duration(seconds: 5));
+      s.destroy();
+      expect(got.toString(), contains('HTTP/1.1 200 '));
+      expect(got.toString(), endsWith('abc'));
+    });
+
+    test(
+      'an answer that waits for the client does not make the body too '
+      'slow',
+      () async {
+        // grace 2 s: the 3 s that the client does not read would pass it
+        // if they counted
+        await server.close(force: true);
+        server = await DoxHttpServer.bind(
+          0,
+          address: InternetAddress.loopbackIPv4,
+          maxBodySize: 4 << 20,
+          minBodyRate: 1000,
+          minBodyRateGrace: const Duration(seconds: 2),
+        );
+        server.listen((HttpRequest req) => handler(req));
+        handler = (HttpRequest req) async {
+          // 16 MiB out first: the client reads nothing for 3 s, so the
+          // server stops reading
+          req.response.add(Uint8List(16 << 20));
+          // to the socket now; it waits for the client
+          unawaited(req.response.flush());
+          int n = 0;
+          await for (Uint8List b in req) {
+            n += b.length;
+          }
+          req.response.add(latin1.encode('[$n]'));
+          await req.response.close();
+        };
+        Socket s = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        );
+        // over 1 MiB: it streams, so the handler runs before the body
+        const int size = 2 << 20;
+        s.write(
+          'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: $size\r\n'
+          'Connection: close\r\n\r\n',
+        );
+        await s.flush();
+        await Future<void>.delayed(const Duration(seconds: 3));
+        Future<List<int>> got = s.fold<List<int>>(
+          <int>[],
+          (List<int> x, List<int> y) => x..addAll(y),
+        );
+        // the answer drains; the body comes 1 s later (under the grace)
+        await Future<void>.delayed(const Duration(seconds: 1));
+        s.add(Uint8List(size));
+        await s.flush();
+        String out = latin1.decode(
+          await got.timeout(const Duration(seconds: 10)),
+        );
+        s.destroy();
+        expect(out, startsWith('HTTP/1.1 200 '));
+        expect(out, contains('[$size]'));
+        // Windows loopback takes the whole answer in its socket buffer: the
+        // out buffer never fills, so the server reads and the wait counts
+      },
+      skip: Platform.isWindows
+          ? 'no full out buffer on Windows loopback'
+          : false,
+    );
+
+    test('0 turns the check off', () async {
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        bodyTimeout: const Duration(seconds: 30),
+        minBodyRate: 0,
+        minBodyRateGrace: Duration.zero,
+      );
+      server.listen((HttpRequest req) => handler(req));
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      Future<List<int>> got = s.fold<List<int>>(
+        <int>[],
+        (List<int> x, List<int> y) => x..addAll(y),
+      );
+      s.write(
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n'
+        'Connection: close\r\n\r\na',
+      );
+      await s.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 2500));
+      s.write('bc');
+      await s.flush();
+      String out = latin1.decode(await got.timeout(const Duration(seconds: 5)));
+      s.destroy();
+      expect(out, startsWith('HTTP/1.1 200 '));
+    });
+  });
+
   group('an error answer reaches a client that keeps sending', () {
     // The server shuts down its sending side, then reads and drops what
     // the client still sends (up to 2 s, and 1 MiB or the body limit, whichever is more) before it closes. A

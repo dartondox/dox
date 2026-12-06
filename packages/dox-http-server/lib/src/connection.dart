@@ -110,6 +110,15 @@ class Connection implements Exchange {
 
   /// ms of the last body byte while a body is read
   int _bodyActive = 0;
+
+  /// ms of the body so far while the server read it, for the
+  /// `minBodyRate` check, and the sweep time it last counted to
+  int _rateMs = 0;
+  int _rateAt = 0;
+
+  /// `Expect: 100-continue` and no `100 Continue` sent yet: the client
+  /// waits, its body is not too slow
+  bool _waitsContinue = false;
   int _lingerStart = 0;
 
   /// bytes read and not parsed yet
@@ -515,7 +524,9 @@ class Connection implements Exchange {
     _fresh = false;
     H2Session? session = h2;
     if (session != null) return _closeAfter ? end : session.parse(buf, at, end);
-    while (!destroyed && !_closeAfter) {
+    // a close after the answer still reads the body that the handler
+    // takes: an answer can start before the body is read
+    while (!destroyed && (!_closeAfter || _inBody)) {
       if (_inBody) {
         at = _readBody(buf, at, end);
         if (_inBody || destroyed) return at;
@@ -862,6 +873,9 @@ class Connection implements Exchange {
     _bodyLeft = chunked ? 0 : contentLength;
     _bodyTotal = 0;
     _bodyActive = server.now;
+    _rateMs = 0;
+    _rateAt = server.now;
+    _waitsContinue = expect;
     if (expect || contentLength > bufferBody) {
       // streams from the start
       _dispatch(req);
@@ -1290,6 +1304,11 @@ class Connection implements Exchange {
   @override
   void sendContinue() {
     if (destroyed || !_inBody) return;
+    // the client waited for this: its body clocks start now
+    _bodyActive = server.now;
+    _rateMs = 0;
+    _rateAt = server.now;
+    _waitsContinue = false;
     _addAscii('HTTP/1.1 100 Continue\r\n\r\n');
     server.markDirty(this);
   }
@@ -1460,6 +1479,13 @@ class Connection implements Exchange {
       '${protocol == null ? '' : 'sec-websocket-protocol: $protocol\r\n'}'
       '\r\n',
     );
+    if (_inBody) {
+      // the bytes after the head are frames: a body of the upgrade request
+      // ends here
+      _inBody = false;
+      _chunked = false;
+      req.bodyEnd();
+    }
     _req = null;
     ws = socket;
     server.markDirty(this);
@@ -2132,10 +2158,22 @@ class Connection implements Exchange {
     return false;
   }
 
+  /// The body came slower than `minBodyRate` on average, once the grace
+  /// time is over. Only the time while the server read counts: a paused
+  /// body or a full out buffer is not the client's fault.
+  bool _tooSlow(int now) {
+    int rate = server.minBodyRate;
+    if (rate <= 0) return false;
+    if (_wantRead() && !_waitsContinue) _rateMs += now - _rateAt;
+    _rateAt = now;
+    return _rateMs > server.minBodyGraceMs &&
+        _bodyTotal * 1000 < rate * _rateMs;
+  }
+
   bool _wantRead() {
     if (_readClosed) return false;
     if (_lingering) return true;
-    if (_closeAfter) return false;
+    if (_closeAfter && !_inBody) return false;
     DoxWebSocket? socket = ws;
     if (socket != null) return !socket.holding;
     DoxDetachedSocket? raw = detached;
@@ -2190,7 +2228,17 @@ class Connection implements Exchange {
     }
     // a write that makes no progress: the client does not read
     if (unsent > 0 || _fileFd >= 0) {
-      if (now - _wroteAt > server.idleMs) destroy();
+      if (now - _wroteAt > server.idleMs) {
+        destroy();
+      } else if (!_wantRead()) {
+        // the server does not read while the answer waits for the client:
+        // the body clocks wait too
+        if (_inBody) {
+          _bodyActive = now;
+          _rateAt = now;
+        }
+        h2?.readPaused(now);
+      }
       return;
     }
     H2Session? session = h2;
@@ -2210,6 +2258,9 @@ class Connection implements Exchange {
     if (_inBody) {
       if (now - _bodyActive > server.bodyMs) {
         _bodyFailed(HttpStatus.requestTimeout, 'body timeout');
+        server.markDirty(this);
+      } else if (_tooSlow(now)) {
+        _bodyFailed(HttpStatus.requestTimeout, 'body too slow');
         server.markDirty(this);
       }
       return;

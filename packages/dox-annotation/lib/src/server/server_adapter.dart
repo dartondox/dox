@@ -29,6 +29,8 @@ final class ServerSettings {
     required this.maxConcurrentStreams,
     required this.tlsHandshakesPerTick,
     required this.fileThreads,
+    this.minBodyRate = 240,
+    this.minBodyRateGrace = const Duration(seconds: 5),
     this.http2 = false,
     this.tls,
   });
@@ -62,6 +64,13 @@ final class ServerSettings {
 
   /// the threads that read files for responses
   final int fileThreads;
+
+  /// the least body bytes a second, on average once [minBodyRateGrace] is
+  /// over; a slower client gets 408. 0 turns the check off
+  final int minBodyRate;
+
+  /// the start of a body that [minBodyRate] does not check
+  final Duration minBodyRateGrace;
 
   /// the port also speaks HTTP/2
   final bool http2;

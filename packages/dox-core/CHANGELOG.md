@@ -1,5 +1,6 @@
 ## Unreleased
 
+- New: `AppConfig.minBodyRate` (default 240 bytes a second) and `AppConfig.minBodyRateGrace` (default 5 seconds). When the grace time is over, a request body that came slower on average gets `408`. Thus a client cannot hold a connection with one byte each few seconds. Set `minBodyRate` to 0 to stop the check. `DoxHttpServer.binder` (dox_http_server) only: the native server ignores it.
 - New: `Dox().startServer(server:)` lets the app run on a different HTTP server. Give a `ServerAdapter` (from `package:dox_annotation/server.dart`, exported by dox_core). Dox opens each port with it, with the settings of `AppConfig`. With no `server`, Dox uses the native server, as before.
 - New: to use dox_http_server, add it to the `pubspec.yaml` of the app, then use `startServer(server: DoxHttpServer.binder)`. dox_core does not depend on dox_http_server.
 - New: `BuiltInServer.nativeHttpServer` is the adapter of the native server, the default.

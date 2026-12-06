@@ -1105,6 +1105,45 @@ void main() {
       c.destroy();
     });
 
+    test('minBodyRate: a trickle gets 408, a gRPC stream does not', () async {
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        minBodyRate: 1000,
+        minBodyRateGrace: const Duration(seconds: 1),
+      );
+      server.http2 = true;
+      server.listen((HttpRequest req) => handler(req));
+      handler = (HttpRequest req) => Completer<void>().future;
+      Client c = await Client.connect();
+      for (int id in <int>[1, 3]) {
+        c.send(
+          frame(
+            headers,
+            endHeaders,
+            id,
+            hpack(<(String, String)>[
+              (':method', 'POST'),
+              (':scheme', 'http'),
+              (':path', '/'),
+              if (id == 3) ('content-type', 'application/grpc'),
+            ]),
+          ),
+        );
+      }
+      // a byte every 300 ms on both: far under 1000 a second; each byte
+      // keeps bodyTimeout away
+      for (int i = 0; i < 10; i++) {
+        c.send(frame(data, 0, 1, <int>[1]));
+        c.send(frame(data, 0, 3, <int>[1]));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      expect(await c.statusOf(1), '408');
+      expect(c.frames.where((Frame f) => f.id == 3 && f.type != data), isEmpty);
+      c.destroy();
+    });
+
     test('an answer the client gives no window is reset, then the '
         'connection closes', () async {
       Client c = await Client.connect();

@@ -13,8 +13,9 @@ import 'package:dox_annotation/server.dart';
 /// `dart:io` has: `tls`, `compress` and `idleTimeout`. `dart:io` has no
 /// HTTP/2, so `http2` stops the start. Dox still checks `maxBodySize` and
 /// `maxMultipartSize` when it reads a body. `maxConnections`,
-/// `bodyTimeout`, `compressLevel`, `maxConcurrentStreams`,
-/// `tlsHandshakesPerTick` and `fileThreads` do nothing.
+/// `bodyTimeout`, `minBodyRate`, `minBodyRateGrace`, `compressLevel`,
+/// `maxConcurrentStreams`, `tlsHandshakesPerTick` and `fileThreads` do
+/// nothing.
 ///
 /// What `dart:io` can not do, so Dox does not do it on such a server:
 /// - `maxMessageSize` of a WebSocket: `dart:io` has no limit.

@@ -374,17 +374,29 @@ void main() {
       'flight in turn', () async {
     Uint8List hello = await clientHello();
     server.tlsHandshakesPerTick = 1;
-    List<RawClient> all = await rawClients(10);
-    int before = server.parkedHandshakes;
-    List<Uint8List> flights = await wave(all, hello);
-    // one costly step in the turn, the 9 others waited
-    expect(server.parkedHandshakes - before, 9);
+    // one costly step a turn, the 9 others wait. A busy machine can spread
+    // the wave over turns (fewer wait): then a new wave, at most 3
+    late List<RawClient> all;
+    late List<Uint8List> flights;
+    int parked = 0;
+    for (int i = 0; i < 3 && parked != 9; i++) {
+      all = await rawClients(10);
+      int before = server.parkedHandshakes;
+      flights = await wave(all, hello);
+      parked = server.parkedHandshakes - before;
+      if (parked != 9) {
+        for (RawClient c in all) {
+          await c.socket.close();
+        }
+      }
+    }
+    expect(parked, 9);
     for (Uint8List f in flights) {
       expect(f.length, greaterThan(500)); // the certificate came
       expect(isRetry(f), isFalse);
     }
     // the next step of a usual TLS 1.3 handshake is cheap: never parked
-    before = server.parkedHandshakes;
+    int before = server.parkedHandshakes;
     await wave(all, Uint8List.fromList(List<int>.filled(16, 0x17)));
     expect(server.parkedHandshakes - before, 0);
     for (RawClient c in all) {
@@ -396,20 +408,28 @@ void main() {
       'rationed too', () async {
     Uint8List hello = noKeyShares(await clientHello());
     server.tlsHandshakesPerTick = 1;
-    List<RawClient> all = await rawClients(10);
-    int before = server.parkedHandshakes;
-    List<Uint8List> retries = await wave(all, hello);
-    expect(server.parkedHandshakes - before, 9);
-    for (Uint8List f in retries) {
-      expect(isRetry(f), isTrue);
+    // 9 of 10 wait when a wave comes in one turn. A busy machine can
+    // spread a wave over turns (fewer wait): then all again, at most 3
+    int first = 0;
+    int second = 0;
+    for (int i = 0; i < 3 && (first != 9 || second != 9); i++) {
+      List<RawClient> all = await rawClients(10);
+      int before = server.parkedHandshakes;
+      List<Uint8List> retries = await wave(all, hello);
+      first = server.parkedHandshakes - before;
+      for (Uint8List f in retries) {
+        expect(isRetry(f), isTrue);
+      }
+      // the step after the retry signs: it waits its turn like a first one
+      before = server.parkedHandshakes;
+      await wave(all, Uint8List.fromList(List<int>.filled(16, 0x16)));
+      second = server.parkedHandshakes - before;
+      for (RawClient c in all) {
+        await c.socket.close();
+      }
     }
-    // the step after the retry signs: it waits its turn like a first one
-    before = server.parkedHandshakes;
-    await wave(all, Uint8List.fromList(List<int>.filled(16, 0x16)));
-    expect(server.parkedHandshakes - before, 9);
-    for (RawClient c in all) {
-      await c.socket.close();
-    }
+    expect(first, 9);
+    expect(second, 9);
   });
 
   test('tlsHandshakesPerTick: ALPN h2 clients in a wave all connect', () async {

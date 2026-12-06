@@ -202,8 +202,9 @@ class Dox {
   ///   the `tls` and `http2` of `AppConfig.ports` stop the start with an
   ///   `ArgumentError`. Dox treats the server as plain HTTP.
   /// - the other settings of `AppConfig` for the server do nothing:
-  ///   `maxConnections`, `idleTimeout`, `bodyTimeout`, `compress`,
-  ///   `maxConcurrentStreams`, `tlsHandshakesPerTick`, `fileThreads`.
+  ///   `maxConnections`, `idleTimeout`, `bodyTimeout`, `minBodyRate`,
+  ///   `minBodyRateGrace`, `compress`, `maxConcurrentStreams`,
+  ///   `tlsHandshakesPerTick`, `fileThreads`.
   ///   Dox still checks `maxBodySize` and `maxMultipartSize` when it
   ///   reads a body.
   /// - Windows runs all the isolates, also when the native server would
