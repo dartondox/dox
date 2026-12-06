@@ -381,7 +381,7 @@ void main() {
   test(
     'WebSocket.fromUpgradedSocket on a detached socket',
     () {},
-    skip: 'like dox_http_native: detachSocket is not supported',
+    skip: 'covered in test/detach_test.dart',
   );
 
   test('additional request headers reach the handler', () async {

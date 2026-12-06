@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:dox_http_server/src/detached.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/gzip.dart';
 import 'package:dox_http_server/src/h2/hpack.dart';
@@ -113,6 +114,9 @@ class Connection implements Exchange {
   /// after a WebSocket upgrade: the socket that reads the frames
   DoxWebSocket? ws;
 
+  /// after [HttpResponse.detachSocket]: the socket that takes the bytes
+  DoxDetachedSocket? detached;
+
   /// the head of a request whose body is read before the handler runs
   DoxHttpRequest? _collecting;
   BytesBuilder? _collected;
@@ -199,6 +203,7 @@ class Connection implements Exchange {
   /// can close it now
   bool get isIdle =>
       ws == null &&
+      detached == null &&
       (h2?.isEmpty ?? true) &&
       _req == null &&
       _collecting == null &&
@@ -413,6 +418,15 @@ class Connection implements Exchange {
   }
 
   void _eof() {
+    DoxDetachedSocket? raw = detached;
+    if (raw != null) {
+      // a half close: the app may still write
+      raw.readEnded();
+      if (_lingering) return destroy();
+      // after a close the send ends it (see [_linger])
+      _readClosed = true;
+      return;
+    }
     if (ws != null || h2 != null) return destroy();
     if (_lingering || isIdle) return destroy();
     _readClosed = true;
@@ -468,6 +482,8 @@ class Connection implements Exchange {
   int _parse(Uint8List buf, int at, int end) {
     DoxWebSocket? socket = ws;
     if (socket != null) return _closeAfter ? end : socket.parse(buf, at, end);
+    DoxDetachedSocket? raw = detached;
+    if (raw != null) return _closeAfter ? end : raw.parse(buf, at, end);
     if (_fresh && server.http2) {
       // prior knowledge h2c: the client preface picks HTTP/2
       int n = end - at < _preface.length ? end - at : _preface.length;
@@ -500,6 +516,8 @@ class Connection implements Exchange {
       // are frames, never a next request
       socket = ws;
       if (socket != null) return socket.parse(buf, at, end);
+      raw = detached;
+      if (raw != null) return raw.parse(buf, at, end);
       // empty lines before a request line are skipped (RFC 9112 2.2: eg.
       // a CRLF a client sent after a body); the head timer runs
       if (buf[at] == 13 || buf[at] == 10) {
@@ -1155,7 +1173,8 @@ class Connection implements Exchange {
         case 1:
           int n = end - at < _chunkLeft ? end - at : _chunkLeft;
           _bodyData(Uint8List.sublistView(b, at, at + n));
-          if (!_inBody) return end;
+          // a handler that detached the socket: the rest is the socket's
+          if (!_inBody) return detached != null ? at + n : end;
           at += n;
           _chunkLeft -= n;
           if (_chunkLeft == 0) _chunkState = 2;
@@ -1416,6 +1435,58 @@ class Connection implements Exchange {
     server.markDirty(this);
   }
 
+  /// [HttpResponse.detachSocket]: the bytes from now on are for [socket].
+  /// With [writeHeaders] the head of [res] goes out first, as the app set
+  /// it. The rest of an unread body goes to [socket] too.
+  void detach(
+    DoxHttpResponse res,
+    DoxDetachedSocket socket, {
+    required bool writeHeaders,
+  }) {
+    DoxHttpRequest req = res.request;
+    if (!_owns(res)) return socket.gone();
+    if (writeHeaders) {
+      _writeLines(res, raw: true);
+      int length = res.headers.contentLength;
+      if (length >= 0) {
+        _add(_lengthName);
+        _addDecimal(length);
+        _add(_crlf);
+      }
+      _add(_crlf);
+      res.headers.sent = true;
+    }
+    if (_inBody) {
+      // the body bytes not parsed yet are the socket's: the body ends here
+      _inBody = false;
+      _chunked = false;
+      req.bodyEnd();
+    }
+    _req = null;
+    detached = socket;
+    if (_readClosed) {
+      // a half close of the client that came before ends only the input
+      // (it set the close after the answer). The bytes that wait after the
+      // head go first.
+      _closeAfter = false;
+      if (_pendingLen > 0) {
+        socket.parse(_pending, 0, _pendingLen);
+        _releasePending();
+      }
+      socket.readEnded();
+    }
+    server.detachedOne();
+    // bytes that wait after the head go to the socket in the flush
+    server.markDirty(this);
+  }
+
+  /// Raw bytes of a detached socket.
+  void writeRaw(Uint8List data) {
+    if (destroyed) return;
+    _add(data);
+    server.markDirty(this);
+  }
+
   /// One unmasked WebSocket frame with fin set.
   void wsFrame(int opcode, List<int> payload) {
     if (destroyed) return;
@@ -1617,26 +1688,7 @@ class Connection implements Exchange {
         res.persistentConnection &&
         !(_inBody || (req.isStreamed && !req.bodyEnded));
     if (!keep) _closeAfter = true;
-    DoxHttpHeaders headers = res.headers;
-    String? type = headers.type;
-    if (headers.shared) {
-      // status, type, default lines and date: one cached copy
-      _add(server.headPrefix(_statusLine(res), type, headers.lines));
-    } else {
-      _add(_statusLine(res));
-      if (type != null) _add(_typeLine(type));
-      _addLines(headers);
-      if (headers.lines[HttpHeaders.dateHeader] == null) {
-        _add(server.dateLine);
-      }
-    }
-    String? serverHeader = server.serverHeader;
-    if (serverHeader != null) _addAscii('server: $serverHeader\r\n');
-    if (res.hasCookies) {
-      for (Cookie cookie in res.cookies) {
-        _addAscii('set-cookie: $cookie\r\n');
-      }
-    }
+    _writeLines(res);
     if (length >= 0) {
       _add(_lengthName);
       _addDecimal(length);
@@ -1649,7 +1701,33 @@ class Connection implements Exchange {
       _add(_keepAliveLine);
     }
     _add(_crlf);
-    headers.sent = true;
+    res.headers.sent = true;
+  }
+
+  /// the status line and the header lines of [res], with no framing.
+  /// [raw]: the `connection` header goes out as the app set it (the head
+  /// of a detached socket: the server frames nothing).
+  void _writeLines(DoxHttpResponse res, {bool raw = false}) {
+    DoxHttpHeaders headers = res.headers;
+    String? type = headers.type;
+    if (headers.shared) {
+      // status, type, default lines and date: one cached copy
+      _add(server.headPrefix(_statusLine(res), type, headers.lines));
+    } else {
+      _add(_statusLine(res));
+      if (type != null) _add(_typeLine(type));
+      _addLines(headers, raw: raw);
+      if (headers.lines[HttpHeaders.dateHeader] == null) {
+        _add(server.dateLine);
+      }
+    }
+    String? serverHeader = server.serverHeader;
+    if (serverHeader != null) _addAscii('server: $serverHeader\r\n');
+    if (res.hasCookies) {
+      for (Cookie cookie in res.cookies) {
+        _addAscii('set-cookie: $cookie\r\n');
+      }
+    }
   }
 
   /// true when the client takes gzip and the body may be gzipped. Adds
@@ -1769,7 +1847,7 @@ class Connection implements Exchange {
     'connection: keep-alive\r\n'.codeUnits,
   );
 
-  void _addLines(DoxHttpHeaders headers) {
+  void _addLines(DoxHttpHeaders headers, {bool raw = false}) {
     for (MapEntry<String, List<String>> e in headers.lines.entries) {
       String name = e.key;
       if (name == 'transfer-encoding') continue;
@@ -1781,7 +1859,7 @@ class Connection implements Exchange {
       for (String value in values) {
         // the server writes close and keep-alive itself; other tokens
         // (headers the app marks hop-by-hop) go out, like dart:io
-        if (name == 'connection') {
+        if (name == 'connection' && !raw) {
           value = _otherTokens(value);
           if (value.isEmpty) continue;
         }
@@ -2030,6 +2108,8 @@ class Connection implements Exchange {
     if (_closeAfter) return false;
     DoxWebSocket? socket = ws;
     if (socket != null) return !socket.holding;
+    DoxDetachedSocket? raw = detached;
+    if (raw != null) return !raw.holding;
     if (unsent > outCap) return false;
     if (h2 != null) return true;
     DoxHttpRequest? req = _req;
@@ -2065,6 +2145,15 @@ class Connection implements Exchange {
           _pendingLen > 0 &&
               !socket.holding &&
               now - lastActive > server.idleMs) {
+        destroy();
+      }
+      return;
+    }
+    // the app owns a detached socket: no timeout, like dart:io. After its
+    // close, a client that does not read is dropped like an HTTP answer.
+    DoxDetachedSocket? raw = detached;
+    if (raw != null) {
+      if (raw.isClosed && unsent > 0 && now - _wroteAt > server.idleMs) {
         destroy();
       }
       return;
@@ -2155,6 +2244,7 @@ class Connection implements Exchange {
       req.response.markGone();
     }
     ws?.gone();
+    detached?.gone();
     h2?.gone();
     _wakeRoom();
     server.removed(this);

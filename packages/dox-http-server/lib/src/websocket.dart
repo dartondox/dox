@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -29,7 +30,8 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   DoxWebSocket._(this._conn, this.protocol, this._max) {
     _messages
       ..onListen = _resumed
-      ..onResume = _resumed;
+      ..onResume = _resumed
+      ..onCancel = _cancelled;
   }
 
   /// true when [request] asks for a WebSocket upgrade: GET, HTTP/1.1,
@@ -134,11 +136,14 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   final StreamController<dynamic> _messages = StreamController<dynamic>(
     sync: true,
   );
-  List<Object> _inbox = <Object>[];
 
-  /// bytes of messages that came while the app did not listen or had
-  /// paused: over 1 MiB the socket is not read (backpressure, like
-  /// dart:io), until the app listens or resumes
+  /// messages the app did not take yet: [_deliver] gives them only while
+  /// it takes them, so the controller never buffers and [_held] is exact
+  final ListQueue<Object> _inbox = ListQueue<Object>();
+  bool _delivering = false;
+
+  /// bytes of the messages in [_inbox]: over 1 MiB the socket is not
+  /// read (backpressure, like dart:io), until the app takes them
   int _held = 0;
 
   int get _cap => max(4 * _max, 1024 * 1024);
@@ -148,9 +153,23 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   bool get holding => _held > 1024 * 1024;
 
   void _resumed() {
-    _held = 0;
-    _conn.readAgain();
+    if (_inbox.isNotEmpty) scheduleMicrotask(_deliver);
   }
+
+  /// the app cancelled: messages are dropped, the socket reads on (so a
+  /// close of the client is still seen)
+  bool _dropping = false;
+
+  void _cancelled() {
+    _dropping = true;
+    _inbox.clear();
+    bool wasHolding = holding;
+    _held = 0;
+    if (wasHolding) _conn.readAgain();
+  }
+
+  static int _size(Object message) =>
+      message is String ? message.length : (message as Uint8List).length;
 
   final Completer<void> _done = Completer<void>();
   int _state = WebSocket.open;
@@ -427,26 +446,33 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   }
 
   void _queue(Object message) {
-    if (_messages.isPaused || !_messages.hasListener) {
-      _held += message is String
-          ? message.length
-          : (message as Uint8List).length;
-    }
+    if (_dropping) return;
+    _held += _size(message);
     if (_inbox.isEmpty) scheduleMicrotask(_deliver);
     _inbox.add(message);
   }
 
+  /// Gives the messages that wait, all of a read in one microtask, while
+  /// the app takes them: a listener that pauses in its handler stops it
+  /// at once (the controller is sync).
   void _deliver() {
-    List<Object> list = _inbox;
-    _inbox = <Object>[];
+    if (_delivering) return;
+    _delivering = true;
+    bool wasHolding = holding;
     // messages that came before a close still count, like dart:io;
-    // [_finish] runs after this microtask
-    for (Object message in list) {
-      // the listener may have closed the socket (eg. an echo over the
-      // backlog limit): then the stream is closed, no more messages
-      if (_messages.isClosed) return;
+    // [_finish] runs after this microtask. The listener may have closed
+    // the socket (eg. an echo over the backlog limit): then the stream is
+    // closed, no more messages
+    while (_inbox.isNotEmpty &&
+        _messages.hasListener &&
+        !_messages.isPaused &&
+        !_messages.isClosed) {
+      Object message = _inbox.removeFirst();
+      _held -= _size(message);
       _messages.add(message);
     }
+    _delivering = false;
+    if (wasHolding && !holding) _conn.readAgain();
   }
 
   void _peerClose(Uint8List data) {
@@ -488,12 +514,21 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     _closeReason ??= '';
     _pinger?.cancel();
     _pinger = null;
+    // the listener closed it while it took a message (eg. an echo over
+    // the backlog limit): no more messages, like before
+    if (_delivering) _inbox.clear();
     if (_inbox.isEmpty) return _finish();
     // the messages of the last read still go to the listener first
     scheduleMicrotask(_finish);
   }
 
   void _finish() {
+    // the messages the app did not take wait in the controller, before
+    // the end
+    while (_inbox.isNotEmpty && !_messages.isClosed) {
+      _messages.add(_inbox.removeFirst());
+    }
+    _held = 0;
     // not awaited: with no listener the close future never completes
     unawaited(_messages.close());
     _done.complete();

@@ -772,7 +772,7 @@ void main() {
     test(
       'bytes after an upgrade request are protocol data (unparsedLength 10)',
       () {},
-      skip: 'like dox_http_native: there is no detachSocket; bytes after a request that is no WebSocket upgrade are parsed as the next request',
+      skip: 'covered in test/detach_test.dart (bytes after the head go to the detached socket)',
     );
   });
 }

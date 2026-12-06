@@ -685,6 +685,17 @@ class DoxHttpServer extends Stream<HttpRequest>
   Completer<void>? _drained;
   Timer? _sweeper;
 
+  /// connections with a detached socket: the app owns them, so a
+  /// graceful [close] does not wait for them (the poller still runs them)
+  int detached = 0;
+
+  /// For a connection: its socket was detached. A graceful [close] that
+  /// waits only for detached sockets is done.
+  void detachedOne() {
+    detached++;
+    if (closing && _conns.length == detached) _drainedNow();
+  }
+
   /// For a connection: its interest changed (epoll bits).
   void modify(int fd, int events) {
     _poller.set(fd, events);
@@ -930,6 +941,7 @@ class DoxHttpServer extends Stream<HttpRequest>
 
   /// For a connection: it closed.
   void removed(Connection conn) {
+    if (conn.detached != null) detached--;
     _conns.remove(conn.fd);
     _poller.remove(conn.fd);
     if (!_accepting) _resumeAccept();
@@ -938,6 +950,8 @@ class DoxHttpServer extends Stream<HttpRequest>
       _sweeper = null;
       _date = null;
       if (closing) _shutdown();
+    } else if (closing && _conns.length == detached) {
+      _drainedNow();
     }
   }
 
@@ -1051,12 +1065,16 @@ class DoxHttpServer extends Stream<HttpRequest>
     for (Connection conn in List<Connection>.of(_conns.values)) {
       if (force || conn.isIdle) {
         conn.destroy();
-      } else {
+      } else if (conn.detached == null) {
         conn.ws?.goingAway();
         conn.h2?.goAway();
       }
     }
-    if (_conns.isEmpty) _shutdown();
+    if (_conns.isEmpty) {
+      _shutdown();
+    } else if (_conns.length == detached) {
+      _drainedNow();
+    }
     await _drained!.future;
   }
 
@@ -1073,7 +1091,12 @@ class DoxHttpServer extends Stream<HttpRequest>
     _poller.close();
     _tls?.free();
     _tls = null;
-    unawaited(_requests.close());
+    _drainedNow();
+  }
+
+  /// [close] is done: only detached sockets may be left
+  void _drainedNow() {
+    if (!_requests.isClosed) unawaited(_requests.close());
     Completer<void>? drained = _drained;
     if (drained != null && !drained.isCompleted) drained.complete();
   }

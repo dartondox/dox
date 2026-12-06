@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dox_http_server/src/detached.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/file.dart';
 import 'package:dox_http_server/src/libc.dart' as c;
@@ -43,21 +44,26 @@ class DoxHttpResponse implements HttpResponse {
 
   @override
   /// 100 to 999, like dart:io (a code that is not 3 digits would break the
-  /// status line), but not `101`: it would make a proxy open a tunnel, so
-  /// it comes only from a WebSocket upgrade. A 1xx answer closes the
-  /// connection after it (the client still waits for a final answer).
-  /// HTTP/2 has no 1xx final answer: 200 to 999. Else [ArgumentError].
+  /// status line). A 1xx answer closes the connection after it (the
+  /// client still waits for a final answer). `101` is only for a head that
+  /// [detachSocket] writes (dart:io's `WebSocketTransformer` does that):
+  /// as a normal answer it would make a proxy open a tunnel, so it goes
+  /// out as 500. HTTP/2 has no 1xx final answer: 200 to 999. Else
+  /// [ArgumentError].
   set statusCode(int code) {
     if (headers.sent) return;
     int min = request.protocolVersion == '2.0' ? 200 : 100;
-    if (code < min || code > 999 || code == 101) {
-      throw ArgumentError.value(
-        code,
-        'statusCode',
-        'must be $min to 999, not 101',
-      );
+    if (code < min || code > 999) {
+      throw ArgumentError.value(code, 'statusCode', 'must be $min to 999');
     }
     _statusCode = code;
+  }
+
+  /// a 101 that is not a [detachSocket]: 500 (see [statusCode])
+  void _no101() {
+    if (_statusCode == HttpStatus.switchingProtocols) {
+      _statusCode = HttpStatus.internalServerError;
+    }
   }
 
   @override
@@ -230,6 +236,7 @@ class DoxHttpResponse implements HttpResponse {
     RangeError.checkValueInInterval(start, 0, file.length, 'start');
     RangeError.checkValueInInterval(n, 0, file.length - start, 'length');
     _checkCookies();
+    _no101();
     int fd = file.take();
     _closed = true;
     if (_gone) {
@@ -438,6 +445,7 @@ class DoxHttpResponse implements HttpResponse {
 
   void _startStream() {
     _checkCookies();
+    _no101();
     int length = headers.contentLength;
     // a HEAD answer has no body: its length is only a header
     if (request.method == 'HEAD') length = -1;
@@ -498,6 +506,7 @@ class DoxHttpResponse implements HttpResponse {
     }
     _closed = true;
     if (_gone) return _complete();
+    _no101();
     // no throw here: cookies are checked above, and there is no length
     if (!_streaming && _chunkedAsked()) _startStream();
     if (!_streaming) {
@@ -544,7 +553,9 @@ class DoxHttpResponse implements HttpResponse {
     return close();
   }
 
+  /// The app takes the connection: see [DoxDetachedSocket]. A buffered
+  /// body that was not sent is dropped.
   @override
   Future<Socket> detachSocket({bool writeHeaders = true}) =>
-      throw UnsupportedError('dox_http_server can not detach the socket');
+      DoxDetachedSocket.detach(this, writeHeaders);
 }

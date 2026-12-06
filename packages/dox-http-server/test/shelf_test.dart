@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:dox_http_server/dox_http_server.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
+import 'package:stream_channel/stream_channel.dart';
 import 'package:test/test.dart';
 
 Future<Response> _handler(Request r) async {
@@ -41,6 +42,22 @@ void main() {
   tearDown(() async {
     client.close(force: true);
     await server.close(force: true);
+  });
+
+  test('request.hijack: shelf takes the raw socket', () async {
+    await server.close(force: true);
+    server = await DoxHttpServer.bind(0, address: '127.0.0.1');
+    shelf_io.serveRequests(server, (Request r) {
+      r.hijack((StreamChannel<List<int>> channel) {
+        channel.sink.add(utf8.encode('HTTP/1.1 200 OK\r\n\r\nraw'));
+        channel.sink.close();
+      });
+    });
+    Socket s = await Socket.connect('127.0.0.1', server.port);
+    s.write('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
+    String out = await s.cast<List<int>>().transform(latin1.decoder).join();
+    expect(out, 'HTTP/1.1 200 OK\r\n\r\nraw');
+    s.destroy();
   });
 
   test('content-length like dart:io: lists, add, bad values', () {
