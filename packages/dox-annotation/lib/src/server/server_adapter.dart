@@ -86,6 +86,68 @@ abstract base class ServerFile {
   Future<void> send(HttpResponse res, int start, int length);
 }
 
+/// One gRPC call on an HTTP/2 stream of the server. dox_grpc reads the
+/// request and writes the answer through it. Each [ServerAdapter] that
+/// speaks HTTP/2 has its own kind (see [ServerAdapter.grpcStream]).
+abstract class GrpcStream {
+  const GrpcStream();
+
+  /// true when the client used HTTP/2. gRPC needs it for the trailers.
+  bool get isHttp2;
+
+  /// the request headers. Names are lower case.
+  HttpHeaders get requestHeaders;
+
+  /// the address of the client, when known
+  InternetAddress? get remoteAddress;
+
+  /// The request body in parts. Pause the subscription to hold the client
+  /// back. A client reset ends it with an [HttpException].
+  Stream<Uint8List> get body;
+
+  /// The whole body, when it came with the request (eg. a body of one
+  /// DATA frame, the usual unary call). Else null: listen to [body].
+  Uint8List? get wholeBody;
+
+  /// Completes once, when the client is gone (it reset the stream or the
+  /// connection died) before the answer was sent. Never completes for an
+  /// answer that ends normally.
+  Future<void> get gone;
+
+  /// true once the status and the headers went out
+  bool get headSent;
+
+  void setHeader(String name, String value);
+
+  void setTrailer(String name, String value);
+
+  /// Starts the answer with [status], the gRPC content type and
+  /// `grpc-accept-encoding` (and `grpc-encoding: gzip` when [gzip]), and
+  /// the headers set so far.
+  void start(int status, {bool gzip = false});
+
+  /// Ends with `grpc-status: 0`, after the trailers set so far.
+  void setOkTrailer();
+
+  /// Adds body bytes. They go out on [flush] or at the end.
+  void add(List<int> bytes);
+
+  /// True when the server has room for more answer bytes, so a [flush]
+  /// would complete at once. Before the first part it is false: the
+  /// first flush starts the stream.
+  bool get hasRoom;
+
+  /// Sends what was added. Completes when the server has room for more,
+  /// so a fast writer waits for a slow client.
+  Future<void> flush();
+
+  /// Ends the answer. Trailers set with [setTrailer] go out after the body.
+  void end();
+
+  /// A plain HTTP answer, for requests that are not gRPC at all.
+  void reject(int status, String text);
+}
+
 /// A server that tells its [ServerAdapter]. Dox uses that adapter for a
 /// server that the app binds itself (a `CustomServer` of dox_core).
 abstract interface class AdaptedServer {
@@ -200,4 +262,12 @@ abstract class ServerAdapter {
   /// Sends [length] bytes of the file at [path] from [start] as the body
   /// of [res]. null when the server can not do it: Dart streams the file.
   Future<void>? addFile(HttpResponse res, String path, int start, int length);
+
+  /// The gRPC call of [req], a request of the server. null when the
+  /// server has no gRPC (eg. no HTTP/2): dox_grpc answers 505.
+  GrpcStream? grpcStream(HttpRequest req) => null;
+
+  /// The trailers of [res]: they go out after the body on HTTP/2, and are
+  /// dropped on HTTP/1.1. null when the server sends no trailers.
+  HttpHeaders? trailers(HttpResponse res) => null;
 }

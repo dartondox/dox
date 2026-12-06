@@ -87,6 +87,19 @@ int openFds() {
   }
 }
 
+/// [openFds] once it is at most [limit], else after 5 seconds. The count
+/// is of the whole process: other test files that run at the same time
+/// (`-j`) open and close sockets too, so one count can be high for a
+/// moment. A real leak stays high.
+Future<int> settledFds(int limit) async {
+  int n = openFds();
+  for (int i = 0; i < 50 && n > limit; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    n = openFds();
+  }
+  return n;
+}
+
 void main() {
   setUp(() async {
     seen = 0;
@@ -1431,7 +1444,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       expect(server.connectionsInfo().total, 0);
-      expect(openFds(), lessThanOrEqualTo(before + 2));
+      expect(await settledFds(before + 2), lessThanOrEqualTo(before + 2));
     }, skip: Platform.isWindows ? 'no /dev/fd on Windows' : false);
 
     test('a handler that never answers: the connection is freed once the '
@@ -1542,7 +1555,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       expect(server.connectionsInfo().total, 0);
-      expect(openFds(), lessThanOrEqualTo(before + 2));
+      expect(await settledFds(before + 2), lessThanOrEqualTo(before + 2));
     }, skip: Platform.isWindows ? 'no /dev/fd on Windows' : false);
   });
 

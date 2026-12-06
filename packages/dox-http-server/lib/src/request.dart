@@ -233,7 +233,8 @@ class DoxHttpRequest extends Stream<Uint8List> implements HttpRequest {
 
   /// For the server: a part of the body came.
   void bodyPart(Uint8List part) {
-    if (_dropping) return;
+    // dropped: the server still gives the window back (HTTP/2)
+    if (_dropping) return connection.bodyTaken();
     _waiting.add(part);
     _waitingBytes += part.length;
     _drainSoon();
@@ -275,6 +276,8 @@ class DoxHttpRequest extends Stream<Uint8List> implements HttpRequest {
       parts.add(part);
     }
     if (_ended && (waiting == null || waiting.isEmpty)) {
+      // the last parts were taken: the server stops counting them
+      connection.bodyTaken();
       unawaited(parts.close());
     } else {
       connection.bodyTaken();

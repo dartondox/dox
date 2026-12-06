@@ -5,6 +5,7 @@
 - New: `BuiltInServer.nativeHttpServer` is the adapter of the native server, the default.
 - New: `BuiltInServer.ioHttpServer` runs the `dart:io` `HttpServer` of the Dart SDK. There is no package to add. It uses `AppConfig.tls`, `compress` and `idleTimeout`. Dox checks `maxBodySize` and `maxMultipartSize` when it reads a body. `dart:io` has no HTTP/2, so `http2` stops the start. `reloadCertificate()` throws, because a running `dart:io` server keeps its certificate.
 - New: `CustomServer(binder)` runs any server with the `dart:io` `HttpServer` API. The binder is a function `Future<HttpServer> Function(int port, Object? address)`. Dox calls it in each server isolate, for the main port and for each other port. Dox treats the server as plain HTTP. A WebSocket on it has no `maxMessageSize`.
+- New: `ServerAdapter.grpcStream()` and `ServerAdapter.trailers()`. The native server gives both. dox_grpc gets its call from `grpcStream()`, so gRPC also runs on dox_http_server. dox_socketio upgrades its WebSocket with `DoxServer.adapter`, so Socket.IO also runs on each server.
 - New: with a `CustomServer`, `AppConfig.tls`, `AppConfig.http2` and the `tls` and `http2` of `AppConfig.ports` stop the start with an `ArgumentError`. Set TLS and HTTP/2 on the server in the binder.
 - Fixed: on a plain `dart:io` server, a stop now waits for the open requests. Before, `dart:io` closed them at once.
 - Fixed: on a plain `dart:io` server, a file from a controller that Dox cannot read now gives a 500. Before, the client got no answer.

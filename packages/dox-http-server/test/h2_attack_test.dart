@@ -419,10 +419,124 @@ void main() {
           ..addAll(frame(rst, 0, id, <int>[0, 0, 0, 8]));
       }
       c.send(burst);
-      expect((await c.goAwayFrame()).code, enhanceYourCalm);
+      // like dox_http_native: first a drain (GOAWAY NO_ERROR). The flood
+      // reset every stream, so the connection then closes (or the rest
+      // of the flood gets ENHANCE_YOUR_CALM)
+      expect((await c.goAwayFrame()).code, 0);
       await c.closed.timeout(const Duration(seconds: 5));
       c.destroy();
     });
+
+    test('a reset flood drains first: an open stream still gets its '
+        'answer', () async {
+      Completer<void> slow = Completer<void>();
+      // every handler waits: the reset streams were open, like a real
+      // flood on a route that does work
+      handler = (HttpRequest req) async {
+        await slow.future;
+        await req.response.close();
+      };
+      Client c = await Client.connect();
+      c.send(
+        frame(
+          headers,
+          endHeaders | endStream,
+          1,
+          hpack(<(String, String)>[
+            (':method', 'GET'),
+            (':scheme', 'http'),
+            (':path', '/slow'),
+          ]),
+        ),
+      );
+      List<int> burst = <int>[];
+      for (int i = 1; i <= 1100; i++) {
+        int id = 1 + 2 * i;
+        burst
+          ..addAll(frame(headers, endHeaders | endStream, id, hpack(getFields)))
+          ..addAll(frame(rst, 0, id, <int>[0, 0, 0, 8]));
+      }
+      c.send(burst);
+      expect((await c.goAwayFrame()).code, 0);
+      slow.complete();
+      expect(await c.statusOf(1), '200');
+      expect(
+        c.frames.where((Frame f) => f.type == goAway && f.code != 0),
+        isEmpty,
+      );
+      c.destroy();
+    });
+
+    test('a POST that crossed the drain GOAWAY is dropped, the connection '
+        'goes on', () async {
+      Completer<void> slow = Completer<void>();
+      handler = (HttpRequest req) async {
+        await slow.future;
+        await req.drain<void>();
+        await req.response.close();
+      };
+      Client c = await Client.connect();
+      c.send(
+        frame(
+          headers,
+          endHeaders | endStream,
+          1,
+          hpack(<(String, String)>[
+            (':method', 'GET'),
+            (':scheme', 'http'),
+            (':path', '/slow'),
+          ]),
+        ),
+      );
+      List<int> burst = <int>[];
+      int id = 3;
+      for (int i = 0; i < 1100; i++, id += 2) {
+        burst
+          ..addAll(frame(headers, endHeaders | endStream, id, hpack(getFields)))
+          ..addAll(frame(rst, 0, id, <int>[0, 0, 0, 8]));
+      }
+      c.send(burst);
+      expect((await c.goAwayFrame()).code, 0);
+      // another user's POST, sent before it saw the GOAWAY
+      c.send(<int>[
+        ...frame(
+          headers,
+          endHeaders,
+          id,
+          hpack(<(String, String)>[
+            (':method', 'POST'),
+            (':scheme', 'http'),
+            (':path', '/'),
+          ]),
+        ),
+        ...frame(data, 0, id, Uint8List(100)),
+        ...frame(data, endStream, id, Uint8List(100)),
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      slow.complete();
+      expect(await c.statusOf(1), '200');
+      expect(
+        c.frames.where((Frame f) => f.type == goAway && f.code != 0),
+        isEmpty,
+      );
+      c.destroy();
+    });
+
+    test(
+      'many resets of one closed stream do not cut the connection',
+      () async {
+        Client c = await Client.connect();
+        c.get(1);
+        expect(await c.statusOf(1), '200');
+        c.send(<int>[
+          for (int i = 0; i < 1500; i++) ...frame(rst, 0, 1, <int>[0, 0, 0, 8]),
+        ]);
+        c.get(3);
+        expect(await c.statusOf(3), '200');
+        expect(c.frames.where((Frame f) => f.type == goAway), isEmpty);
+        c.destroy();
+      },
+    );
 
     test('made-you-reset: malformed requests the server resets', () async {
       Client c = await Client.connect();
@@ -438,7 +552,9 @@ void main() {
         );
       }
       c.send(burst);
-      expect((await c.goAwayFrame()).code, enhanceYourCalm);
+      // the drain: no stream is open, so the connection closes after it
+      expect((await c.goAwayFrame()).code, 0);
+      await c.closed.timeout(const Duration(seconds: 5));
       c.destroy();
     });
   });
@@ -738,12 +854,12 @@ void main() {
       c.destroy();
     });
 
-    test('bodies nobody reads stop the connection window: memory per '
-        'connection stays bounded', () async {
+    test('bodies nobody reads: memory per connection stays bounded, the '
+        'biggest holders are reset', () async {
       // 40 streams x 1 MiB (each under its stream window) would be 40 MiB
-      // in memory. The server gives back only the connection window that
-      // no unread body holds: unread bodies and what the client may still
-      // send stay under 16 MiB.
+      // in memory. Like dox_http_native: the connection window comes back
+      // at once (other streams go on), and the DATA that would pass 16 MiB
+      // of unread bodies resets the streams that hold the most.
       await server.close(force: true);
       server = await DoxHttpServer.bind(
         0,
@@ -808,8 +924,15 @@ void main() {
         }
       }
       expect(c.frames.where((Frame f) => f.type == goAway), isEmpty);
-      expect(total, lessThanOrEqualTo(17 * 1024 * 1024));
-      expect(total, lessThan(streams * 1024 * 1024));
+      // the window came back: the client sent all of it
+      expect(total, streams * 1024 * 1024);
+      Set<int> reset = <int>{
+        for (Frame f in c.frames)
+          if (f.type == rst && f.code == enhanceYourCalm) f.id,
+      };
+      // at most 16 MiB stay unread: 24 of the 1 MiB streams or more go
+      expect(reset.length, greaterThanOrEqualTo(streams - 16));
+      expect(reset.length, lessThan(streams));
       c.destroy();
     });
 

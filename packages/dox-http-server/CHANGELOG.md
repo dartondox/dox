@@ -3,6 +3,11 @@
 - New: `DoxHttpServer.binder` runs the server under Dox: `Dox().startServer(server: DoxHttpServer.binder)`. Dox opens each port with the settings of `AppConfig`. It is a `ServerAdapter` of dox_annotation, so this package does not depend on dox_core. Add this package to the `pubspec.yaml` of the app.
 - Added: `HttpResponse.detachSocket()`. Your code gets the raw socket of the connection, also on TLS. Shelf `hijack` and `WebSocketTransformer.upgrade` of `dart:io` now work on `DoxHttpServer`. HTTP/2 has no socket to detach.
 - Changed: you can set the status code `101`. The server sends it only in the head that `detachSocket()` writes. A normal answer with `101` goes out as `500`.
+- New: the adapter gives `grpcStream()` and `trailers()`. Thus dox_grpc and the trailers of a response work under Dox.
+- Fixed: on HTTP/2, many `cookie` fields reached the app as many headers. Now they are one `cookie` header, joined with `; ` (RFC 9113 8.2.3). Before, `req.cookies` threw "More than one value for header cookie".
+- Fixed: on HTTP/2, a body over `maxBodySize` that streamed to the handler closed its stream with no answer. Now, while the head of the answer is not sent, the server answers `413` (or `408` for the body timeout), the same as on HTTP/1.1 and in dox_http_native.
+- Changed: a reset flood on HTTP/2 first gets `GOAWAY NO_ERROR`. The open streams still get their answers, and new streams are refused. When the flood continues, the connection gets `ENHANCE_YOUR_CALM`. Before, the first `GOAWAY` was `ENHANCE_YOUR_CALM`, and the open streams of other users behind a proxy were lost. Resets of streams that already have their answer: up to one burst a second cost nothing, and past that each costs a token, the same as in dox_http_native. Before, they never cost a token, so a flood on a fast route was never stopped. A request that a client sent before it saw the drain `GOAWAY` is dropped. Before, its DATA closed the connection.
+- Changed: on HTTP/2, bodies that no handler reads do not hold the connection window any more. When they pass 16 MiB on one connection, the streams that hold the most are reset with `ENHANCE_YOUR_CALM`. The other streams continue. Before, 16 such bodies stopped all the streams of the connection.
 
 ## 0.0.1-alpha.2
 

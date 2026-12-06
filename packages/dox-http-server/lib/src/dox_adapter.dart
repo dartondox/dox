@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dox_annotation/server.dart';
 
 import 'file.dart';
+import 'grpc_stream.dart';
 import 'headers.dart';
 import 'request.dart';
 import 'response.dart';
@@ -182,6 +183,14 @@ final class DoxServerAdapter extends ServerAdapter {
     DoxFile? file = DoxFile.open(paths);
     return file == null ? null : _DoxServerFile(file);
   }
+
+  @override
+  GrpcStream? grpcStream(HttpRequest req) =>
+      req is DoxHttpRequest ? DoxGrpcStream(req) : null;
+
+  @override
+  HttpHeaders? trailers(HttpResponse res) =>
+      res is DoxHttpResponse ? res.trailers : null;
 
   /// sendfile needs a file that [openFile] opened
   @override

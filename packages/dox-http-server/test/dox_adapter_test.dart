@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:dox_annotation/server.dart';
 import 'package:dox_http_server/dox_http_server.dart';
+import 'package:http2/http2.dart' hide ServerSettings;
 import 'package:test/test.dart';
 
 /// settings like the ones Dox makes from `AppConfig`
@@ -182,6 +183,82 @@ void main() {
     ws.add('hi');
     expect(await ws.first, 'hi');
     await ws.close();
+  });
+
+  test('grpcStream: a gRPC answer with its trailers over HTTP/2', () async {
+    HttpServer server = await adapter.bind(
+      0,
+      '127.0.0.1',
+      settings(http2: true),
+    );
+    addTearDown(() => server.close(force: true));
+    List<Object?> seen = <Object?>[];
+    server.listen((HttpRequest req) async {
+      GrpcStream stream = adapter.grpcStream(req)!;
+      seen
+        ..add(stream.isHttp2)
+        ..add(stream.requestHeaders.value('te'))
+        ..add((await stream.body.expand((Uint8List b) => b).toList()).length);
+      stream
+        ..setTrailer('grpc-message', 'fine')
+        ..start(200, gzip: true)
+        ..add(<int>[0, 0, 0, 0, 1, 7])
+        ..setOkTrailer()
+        ..end();
+    });
+    Socket socket = await Socket.connect('127.0.0.1', server.port);
+    ClientTransportConnection c = ClientTransportConnection.viaSocket(socket);
+    addTearDown(c.terminate);
+    ClientTransportStream call = c.makeRequest(<Header>[
+      Header.ascii(':method', 'POST'),
+      Header.ascii(':scheme', 'http'),
+      Header.ascii(':path', '/a.B/C'),
+      Header.ascii(':authority', 'x'),
+      Header.ascii('content-type', 'application/grpc'),
+      Header.ascii('te', 'trailers'),
+    ]);
+    call.sendData(<int>[0, 0, 0, 0, 0], endStream: true);
+    List<Map<String, String>> heads = <Map<String, String>>[];
+    List<int> data = <int>[];
+    await for (StreamMessage m in call.incomingMessages) {
+      if (m is HeadersStreamMessage) {
+        heads.add(<String, String>{
+          for (Header h in m.headers)
+            String.fromCharCodes(h.name): String.fromCharCodes(h.value),
+        });
+      } else if (m is DataStreamMessage) {
+        data.addAll(m.bytes);
+      }
+    }
+    expect(seen, <Object?>[true, 'trailers', 5]);
+    expect(heads.first[':status'], '200');
+    expect(heads.first['content-type'], 'application/grpc');
+    expect(heads.first['grpc-encoding'], 'gzip');
+    expect(data, <int>[0, 0, 0, 0, 1, 7]);
+    expect(heads.last['grpc-status'], '0');
+    expect(heads.last['grpc-message'], 'fine');
+  });
+
+  test('grpcStream on HTTP/1.1 is no HTTP/2, trailers are there', () async {
+    HttpServer server = await adapter.bind(0, '127.0.0.1', settings());
+    addTearDown(() => server.close(force: true));
+    List<Object?> seen = <Object?>[];
+    server.listen((HttpRequest req) {
+      seen
+        ..add(adapter.grpcStream(req)?.isHttp2)
+        ..add(adapter.trailers(req.response) != null);
+      adapter.grpcStream(req)!.reject(505, 'no h2');
+    });
+    HttpClient client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    HttpClientResponse res = await (await client.get(
+      '127.0.0.1',
+      server.port,
+      '/',
+    )).close();
+    expect(res.statusCode, 505);
+    expect(await res.transform(const SystemEncoding().decoder).join(), 'no h2');
+    expect(seen, <Object?>[false, true]);
   });
 
   test('the server names its adapter', () async {
