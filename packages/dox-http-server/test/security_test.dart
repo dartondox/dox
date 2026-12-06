@@ -1636,7 +1636,17 @@ void main() {
     });
 
     test('a body the handler pauses is not too slow', () async {
-      await rated();
+      // 2 MiB a second: the 3 s pause would fail the 3 MiB body if it
+      // counted
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBodySize: 4 << 20,
+        minBodyRate: 2 << 20,
+        minBodyRateGrace: const Duration(seconds: 1),
+      );
+      server.listen((HttpRequest req) => handler(req));
       handler = (HttpRequest req) async {
         int n = 0;
         StreamSubscription<Uint8List> sub = req.listen((Uint8List b) {
@@ -1672,6 +1682,86 @@ void main() {
       s.destroy();
       expect(out, startsWith('HTTP/1.1 200 '));
       expect(out, endsWith('$size'));
+    });
+
+    test('100-continue: the wait for the handler is not too slow', () async {
+      await rated();
+      handler = (HttpRequest req) async {
+        // the handler checks something for 2.5 s before it reads
+        await Future<void>.delayed(const Duration(milliseconds: 2500));
+        String body = latin1.decode(
+          await req.fold<List<int>>(<int>[], (List<int> a, List<int> b) {
+            return a..addAll(b);
+          }),
+        );
+        req.response.write(body);
+        await req.response.close();
+      };
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      StringBuffer got = StringBuffer();
+      Completer<void> cont = Completer<void>();
+      Completer<void> done = Completer<void>();
+      s.listen((List<int> b) {
+        got.write(latin1.decode(b));
+        if (!cont.isCompleted && got.toString().contains('100 Continue')) {
+          cont.complete();
+        }
+      }, onDone: done.complete);
+      s.write(
+        'POST / HTTP/1.1\r\nHost: a\r\nExpect: 100-continue\r\n'
+        'Content-Length: 3\r\nConnection: close\r\n\r\n',
+      );
+      await cont.future.timeout(const Duration(seconds: 5));
+      s.write('abc');
+      await done.future.timeout(const Duration(seconds: 5));
+      s.destroy();
+      expect(got.toString(), contains('HTTP/1.1 200 '));
+      expect(got.toString(), endsWith('abc'));
+    });
+
+    test('an answer that waits for the client does not make the body too '
+        'slow', () async {
+      await rated();
+      handler = (HttpRequest req) async {
+        // 16 MiB out first: the client reads nothing for 3 s, so the
+        // server stops reading
+        req.response.add(Uint8List(16 << 20));
+        // to the socket now; it waits for the client
+        unawaited(req.response.flush());
+        int n = 0;
+        await for (Uint8List b in req) {
+          n += b.length;
+        }
+        req.response.add(latin1.encode('[$n]'));
+        await req.response.close();
+      };
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      // over 1 MiB: it streams, so the handler runs before the body
+      const int size = 2 << 20;
+      s.write(
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: $size\r\n'
+        'Connection: close\r\n\r\n',
+      );
+      await s.flush();
+      await Future<void>.delayed(const Duration(seconds: 3));
+      Future<List<int>> got = s.fold<List<int>>(
+        <int>[],
+        (List<int> x, List<int> y) => x..addAll(y),
+      );
+      s.add(Uint8List(size));
+      await s.flush();
+      String out = latin1.decode(
+        await got.timeout(const Duration(seconds: 10)),
+      );
+      s.destroy();
+      expect(out, startsWith('HTTP/1.1 200 '));
+      expect(out, contains('[$size]'));
     });
 
     test('0 turns the check off', () async {

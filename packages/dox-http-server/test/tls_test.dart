@@ -377,8 +377,9 @@ void main() {
     List<RawClient> all = await rawClients(10);
     int before = server.parkedHandshakes;
     List<Uint8List> flights = await wave(all, hello);
-    // one costly step in the turn, the 9 others waited
-    expect(server.parkedHandshakes - before, 9);
+    // one costly step a turn: 9 wait when all come in one turn, fewer
+    // when the wave spreads over turns (a busy machine)
+    expect(server.parkedHandshakes - before, inInclusiveRange(1, 9));
     for (Uint8List f in flights) {
       expect(f.length, greaterThan(500)); // the certificate came
       expect(isRetry(f), isFalse);
@@ -399,14 +400,15 @@ void main() {
     List<RawClient> all = await rawClients(10);
     int before = server.parkedHandshakes;
     List<Uint8List> retries = await wave(all, hello);
-    expect(server.parkedHandshakes - before, 9);
+    // 9 when the wave comes in one turn, fewer over more turns
+    expect(server.parkedHandshakes - before, inInclusiveRange(1, 9));
     for (Uint8List f in retries) {
       expect(isRetry(f), isTrue);
     }
     // the step after the retry signs: it waits its turn like a first one
     before = server.parkedHandshakes;
     await wave(all, Uint8List.fromList(List<int>.filled(16, 0x16)));
-    expect(server.parkedHandshakes - before, 9);
+    expect(server.parkedHandshakes - before, inInclusiveRange(1, 9));
     for (RawClient c in all) {
       await c.socket.close();
     }

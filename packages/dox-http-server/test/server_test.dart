@@ -428,6 +428,40 @@ void main() {
     client.close();
   }, timeout: const Timeout(Duration(seconds: 5)));
 
+  test('an answer that starts before the body is read still gets the '
+      'whole body', () async {
+    // the answer goes out first (an echo, a progress stream): the server
+    // must go on reading the body, then close
+    await _bigLimit(4 << 20);
+    handler = (HttpRequest req) async {
+      req.response.write('start ');
+      await req.response.flush();
+      int n = 0;
+      await for (Uint8List b in req) {
+        n += b.length;
+      }
+      req.response.write('[$n]');
+      await req.response.close();
+    };
+    const int size = 2 << 20;
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    Future<List<int>> got = s.fold<List<int>>(
+      <int>[],
+      (List<int> x, List<int> y) => x..addAll(y),
+    );
+    s.write('POST / HTTP/1.1\r\nHost: a\r\nContent-Length: $size\r\n\r\n');
+    await s.flush();
+    // the head is out before any body byte
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    s.add(Uint8List(size));
+    await s.flush();
+    String out = latin1.decode(await got.timeout(const Duration(seconds: 5)));
+    s.destroy();
+    expect(out, startsWith('HTTP/1.1 200 '));
+    expect(out, contains('connection: close'));
+    expect(out, contains('[$size]'));
+  });
+
   test('a body up to 1 MiB comes whole, as one part of its size', () async {
     handler = (HttpRequest req) async {
       List<int> sizes = <int>[];

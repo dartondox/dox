@@ -872,6 +872,16 @@ final class H2Session {
     server.markDirty(conn);
   }
 
+  /// The connection does not read (its out buffer is full): the body
+  /// clocks of the streams wait.
+  void readPaused(int now) {
+    for (H2Stream s in _streams.values) {
+      if (s._remoteDone) continue;
+      s._bodyActive = now;
+      s._rateAt = now;
+    }
+  }
+
   /// Checks the body timeout of the streams, once a second.
   void sweep(int now) {
     for (H2Stream s in List<H2Stream>.of(_streams.values)) {

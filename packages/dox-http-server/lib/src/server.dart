@@ -75,7 +75,8 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// [maxMultipartSize]) gets 413. A client that sends no body bytes for
   /// [bodyTimeout] gets 408. A body must also come at [minBodyRate] bytes
   /// a second or more, on average from its start, once [minBodyRateGrace]
-  /// is over: a slower client gets 408 (0 turns the check off). The time
+  /// is over: a slower client gets 408 (0 turns the check off). Only body
+  /// data counts, not the framing of chunks. The time
   /// while the server does not read (the handler pauses the body, or the
   /// answer waits for the client) does not count. A keep-alive connection with no new request
   /// for [idleTimeout] closes, and a request head must come whole in this
