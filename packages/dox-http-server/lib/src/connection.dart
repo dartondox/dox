@@ -1464,10 +1464,17 @@ class Connection implements Exchange {
     }
     _req = null;
     detached = socket;
-    // the app closes it now: a half close of the client that came before
-    // ends only the input (it set the close after the answer)
-    _closeAfter = false;
-    if (_readClosed) socket.readEnded();
+    if (_readClosed) {
+      // a half close of the client that came before ends only the input
+      // (it set the close after the answer). The bytes that wait after the
+      // head go first.
+      _closeAfter = false;
+      if (_pendingLen > 0) {
+        socket.parse(_pending, 0, _pendingLen);
+        _releasePending();
+      }
+      socket.readEnded();
+    }
     server.detachedOne();
     // bytes that wait after the head go to the socket in the flush
     server.markDirty(this);

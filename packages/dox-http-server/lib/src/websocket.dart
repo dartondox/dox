@@ -30,7 +30,8 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   DoxWebSocket._(this._conn, this.protocol, this._max) {
     _messages
       ..onListen = _resumed
-      ..onResume = _resumed;
+      ..onResume = _resumed
+      ..onCancel = _cancelled;
   }
 
   /// true when [request] asks for a WebSocket upgrade: GET, HTTP/1.1,
@@ -153,6 +154,18 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
 
   void _resumed() {
     if (_inbox.isNotEmpty) scheduleMicrotask(_deliver);
+  }
+
+  /// the app cancelled: messages are dropped, the socket reads on (so a
+  /// close of the client is still seen)
+  bool _dropping = false;
+
+  void _cancelled() {
+    _dropping = true;
+    _inbox.clear();
+    bool wasHolding = holding;
+    _held = 0;
+    if (wasHolding) _conn.readAgain();
   }
 
   static int _size(Object message) =>
@@ -433,6 +446,7 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   }
 
   void _queue(Object message) {
+    if (_dropping) return;
     _held += _size(message);
     if (_inbox.isEmpty) scheduleMicrotask(_deliver);
     _inbox.add(message);
@@ -500,6 +514,9 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     _closeReason ??= '';
     _pinger?.cancel();
     _pinger = null;
+    // the listener closed it while it took a message (eg. an echo over
+    // the backlog limit): no more messages, like before
+    if (_delivering) _inbox.clear();
     if (_inbox.isEmpty) return _finish();
     // the messages of the last read still go to the listener first
     scheduleMicrotask(_finish);

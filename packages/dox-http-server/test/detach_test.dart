@@ -226,6 +226,31 @@ void main() {
   });
 
   test(
+    'a half close before the detach: bytes after the head still come',
+    () async {
+      Completer<String> got = Completer<String>();
+      handler = (HttpRequest req) async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        Socket s = await req.response.detachSocket(writeHeaders: false);
+        got.complete(
+          await s.cast<List<int>>().transform(latin1.decoder).join(),
+        );
+        s.destroy();
+      };
+      Socket c = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      c.write('${head}EXTRA');
+      await c.flush();
+      unawaited(c.drain<void>().catchError((Object _) {}));
+      await c.close();
+      expect(await got.future.timeout(limit), 'EXTRA');
+      c.destroy();
+    },
+  );
+
+  test(
     'a chunked body: the bytes the body did not take go to the socket',
     () async {
       const int size = 200000;
