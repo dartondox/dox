@@ -27,8 +27,8 @@ class DoxIsolate extends IsolateSpawner {
   /// [_baseRoutes]
   List<StaticFolder> _baseStatics = <StaticFolder>[];
 
-  /// the binder of `startServer(server:)`, sent to each isolate
-  ServerBinder? server;
+  /// the server of `startServer(server:)`, sent to each isolate
+  ServerAdapter? server;
 
   /// create threads
   /// ```

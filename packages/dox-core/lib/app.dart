@@ -178,44 +178,48 @@ class Dox {
 
   /// Start the server, in every isolate.
   ///
-  /// [server] opens the HTTP server of each port. Default: the native
-  /// server (dox_http_native). [BuiltInServer.doxHttpServer] is the pure
-  /// Dart server, with the same settings of `AppConfig`. Any other
-  /// function that gives a `dart:io` `HttpServer` works too: `dart:io`
-  /// itself, or another package.
+  /// [server] is the HTTP server. Default: the native server
+  /// (dox_http_native, [BuiltInServer.nativeHttpServer]). A server
+  /// package gives its own [ServerAdapter], eg. `DoxHttpServer.binder` of
+  /// dox_http_server (add the package to the app first). Dox opens each
+  /// port with it and the settings of `AppConfig`: body limits,
+  /// timeouts, `maxConnections`, `compress`, `http2`, `tls`, and the
+  /// `http2` and `tls` of each port of `AppConfig.ports`.
   ///
-  /// Dox calls [server] in every server isolate, and for every port (the
-  /// main port, `AppConfig.additionalPorts` and `AppConfig.ports`). So it
-  /// must bind a port that other isolates bind too (`shared: true` with
-  /// `dart:io`). With `CoreFlags.isolateGroups`, each isolate runs
-  /// `main()` again, so it calls `startServer(server:)` with its own
-  /// function. Without it, the function is sent to the other isolates:
-  /// it must be a top-level or static function, or a closure that holds
-  /// only values that can be sent between isolates (no open socket, no
-  /// database connection). Else the start fails with an `ArgumentError`.
+  /// Dox opens the server in every server isolate, and for every port
+  /// (the main port, `AppConfig.additionalPorts` and `AppConfig.ports`).
+  /// With `CoreFlags.isolateGroups`, each isolate runs `main()` again, so
+  /// it calls `startServer(server:)` with its own [server]. Without it,
+  /// [server] is sent to the other isolates: it must hold only values
+  /// that can be sent between isolates (no open socket, no database
+  /// connection). Else the start fails with an `ArgumentError`.
   ///
-  /// With your own [server] (not a [BuiltInServer]):
+  /// A [CustomServer] runs any function that gives a `dart:io`
+  /// `HttpServer`: `dart:io` itself, or another package. Then:
   /// - the server does the TLS and HTTP/2: `AppConfig.tls`, `http2` and
   ///   the `tls` and `http2` of `AppConfig.ports` stop the start with an
   ///   `ArgumentError`. Dox treats the server as plain HTTP.
-  /// - settings of the built-in servers do nothing: `maxConnections`,
-  ///   `idleTimeout`, `bodyTimeout`, `compress`, `maxConcurrentStreams`,
-  ///   `tlsHandshakesPerTick`, `fileThreads`. Dox still checks
-  ///   `maxBodySize` and `maxMultipartSize` when it reads a body.
+  /// - the other settings of `AppConfig` for the server do nothing:
+  ///   `maxConnections`, `idleTimeout`, `bodyTimeout`, `compress`,
+  ///   `maxConcurrentStreams`, `tlsHandshakesPerTick`, `fileThreads`.
+  ///   Dox still checks `maxBodySize` and `maxMultipartSize` when it
+  ///   reads a body.
   /// - Windows runs all the isolates, also when the native server would
   ///   run one.
   /// ```
   /// await Dox().startServer();
-  /// await Dox().startServer(server: BuiltInServer.doxHttpServer);
+  /// await Dox().startServer(server: DoxHttpServer.binder);
   /// await Dox().startServer(
-  ///   server: (int port, Object? address) => HttpServer.bind(
-  ///     address ?? InternetAddress.anyIPv4,
-  ///     port,
-  ///     shared: true,
+  ///   server: CustomServer(
+  ///     (int port, Object? address) => HttpServer.bind(
+  ///       address ?? InternetAddress.anyIPv4,
+  ///       port,
+  ///       shared: true,
+  ///     ),
   ///   ),
   /// );
   /// ```
-  Future<void> startServer({ServerBinder? server}) async {
+  Future<void> startServer({ServerAdapter? server}) async {
     checkAppKey();
     addProviders(config.providers);
     GroupIdentity? group = _group;
@@ -229,12 +233,12 @@ class Dox {
     _totalIsolate ??= Dox().config.totalIsolate;
     int isolatesToSpawn = _totalIsolate!;
 
-    /// tls or http2 with a binder of the app stops the start here
+    /// tls or http2 with a CustomServer stops the start here
     DoxServer.checkBinder(server, config);
 
     /// stop here, before any isolate starts, when the server can not run.
     /// The error says why and how to fix it.
-    ServerAdapter? builtIn = ServerAdapter.builtIn(server);
+    ServerAdapter? builtIn = ServerAdapters.builtIn(server);
     builtIn?.ensureAvailable();
 
     /// a bad certificate file stops the start here, once. Else every
@@ -321,7 +325,7 @@ class Dox {
   /// each one gets its own isolate group. True when they did. When there
   /// is no file to start, or the VM refuses, it logs why and starts them
   /// the usual way, with [server] sent to each.
-  Future<bool> _spawnIsolates(int count, ServerBinder? server) async {
+  Future<bool> _spawnIsolates(int count, ServerAdapter? server) async {
     if (config.flags.isolateGroups) {
       Uri? snapshot = SnapshotLocator().find();
       if (snapshot == null) {

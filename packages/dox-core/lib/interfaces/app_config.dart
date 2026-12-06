@@ -222,7 +222,8 @@ class AppConfig {
   /// clients more quickly, but the connected clients wait longer. This
   /// setting has an effect only while many new TLS clients connect at the
   /// same time. The server does not start with a value less than 1.
-  /// `BuiltInServer.doxHttpServer` only: the native server ignores it.
+  /// `DoxHttpServer.binder` (dox_http_server) only: the native server
+  /// ignores it.
   /// Default 8.
   final int tlsHandshakesPerTick;
 

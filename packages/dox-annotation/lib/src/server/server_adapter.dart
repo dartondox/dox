@@ -1,0 +1,193 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+/// The certificate and key files of a port with TLS.
+final class ServerTls {
+  const ServerTls({required this.certificatePath, required this.keyPath});
+
+  /// A PEM file with the certificate first, then the intermediate
+  /// certificates (eg. `fullchain.pem` of certbot).
+  final String certificatePath;
+
+  /// A PEM file with the private key of the certificate.
+  final String keyPath;
+}
+
+/// The settings of one port. Dox makes them from `AppConfig` (and the
+/// `http2` and `tls` of the port), and gives them to
+/// [ServerAdapter.bind].
+final class ServerSettings {
+  const ServerSettings({
+    required this.maxBodySize,
+    required this.maxMultipartSize,
+    required this.bodyTimeout,
+    required this.idleTimeout,
+    required this.maxConnections,
+    required this.compress,
+    required this.compressLevel,
+    required this.maxConcurrentStreams,
+    required this.tlsHandshakesPerTick,
+    required this.fileThreads,
+    this.http2 = false,
+    this.tls,
+  });
+
+  /// the largest body in bytes, other than a multipart form
+  final int maxBodySize;
+
+  /// the largest multipart form in bytes
+  final int maxMultipartSize;
+
+  /// the time a client has to send the whole body
+  final Duration bodyTimeout;
+
+  /// the time an open connection can wait with no request
+  final Duration idleTimeout;
+
+  /// the most open connections of the port, null for no limit
+  final int? maxConnections;
+
+  /// gzip a response when the client accepts it
+  final bool compress;
+
+  /// the gzip level, 1 to 12
+  final int compressLevel;
+
+  /// the most open HTTP/2 streams of one connection
+  final int maxConcurrentStreams;
+
+  /// the most TLS handshakes one event loop turn does
+  final int tlsHandshakesPerTick;
+
+  /// the threads that read files for responses
+  final int fileThreads;
+
+  /// the port also speaks HTTP/2
+  final bool http2;
+
+  /// the TLS files of the port, null for plain HTTP
+  final ServerTls? tls;
+}
+
+/// A file the server opened, to send with no byte through Dart (eg.
+/// sendfile). Each [ServerAdapter] has its own kind.
+abstract base class ServerFile {
+  const ServerFile();
+
+  String get path;
+  int get length;
+  DateTime get modified;
+
+  /// Closes the file when it is not sent.
+  void close();
+
+  /// Sends [length] bytes from [start] as the body of [res], and closes it.
+  Future<void> send(HttpResponse res, int start, int length);
+}
+
+/// The work that differs between HTTP servers under Dox. A server
+/// package implements it, and the app gives it to
+/// `Dox().startServer(server:)`. Dox opens each port with [bind], with
+/// the settings of `AppConfig`.
+///
+/// Dox sends the adapter to each server isolate: keep it a `const`
+/// object with no fields that can not go between isolates.
+///
+/// It takes the raw request and response of the server: no wrapper
+/// object per request. A request or response of another kind (eg. a
+/// `dart:io` one in a test) must get the plain `dart:io` way.
+abstract class ServerAdapter {
+  const ServerAdapter();
+
+  /// Throws when the server can not run here, with the reason.
+  void ensureAvailable();
+
+  /// True when each isolate binds its own listener on the port, with
+  /// SO_REUSEPORT. Windows has none: there one isolate serves. False: the
+  /// isolates of the process share one listener.
+  bool get needsReusePort;
+
+  /// Throws a `TlsException` when the files of [tls] are bad.
+  void checkTls(ServerTls tls);
+
+  /// A server on [port] with [settings].
+  Future<HttpServer> bind(int port, Object? address, ServerSettings settings);
+
+  /// the TLS files of [server], else null
+  ServerTls? tlsFiles(HttpServer server);
+
+  /// true when [server] speaks HTTPS
+  bool isTls(HttpServer server);
+
+  /// reads the certificate files of [server] again
+  Future<void> reloadCertificate(HttpServer server);
+
+  /// Stops [server] taking new connections. Completes when its open
+  /// requests are done.
+  Future<void> closeGracefully(HttpServer server) => server.close();
+
+  /// The path of [req], with no query. The same as `req.uri.path`, with
+  /// no [Uri] made.
+  String path(HttpRequest req);
+
+  /// the query text of a plain target, else null: read `uri.query`
+  String? plainQuery(HttpRequest req);
+
+  /// `https` when the port of [req] has TLS, `http` when not, null for a
+  /// request of another server
+  String? scheme(HttpRequest req);
+
+  /// the whole body when the server holds it already, else null: it
+  /// streams
+  Uint8List? heldBody(HttpRequest req);
+
+  /// The whole body of [req] when the server reads it with no Dart
+  /// stream, else null: Dox reads the stream. For a body over [max]
+  /// bytes, give null: Dox reads the stream and answers 413.
+  Future<Uint8List>? readBody(HttpRequest req, int max);
+
+  /// true when [headers] are request headers of the server: they can not
+  /// change
+  bool fixedHeaders(HttpHeaders headers);
+
+  /// true when [req] asks for a WebSocket upgrade
+  bool isWebSocketUpgrade(HttpRequest req);
+
+  /// accepts the WebSocket upgrade of [req]
+  Future<WebSocket> upgradeWebSocket(
+    HttpRequest req,
+    String? protocol,
+    int maxMessageSize,
+  );
+
+  /// True when [res] is a response of the server: it copies the body
+  /// when it ends (see [takeBody]) and sends files itself (see
+  /// [openFile]).
+  bool owns(HttpResponse res);
+
+  /// lets go of the body of [res], after it ended. Needs [owns].
+  void takeBody(HttpResponse res);
+
+  /// true when the head of [res] already went out
+  bool headSent(HttpResponse res);
+
+  /// true when the head of [res] is sent or [res] is closed
+  bool answerStarted(HttpResponse res);
+
+  /// sends [res] with no Future; another response is closed
+  void end(HttpResponse res);
+
+  /// Opens the first of `paths[1..]` that is there, else `paths[0]`.
+  /// null when `paths[0]` is not there (or no regular file), a
+  /// [FileSystemException] when it can not be opened. Needs [owns].
+  FutureOr<ServerFile?> openFile(
+    HttpRequest req,
+    List<String> paths,
+    String folder,
+  );
+
+  /// Sends [length] bytes of the file at [path] from [start] as the body
+  /// of [res]. null when the server can not do it: Dart streams the file.
+  Future<void>? addFile(HttpResponse res, String path, int start, int length);
+}

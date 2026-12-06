@@ -4,7 +4,6 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:dox_core/http/open_file.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/json.dart' show giveBackJsonBytes, jsonBytesView;
 
@@ -367,7 +366,7 @@ void sendStaticFile(
   HttpRequest request,
   File file,
   int length, [
-  OpenFile? opened,
+  ServerFile? opened,
 ]) {
   request.response.headers.set(_noSniffHeader, 'nosniff');
   _pipe(request, _sendFile(file, request, length, opened));
@@ -380,14 +379,16 @@ Future<void> _sendFile(
   File file,
   HttpRequest request, [
   int? known,
-  OpenFile? opened,
+  ServerFile? opened,
 ]) async {
   HttpResponse res = request.response;
   bool ours = known == null;
-  if (ours && OpenFile.supports(res)) {
+  if (ours && DoxServer.adapter.owns(res)) {
     /// a file that is there but can not be read: 500 and a report
     try {
-      opened = await OpenFile.open(request, <String>[file.absolute.path]);
+      opened = await DoxServer.adapter.openFile(request, <String>[
+        file.absolute.path,
+      ], '');
     } on FileSystemException {
       res.statusCode = HttpStatus.internalServerError;
       rethrow;

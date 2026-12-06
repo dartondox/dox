@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `DoxHttpServer.binder` runs the server under Dox: `Dox().startServer(server: DoxHttpServer.binder)`. Dox opens each port with the settings of `AppConfig`. It is a `ServerAdapter` of dox_annotation, so this package does not depend on dox_core. Add this package to the `pubspec.yaml` of the app.
+
 ## 0.0.1-alpha.2
 
 - Fixed: on Windows, a server with TLS gave "no TLS library" also when `dox_tls.dll` was there. Thus TLS did not work on Windows in 0.0.1-alpha.1.

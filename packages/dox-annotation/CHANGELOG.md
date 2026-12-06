@@ -1,5 +1,6 @@
 ## Unreleased
 
+- New: `package:dox_annotation/server.dart` with `ServerAdapter`, `ServerSettings`, `ServerTls` and `ServerFile`. It is the contract between Dox and an HTTP server. A server package implements `ServerAdapter`, and the app gives it to `Dox().startServer(server:)`. The server package does not depend on dox_core. It is not in the `dox_annotation.dart` barrel.
 - New: the interface `JsonReadable` with `readJson(key, missing)`. It gives the value of one key of `toJson()` with no map. It gives `missing` when it does not have the key. dox_builder writes it for a model, and the template engine of dox_view uses it.
 
 ## 3.2.1

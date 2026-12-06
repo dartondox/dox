@@ -16,9 +16,8 @@ class DoxServer {
   DoxServer._internal();
 
   /// the http server: a `NativeHttpServer` (dox_http_native, Rust owns
-  /// the sockets, the default), a `DoxHttpServer` (dox_http_server, pure
-  /// Dart), or the server of the binder of `startServer(server:)`. All
-  /// have the `dart:io` `HttpServer` API.
+  /// the sockets, the default), or the server of the `ServerAdapter` of
+  /// `startServer(server:)`. All have the `dart:io` `HttpServer` API.
   late HttpServer httpServer;
 
   /// the server of [listen], null before it and after a close
@@ -43,12 +42,11 @@ class DoxServer {
   /// true when [server] speaks HTTPS
   static bool isTls(HttpServer server) => adapter.isTls(server);
 
-  /// Throws an `ArgumentError` when [server] is a binder of the app (not
-  /// a [BuiltInServer]) and [config] asks for `tls` or `http2`, on the
-  /// main port or on a port of `AppConfig.ports`. Only the built-in
-  /// servers read them: the binder sets them on its own server.
-  static void checkBinder(ServerBinder? server, AppConfig config) {
-    if (ServerAdapter.builtIn(server) != null) return;
+  /// Throws an `ArgumentError` when [server] is a [CustomServer] and
+  /// [config] asks for `tls` or `http2`, on the main port or on a port of
+  /// `AppConfig.ports`. Its binder sets them on its own server.
+  static void checkBinder(ServerAdapter? server, AppConfig config) {
+    if (ServerAdapters.builtIn(server) != null) return;
     bool tls = config.tls != null;
     bool http2 = config.http2;
     for (PortConfig port in config.ports) {
@@ -58,15 +56,14 @@ class DoxServer {
     if (tls) {
       throw ArgumentError(
         'AppConfig.tls and PortConfig.tls are for the built-in servers. '
-            'With startServer(server:), set TLS on the server in the binder',
+            'With a CustomServer, set TLS on the server in the binder',
         'tls',
       );
     }
     if (http2) {
       throw ArgumentError(
         'AppConfig.http2 and PortConfig.http2 are for the built-in servers. '
-            'With startServer(server:), set HTTP/2 on the server in the '
-            'binder',
+            'With a CustomServer, set HTTP/2 on the server in the binder',
         'http2',
       );
     }
@@ -107,7 +104,7 @@ class DoxServer {
     Function? onError,
     List<int> additionalPorts = const <int>[],
     List<PortConfig> ports = const <PortConfig>[],
-    ServerBinder? server,
+    ServerAdapter? server,
   }) async {
     AppConfig config = Dox().config;
     checkPorts(port, additionalPorts, ports);
@@ -138,7 +135,7 @@ class DoxServer {
     }
 
     /// before the first request
-    adapter = ServerAdapter.of(main);
+    adapter = ServerAdapters.serving(server, main);
     _setsLength = !main.autoCompress;
     for (HttpServer s in <HttpServer>[main, ...more]) {
       _serve(s, onError);
@@ -181,10 +178,10 @@ class DoxServer {
     }
   }
 
-  /// a server on [port] from [server]. A built-in one gets the settings
-  /// of the app config, and the [http2] and [tls] of that port.
+  /// a server on [port] from [server], with the settings of the app
+  /// config, and the [http2] and [tls] of that port
   Future<HttpServer> _bind(
-    ServerBinder? server,
+    ServerAdapter? server,
     int port,
     Object? address,
     bool http2,
@@ -199,9 +196,12 @@ class DoxServer {
       12,
       'compressLevel',
     );
-    ServerAdapter? builtIn = ServerAdapter.builtIn(server);
-    if (builtIn == null) return server!(port, address);
-    return builtIn.bind(port, address, http2, tls, config);
+    ServerAdapter adapter = server ?? const NativeServerAdapter();
+    return adapter.bind(
+      port,
+      address,
+      ServerAdapters.settings(config, http2, tls),
+    );
   }
 
   /// handle the requests of [server]
@@ -258,16 +258,15 @@ class DoxServer {
   /// `AppConfig.ports`, are bad: it throws a `TlsException`.
   /// `Dox().startServer()` runs it once, before any isolate starts. Else
   /// each isolate fails on its own and is started again, in a loop. It
-  /// does nothing when no port has `tls`, and for a binder of the app
-  /// ([server] that is not a [BuiltInServer]).
-  Future<void> checkCertificate({ServerBinder? server}) async {
+  /// does nothing when no port has `tls`, and for a [CustomServer].
+  Future<void> checkCertificate({ServerAdapter? server}) async {
     AppConfig config = Dox().config;
-    TlsOptions? main = config.tls;
-    ServerAdapter? builtIn = ServerAdapter.builtIn(server);
+    ServerAdapter? builtIn = ServerAdapters.builtIn(server);
     if (builtIn == null) return;
+    ServerTls? main = ServerAdapters.tls(config.tls);
     if (main != null) builtIn.checkTls(main);
     for (PortConfig port in config.ports) {
-      TlsOptions? tls = port.tls;
+      ServerTls? tls = ServerAdapters.tls(port.tls);
       if (tls != null) builtIn.checkTls(tls);
     }
   }
@@ -321,9 +320,9 @@ class DoxServer {
     /// the same files share the certificate
     Map<String, HttpServer> secure = <String, HttpServer>{};
     for (HttpServer s in _open) {
-      (String, String)? files = adapter.tlsFiles(s);
+      ServerTls? files = adapter.tlsFiles(s);
       if (files == null) continue;
-      secure.putIfAbsent('${files.$1}\n${files.$2}', () => s);
+      secure.putIfAbsent('${files.certificatePath}\n${files.keyPath}', () => s);
     }
     if (secure.isEmpty) {
       throw StateError('reloadCertificate: the server has no tls');
@@ -333,10 +332,7 @@ class DoxServer {
     /// new certificate and one with the old
     if (secure.length > 1) {
       for (HttpServer s in secure.values) {
-        (String, String) files = adapter.tlsFiles(s)!;
-        adapter.checkTls(
-          TlsOptions(certificatePath: files.$1, keyPath: files.$2),
-        );
+        adapter.checkTls(adapter.tlsFiles(s)!);
       }
     }
     for (HttpServer s in secure.values) {

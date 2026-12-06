@@ -3,12 +3,10 @@ import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/dox_isolate.dart';
-import 'package:dox_core/server/adapter/dox_server_adapter.dart';
 import 'package:dox_core/server/adapter/io_server_adapter.dart';
 import 'package:dox_core/server/adapter/native_server_adapter.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_http_native/dox_http_native.dart';
-import 'package:dox_http_server/dox_http_server.dart';
 import 'package:test/test.dart';
 
 import '../utils/backend.dart';
@@ -78,8 +76,19 @@ Future<String> _ping(int port) async {
 Future<HttpServer> _nativeBind(int port, Object? address) =>
     NativeHttpServer.bind(port, address: address);
 
-Future<HttpServer> _doxBind(int port, Object? address) =>
-    DoxHttpServer.bind(port, address: address);
+/// the settings that [_SettingsAdapter] got, one per port
+final List<ServerSettings> _settings = <ServerSettings>[];
+
+/// a server package: it binds `dart:io` and keeps the settings it got
+class _SettingsAdapter extends IoServerAdapter {
+  const _SettingsAdapter();
+
+  @override
+  Future<HttpServer> bind(int port, Object? address, ServerSettings settings) {
+    _settings.add(settings);
+    return HttpServer.bind(address ?? InternetAddress.anyIPv4, port);
+  }
+}
 
 void main() {
   tearDown(() async {
@@ -96,7 +105,9 @@ void main() {
     // a closure: it is sent to each isolate with its value
     String tag = 'sent';
     await Dox().startServer(
-      server: (int port, Object? address) => _record(port, address, tag),
+      server: CustomServer(
+        (int port, Object? address) => _record(port, address, tag),
+      ),
     );
     addTearDown(DoxIsolate().killAll);
     expect(_bound, <int>[port, extra]);
@@ -116,32 +127,31 @@ void main() {
     expect(await _ping(extra), 'pong');
   });
 
-  group('the adapter comes from the type of the server |', () {
-    Map<String, (ServerBinder, Matcher, Matcher)> cases =
-        <String, (ServerBinder, Matcher, Matcher)>{
+  group('the adapter that serves |', () {
+    Map<String, (ServerAdapter, Matcher, Matcher)> cases =
+        <String, (ServerAdapter, Matcher, Matcher)>{
           'BuiltInServer.nativeHttpServer': (
             BuiltInServer.nativeHttpServer,
             isA<NativeHttpServer>(),
             isA<NativeServerAdapter>(),
           ),
-          'BuiltInServer.doxHttpServer': (
-            BuiltInServer.doxHttpServer,
-            isA<DoxHttpServer>(),
-            isA<DoxServerAdapter>(),
-          ),
-          'NativeHttpServer.bind': (
-            _nativeBind,
+          'a CustomServer of NativeHttpServer.bind': (
+            const CustomServer(_nativeBind),
             isA<NativeHttpServer>(),
             isA<NativeServerAdapter>(),
           ),
-          'DoxHttpServer.bind': (
-            _doxBind,
-            isA<DoxHttpServer>(),
-            isA<DoxServerAdapter>(),
+          'a CustomServer of dart:io': (
+            dartIo,
+            isNotNull,
+            isA<IoServerAdapter>(),
           ),
-          'dart:io': (bindDartIo, isNotNull, isA<IoServerAdapter>()),
+          'the adapter of a package': (
+            const _SettingsAdapter(),
+            isNotNull,
+            isA<_SettingsAdapter>(),
+          ),
         };
-    for (MapEntry<String, (ServerBinder, Matcher, Matcher)> one
+    for (MapEntry<String, (ServerAdapter, Matcher, Matcher)> one
         in cases.entries) {
       test(one.key, () async {
         Dox().initialize(_config());
@@ -171,7 +181,7 @@ void main() {
       address: '127.0.0.1',
       additionalPorts: <int>[ports[1]],
       ports: <PortConfig>[PortConfig(ports[2])],
-      server: counting,
+      server: CustomServer(counting),
     );
     expect(opened, ports);
     for (int port in ports) {
@@ -179,7 +189,51 @@ void main() {
     }
   });
 
-  group('tls and http2 with a binder of the app |', () {
+  test('the adapter of a package gets the settings of AppConfig, per '
+      'port', () async {
+    _settings.clear();
+    Dox().initialize(
+      AppConfig(
+        appKey: testAppKey,
+        maxBodySize: 1234,
+        maxMultipartSize: 5678,
+        bodyTimeout: const Duration(seconds: 7),
+        idleTimeout: const Duration(seconds: 9),
+        maxConnections: 42,
+        compress: true,
+        compressLevel: 3,
+        maxConcurrentStreams: 50,
+        tlsHandshakesPerTick: 2,
+        fileThreads: 5,
+        responseHandler: ResponseHandler(),
+        routers: <Router>[ApiRouter()],
+      ),
+    );
+    int extra = await freePort();
+    await Dox().server.listen(
+      await freePort(),
+      address: '127.0.0.1',
+      ports: <PortConfig>[PortConfig(extra, http2: true)],
+      server: const _SettingsAdapter(),
+    );
+    expect(_settings, hasLength(2));
+    ServerSettings main = _settings[0];
+    expect(main.maxBodySize, 1234);
+    expect(main.maxMultipartSize, 5678);
+    expect(main.bodyTimeout, const Duration(seconds: 7));
+    expect(main.idleTimeout, const Duration(seconds: 9));
+    expect(main.maxConnections, 42);
+    expect(main.compress, isTrue);
+    expect(main.compressLevel, 3);
+    expect(main.maxConcurrentStreams, 50);
+    expect(main.tlsHandshakesPerTick, 2);
+    expect(main.fileThreads, 5);
+    expect(main.http2, isFalse);
+    expect(main.tls, isNull);
+    expect(_settings[1].http2, isTrue);
+  });
+
+  group('tls and http2 with a CustomServer |', () {
     TlsOptions tls = const TlsOptions(
       certificatePath: 'cert.pem',
       keyPath: 'key.pem',
@@ -188,7 +242,7 @@ void main() {
     test('AppConfig.tls stops the start', () async {
       Dox().initialize(_config(tls: tls));
       await expectLater(
-        Dox().startServer(server: bindDartIo),
+        Dox().startServer(server: dartIo),
         throwsA(
           isA<ArgumentError>().having(
             (ArgumentError e) => e.message,
@@ -207,7 +261,7 @@ void main() {
       ]) {
         Dox().initialize(_config(ports: <PortConfig>[extra]));
         await expectLater(
-          Dox().server.listen(port, address: '127.0.0.1', server: bindDartIo),
+          Dox().server.listen(port, address: '127.0.0.1', server: dartIo),
           throwsArgumentError,
         );
       }
@@ -218,15 +272,12 @@ void main() {
       );
     });
 
-    test('the built-in servers take them', () {
+    test('the adapters of the servers take them', () {
       AppConfig config = _config(tls: tls, http2: true);
       DoxServer.checkBinder(null, config);
       DoxServer.checkBinder(BuiltInServer.nativeHttpServer, config);
-      DoxServer.checkBinder(BuiltInServer.doxHttpServer, config);
-      expect(
-        () => DoxServer.checkBinder(bindDartIo, config),
-        throwsArgumentError,
-      );
+      DoxServer.checkBinder(const _SettingsAdapter(), config);
+      expect(() => DoxServer.checkBinder(dartIo, config), throwsArgumentError);
     });
   });
 
@@ -277,7 +328,7 @@ void main() {
       HttpServer server = await Dox().server.listen(
         await freePort(),
         address: '127.0.0.1',
-        server: gzip,
+        server: CustomServer(gzip),
       );
       HttpClient client = HttpClient();
       HttpClientResponse res = await (await client.get(

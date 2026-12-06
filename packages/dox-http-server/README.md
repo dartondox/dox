@@ -11,7 +11,7 @@ Part of [Dox](https://dartondox.dev), a web backend framework for Dart.
 
 ## Install
 
-Most apps do not add this package. `dox_core` depends on it. Add it only to use the server without Dox:
+Add it to use the server with Dox, or without Dox:
 
 ```bash
 dart pub add dox_http_server
@@ -25,11 +25,24 @@ dart pub add dox_http_server
 
 ## Use it with Dox
 
-The native server (`dox_http_native`) is the default server of Dox. To use this server, give it to `startServer`:
+The native server (`dox_http_native`) is the default server of Dox. To use this server:
 
-```dart
-await Dox().startServer(server: BuiltInServer.doxHttpServer);
-```
+1. Add the package to your app:
+
+   ```bash
+   dart pub add dox_http_server
+   ```
+
+2. Give `DoxHttpServer.binder` to `startServer`:
+
+   ```dart
+   import 'package:dox_core/dox_core.dart';
+   import 'package:dox_http_server/dox_http_server.dart';
+
+   await Dox().startServer(server: DoxHttpServer.binder);
+   ```
+
+Dox opens each port with the settings of `AppConfig`: body limits, timeouts, `maxConnections`, `compress`, `http2`, `tls` and the `tls` and `http2` of each port of `AppConfig.ports`.
 
 ## Use it without Dox
 

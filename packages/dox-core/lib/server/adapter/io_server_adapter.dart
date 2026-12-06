@@ -2,9 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dox_core/dox_core.dart';
-import 'package:dox_core/http/open_file.dart';
-import 'package:dox_core/server/adapter/server_adapter.dart';
+import 'package:dox_annotation/server.dart';
 
 /// [ServerAdapter] of any other server with the `dart:io` `HttpServer`
 /// API (`dart:io` itself, or the server of a `ServerBinder`): only the
@@ -30,19 +28,14 @@ class IoServerAdapter extends ServerAdapter {
   bool get needsReusePort => false;
 
   @override
-  void checkTls(TlsOptions tls) => _bound();
+  void checkTls(ServerTls tls) => _bound();
 
   @override
-  Future<HttpServer> bind(
-    int port,
-    Object? address,
-    bool http2,
-    TlsOptions? tls,
-    AppConfig config,
-  ) => _bound();
+  Future<HttpServer> bind(int port, Object? address, ServerSettings settings) =>
+      _bound();
 
   @override
-  (String, String)? tlsFiles(HttpServer server) => null;
+  ServerTls? tlsFiles(HttpServer server) => null;
 
   @override
   bool isTls(HttpServer server) => false;
@@ -143,7 +136,7 @@ class IoServerAdapter extends ServerAdapter {
   void end(HttpResponse res) => res.close();
 
   @override
-  FutureOr<OpenFile?> openFile(
+  FutureOr<ServerFile?> openFile(
     HttpRequest req,
     List<String> paths,
     String folder,

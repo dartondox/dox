@@ -1,6 +1,5 @@
 [
   {"name": "core", "packages": "dox-core", "services": "redis", "vars": "REDIS_PORT=6379", "group": "unit"},
-  {"name": "core on dox_http_server", "packages": "dox-core", "vars": "DOX_TEST_SERVER=dox", "tls": true, "group": "unit"},
   {"name": "core on dart:io", "packages": "dox-core", "vars": "DOX_TEST_SERVER=io", "group": "unit"},
   {"name": "http_server", "packages": "dox-http-server", "tls": true, "group": "unit"},
   {"name": "builder", "packages": "dox-builder", "group": "unit"},

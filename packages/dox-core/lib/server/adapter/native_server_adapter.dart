@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:dox_core/http/open_file.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_http_native/dox_http_native.dart';
 
@@ -18,34 +17,38 @@ class NativeServerAdapter extends ServerAdapter {
   bool get needsReusePort => true;
 
   @override
-  void checkTls(TlsOptions tls) => tls.check();
+  void checkTls(ServerTls tls) => _tls(tls).check();
+
+  /// [tls] for the native server
+  static TlsOptions _tls(ServerTls tls) =>
+      TlsOptions(certificatePath: tls.certificatePath, keyPath: tls.keyPath);
 
   @override
   Future<HttpServer> bind(
     int port,
     Object? address,
-    bool http2,
-    TlsOptions? tls,
-    AppConfig config,
+    ServerSettings settings,
   ) async {
+    ServerTls? tls = settings.tls;
+
     /// Rust stops a multipart form over maxMultipartSize and any other
     /// body over maxBodySize. Dart checks the limits again.
     NativeHttpServer server = await NativeHttpServer.bind(
       port,
       address: address,
-      maxBodySize: config.maxBodySize,
-      maxMultipartSize: config.maxMultipartSize,
-      bodyTimeout: config.bodyTimeout,
-      idleTimeout: config.idleTimeout,
-      maxConnections: config.maxConnections,
-      http2: http2,
-      maxConcurrentStreams: config.maxConcurrentStreams,
-      tls: tls,
+      maxBodySize: settings.maxBodySize,
+      maxMultipartSize: settings.maxMultipartSize,
+      bodyTimeout: settings.bodyTimeout,
+      idleTimeout: settings.idleTimeout,
+      maxConnections: settings.maxConnections,
+      http2: settings.http2,
+      maxConcurrentStreams: settings.maxConcurrentStreams,
+      tls: tls == null ? null : _tls(tls),
       streamBodies: true,
     );
-    server.autoCompress = config.compress;
-    server.compressLevel = config.compressLevel;
-    NativeFile.threads = config.fileThreads;
+    server.autoCompress = settings.compress;
+    server.compressLevel = settings.compressLevel;
+    NativeFile.threads = settings.fileThreads;
 
     /// `X-XSS-Protection: 1; mode=block` (the default of dart:io) turns
     /// on an old browser filter that can make holes. OWASP says send 0.
@@ -54,11 +57,8 @@ class NativeServerAdapter extends ServerAdapter {
   }
 
   @override
-  (String, String)? tlsFiles(HttpServer server) {
-    if (server is! NativeHttpServer) return null;
-    TlsOptions? tls = server.tls;
-    return tls == null ? null : (tls.certificatePath, tls.keyPath);
-  }
+  ServerTls? tlsFiles(HttpServer server) =>
+      server is NativeHttpServer ? ServerAdapters.tls(server.tls) : null;
 
   @override
   bool isTls(HttpServer server) =>
@@ -144,7 +144,7 @@ class NativeServerAdapter extends ServerAdapter {
   }
 
   @override
-  FutureOr<OpenFile?> openFile(
+  FutureOr<ServerFile?> openFile(
     HttpRequest req,
     List<String> paths,
     String folder,
@@ -160,7 +160,7 @@ class NativeServerAdapter extends ServerAdapter {
     return opening.then(_wrap);
   }
 
-  static OpenFile? _wrap(NativeFile? file) =>
+  static ServerFile? _wrap(NativeFile? file) =>
       file == null ? null : _NativeOpenFile(file);
 
   @override
@@ -171,7 +171,7 @@ class NativeServerAdapter extends ServerAdapter {
 }
 
 /// a file of the Rust file pool
-final class _NativeOpenFile extends OpenFile {
+final class _NativeOpenFile extends ServerFile {
   _NativeOpenFile(this.file);
 
   final NativeFile file;
