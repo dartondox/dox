@@ -87,7 +87,9 @@ void main() async {
   // the primary listens on the bus before the start: a fallback to one
   // group must keep this
   GroupsProbe? probe = Dox().isPrimary ? (GroupsProbe()..listen()) : null;
-  await Dox().startServer(server: ownBinder ? recordingBinder : testServer);
+  await Dox().startServer(
+    server: ownBinder ? const CustomServer(recordingBinder) : testServer,
+  );
   if (probe == null) return;
   await probe.run(Dox().isolateCount);
   if (Platform.environment['GROUPS_CRASH'] == '1') {

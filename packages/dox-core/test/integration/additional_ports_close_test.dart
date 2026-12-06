@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:dox_http_server/dox_http_server.dart';
 import 'package:test/test.dart';
 
 import '../utils/free_port.dart';
@@ -76,46 +75,6 @@ void main() {
     );
     expect(await refused(port), isTrue);
     expect(await refused(extra), isTrue);
-  });
-
-  test('a bad tlsHandshakesPerTick throws before a port is open', () async {
-    Dox().initialize(
-      AppConfig(
-        appKey: testAppKey,
-        tlsHandshakesPerTick: 0,
-        responseHandler: ResponseHandler(),
-        routers: <Router>[ApiRouter()],
-      ),
-    );
-    int port = await freePort();
-    await expectLater(
-      Dox().server.listen(
-        port,
-        address: '127.0.0.1',
-        server: BuiltInServer.doxHttpServer,
-      ),
-      throwsArgumentError,
-    );
-    expect(await refused(port), isTrue);
-  });
-
-  test('tlsHandshakesPerTick reaches the Dart server', () async {
-    Dox().initialize(
-      AppConfig(
-        appKey: testAppKey,
-        tlsHandshakesPerTick: 3,
-        responseHandler: ResponseHandler(),
-        routers: <Router>[ApiRouter()],
-      ),
-    );
-    await Dox().server.listen(
-      await freePort(),
-      address: '127.0.0.1',
-      server: BuiltInServer.doxHttpServer,
-    );
-    HttpServer server = Dox().server.httpServer;
-    expect((server as DoxHttpServer).tlsHandshakesPerTick, 3);
-    await Dox().server.close(force: true);
   });
 
   for (String how in <String>['close', 'shutdown']) {

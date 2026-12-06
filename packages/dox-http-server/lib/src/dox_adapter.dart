@@ -2,18 +2,24 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dox_core/dox_core.dart';
-import 'package:dox_core/http/open_file.dart';
-import 'package:dox_core/server/adapter/server_adapter.dart';
-import 'package:dox_http_server/dox_http_server.dart';
+import 'package:dox_annotation/server.dart';
 
-/// [ServerAdapter] of dox_http_server: pure Dart, HTTP/1.1 and HTTP/2,
-/// TLS through BoringSSL
-class DoxServerAdapter extends ServerAdapter {
+import 'file.dart';
+import 'headers.dart';
+import 'request.dart';
+import 'response.dart';
+import 'server.dart';
+import 'tls.dart';
+import 'websocket.dart';
+
+/// The [ServerAdapter] of dox_http_server, for Dox:
+/// `Dox().startServer(server: DoxHttpServer.binder)`. Dox opens each port
+/// with [bind] and the settings of `AppConfig`.
+final class DoxServerAdapter extends ServerAdapter {
   const DoxServerAdapter();
 
-  /// [tls] for the pure Dart server
-  static DoxTlsOptions _tls(TlsOptions tls) =>
+  /// [tls] for the server
+  static DoxTlsOptions _tls(ServerTls tls) =>
       DoxTlsOptions(certificatePath: tls.certificatePath, keyPath: tls.keyPath);
 
   /// pure Dart: it runs where Dart runs
@@ -24,18 +30,16 @@ class DoxServerAdapter extends ServerAdapter {
   bool get needsReusePort => false;
 
   @override
-  void checkTls(TlsOptions tls) => _tls(tls).check();
+  void checkTls(ServerTls tls) => _tls(tls).check();
 
   @override
   Future<HttpServer> bind(
     int port,
     Object? address,
-    bool http2,
-    TlsOptions? tls,
-    AppConfig config,
+    ServerSettings settings,
   ) async {
-    int streams = config.maxConcurrentStreams;
-    if (http2 && (streams < 1 || streams > 0x7fffffff)) {
+    int streams = settings.maxConcurrentStreams;
+    if (settings.http2 && (streams < 1 || streams > 0x7fffffff)) {
       /// before the port opens, like the native server
       throw ArgumentError.value(
         streams,
@@ -43,37 +47,43 @@ class DoxServerAdapter extends ServerAdapter {
         'must be 1 to 2^31 - 1',
       );
     }
-    if (config.tlsHandshakesPerTick < 1) {
+    if (settings.tlsHandshakesPerTick < 1) {
       throw ArgumentError.value(
-        config.tlsHandshakesPerTick,
+        settings.tlsHandshakesPerTick,
         'tlsHandshakesPerTick',
         'must be 1 or more',
       );
     }
+    ServerTls? tls = settings.tls;
     DoxHttpServer server = await DoxHttpServer.bind(
       port,
       address: address,
-      maxBodySize: config.maxBodySize,
-      maxMultipartSize: config.maxMultipartSize,
-      bodyTimeout: config.bodyTimeout,
-      idleTimeout: config.idleTimeout,
-      maxConnections: config.maxConnections,
+      maxBodySize: settings.maxBodySize,
+      maxMultipartSize: settings.maxMultipartSize,
+      bodyTimeout: settings.bodyTimeout,
+      idleTimeout: settings.idleTimeout,
+      maxConnections: settings.maxConnections,
       tls: tls == null ? null : _tls(tls),
     );
-    server.autoCompress = config.compress;
-    server.compressLevel = config.compressLevel;
-    server.http2 = http2;
-    server.maxConcurrentStreams = config.maxConcurrentStreams;
-    server.tlsHandshakesPerTick = config.tlsHandshakesPerTick;
+    server.autoCompress = settings.compress;
+    server.compressLevel = settings.compressLevel;
+    server.http2 = settings.http2;
+    server.maxConcurrentStreams = settings.maxConcurrentStreams;
+    server.tlsHandshakesPerTick = settings.tlsHandshakesPerTick;
+
+    /// `X-XSS-Protection: 1; mode=block` (the default of dart:io) turns
+    /// on an old browser filter that can make holes. OWASP says send 0.
     server.defaultResponseHeaders.set('X-XSS-Protection', '0');
     return server;
   }
 
   @override
-  (String, String)? tlsFiles(HttpServer server) {
+  ServerTls? tlsFiles(HttpServer server) {
     if (server is! DoxHttpServer) return null;
     DoxTlsOptions? tls = server.tls;
-    return tls == null ? null : (tls.certificatePath, tls.keyPath);
+    return tls == null
+        ? null
+        : ServerTls(certificatePath: tls.certificatePath, keyPath: tls.keyPath);
   }
 
   @override
@@ -102,11 +112,12 @@ class DoxServerAdapter extends ServerAdapter {
   Uint8List? heldBody(HttpRequest req) =>
       req is DoxHttpRequest ? req.fullBody : null;
 
+  /// a held body over [max] gives null: Dox reads the stream and
+  /// answers 413
   @override
   Future<Uint8List>? readBody(HttpRequest req, int max) {
     Uint8List? held = heldBody(req);
-    if (held == null) return null;
-    if (held.length > max) throw PayloadTooLargeException();
+    if (held == null || held.length > max) return null;
     return Future<Uint8List>.value(held);
   }
 
@@ -163,13 +174,13 @@ class DoxServerAdapter extends ServerAdapter {
   }
 
   @override
-  FutureOr<OpenFile?> openFile(
+  FutureOr<ServerFile?> openFile(
     HttpRequest req,
     List<String> paths,
     String folder,
   ) {
     DoxFile? file = DoxFile.open(paths);
-    return file == null ? null : _DoxOpenFile(file);
+    return file == null ? null : _DoxServerFile(file);
   }
 
   /// sendfile needs a file that [openFile] opened
@@ -179,8 +190,8 @@ class DoxServerAdapter extends ServerAdapter {
 }
 
 /// a file for sendfile
-final class _DoxOpenFile extends OpenFile {
-  _DoxOpenFile(this.file);
+final class _DoxServerFile extends ServerFile {
+  _DoxServerFile(this.file);
 
   final DoxFile file;
 

@@ -69,7 +69,7 @@ bool isWebSocketUpgrade(HttpRequest req) =>
     DoxServer.adapter.isWebSocketUpgrade(req);
 
 /// Accepts the WebSocket upgrade of [req] on the server Dox runs on
-/// (dox_http_native or dox_http_server). For the raw handler of a
+/// (dox_http_native, or the server of `startServer(server:)`). For the raw handler of a
 /// [Route.mount] (like Socket.IO): [Route.websocket] does this itself.
 /// [protocol] is the subprotocol to answer with. A message or frame over
 /// [maxMessageSize] bytes closes the socket with 1009.

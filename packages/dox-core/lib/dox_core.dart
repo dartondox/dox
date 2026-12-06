@@ -80,7 +80,11 @@ export 'interfaces/next_middleware.dart';
 export 'interfaces/port_config.dart';
 export 'interfaces/response_handler_interface.dart';
 export 'interfaces/router.dart';
-export 'server/server_binder.dart' show BuiltInServer, ServerBinder;
+
+export 'package:dox_annotation/server.dart';
+
+export 'server/server_binder.dart'
+    show BuiltInServer, CustomServer, ServerBinder;
 export 'interfaces/terminable_middleware.dart';
 
 /// OpenAPI

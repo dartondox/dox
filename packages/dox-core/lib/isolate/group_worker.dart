@@ -18,9 +18,9 @@ class GroupWorker {
 
   /// Say hello to the primary, get its ports, then start the providers
   /// and the server like `isolateHandler`. Call it from `startServer()`,
-  /// after the providers of the config are added. [server] is the binder
+  /// after the providers of the config are added. [server] is the server
   /// that this isolate gave to its own `startServer(server:)`.
-  static Future<void> run(GroupIdentity identity, ServerBinder? server) async {
+  static Future<void> run(GroupIdentity identity, ServerAdapter? server) async {
     ReceivePort inbox = ReceivePort();
     try {
       postSendPort(identity.primaryPort, inbox.sendPort);

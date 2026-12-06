@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:dox_core/http/http_cors_handler.dart';
 import 'package:dox_core/http/http_response_handler.dart';
 import 'package:dox_core/middleware/etag.dart';
-import 'package:dox_core/http/open_file.dart';
+import 'package:dox_annotation/server.dart';
+import 'package:dox_core/server/dox_server.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 
@@ -106,18 +107,18 @@ Future<bool> httpStaticHandler(
     if (!folder.servesHost(host)) continue;
     File? file = folder.fileFor(segments);
     if (file == null) continue;
-    if (OpenFile.supports(req.response)) {
+    if (DoxServer.adapter.owns(req.response)) {
       List<(String, String)> order = folder.precompressed
           ? _packedOrder(req)
           : const <(String, String)>[];
-      FutureOr<OpenFile?> opening;
-      OpenFile? opened;
+      FutureOr<ServerFile?> opening;
+      ServerFile? opened;
       try {
-        opening = OpenFile.open(req, <String>[
+        opening = DoxServer.adapter.openFile(req, <String>[
           file.path,
           for ((String, String) one in order) '${file.path}${one.$2}',
-        ], folder: folder.root);
-        opened = opening is Future<OpenFile?> ? await opening : opening;
+        ], folder.root);
+        opened = opening is Future<ServerFile?> ? await opening : opening;
       } on FileSystemException {
         continue;
       }
@@ -267,7 +268,7 @@ void _sendWith(
   StaticFolder folder,
   File? packedFile,
   String? coding,
-  OpenFile? opened,
+  ServerFile? opened,
 ) {
   HttpResponse res = req.response;
   Duration? maxAge = folder.maxAge;
