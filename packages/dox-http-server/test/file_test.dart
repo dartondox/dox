@@ -26,6 +26,9 @@ Future<(int, Map<String, String>, Uint8List)> get(
   return (res.statusCode, h, body.takeBytes());
 }
 
+/// the memory cache of [DoxFile.openCached] is not on Windows
+Object _noMemory = Platform.isWindows ? 'no memory cache on Windows' : false;
+
 void main() {
   setUpAll(() {
     dir = Directory.systemTemp.createTempSync('epoll_file');
@@ -147,7 +150,7 @@ void main() {
     f = DoxFile.openCached(<String>[large.path])!;
     expect(f.bytes, isNull);
     f.close();
-  });
+  }, skip: _noMemory);
 
   test(
     'a file in memory that changes: the next read gets the new data',
@@ -174,6 +177,7 @@ void main() {
       f.writeAsStringSync('eight');
       expect(String.fromCharCodes((await get('/u.txt?mem=1')).$3), 'eight');
     },
+    skip: _noMemory,
   );
 
   test('a file from memory gets gzip like a file from the disk', () async {
@@ -222,7 +226,7 @@ void main() {
     r = await get('/k.txt?mem=1', method: 'HEAD');
     expect(r.$2['content-length'], '10');
     expect(r.$3, isEmpty);
-  });
+  }, skip: _noMemory);
 
   test('a path with UTF-8 bytes of more than one byte', () {
     File('${dir.path}/café ü.txt').writeAsStringSync('utf8');
