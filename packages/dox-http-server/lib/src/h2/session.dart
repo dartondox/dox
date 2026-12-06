@@ -106,8 +106,12 @@ final class H2Session {
   /// the highest stream id the client opened
   int _lastId = 0;
 
-  /// the highest stream id whose reset by the client took a token
-  int _rstCounted = 0;
+  /// resets of closed streams in this second (see [_rstIn])
+  int _closedRsts = 0;
+  int _closedRstsAt = 0;
+
+  /// the last stream id of our GOAWAY NO_ERROR: higher ones were ignored
+  int _goAwayId = _maxWindow;
 
   /// ids of streams that closed with a reset, newest last
   final List<int> _reset = <int>[];
@@ -304,18 +308,21 @@ final class H2Session {
     if (id > _lastId) return _fail(_protocolError);
     H2Stream? s = _streams[id];
     if (s == null) {
-      // A stream we answered at once (a sync handler) is closed when its
-      // reset comes. It costs a token once, else a rapid reset flood on
-      // a fast route is never cut. More resets of it are free (RFC 9113
-      // 5.4.2: they may cross our answer).
-      if (id > _rstCounted) {
-        _rstCounted = id;
-        _spend(1);
+      // Like dox_http_native: a closed stream, the reset cancels no work
+      // (a proxy's cancel crossed our answer, or our refusal after
+      // GOAWAY). Up to one burst of them a second take no token, so they
+      // can not cut the other users of the connection. Past that each
+      // takes a token: a flood (also rapid reset on a sync handler, whose
+      // stream is closed when its reset comes) drains, then is cut.
+      int now = server.now;
+      if (now - _closedRstsAt >= 1000) {
+        _closedRstsAt = now;
+        _closedRsts = 0;
       }
+      if (++_closedRsts > _bucket.burst) _spend(1);
       return;
     }
     if (!_spend(1)) return;
-    _rstCounted = max(_rstCounted, id);
     // not remembered: frames in flight are only allowed after OUR reset,
     // the client must send nothing after its own (STREAM_CLOSED)
     _close(s, HttpException('the client reset the stream', uri: uriOf(s.req)));
@@ -361,7 +368,9 @@ final class H2Session {
     H2Stream? s = _streams[id];
     if (s == null) {
       if (id > _lastId) return _fail(_protocolError);
-      if (_reset.contains(id)) return _giveConnWindow();
+      // a stream we reset, or one we ignored after our GOAWAY (its client
+      // sent it before it saw the GOAWAY): dropped
+      if (id > _goAwayId || _reset.contains(id)) return _giveConnWindow();
       return _fail(_streamClosed);
     }
     if (s._remoteDone) return _streamError(id, _streamClosed);
@@ -374,6 +383,7 @@ final class H2Session {
     }
     // padding is no body: its stream window comes back at once
     s._recvWindow -= size - pad;
+    s._held += size - pad;
     _unread += size - pad;
     if (pad > 0) {
       _windowUpdate(id, pad);
@@ -460,7 +470,7 @@ final class H2Session {
       return s._body(b, p, p, true);
     }
     if (id <= _lastId) {
-      if (_reset.contains(id)) return;
+      if (id > _goAwayId || _reset.contains(id)) return;
       return _fail(_streamClosed);
     }
     _lastId = id;
@@ -749,7 +759,9 @@ final class H2Session {
   }
 
   void _remember(int id) {
-    if (_reset.length >= _resets) _reset.removeAt(0);
+    if (_reset.length >= max(_resets, server.maxConcurrentStreams)) {
+      _reset.removeAt(0);
+    }
     _reset.add(id);
   }
 
@@ -775,6 +787,7 @@ final class H2Session {
   void goAway() {
     if (_goingAway || _dead) return;
     _goingAway = true;
+    _goAwayId = _lastId;
     _goAwayOut(_noError);
     if (_streams.isEmpty) conn.closeAfterSend();
   }
@@ -792,7 +805,8 @@ final class H2Session {
   void _close(H2Stream s, HttpException error) {
     if (s._closed) return;
     s._closed = true;
-    _unread -= _streamWindow - s._recvWindow;
+    _unread -= s._held;
+    s._held = 0;
     _streams.remove(s.id);
     _ready.remove(s);
     s._ended(error);
@@ -804,7 +818,8 @@ final class H2Session {
   void _done(H2Stream s) {
     if (s._closed) return;
     s._closed = true;
-    _unread -= _streamWindow - s._recvWindow;
+    _unread -= s._held;
+    s._held = 0;
     _streams.remove(s.id);
     if (_goingAway && _streams.isEmpty) conn.closeAfterSend();
     _giveConnWindow();
@@ -822,7 +837,7 @@ final class H2Session {
       H2Stream? victim;
       int most = 0;
       for (H2Stream o in _streams.values) {
-        int owed = _streamWindow - o._recvWindow;
+        int owed = o._held;
         if (owed > most || owed == most && victim != null && o.id < victim.id) {
           if (owed == 0) continue;
           most = owed;
@@ -1150,6 +1165,8 @@ final class _Bucket {
 
   final double _burst;
   final double _rate;
+
+  double get burst => _burst;
   double _tokens;
   int _at;
 
@@ -1218,6 +1235,10 @@ final class H2Stream implements Exchange {
   /// streamed body bytes given to the request, and given back as window
   int _delivered = 0;
   int _credited = 0;
+
+  /// body bytes of this stream in [H2Session._unread]: came in, and the
+  /// handler did not take them yet
+  int _held = 0;
 
   // the answer
   int _sendWindow;
@@ -1300,6 +1321,9 @@ final class H2Stream implements Exchange {
       if (end) {
         _whole = null;
         r.fullBody = whole.takeBytes();
+        // the handler gets the whole body at once: nothing is held
+        session._unread -= _held;
+        _held = 0;
         _dispatch();
       } else if (whole.length > _wholeBody) {
         // no length and bigger than a small body: it streams
@@ -1374,10 +1398,19 @@ final class H2Stream implements Exchange {
   @override
   void bodyTaken() {
     DoxHttpRequest? r = req;
-    if (r == null || _closed || _remoteDone) return;
+    if (r == null || _closed) return;
     int credit = _delivered - r.waitingBytes - _credited;
+    if (credit <= 0) return;
+    if (_remoteDone) {
+      // the body is whole: no window to give, but the bytes are not held
+      _credited += credit;
+      _held -= credit;
+      session._unread -= credit;
+      return;
+    }
     if (credit < 16 * 1024) return;
     _credited += credit;
+    _held -= credit;
     _recvWindow += credit;
     session._unread -= credit;
     session._windowUpdate(id, credit);

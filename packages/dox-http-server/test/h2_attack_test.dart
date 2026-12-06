@@ -419,13 +419,10 @@ void main() {
           ..addAll(frame(rst, 0, id, <int>[0, 0, 0, 8]));
       }
       c.send(burst);
-      // like dox_http_native: first a drain (GOAWAY NO_ERROR), then, as
-      // the flood goes on, ENHANCE_YOUR_CALM
+      // like dox_http_native: first a drain (GOAWAY NO_ERROR). The flood
+      // reset every stream, so the connection then closes (or the rest
+      // of the flood gets ENHANCE_YOUR_CALM)
       expect((await c.goAwayFrame()).code, 0);
-      Frame calm = await c.next(
-        (Frame f) => f.type == goAway && f.code == enhanceYourCalm,
-      );
-      expect(calm.code, enhanceYourCalm);
       await c.closed.timeout(const Duration(seconds: 5));
       c.destroy();
     });
@@ -433,11 +430,10 @@ void main() {
     test('a reset flood drains first: an open stream still gets its '
         'answer', () async {
       Completer<void> slow = Completer<void>();
+      // every handler waits: the reset streams were open, like a real
+      // flood on a route that does work
       handler = (HttpRequest req) async {
-        if (req.uri.path == '/slow') {
-          await slow.future;
-          req.response.write('slow');
-        }
+        await slow.future;
         await req.response.close();
       };
       Client c = await Client.connect();
@@ -462,6 +458,61 @@ void main() {
       }
       c.send(burst);
       expect((await c.goAwayFrame()).code, 0);
+      slow.complete();
+      expect(await c.statusOf(1), '200');
+      expect(
+        c.frames.where((Frame f) => f.type == goAway && f.code != 0),
+        isEmpty,
+      );
+      c.destroy();
+    });
+
+    test('a POST that crossed the drain GOAWAY is dropped, the connection '
+        'goes on', () async {
+      Completer<void> slow = Completer<void>();
+      handler = (HttpRequest req) async {
+        await slow.future;
+        await req.drain<void>();
+        await req.response.close();
+      };
+      Client c = await Client.connect();
+      c.send(
+        frame(
+          headers,
+          endHeaders | endStream,
+          1,
+          hpack(<(String, String)>[
+            (':method', 'GET'),
+            (':scheme', 'http'),
+            (':path', '/slow'),
+          ]),
+        ),
+      );
+      List<int> burst = <int>[];
+      int id = 3;
+      for (int i = 0; i < 1100; i++, id += 2) {
+        burst
+          ..addAll(frame(headers, endHeaders | endStream, id, hpack(getFields)))
+          ..addAll(frame(rst, 0, id, <int>[0, 0, 0, 8]));
+      }
+      c.send(burst);
+      expect((await c.goAwayFrame()).code, 0);
+      // another user's POST, sent before it saw the GOAWAY
+      c.send(<int>[
+        ...frame(
+          headers,
+          endHeaders,
+          id,
+          hpack(<(String, String)>[
+            (':method', 'POST'),
+            (':scheme', 'http'),
+            (':path', '/'),
+          ]),
+        ),
+        ...frame(data, 0, id, Uint8List(100)),
+        ...frame(data, endStream, id, Uint8List(100)),
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
       slow.complete();
       expect(await c.statusOf(1), '200');
       expect(
