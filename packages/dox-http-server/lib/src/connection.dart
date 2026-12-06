@@ -1329,6 +1329,7 @@ class Connection implements Exchange {
         (status >= 100 && status < 200) || status == 204 || status == 304;
     bool head = res.request.method == 'HEAD';
     if (server.autoCompress &&
+        !res.noGzip &&
         body.length > 256 &&
         !noBody &&
         _gzip(res.request, res)) {

@@ -20,6 +20,7 @@ dart pub add dox_http_server
 ## How it works
 
 - The server reads the sockets with `dart:ffi`: epoll on Linux, kqueue on macOS and WSAPoll on Windows.
+- On Linux, the server needs glibc 2.33 or later (for example Debian 12, Ubuntu 22.04 or RHEL 9). Older glibc does not have the `stat` and `fstat` functions that the server calls.
 - The socket work runs on the thread of your isolate.
 - The server implements the `HttpServer`, `HttpRequest` and `HttpResponse` API of `dart:io`. Code for `dart:io` works with no change.
 

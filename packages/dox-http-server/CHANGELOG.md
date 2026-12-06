@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Changed: under Dox, the server keeps a static file of 128 KB or less in memory. For each request, one `stat` makes sure that the file did not change (device, size, inode, change time and modify time). There is no open, read or close of the file. The server does not keep a file that changed in the last 2 seconds. The limit is 16 MB for each isolate. When the memory is full, the server clears it and starts again. Windows does not use this memory. On a static file test with 2 cores, the server answers 23% more requests each second.
+- New: `DoxFile.openCached()` gives a file from memory, and `DoxFile.bytes` holds its data. `DoxFile.open()` does not keep files in memory.
+- Changed: `DoxFile.open()` keeps for 1 second which of its paths it found. Thus a `.br` or `.gz` file that you add shows after a maximum of 1 second.
+- Fixed: on macOS x64, the server read the file data of `fstat` in the wrong layout. Thus most static files gave `404`. Now the server calls `fstat$INODE64`.
+- Changed: the README tells that Linux needs glibc 2.33 or later.
 - New: `DoxHttpServer.binder` runs the server under Dox: `Dox().startServer(server: DoxHttpServer.binder)`. Dox opens each port with the settings of `AppConfig`. It is a `ServerAdapter` of dox_annotation, so this package does not depend on dox_core. Add this package to the `pubspec.yaml` of the app.
 - Added: `HttpResponse.detachSocket()`. Your code gets the raw socket of the connection, also on TLS. Shelf `hijack` and `WebSocketTransformer.upgrade` of `dart:io` now work on `DoxHttpServer`. HTTP/2 has no socket to detach.
 - Changed: you can set the status code `101`. The server sends it only in the head that `detachSocket()` writes. A normal answer with `101` goes out as `500`.

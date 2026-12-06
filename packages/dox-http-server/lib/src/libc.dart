@@ -183,7 +183,39 @@ external int _shutdown(int fd, int how);
 external int _open(Pointer<Uint8> path, int flags);
 
 @Native<Int32 Function(Int32, Pointer<Uint8>)>(symbol: 'fstat', isLeaf: true)
-external int _fstat(int fd, Pointer<Uint8> stat);
+external int _fstatPlain(int fd, Pointer<Uint8> stat);
+
+@Native<Int32 Function(Pointer<Uint8>, Pointer<Uint8>)>(
+  symbol: 'stat',
+  isLeaf: true,
+)
+external int _statPlain(Pointer<Uint8> path, Pointer<Uint8> stat);
+
+// macOS x64: `stat` and `fstat` are the old layout (32 bit inode); the
+// layout of the offsets above is `$INODE64`. macOS arm64 has only that one.
+// A symbol is looked up at its first call, so Linux never looks for these.
+@Native<Int32 Function(Int32, Pointer<Uint8>)>(
+  symbol: r'fstat$INODE64',
+  isLeaf: true,
+)
+external int _fstat64(int fd, Pointer<Uint8> stat);
+
+@Native<Int32 Function(Pointer<Uint8>, Pointer<Uint8>)>(
+  symbol: r'stat$INODE64',
+  isLeaf: true,
+)
+external int _stat64(Pointer<Uint8> path, Pointer<Uint8> stat);
+
+final bool _macX64 = Abi.current() == Abi.macosX64;
+
+/// fstat of [fd] into [_stat]
+int _fstat(int fd) =>
+    _macX64 ? _fstat64(fd, _stat.address) : _fstatPlain(fd, _stat.address);
+
+/// stat of [name] (ends with a 0 byte) into [_stat]
+int _statPath(Uint8List name) => _macX64
+    ? _stat64(name.address, _stat.address)
+    : _statPlain(name.address, _stat.address);
 
 @Native<IntPtr Function(Int32, Pointer<Uint8>, Size, Int64)>(
   symbol: 'pread',
@@ -554,7 +586,7 @@ final Uint32List _read = Uint32List(1);
     return null;
   }
   ByteData st = ByteData.sublistView(_stat);
-  if (_fstat(fd, _stat.address) != 0 ||
+  if (_fstat(fd) != 0 ||
       st.getUint32(statModeAt, Endian.host) & 0xf000 != 0x8000) {
     _close(fd);
     return null;
@@ -564,6 +596,47 @@ final Uint32List _read = Uint32List(1);
       st.getInt64(statMtimeAt, Endian.host) * 1000 +
       st.getInt64(statMtimeAt + 8, Endian.host) ~/ 1000000;
   return (fd: fd, size: size, ms: ms);
+}
+
+/// What [statFile] gives: device, size, inode, and the change and modify
+/// times in nanoseconds. Two of them that are equal are the same file version.
+typedef FileVersion = ({int dev, int size, int ino, int mtime, int ctime});
+
+/// The version of the regular file at [path], or null (not there, no
+/// regular file, or Windows). A single `stat`: no open, no close.
+FileVersion? statFile(String path) {
+  if (isWindows) return null;
+  Uint8List bytes = utf8.encode(path);
+  Uint8List name = Uint8List(bytes.length + 1)..setAll(0, bytes);
+  if (_statPath(name) != 0) return null;
+  return _version();
+}
+
+/// The version of the open file [fd], or null (no regular file, or
+/// Windows).
+FileVersion? fstatFile(int fd) {
+  if (isWindows) return null;
+  if (_fstat(fd) != 0) return null;
+  return _version();
+}
+
+FileVersion? _version() {
+  ByteData st = ByteData.sublistView(_stat);
+  if (st.getUint32(statModeAt, Endian.host) & 0xf000 != 0x8000) return null;
+  // st_ino is at 8 on Linux (x64 and arm64) and on macOS; ctime follows
+  // mtime (16 bytes later) on both
+  return (
+    // st_dev: 32 bit on macOS, 64 bit on Linux
+    dev: isMac ? st.getInt32(0, Endian.host) : st.getInt64(0, Endian.host),
+    size: st.getInt64(statSizeAt, Endian.host),
+    ino: st.getInt64(8, Endian.host),
+    mtime:
+        st.getInt64(statMtimeAt, Endian.host) * 1000000000 +
+        st.getInt64(statMtimeAt + 8, Endian.host),
+    ctime:
+        st.getInt64(statMtimeAt + 16, Endian.host) * 1000000000 +
+        st.getInt64(statMtimeAt + 24, Endian.host),
+  );
 }
 
 /// the error of the last [openFile] that failed for another reason than a
