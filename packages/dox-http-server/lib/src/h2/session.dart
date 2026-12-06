@@ -285,8 +285,8 @@ final class H2Session {
     if (id != 0) return _fail(_protocolError);
     if (e - p != 8) return _fail(_frameSizeError);
     // a ping is no work: many in a row are a flood. Not a count per
-    // second: grpc-go sends one per burst of DATA it gets (BDP), over 100
-    // a second on a busy call. A client that sends pings but reads no
+    // second: a gRPC client sends one per burst of DATA it gets (BDP),
+    // over 100 a second on a busy call. A client that sends pings but reads no
     // acks fills the out buffer: that is a flood too (CVE-2019-9512).
     _noWork();
     if (flags & _ack != 0 || _dead) return;

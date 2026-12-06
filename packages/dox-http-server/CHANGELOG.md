@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Changed: the default `backlog` of `DoxHttpServer.bind` is now 2048 (before, 1024). The backlog is the queue of new clients that the server did not accept yet. With 32,000 clients that connect at the same time, the queue of 1024 dropped many clients, and some waited more than 5 seconds for their TCP retry. The system cuts the value to its own limit (`net.core.somaxconn` on Linux).
 - Changed: under Dox, the server keeps a static file of 128 KB or less in memory. For each request, one `stat` makes sure that the file did not change (device, size, inode, change time and modify time). There is no open, read or close of the file. The server does not keep a file that changed in the last 2 seconds. The limit is 16 MB for each isolate. When the memory is full, the server clears it and starts again. Windows does not use this memory. On a static file test with 2 cores, the server answers 23% more requests each second.
 - New: `DoxFile.openCached()` gives a file from memory, and `DoxFile.bytes` holds its data. `DoxFile.open()` does not keep files in memory.
 - Changed: `DoxFile.open()` keeps for 1 second which of its paths it found. Thus a `.br` or `.gz` file that you add shows after a maximum of 1 second.

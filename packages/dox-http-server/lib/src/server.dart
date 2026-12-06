@@ -73,7 +73,11 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// [bodyTimeout] gets 408. A keep-alive connection with no new request
   /// for [idleTimeout] closes, and a request head must come whole in this
   /// time. With [maxConnections], the server stops accepting while it
-  /// holds that many connections.
+  /// holds that many connections. [backlog] is the queue of new clients
+  /// that the server did not accept yet (2048; the system cuts
+  /// it to its own limit, `net.core.somaxconn` on Linux). A queue that is
+  /// too small drops new clients in a burst, and they wait seconds for
+  /// their TCP retry.
   ///
   /// With [tls], the port speaks HTTPS only (TLS 1.2 and 1.3, ALPN h2 when
   /// [http2] is on). A bad certificate or key file throws a
@@ -96,7 +100,7 @@ class DoxHttpServer extends Stream<HttpRequest>
     Duration bodyTimeout = const Duration(seconds: 120),
     Duration idleTimeout = const Duration(seconds: 30),
     int? maxConnections,
-    int backlog = 1024,
+    int backlog = 2048,
     DoxTlsOptions? tls,
   }) async {
     if (!c.isSupported) {
