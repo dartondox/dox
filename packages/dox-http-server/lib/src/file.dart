@@ -55,7 +55,7 @@ final class DoxFile {
     String key = paths.length == 1 ? paths[0] : paths.join('\x00');
     int now = _clock.elapsedMilliseconds;
     _Found? found = _found[key];
-    if (found != null && found.until > now) {
+    if (found != null && found.until > now && _mainThere(paths, found)) {
       DoxFile? hit;
       try {
         hit = _one(paths[found.index]);
@@ -88,7 +88,9 @@ final class DoxFile {
     }
     String key = paths.length == 1 ? paths[0] : paths.join('\x00');
     _Found? found = _found[key];
-    if (found != null && found.until > _clock.elapsedMilliseconds) {
+    if (found != null &&
+        found.until > _clock.elapsedMilliseconds &&
+        _mainThere(paths, found)) {
       DoxFile? hit = _fromMemory(paths[found.index]);
       if (hit != null) return hit;
     }
@@ -124,15 +126,15 @@ final class DoxFile {
       return DoxFile._kept(file.path, old.bytes, old.changed);
     }
     _drop(file.path);
-    if (version == null || version.size != n || _total + n > _maxTotal) {
-      return file;
-    }
+    if (version == null || version.size != n) return file;
     int nowNs = DateTime.now().microsecondsSinceEpoch * 1000;
     if (nowNs - max(version.mtime, version.ctime) < _settleNs) return file;
     Uint8List bytes = Uint8List(n);
     if (n > 0 && c.pread(file._fd, bytes, n, 0) != n) return file;
-    // ponytail: clear when full, an LRU if many small files churn
-    if (_memory.length >= _max) {
+    // ponytail: clear when full (entries or bytes), an LRU if many files
+    // churn. Clear, not stop: files that nobody asks for any more (an old
+    // build, uploads) must not hold the room for ever.
+    if (_memory.length >= _max || _total + n > _maxTotal) {
       _memory.clear();
       _total = 0;
     }
@@ -155,6 +157,11 @@ final class DoxFile {
   static final Stopwatch _clock = Stopwatch()..start();
   static const int _ttl = 1000;
   static const int _max = 1024;
+
+  /// `paths[0]` must be there, also when a `.br` or `.gz` was found: one
+  /// `stat` for it then. Windows has no [c.statFile]: it looks again.
+  static bool _mainThere(List<String> paths, _Found found) =>
+      found.index == 0 || (!c.isWindows && c.statFile(paths[0]) != null);
 
   static DoxFile? _scan(List<String> paths) {
     DoxFile? main = _one(paths[0]);

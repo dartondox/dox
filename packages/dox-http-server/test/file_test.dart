@@ -26,8 +26,20 @@ Future<(int, Map<String, String>, Uint8List)> get(
   return (res.statusCode, h, body.takeBytes());
 }
 
-/// the memory cache of [DoxFile.openCached] is not on Windows
-Object _noMemory = Platform.isWindows ? 'no memory cache on Windows' : false;
+/// the memory cache of [DoxFile.openCached] is not on Windows: there the
+/// file comes from the disk, with the same data
+final bool _memory = !Platform.isWindows;
+
+/// [f] has [text]: from memory where there is the cache, else from the disk
+void _kept(DoxFile f, String text) {
+  if (_memory) {
+    expect(String.fromCharCodes(f.bytes!), text);
+  } else {
+    expect(f.bytes, isNull);
+    expect(f.length, text.length);
+  }
+  f.close();
+}
 
 void main() {
   setUpAll(() {
@@ -135,10 +147,8 @@ void main() {
     expect(f.bytes, isNull);
     f.close();
     await Future<void>.delayed(const Duration(milliseconds: 2100));
-    f = DoxFile.openCached(<String>[small.path])!;
-    expect(String.fromCharCodes(f.bytes!), 'one');
-    f = DoxFile.openCached(<String>[small.path])!;
-    expect(String.fromCharCodes(f.bytes!), 'one');
+    _kept(DoxFile.openCached(<String>[small.path])!, 'one');
+    _kept(DoxFile.openCached(<String>[small.path])!, 'one');
     // a change is seen at once: it comes from the disk again
     small.writeAsStringSync('two!');
     f = DoxFile.openCached(<String>[small.path])!;
@@ -150,7 +160,7 @@ void main() {
     f = DoxFile.openCached(<String>[large.path])!;
     expect(f.bytes, isNull);
     f.close();
-  }, skip: _noMemory);
+  });
 
   test(
     'a file in memory that changes: the next read gets the new data',
@@ -159,7 +169,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 2100));
       // read twice: the second one comes from memory
       expect(String.fromCharCodes((await get('/u.txt?mem=1')).$3), 'one');
-      expect(DoxFile.openCached(<String>[f.path])!.bytes, isNotNull);
+      _kept(DoxFile.openCached(<String>[f.path])!, 'one');
       expect(String.fromCharCodes((await get('/u.txt?mem=1')).$3), 'one');
       // same size, so only the change time tells
       f.writeAsStringSync('six');
@@ -170,15 +180,44 @@ void main() {
       // after it settles it is kept again, with the new data
       await Future<void>.delayed(const Duration(milliseconds: 2100));
       expect(String.fromCharCodes((await get('/u.txt?mem=1')).$3), 'seven');
-      expect(
-        String.fromCharCodes(DoxFile.openCached(<String>[f.path])!.bytes!),
-        'seven',
-      );
+      _kept(DoxFile.openCached(<String>[f.path])!, 'seven');
       f.writeAsStringSync('eight');
       expect(String.fromCharCodes((await get('/u.txt?mem=1')).$3), 'eight');
     },
-    skip: _noMemory,
   );
+
+  test('a .br from memory is not served once its main file is gone', () async {
+    File main = File('${dir.path}/b.txt')..writeAsStringSync('plain');
+    File('${dir.path}/b.txt.br').writeAsStringSync('packed');
+    await Future<void>.delayed(const Duration(milliseconds: 2100));
+    List<String> paths = <String>[main.path, '${main.path}.br'];
+    DoxFile.openCached(paths)!.close();
+    _kept(DoxFile.openCached(paths)!, 'packed');
+    main.deleteSync();
+    // like before the caches: paths[0] must be there
+    expect(DoxFile.openCached(paths), isNull);
+    expect(DoxFile.open(paths), isNull);
+  });
+
+  test('a full cache makes room: new files are kept again', () async {
+    // more than the 16 MB of the cache, in files of the largest size
+    List<String> names = <String>[
+      for (int i = 0; i < 140; i++) '${dir.path}/full$i.bin',
+    ];
+    for (String name in names) {
+      File(name).writeAsBytesSync(Uint8List(DoxFile.maxCached)..[0] = 7);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 2100));
+    for (String name in names) {
+      DoxFile.openCached(<String>[name])!.close();
+    }
+    // the last ones went in after the cache was full
+    DoxFile last = DoxFile.openCached(<String>[names.last])!;
+    expect(last.length, DoxFile.maxCached);
+    if (_memory) expect(last.bytes![0], 7);
+    if (!_memory) expect(last.bytes, isNull);
+    last.close();
+  });
 
   test('a file from memory gets gzip like a file from the disk', () async {
     server.autoCompress = true;
@@ -216,7 +255,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 2100));
     // the first call keeps it, the next ones come from memory
     DoxFile.openCached(<String>['${dir.path}/k.txt'])!.close();
-    expect(DoxFile.openCached(<String>['${dir.path}/k.txt'])!.bytes, isNotNull);
+    _kept(DoxFile.openCached(<String>['${dir.path}/k.txt'])!, '0123456789');
     (int, Map<String, String>, Uint8List) r = await get('/k.txt?mem=1');
     expect(r.$1, 200);
     expect(r.$2['content-length'], '10');
@@ -226,7 +265,7 @@ void main() {
     r = await get('/k.txt?mem=1', method: 'HEAD');
     expect(r.$2['content-length'], '10');
     expect(r.$3, isEmpty);
-  }, skip: _noMemory);
+  });
 
   test('a path with UTF-8 bytes of more than one byte', () {
     File('${dir.path}/café ü.txt').writeAsStringSync('utf8');
