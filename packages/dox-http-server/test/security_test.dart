@@ -1414,6 +1414,9 @@ void main() {
         'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\n\r\nabc',
         'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2000000\r\n\r\n'
             '${'a' * 70000}',
+        // under a quarter of a body over 64 KiB: it still waits for its list
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 500000\r\n\r\n'
+            '${'a' * 10000}',
         'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nab',
         'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n'
             // over 1 MiB of it: the handler runs, then the client leaves
