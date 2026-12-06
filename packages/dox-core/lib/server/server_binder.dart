@@ -45,7 +45,10 @@ abstract final class BuiltInServer {
 /// ```
 /// The binder sets up its own server: Dox gives it none of the settings
 /// of `AppConfig`, and `tls` and `http2` in the config stop the start.
-/// Dox serves it the plain `dart:io` way.
+/// Dox serves a native server the native way, an `AdaptedServer` (eg. a
+/// `DoxHttpServer`) with its own adapter, and any other server the plain
+/// `dart:io` way. The server of the main port decides it for all the
+/// ports: give every port the same kind of server.
 class CustomServer extends IoServerAdapter {
   const CustomServer(this.binder);
 

@@ -186,38 +186,35 @@ void main() {
     expect(ServerAdapters.serving(custom, _Adapted()), isA<_SettingsAdapter>());
   });
 
-  test('a CustomServer gives no scheme from the ports of the dart:io '
-      'server', () async {
-    // a port of the built-in dart:io server, then a CustomServer on the
-    // same isolate: its requests get no scheme from that port
+  test('a CustomServer on a port that the dart:io server had gets no '
+      'scheme from it', () async {
+    // the built-in dart:io server opens port P and closes. Then a
+    // CustomServer opens the same port P: its requests get no scheme
+    // from the old entry of P.
     HttpServer io = await const IoServerAdapter().bind(
       0,
       '127.0.0.1',
       ServerAdapters.settings(_config(), false, null),
     );
-    addTearDown(() => io.close(force: true));
-    HttpServer plain = await bindDartIo(0, '127.0.0.1');
+    int port = io.port;
+    await io.close(force: true);
+    HttpServer plain = await bindDartIo(port, '127.0.0.1');
     addTearDown(() => plain.close(force: true));
     List<String?> got = <String?>[];
-    for (HttpServer server in <HttpServer>[io, plain]) {
-      server.listen((HttpRequest req) {
-        got.add(
-          (identical(server, io) ? const IoServerAdapter() : dartIo).scheme(
-            req,
-          ),
-        );
-        req.response.close();
-      });
-    }
+    plain.listen((HttpRequest req) {
+      got
+        ..add(const IoServerAdapter().scheme(req))
+        ..add(dartIo.scheme(req));
+      req.response.close();
+    });
     HttpClient client = HttpClient();
     addTearDown(() => client.close(force: true));
-    for (HttpServer server in <HttpServer>[io, plain]) {
-      await (await (await client.get(
-        '127.0.0.1',
-        server.port,
-        '/',
-      )).close()).drain<void>();
-    }
+    await (await (await client.get(
+      '127.0.0.1',
+      port,
+      '/',
+    )).close()).drain<void>();
+    // the built-in one still knows P; the CustomServer does not read it
     expect(got, <String?>['http', null]);
   });
 

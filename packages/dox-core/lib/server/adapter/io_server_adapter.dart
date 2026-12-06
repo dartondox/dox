@@ -5,8 +5,9 @@ import 'dart:typed_data';
 import 'package:dox_annotation/server.dart';
 
 /// [ServerAdapter] of the `dart:io` `HttpServer` of the Dart SDK
-/// (`BuiltInServer.ioHttpServer`), and of any other server with the
-/// `dart:io` API (a `CustomServer`): only the plain `dart:io` calls.
+/// (`BuiltInServer.ioHttpServer`), and of a `CustomServer` of any other
+/// server with the `dart:io` API (not native, no `AdaptedServer`): only
+/// the plain `dart:io` calls.
 ///
 /// [bind] opens a `dart:io` server with the settings of `AppConfig` that
 /// `dart:io` has: `tls`, `compress` and `idleTimeout`. `dart:io` has no
@@ -20,8 +21,8 @@ import 'package:dox_annotation/server.dart';
 /// - `reloadCertificate()`: a running `dart:io` server keeps its
 ///   certificate. Restart the app.
 /// - Files: Dart reads them and sends the bytes.
-/// - A `CustomServer` does not tell if it speaks HTTPS, so Dox treats it
-///   as plain HTTP (`req.scheme()` is `http`, except through a trusted
+/// - Such a server of a `CustomServer` does not tell if it speaks HTTPS,
+///   so Dox treats it as plain HTTP (`req.scheme()` is `http`, except through a trusted
 ///   proxy).
 class IoServerAdapter extends ServerAdapter {
   const IoServerAdapter();
