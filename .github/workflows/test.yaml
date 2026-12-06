@@ -15,6 +15,7 @@ on:
       - 'dox_builder-v*'
       - 'dox_cache-v*'
       - 'dox_core-v*'
+      - 'dox_http_server-v*'
   workflow_call:
 
 permissions:
