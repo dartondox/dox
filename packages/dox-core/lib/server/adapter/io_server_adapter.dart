@@ -30,7 +30,7 @@ class IoServerAdapter extends ServerAdapter {
   static final Expando<ServerTls> _tls = Expando<ServerTls>('tls');
 
   /// true for each port that [bind] opened with TLS in this isolate,
-  /// false for one without
+  /// false for one without. A new bind of the port sets it again.
   static final Map<int, bool> _ports = <int, bool>{};
 
   /// a context with the files of [tls]: a `TlsException` when a file is
@@ -134,7 +134,8 @@ class IoServerAdapter extends ServerAdapter {
   /// another server (eg. a `CustomServer`).
   @override
   String? scheme(HttpRequest req) {
-    if (_ports.isEmpty) return null;
+    // a subclass (eg. a CustomServer) binds its own servers
+    if (_ports.isEmpty || runtimeType != IoServerAdapter) return null;
     int? port = req.connectionInfo?.localPort;
     bool? tls = port == null ? null : _ports[port];
     if (tls == null) return null;

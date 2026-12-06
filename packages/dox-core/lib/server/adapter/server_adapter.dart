@@ -19,14 +19,17 @@ abstract final class ServerAdapters {
   static ServerAdapter? builtIn(ServerAdapter? server) =>
       server is CustomServer ? null : server ?? const NativeServerAdapter();
 
-  /// The adapter that serves [bound], a server that [server] opened. A
-  /// [CustomServer] gets the native one for a native server, else the
-  /// plain `dart:io` one.
+  /// The adapter that serves [bound], a server that [server] opened. For
+  /// a [CustomServer]: the native one for a native server, the adapter
+  /// of an [AdaptedServer] (eg. a `DoxHttpServer`), else the plain
+  /// `dart:io` one.
   static ServerAdapter serving(ServerAdapter? server, HttpServer bound) {
     if (server is! CustomServer) return server ?? const NativeServerAdapter();
-    return bound is NativeHttpServer
-        ? const NativeServerAdapter()
-        : const IoServerAdapter();
+    return switch (bound) {
+      NativeHttpServer() => const NativeServerAdapter(),
+      AdaptedServer(:ServerAdapter serverAdapter) => serverAdapter,
+      _ => const IoServerAdapter(),
+    };
   }
 
   /// [tls] of the config, for an adapter

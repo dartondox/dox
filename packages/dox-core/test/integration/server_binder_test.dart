@@ -78,6 +78,15 @@ Future<String> _ping(int port) async {
 Future<HttpServer> _nativeBind(int port, Object? address) =>
     NativeHttpServer.bind(port, address: address);
 
+/// a server that names its adapter, like a `DoxHttpServer`
+class _Adapted implements HttpServer, AdaptedServer {
+  @override
+  ServerAdapter get serverAdapter => const _SettingsAdapter();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// the settings that [_SettingsAdapter] got, one per port
 final List<ServerSettings> _settings = <ServerSettings>[];
 
@@ -167,6 +176,49 @@ void main() {
         expect(await _ping(server.port), 'pong');
       });
     }
+  });
+
+  test('a CustomServer of a server that names its adapter gets that '
+      'adapter', () {
+    ServerAdapter custom = CustomServer(
+      (int port, Object? address) async => _Adapted(),
+    );
+    expect(ServerAdapters.serving(custom, _Adapted()), isA<_SettingsAdapter>());
+  });
+
+  test('a CustomServer gives no scheme from the ports of the dart:io '
+      'server', () async {
+    // a port of the built-in dart:io server, then a CustomServer on the
+    // same isolate: its requests get no scheme from that port
+    HttpServer io = await const IoServerAdapter().bind(
+      0,
+      '127.0.0.1',
+      ServerAdapters.settings(_config(), false, null),
+    );
+    addTearDown(() => io.close(force: true));
+    HttpServer plain = await bindDartIo(0, '127.0.0.1');
+    addTearDown(() => plain.close(force: true));
+    List<String?> got = <String?>[];
+    for (HttpServer server in <HttpServer>[io, plain]) {
+      server.listen((HttpRequest req) {
+        got.add(
+          (identical(server, io) ? const IoServerAdapter() : dartIo).scheme(
+            req,
+          ),
+        );
+        req.response.close();
+      });
+    }
+    HttpClient client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    for (HttpServer server in <HttpServer>[io, plain]) {
+      await (await (await client.get(
+        '127.0.0.1',
+        server.port,
+        '/',
+      )).close()).drain<void>();
+    }
+    expect(got, <String?>['http', null]);
   });
 
   test('the binder opens the main port, additionalPorts and ports', () async {

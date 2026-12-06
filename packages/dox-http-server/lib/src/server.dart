@@ -4,6 +4,7 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dox_annotation/server.dart';
 import 'package:ffi/ffi.dart' show malloc;
 
 import 'package:dox_http_server/src/connection.dart';
@@ -29,12 +30,16 @@ import 'package:dox_http_server/src/waker.dart';
 ///
 /// With `tls` the port speaks HTTPS only: BoringSSL through dart:ffi (see
 /// [DoxTlsOptions]).
-class DoxHttpServer extends Stream<HttpRequest> implements HttpServer {
+class DoxHttpServer extends Stream<HttpRequest>
+    implements HttpServer, AdaptedServer {
   /// The server for Dox, with the settings of `AppConfig`:
   /// ```
   /// await Dox().startServer(server: DoxHttpServer.binder);
   /// ```
   static const DoxServerAdapter binder = DoxServerAdapter();
+
+  @override
+  ServerAdapter get serverAdapter => binder;
 
   DoxHttpServer._(
     this._listenFd,

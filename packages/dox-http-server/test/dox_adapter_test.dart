@@ -119,4 +119,74 @@ void main() {
       null,
     ]);
   });
+
+  test('the request paths: path, query, scheme, headers, owns', () async {
+    HttpServer server = await adapter.bind(0, '127.0.0.1', settings());
+    addTearDown(() => server.close(force: true));
+    List<Object?> seen = <Object?>[];
+    server.listen((HttpRequest req) {
+      seen
+        ..add(adapter.path(req))
+        ..add(adapter.plainQuery(req))
+        ..add(adapter.scheme(req))
+        ..add(adapter.fixedHeaders(req.headers))
+        ..add(adapter.owns(req.response))
+        ..add(adapter.headSent(req.response))
+        ..add(adapter.isWebSocketUpgrade(req));
+      adapter.end(req.response..write('ok'));
+    });
+    HttpClient client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    HttpClientResponse res = await (await client.get(
+      '127.0.0.1',
+      server.port,
+      '/a/b?x=1',
+    )).close();
+    await res.drain<void>();
+    expect(seen, <Object?>['/a/b', 'x=1', 'http', true, true, false, false]);
+  });
+
+  test('openFile sends a file with sendfile', () async {
+    Directory dir = Directory.systemTemp.createTempSync('dox_adapter');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File file = File('${dir.path}/a.txt')..writeAsStringSync('hello file');
+    HttpServer server = await adapter.bind(0, '127.0.0.1', settings());
+    addTearDown(() => server.close(force: true));
+    server.listen((HttpRequest req) async {
+      ServerFile? opened = await adapter.openFile(req, <String>[
+        file.path,
+      ], dir.path);
+      await opened!.send(req.response, 6, 4);
+    });
+    HttpClient client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    HttpClientResponse res = await (await client.get(
+      '127.0.0.1',
+      server.port,
+      '/',
+    )).close();
+    expect(await res.transform(const SystemEncoding().decoder).join(), 'file');
+  });
+
+  test('upgradeWebSocket echoes a message', () async {
+    HttpServer server = await adapter.bind(0, '127.0.0.1', settings());
+    addTearDown(() => server.close(force: true));
+    server.listen((HttpRequest req) async {
+      expect(adapter.isWebSocketUpgrade(req), isTrue);
+      WebSocket ws = await adapter.upgradeWebSocket(req, null, 1024);
+      await for (Object? message in ws) {
+        ws.add(message);
+      }
+    });
+    WebSocket ws = await WebSocket.connect('ws://127.0.0.1:${server.port}');
+    ws.add('hi');
+    expect(await ws.first, 'hi');
+    await ws.close();
+  });
+
+  test('the server names its adapter', () async {
+    HttpServer server = await DoxHttpServer.bind(0, address: '127.0.0.1');
+    addTearDown(() => server.close(force: true));
+    expect((server as AdaptedServer).serverAdapter, same(DoxHttpServer.binder));
+  });
 }

@@ -86,10 +86,20 @@ abstract base class ServerFile {
   Future<void> send(HttpResponse res, int start, int length);
 }
 
+/// A server that tells its [ServerAdapter]. Dox uses that adapter for a
+/// server that the app binds itself (a `CustomServer` of dox_core).
+abstract interface class AdaptedServer {
+  ServerAdapter get serverAdapter;
+}
+
 /// The work that differs between HTTP servers under Dox. A server
-/// package implements it, and the app gives it to
+/// package extends it, and the app gives it to
 /// `Dox().startServer(server:)`. Dox opens each port with [bind], with
 /// the settings of `AppConfig`.
+///
+/// Extend this class, do not implement it: a later version can add a
+/// method with a default body, and an adapter that extends it keeps
+/// working.
 ///
 /// Dox sends the adapter to each server isolate: keep it a `const`
 /// object with no fields that can not go between isolates.
