@@ -53,6 +53,8 @@ abstract final class ServerAdapters {
     maxConcurrentStreams: config.maxConcurrentStreams,
     tlsHandshakesPerTick: config.tlsHandshakesPerTick,
     fileThreads: config.fileThreads,
+    minBodyRate: config.minBodyRate,
+    minBodyRateGrace: config.minBodyRateGrace,
     http2: http2,
     tls: ServerAdapters.tls(tls),
   );

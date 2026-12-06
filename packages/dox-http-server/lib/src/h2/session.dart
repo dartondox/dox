@@ -876,7 +876,11 @@ final class H2Session {
   void sweep(int now) {
     for (H2Stream s in List<H2Stream>.of(_streams.values)) {
       if (!s._remoteDone) {
-        if (now - s._bodyActive > server.bodyMs) s._timeout();
+        if (now - s._bodyActive > server.bodyMs) {
+          s._timeout();
+        } else if (s._tooSlow(now)) {
+          s._failBody(HttpStatus.requestTimeout, 'body too slow');
+        }
       } else if (s._unsentBody > 0 &&
           (s._sendWindow <= 0 || _sendWindow <= 0) &&
           now - s._bodyActive > server.idleMs) {
@@ -1237,6 +1241,13 @@ final class H2Stream implements Exchange {
   int _bodyActive = 0;
   BytesBuilder? _whole;
 
+  /// gRPC: a stream that may wait for its next message, no `minBodyRate`
+  bool _grpc = false;
+
+  /// ms of the body so far while the client could send (see [_tooSlow])
+  int _rateMs = 0;
+  int _rateAt = 0;
+
   /// streamed body bytes given to the request, and given back as window
   int _delivered = 0;
   int _credited = 0;
@@ -1282,6 +1293,7 @@ final class H2Stream implements Exchange {
     req = request;
     session._streams[id] = this;
     _bodyActive = server.now;
+    _rateAt = server.now;
     if (end) {
       _remoteDone = true;
       request.fullBody = _emptyBody;
@@ -1293,6 +1305,7 @@ final class H2Stream implements Exchange {
     }
     String? type = request.headers.value(HttpHeaders.contentTypeHeader);
     bool grpc = type != null && type.startsWith('application/grpc');
+    _grpc = grpc;
     if (grpc || _length > _wholeBody) {
       // a big body (or gRPC) streams to the handler
       _dispatch();
@@ -1354,6 +1367,18 @@ final class H2Stream implements Exchange {
   void _refuseBody(int status) => _failBody(status, 'body over the limit');
 
   void _timeout() => _failBody(HttpStatus.requestTimeout, 'body timeout');
+
+  /// The body came slower than `minBodyRate` on average, once the grace
+  /// time is over. Only the time while the client could send counts: no
+  /// stream window (the handler does not take the body) or a full out
+  /// buffer is not the client's fault. gRPC streams are not checked.
+  bool _tooSlow(int now) {
+    int rate = server.minBodyRate;
+    if (rate <= 0 || _grpc) return false;
+    if (_recvWindow > 0 && _conn._wantRead()) _rateMs += now - _rateAt;
+    _rateAt = now;
+    return _rateMs > server.minBodyGraceMs && _received * 1000 < rate * _rateMs;
+  }
 
   /// The body failed. Like HTTP/1.1 and dox_http_native: while the head
   /// of the answer is not out, the server answers [status] itself and a

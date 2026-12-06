@@ -64,6 +64,8 @@ final class DoxServerAdapter extends ServerAdapter {
       bodyTimeout: settings.bodyTimeout,
       idleTimeout: settings.idleTimeout,
       maxConnections: settings.maxConnections,
+      minBodyRate: settings.minBodyRate,
+      minBodyRateGrace: settings.minBodyRateGrace,
       tls: tls == null ? null : _tls(tls),
     );
     server.autoCompress = settings.compress;

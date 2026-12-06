@@ -124,6 +124,18 @@ class AppConfig {
   /// Native server only. Default 120 seconds.
   final Duration bodyTimeout;
 
+  /// The least request body bytes a second. Once [minBodyRateGrace] is
+  /// over, a body that came slower on average gets 408 Request Timeout.
+  /// It stops clients that send a byte now and then to hold a connection
+  /// open ([bodyTimeout] restarts on each byte). Time while the app does
+  /// not read the body does not count. gRPC streams are not checked. 0
+  /// turns the check off. Dart server (dox_http_server) only. Default 240.
+  final int minBodyRate;
+
+  /// The start of a body that [minBodyRate] does not check. Default 5
+  /// seconds.
+  final Duration minBodyRateGrace;
+
   /// A keep-alive connection with no new request for this long is closed.
   /// A request head must also come whole in this time. Behind a load
   /// balancer, set it longer than the idle timeout of the balancer (eg.
@@ -315,6 +327,8 @@ class AppConfig {
     this.maxBodySize = 10 * 1024 * 1024,
     this.maxMultipartSize = 100 * 1024 * 1024,
     this.bodyTimeout = const Duration(seconds: 120),
+    this.minBodyRate = 240,
+    this.minBodyRateGrace = const Duration(seconds: 5),
     this.idleTimeout = const Duration(seconds: 30),
     this.maxConnections,
     this.http2 = false,

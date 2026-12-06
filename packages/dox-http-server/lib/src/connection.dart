@@ -110,6 +110,11 @@ class Connection implements Exchange {
 
   /// ms of the last body byte while a body is read
   int _bodyActive = 0;
+
+  /// ms of the body so far while the server read it, for the
+  /// `minBodyRate` check, and the sweep time it last counted to
+  int _rateMs = 0;
+  int _rateAt = 0;
   int _lingerStart = 0;
 
   /// bytes read and not parsed yet
@@ -862,6 +867,8 @@ class Connection implements Exchange {
     _bodyLeft = chunked ? 0 : contentLength;
     _bodyTotal = 0;
     _bodyActive = server.now;
+    _rateMs = 0;
+    _rateAt = server.now;
     if (expect || contentLength > bufferBody) {
       // streams from the start
       _dispatch(req);
@@ -2132,6 +2139,18 @@ class Connection implements Exchange {
     return false;
   }
 
+  /// The body came slower than `minBodyRate` on average, once the grace
+  /// time is over. Only the time while the server read counts: a paused
+  /// body or a full out buffer is not the client's fault.
+  bool _tooSlow(int now) {
+    int rate = server.minBodyRate;
+    if (rate <= 0) return false;
+    if (_wantRead()) _rateMs += now - _rateAt;
+    _rateAt = now;
+    return _rateMs > server.minBodyGraceMs &&
+        _bodyTotal * 1000 < rate * _rateMs;
+  }
+
   bool _wantRead() {
     if (_readClosed) return false;
     if (_lingering) return true;
@@ -2210,6 +2229,9 @@ class Connection implements Exchange {
     if (_inBody) {
       if (now - _bodyActive > server.bodyMs) {
         _bodyFailed(HttpStatus.requestTimeout, 'body timeout');
+        server.markDirty(this);
+      } else if (_tooSlow(now)) {
+        _bodyFailed(HttpStatus.requestTimeout, 'body too slow');
         server.markDirty(this);
       }
       return;

@@ -51,8 +51,11 @@ class DoxHttpServer extends Stream<HttpRequest>
     required Duration bodyTimeout,
     required this._idleTimeout,
     required this.maxConnections,
+    required this.minBodyRate,
+    required Duration minBodyRateGrace,
     SharedListener? listener,
   }) : bodyMs = bodyTimeout.inMilliseconds,
+       minBodyGraceMs = minBodyRateGrace.inMilliseconds,
        _listener = listener {
     _waker = listener == null
         ? Waker(_poller.fd, _wake)
@@ -70,7 +73,11 @@ class DoxHttpServer extends Stream<HttpRequest>
   ///
   /// A body over [maxBodySize] (a `multipart/form-data` body over
   /// [maxMultipartSize]) gets 413. A client that sends no body bytes for
-  /// [bodyTimeout] gets 408. A keep-alive connection with no new request
+  /// [bodyTimeout] gets 408. A body must also come at [minBodyRate] bytes
+  /// a second or more, on average from its start, once [minBodyRateGrace]
+  /// is over: a slower client gets 408 (0 turns the check off). The time
+  /// while the server does not read (the handler pauses the body, or the
+  /// answer waits for the client) does not count. A keep-alive connection with no new request
   /// for [idleTimeout] closes, and a request head must come whole in this
   /// time. With [maxConnections], the server stops accepting while it
   /// holds that many connections. [backlog] is the queue of new clients
@@ -101,6 +108,8 @@ class DoxHttpServer extends Stream<HttpRequest>
     Duration idleTimeout = const Duration(seconds: 30),
     int? maxConnections,
     int backlog = 2048,
+    int minBodyRate = 240,
+    Duration minBodyRateGrace = const Duration(seconds: 5),
     DoxTlsOptions? tls,
   }) async {
     if (!c.isSupported) {
@@ -197,6 +206,8 @@ class DoxHttpServer extends Stream<HttpRequest>
       bodyTimeout: bodyTimeout,
       idleTimeout: idleTimeout,
       maxConnections: maxConnections,
+      minBodyRate: minBodyRate,
+      minBodyRateGrace: minBodyRateGrace,
       listener: listener,
     );
     server.tls = tls;
@@ -290,6 +301,12 @@ class DoxHttpServer extends Stream<HttpRequest>
   final int maxMultipartSize;
   final int? maxConnections;
   final int bodyMs;
+
+  /// the least body bytes a second, 0 for no check (see [bind])
+  final int minBodyRate;
+
+  /// the start of a body in ms that [minBodyRate] does not check
+  final int minBodyGraceMs;
   Duration _idleTimeout;
 
   /// the idle timeout in ms
