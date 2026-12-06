@@ -34,8 +34,8 @@ Future<HttpServer> bindDartIo(int port, Object? address) =>
 /// the reason of a test that can not run on `dart:io`, else null
 String? skipOnDartIo(String why) => onDartIo ? 'dart:io: $why' : null;
 
-/// `DOX_TEST_NO_TLS=1`: dox_http_server has no `libdox_tls` here (CI does
-/// not build BoringSSL)
+/// `DOX_TEST_NO_TLS=1`: dox_http_server has no `libdox_tls` here (a machine
+/// with no build of it and no release for this version)
 final bool _noDoxTls =
     testServerName == 'dox' && Platform.environment['DOX_TEST_NO_TLS'] == '1';
 

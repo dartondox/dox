@@ -60,7 +60,7 @@ void main(List<String> args) async {
     Uri? lib = _given(input);
     if (lib != null) output.dependencies.add(lib);
     if (lib == null && host && File.fromUri(local).existsSync()) lib = local;
-    lib ??= await _download(input, os, arch, fileName);
+    lib ??= await _download(input, output, os, arch, fileName);
     if (lib == null) return;
     output.assets.code.add(
       CodeAsset(
@@ -99,6 +99,7 @@ Uri _watch(BuildInput input, Uri local) {
 
 Future<Uri?> _download(
   BuildInput input,
+  BuildOutputBuilder output,
   OS os,
   Architecture arch,
   String fileName,
@@ -120,6 +121,10 @@ Future<Uri?> _download(
   }
   Uri url = releaseUrl(version, asset);
   if (await fetchAsset(url, asset, hash, file)) return file.uri;
+  // the missing file as a dependency runs the hook again on the next
+  // build, so a failed download (no network, GitHub down) is tried again.
+  // Else the build would keep the result with no library.
+  output.dependencies.add(file.uri);
   String script = os == OS.windows ? 'build_tls.ps1' : 'build_tls.sh';
   stderr.writeln(
     'dox_http_server: no TLS library for ${os.name}-${arch.name} '
