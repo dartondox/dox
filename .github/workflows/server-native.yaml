@@ -7,10 +7,10 @@ name: dox_http_server libraries
 # downloads them from the GitHub release of the tag
 # dox_http_server-v<version> and checks the sha256.
 #
-# No tag, no GitHub release, no pub.dev here. The release upload comes
-# later, as a job after `sums` (like dox-http-native's release.yaml): only
-# when github.event_name == 'push' and the ref is a dox_http_server-v* tag,
-# after the tests pass; then `dart run tool/native_hashes.dart` fills _sha256.
+# No tag, no GitHub release, no pub.dev here. On a dox_http_server-v* tag,
+# the Release workflow (publish.yaml) calls this one, uploads the artifact
+# `dox_http_server-libraries` to the GitHub release, fills `_sha256` in
+# hook/build.dart and publishes.
 on:
   push:
     branches:
@@ -22,6 +22,7 @@ on:
       - 'packages/dox-http-server/lib/src/gzip.dart'
       - '.github/workflows/server-native.yaml'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
