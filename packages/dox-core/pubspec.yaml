@@ -1,6 +1,6 @@
 name: dox_core
 description: A perfect solution for your web backend development with dart that offers a wide range of features to help you build powerful and scalable web applications.
-version: 3.2.11
+version: 3.2.12
 repository: https://github.com/dartondox/dox
 
 environment:
@@ -15,7 +15,7 @@ dependencies:
   mime: ^2.1.0
   string_scanner: ^1.4.1
   uuid: ^4.6.0
-  dox_annotation: ^3.2.1
+  dox_annotation: ^3.2.2
   dox_cache: ^3.2.0
   dox_http_native: ^3.2.10
   dox_openapi: ^3.2.1

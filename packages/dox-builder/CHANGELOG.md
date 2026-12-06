@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.4
 
 - New: a model gets `readJson()` (`JsonReadable` of dox_annotation) next to `writeJson()`, with the same checks. A `switch` on the key gives the value that `toJson()` has for a column. A relation, a computed value, a hidden key, an unknown key, and a row that needs the full `toJson()` give `missing`. Then the template engine reads the key from the `toJson()` map that it keeps for the render. Thus a relation map is made, and a computed getter runs, one time for each render, as before. Run build_runner again to get it. An older dox_annotation gets no `readJson()`.
 

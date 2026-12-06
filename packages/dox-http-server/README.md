@@ -7,8 +7,6 @@ An HTTP server in pure Dart. It speaks HTTP/1.1 and HTTP/2 (h2c and TLS). It als
 
 Part of [Dox](https://dartondox.dev), a web backend framework for Dart.
 
-> This package is an alpha. The API can change in a later version.
-
 ## Install
 
 Add it to use the server with Dox, or without Dox:

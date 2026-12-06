@@ -1,4 +1,4 @@
-## Unreleased
+## 0.0.1
 
 - Fixed: on HTTP/1.1, an answer that started before the request body was read stopped the read of the body. The handler waited for ever. This hit a handler that sends its answer while it reads the body, for example a progress stream or an echo. Now the server reads the whole body, then closes the connection, as before.
 - New: the server stops a request body that comes too slowly. `DoxHttpServer.bind` has `minBodyRate` (default 240 bytes a second) and `minBodyRateGrace` (default 5 seconds). When the grace time is over, a body that came slower on average gets `408`. Before, a client could send one byte each few seconds and hold the connection for ever, because `bodyTimeout` starts again on each byte. The time when the server does not read the body does not count: the handler pauses it, the answer waits for the client, or the client waits for `100 Continue`. HTTP/2 streams have the same check. gRPC streams do not have the check. Set `minBodyRate` to 0 to stop the check. On a test with 100 KB bodies over TLS, the speed did not change.

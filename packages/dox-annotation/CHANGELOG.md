@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.2
 
 - New: `ServerSettings.minBodyRate` (default 240) and `ServerSettings.minBodyRateGrace` (default 5 seconds). They are the least request body bytes a second and the time at the start of a body that is not checked.
 - New: `package:dox_annotation/server.dart` with `ServerAdapter`, `AdaptedServer`, `ServerSettings`, `ServerTls`, `ServerFile` and `GrpcStream`. It is the contract between Dox and an HTTP server. A server package implements `ServerAdapter`, and the app gives it to `Dox().startServer(server:)`. The server package does not depend on dox_core. Extend `ServerAdapter`, do not implement it: a later version can add a method with a default body. An `AdaptedServer` tells its adapter, so Dox also uses that adapter for a server that the app binds itself. `ServerAdapter.grpcStream()` gives the gRPC call of a request (dox_grpc uses it). `ServerAdapter.trailers()` gives the trailers of a response. It is not in the `dox_annotation.dart` barrel.
