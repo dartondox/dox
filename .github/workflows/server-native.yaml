@@ -14,7 +14,7 @@ name: dox_http_server libraries
 on:
   push:
     branches:
-      - 'proto/dox-http-server-*'
+      - main
     paths:
       - 'packages/dox-http-server/hook/**'
       - 'packages/dox-http-server/tool/**'

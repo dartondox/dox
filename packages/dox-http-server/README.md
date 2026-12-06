@@ -1,0 +1,67 @@
+# dox_http_server
+
+An HTTP server in pure Dart. It speaks HTTP/1.1 and HTTP/2 (h2c and TLS). It also speaks WebSocket.
+
+[![pub package](https://img.shields.io/pub/v/dox_http_server.svg)](https://pub.dev/packages/dox_http_server)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/dartondox/dox/blob/main/LICENSE)
+
+Part of [Dox](https://dartondox.dev), a web backend framework for Dart.
+
+> This package is an alpha. The API can change in a later version.
+
+## Install
+
+Most apps do not add this package. `dox_core` depends on it. Add it only to use the server without Dox:
+
+```bash
+dart pub add dox_http_server
+```
+
+## How it works
+
+- The server reads the sockets with `dart:ffi`: epoll on Linux, kqueue on macOS and WSAPoll on Windows.
+- The socket work runs on the thread of your isolate.
+- The server implements the `HttpServer`, `HttpRequest` and `HttpResponse` API of `dart:io`. Code for `dart:io` works with no change.
+
+## Use it with Dox
+
+The native server (`dox_http_native`) is the default server of Dox. To use this server, give it to `startServer`:
+
+```dart
+await Dox().startServer(server: BuiltInServer.doxHttpServer);
+```
+
+## Use it without Dox
+
+```dart
+import 'dart:io';
+
+import 'package:dox_http_server/dox_http_server.dart';
+
+Future<void> main() async {
+  DoxHttpServer server = await DoxHttpServer.bind(3000);
+  await for (HttpRequest request in server) {
+    request.response
+      ..write('Hello')
+      ..close();
+  }
+}
+```
+
+HTTP/2 is off by default. Set `server.http2 = true` to accept h2c (prior knowledge) and, with TLS, ALPN `h2`.
+
+## The TLS library
+
+TLS and gzip use a small native library (`libdox_tls`, with BoringSSL and libdeflate). A build hook (`hook/build.dart`) gets the library. It tries these sources in this order:
+
+1. A path that you set in the `pubspec.yaml` of your app: `hooks: user_defines: dox_http_server: lib_path: ...`.
+2. A local build in `build/tls/` of this package (`tool/build_tls.sh`, or `tool/build_tls.ps1` on Windows).
+3. A ready-built library from the GitHub release. The hook checks its sha256. There are builds for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64).
+
+A server without TLS does not need the library. If the library is not there, a server with TLS gives a `TlsException` at bind, and gzip uses the system libdeflate, zlib or `dart:io`.
+
+Use `dart run`, `dart test` or `dart build cli`. `dart compile exe` does not run build hooks.
+
+## License
+
+MIT
