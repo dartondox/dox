@@ -26,8 +26,16 @@ const int maxHead = 16 * 1024;
 /// Most headers of one request. More gets 431.
 const int maxHeaders = 100;
 
-/// A body up to this size is read before the handler runs.
-const int bufferBody = 64 * 1024;
+/// A body up to this size is read before the handler runs, into one list
+/// of its exact size: the handler gets it as one part. A bigger body
+/// streams.
+const int bufferBody = 1024 * 1024;
+
+/// A `Content-Length` body up to this size gets its list at the head. A
+/// bigger one gets it when a quarter of the body came (the bytes before
+/// wait in small lists): a head with a big `Content-Length` and no body
+/// takes no memory, and a client must send a quarter of a list to get it.
+const int _bodyAtHead = 64 * 1024;
 
 /// Pipelined bytes kept while a request is in flight. Then the server
 /// stops reading the connection until the answer is done.
@@ -124,6 +132,10 @@ class Connection implements Exchange {
   /// a body of known length, read into one list of its size
   Uint8List? _fixed;
   int _fixedLen = 0;
+
+  /// the `Content-Length` of a body that waits in [_collected] until a
+  /// quarter of it came (see [_bodyAtHead]); 0 for a chunked body
+  int _fixedWant = 0;
 
   // the body of the request being read
   bool _inBody = false;
@@ -855,11 +867,15 @@ class Connection implements Exchange {
       _dispatch(req);
     } else {
       _collecting = req;
+      _fixedLen = 0;
+      _fixedWant = 0;
       if (chunked) {
         _collected = BytesBuilder();
-      } else {
+      } else if (contentLength <= _bodyAtHead) {
         _fixed = Uint8List(contentLength);
-        _fixedLen = 0;
+      } else {
+        _collected = BytesBuilder();
+        _fixedWant = contentLength;
       }
     }
     return headEnd;
@@ -1200,6 +1216,19 @@ class Connection implements Exchange {
     BytesBuilder? collected = _collected;
     if (collected != null) {
       collected.add(view);
+      int want = _fixedWant;
+      if (want > 0) {
+        // a quarter came: the list of the whole body, then the rest goes
+        // straight in (the last part of the body makes it at the latest)
+        if (collected.length * 4 >= want) {
+          int n = collected.length;
+          _fixed = Uint8List(want)..setRange(0, n, collected.takeBytes());
+          _fixedLen = n;
+          _collected = null;
+          _fixedWant = 0;
+        }
+        return;
+      }
       if (collected.length > bufferBody) {
         // too big to wait for: the handler runs, the body streams
         DoxHttpRequest req = _collecting!;

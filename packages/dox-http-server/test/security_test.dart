@@ -26,6 +26,20 @@ bool _assertsOn() {
 
 late DoxHttpServer server;
 
+/// A server with a bigger body limit: a body streams only over 1 MiB
+/// (`bufferBody`), and the shared server allows 1 MiB.
+Future<void> _bigLimit(int maxBodySize) async {
+  await server.close(force: true);
+  server = await DoxHttpServer.bind(
+    0,
+    address: InternetAddress.loopbackIPv4,
+    maxBodySize: maxBodySize,
+    idleTimeout: const Duration(seconds: 2),
+    bodyTimeout: const Duration(seconds: 2),
+  );
+  server.listen((HttpRequest req) => handler(req));
+}
+
 /// the handler of the current test
 late Future<void> Function(HttpRequest req) handler;
 
@@ -1382,12 +1396,16 @@ void main() {
         try {
           await req.drain<void>();
         } on HttpException {
-          bodyFailed?.complete();
+          // a cut from the loop above may fail late, after the probe
+          Completer<void>? failed = bodyFailed;
+          if (failed != null && !failed.isCompleted) failed.complete();
           return;
         }
         req.response.write('ok');
         await req.response.close().catchError((Object _) => req.response);
       };
+      // a body over 1 MiB streams, so the handler runs before it ends
+      await _bigLimit(4 << 20);
       // warm up: the pools and the first fds of the test runner
       await raw('GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n');
       int before = openFds();
@@ -1396,11 +1414,15 @@ void main() {
         'GET / HTTP/1.1\r\nHo',
         'GET / HTTP/1.1\r\nHost: a\r\n',
         'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\n\r\nabc',
-        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 100000\r\n\r\n'
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2000000\r\n\r\n'
             '${'a' * 70000}',
+        // under a quarter of a body over 64 KiB: it still waits for its list
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 500000\r\n\r\n'
+            '${'a' * 10000}',
         'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nab',
         'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n'
-            '${(70000).toRadixString(16)}\r\n${'a' * 70000}\r\n',
+            // over 1 MiB of it: the handler runs, then the client leaves
+            '${(0x200000).toRadixString(16)}\r\n${'a' * 0x110000}',
         'GET / HTTP/1.1\r\nHost: a\r\n\r\n',
         'GET /slow HTTP/1.1\r\nHost: a\r\n\r\n',
       ];
@@ -1430,7 +1452,9 @@ void main() {
         InternetAddress.loopbackIPv4,
         server.port,
       );
-      s.write('POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 100000\r\n\r\nab');
+      s.write(
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2000000\r\n\r\nab',
+      );
       await s.flush();
       await Future<void>.delayed(const Duration(milliseconds: 100));
       s.destroy();
@@ -1706,6 +1730,8 @@ void main() {
           req.response.write('$n');
           await req.response.close();
         };
+        // a body over 1 MiB streams, so the handler runs before it ends
+        await _bigLimit(4 << 20);
         Socket s = await Socket.connect(
           InternetAddress.loopbackIPv4,
           server.port,
@@ -1714,20 +1740,22 @@ void main() {
           <int>[],
           (List<int> x, List<int> y) => x..addAll(y),
         );
-        s.write('POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 200000\r\n\r\n');
-        s.add(Uint8List(100000));
+        s.write(
+          'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2000000\r\n\r\n',
+        );
+        s.add(Uint8List(1000000));
         await s.flush();
         await started.future;
         Future<void> closed = server.close();
         await Future<void>.delayed(const Duration(milliseconds: 100));
-        s.add(Uint8List(100000));
+        s.add(Uint8List(1000000));
         await s.flush();
         String out = latin1.decode(
           await got.timeout(const Duration(seconds: 5)),
         );
         s.destroy();
         await closed.timeout(const Duration(seconds: 5));
-        expect(out, endsWith('200000'));
+        expect(out, endsWith('2000000'));
         expect(out, contains('connection: close'));
         ServerSocket again = await ServerSocket.bind(
           InternetAddress.loopbackIPv4,

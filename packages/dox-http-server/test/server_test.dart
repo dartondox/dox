@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -8,6 +9,20 @@ import 'package:dox_http_server/src/exchange.dart';
 import 'package:test/test.dart';
 
 late DoxHttpServer server;
+
+/// A server with a bigger body limit: a body streams only over 1 MiB
+/// (`bufferBody`), and the shared server allows 1 MiB.
+Future<void> _bigLimit(int maxBodySize) async {
+  await server.close(force: true);
+  server = await DoxHttpServer.bind(
+    0,
+    address: InternetAddress.loopbackIPv4,
+    maxBodySize: maxBodySize,
+    idleTimeout: const Duration(seconds: 2),
+    bodyTimeout: const Duration(seconds: 2),
+  );
+  server.listen((HttpRequest req) => handler(req));
+}
 
 /// the handler of the current test
 late Future<void> Function(HttpRequest req) handler;
@@ -207,11 +222,13 @@ void main() {
       req.response.statusCode = 413;
       await req.response.close();
     };
+    // streams over 1 MiB, fails over 2 MiB
+    await _bigLimit(2 << 20);
     Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
     s.write('POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n');
     Uint8List part = Uint8List(100000);
     Future<void> done = s.drain<void>();
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 30; i++) {
       s.write('${part.length.toRadixString(16)}\r\n');
       s.add(part);
       s.write('\r\n');
@@ -411,6 +428,40 @@ void main() {
     client.close();
   }, timeout: const Timeout(Duration(seconds: 5)));
 
+  test('a body up to 1 MiB comes whole, as one part of its size', () async {
+    handler = (HttpRequest req) async {
+      List<int> sizes = <int>[];
+      await for (List<int> part in req) {
+        sizes.add(part.length);
+      }
+      req.response.write('${(req as DoxHttpRequest).isStreamed} $sizes');
+      await req.response.close();
+    };
+    HttpClient client = HttpClient();
+    // 100 KB grows the first 64 KiB list once; 1000000 grows it 4 times
+    for (int size in <int>[100000, 1000000]) {
+      for (bool chunked in <bool>[false, true]) {
+        HttpClientRequest r = await client.post('127.0.0.1', server.port, '/');
+        if (chunked) {
+          r.headers.chunkedTransferEncoding = true;
+          for (int i = 0; i < size; i += 30000) {
+            r.add(Uint8List(min(30000, size - i)));
+          }
+        } else {
+          r.contentLength = size;
+          r.add(Uint8List(size));
+        }
+        HttpClientResponse res = await r.close();
+        expect(
+          await utf8.decodeStream(res),
+          'false [$size]',
+          reason: 'size $size chunked $chunked',
+        );
+      }
+    }
+    client.close();
+  });
+
   test('big request body streams to the handler', () async {
     int got = 0;
     handler = (HttpRequest req) async {
@@ -422,12 +473,13 @@ void main() {
       req.response.write('$got');
       await req.response.close();
     };
+    await _bigLimit(4 << 20);
     HttpClient client = HttpClient();
     HttpClientRequest r = await client.post('127.0.0.1', server.port, '/');
-    r.contentLength = 900000;
-    r.add(Uint8List(900000));
+    r.contentLength = 2000000;
+    r.add(Uint8List(2000000));
     HttpClientResponse res = await r.close();
-    expect(await utf8.decodeStream(res), '900000');
+    expect(await utf8.decodeStream(res), '2000000');
     client.close();
   });
 
