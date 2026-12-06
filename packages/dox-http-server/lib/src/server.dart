@@ -689,6 +689,13 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// graceful [close] does not wait for them (the poller still runs them)
   int detached = 0;
 
+  /// For a connection: its socket was detached. A graceful [close] that
+  /// waits only for detached sockets is done.
+  void detachedOne() {
+    detached++;
+    if (closing && _conns.length == detached) _drainedNow();
+  }
+
   /// For a connection: its interest changed (epoll bits).
   void modify(int fd, int events) {
     _poller.set(fd, events);

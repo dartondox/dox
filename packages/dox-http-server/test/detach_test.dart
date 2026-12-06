@@ -188,6 +188,112 @@ void main() {
     await s.done.timeout(limit);
     c.destroy();
   });
+
+  test('a detach while a graceful close waits: the close completes', () async {
+    Completer<void> started = Completer<void>();
+    Completer<void> go = Completer<void>();
+    Completer<Socket> detached = Completer<Socket>();
+    handler = (HttpRequest req) async {
+      started.complete();
+      await go.future;
+      detached.complete(await req.response.detachSocket(writeHeaders: false));
+    };
+    var (Socket c, Future<String> all) = await open(head);
+    await started.future.timeout(limit);
+    Future<void> closed = server.close();
+    go.complete();
+    await closed.timeout(limit);
+    (await detached.future).destroy();
+    await all.timeout(limit);
+    c.destroy();
+  });
+
+  test('a half close before the detach: the answer still goes out', () async {
+    handler = (HttpRequest req) async {
+      // the EOF of the client comes before the detach
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      Socket s = await req.response.detachSocket(writeHeaders: false);
+      s.write('late answer');
+      await s.close();
+    };
+    Socket c = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    c.write(head);
+    await c.flush();
+    Future<String> all = c.cast<List<int>>().transform(latin1.decoder).join();
+    await c.close();
+    expect(await all.timeout(limit), 'late answer');
+    c.destroy();
+  });
+
+  test(
+    'a chunked body: the bytes the body did not take go to the socket',
+    () async {
+      const int size = 200000;
+      const String tail = '\r\n0\r\n\r\nEND';
+      Completer<(int, String)> got = Completer<(int, String)>();
+      handler = (HttpRequest req) async {
+        int body = 0;
+        req.listen((List<int> part) => body += part.length);
+        Socket s = await req.response.detachSocket(writeHeaders: false);
+        StringBuffer raw = StringBuffer();
+        s.listen((Uint8List b) {
+          raw.write(latin1.decode(b));
+          if (raw.toString().endsWith('END')) {
+            got.complete((body, raw.toString()));
+            s.destroy();
+          }
+        });
+      };
+      var (Socket c, Future<String> all) = await open(
+        'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n'
+        '${size.toRadixString(16)}\r\n${'a' * size}$tail',
+      );
+      var (int body, String raw) = await got.future.timeout(limit);
+      expect(raw, endsWith(tail));
+      expect(body + raw.length, size + tail.length);
+      await all.timeout(limit);
+      c.destroy();
+    },
+  );
+
+  test('backpressure: a slow reader holds at most a few MiB', () async {
+    Completer<int> most = Completer<int>();
+    handler = (HttpRequest req) async {
+      Socket s = await req.response.detachSocket(writeHeaders: false);
+      int seen = 0;
+      // takes one part per 2 ms: the client must be slowed down
+      await for (Uint8List b in s) {
+        seen += b.length;
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+        if (seen >= 8 << 20) break;
+      }
+      most.complete(seen);
+      s.destroy();
+    };
+    Socket c = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    c.write(head);
+    Uint8List block = Uint8List(64 * 1024);
+    int sent = 0;
+    unawaited(c.drain<void>().catchError((Object _) {}));
+    Future<void> pump() async {
+      try {
+        while (!most.isCompleted) {
+          c.add(block);
+          sent += block.length;
+          await c.flush();
+        }
+      } on Object {
+        // the server dropped it at the end
+      }
+    }
+
+    unawaited(pump());
+    await most.future.timeout(const Duration(seconds: 60));
+    // the kernel buffers hold a few MiB; with no backpressure the client
+    // would be far ahead
+    expect(sent, lessThan(24 << 20));
+    c.destroy();
+  });
 }
 
 /// the Sec-WebSocket-Accept of [key] (RFC 6455 4.2.2)

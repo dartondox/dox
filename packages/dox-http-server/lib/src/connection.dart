@@ -1173,7 +1173,8 @@ class Connection implements Exchange {
         case 1:
           int n = end - at < _chunkLeft ? end - at : _chunkLeft;
           _bodyData(Uint8List.sublistView(b, at, at + n));
-          if (!_inBody) return end;
+          // a handler that detached the socket: the rest is the socket's
+          if (!_inBody) return detached != null ? at + n : end;
           at += n;
           _chunkLeft -= n;
           if (_chunkLeft == 0) _chunkState = 2;
@@ -1446,6 +1447,12 @@ class Connection implements Exchange {
     if (!_owns(res)) return socket.gone();
     if (writeHeaders) {
       _writeLines(res, raw: true);
+      int length = res.headers.contentLength;
+      if (length >= 0) {
+        _add(_lengthName);
+        _addDecimal(length);
+        _add(_crlf);
+      }
       _add(_crlf);
       res.headers.sent = true;
     }
@@ -1457,8 +1464,11 @@ class Connection implements Exchange {
     }
     _req = null;
     detached = socket;
-    server.detached++;
+    // the app closes it now: a half close of the client that came before
+    // ends only the input (it set the close after the answer)
+    _closeAfter = false;
     if (_readClosed) socket.readEnded();
+    server.detachedOne();
     // bytes that wait after the head go to the socket in the flush
     server.markDirty(this);
   }
@@ -2132,8 +2142,15 @@ class Connection implements Exchange {
       }
       return;
     }
-    // the app owns a detached socket: no timeout, like dart:io
-    if (detached != null) return;
+    // the app owns a detached socket: no timeout, like dart:io. After its
+    // close, a client that does not read is dropped like an HTTP answer.
+    DoxDetachedSocket? raw = detached;
+    if (raw != null) {
+      if (raw.isClosed && unsent > 0 && now - _wroteAt > server.idleMs) {
+        destroy();
+      }
+      return;
+    }
     // a write that makes no progress: the client does not read
     if (unsent > 0 || _fileFd >= 0) {
       if (now - _wroteAt > server.idleMs) destroy();

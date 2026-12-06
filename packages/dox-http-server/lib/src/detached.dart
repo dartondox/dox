@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -6,6 +7,7 @@ import 'dart:typed_data';
 import 'package:dox_http_server/src/connection.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/headers.dart' show checkBytes;
+import 'package:dox_http_server/src/libc.dart' as c;
 import 'package:dox_http_server/src/response.dart';
 
 /// The socket of a connection after [HttpResponse.detachSocket]: the
@@ -15,12 +17,16 @@ import 'package:dox_http_server/src/response.dart';
 ///
 /// It lives on the server's poller. A graceful close of the server does
 /// not wait for it; a force close drops it. No idle timeout: the app
-/// owns it, like a dart:io socket.
+/// owns it, like a dart:io socket. After [close], a client that reads
+/// nothing for the idle timeout is dropped. It still counts as an active
+/// connection (`maxConnections`, `connectionsInfo`). Over 1 MiB that the
+/// app did not take, the socket is not read.
 class DoxDetachedSocket extends Stream<Uint8List> implements Socket {
   DoxDetachedSocket._(this._conn) {
     _in
       ..onListen = _resumed
-      ..onResume = _resumed;
+      ..onResume = _resumed
+      ..onCancel = _cancelled;
   }
 
   /// Takes the connection of [res]. With [writeHeaders] the status line
@@ -42,13 +48,30 @@ class DoxDetachedSocket extends Stream<Uint8List> implements Socket {
 
   final Connection _conn;
 
-  final StreamController<Uint8List> _in = StreamController<Uint8List>();
+  /// sync: [_deliver] gives the parts only while the app takes them, so
+  /// the controller never buffers and [_held] is exact
+  final StreamController<Uint8List> _in = StreamController<Uint8List>(
+    sync: true,
+  );
   final Completer<void> _done = Completer<void>();
   bool _closed = false;
 
-  /// bytes that came while the app did not listen or had paused: over
-  /// 1 MiB the socket is not read, until the app listens or resumes
+  /// parts the app did not take yet (it does not listen, or paused)
+  final ListQueue<Uint8List> _inbox = ListQueue<Uint8List>();
+  bool _delivering = false;
+
+  /// the client closed its side: the stream ends after [_inbox]
+  bool _ended = false;
+
+  /// the app cancelled its subscription: input is dropped
+  bool _dropping = false;
+
+  /// bytes in [_inbox]: over 1 MiB the socket is not read, until the app
+  /// takes them
   int _held = 0;
+
+  /// true after [close] or [destroy]
+  bool get isClosed => _closed;
 
   // ---- for the connection ----
 
@@ -56,27 +79,57 @@ class DoxDetachedSocket extends Stream<Uint8List> implements Socket {
   bool get holding => _held > 1024 * 1024;
 
   void _resumed() {
+    if (_inbox.isNotEmpty || _ended) scheduleMicrotask(_deliver);
+  }
+
+  void _cancelled() {
+    _dropping = true;
+    _inbox.clear();
     _held = 0;
     _conn.readAgain();
   }
 
   /// Bytes b[at, end) from the client. Takes them all.
   int parse(Uint8List b, int at, int end) {
-    if (_in.isClosed || at >= end) return end;
-    if (!_in.hasListener || _in.isPaused) _held += end - at;
+    if (_dropping || _ended || at >= end) return end;
     // the read buffer is the server's: a copy
-    _in.add(Uint8List.fromList(Uint8List.sublistView(b, at, end)));
+    _inbox.add(Uint8List.fromList(Uint8List.sublistView(b, at, end)));
+    _held += end - at;
+    if (_inbox.length == 1) scheduleMicrotask(_deliver);
     return end;
   }
 
-  /// The client closed its sending side: the stream ends, writes still
-  /// go out.
-  void readEnded() {
-    if (!_in.isClosed) unawaited(_in.close());
+  /// Gives the parts that wait while the app takes them. A listener that
+  /// pauses in its handler stops it at once (the controller is sync).
+  void _deliver() {
+    if (_delivering) return;
+    _delivering = true;
+    bool wasHolding = holding;
+    while (_inbox.isNotEmpty &&
+        _in.hasListener &&
+        !_in.isPaused &&
+        !_in.isClosed) {
+      Uint8List part = _inbox.removeFirst();
+      _held -= part.length;
+      _in.add(part);
+    }
+    _delivering = false;
+    if (_ended && _inbox.isEmpty && !_in.isClosed) unawaited(_in.close());
+    if (wasHolding && !holding) _conn.readAgain();
   }
 
-  /// The connection is gone: the socket is closed.
+  /// The client closed its sending side: the stream ends once the app
+  /// took the parts that wait, writes still go out.
+  void readEnded() {
+    if (_ended) return;
+    _ended = true;
+    scheduleMicrotask(_deliver);
+  }
+
+  /// The connection is gone: the socket is closed. The parts that wait
+  /// still go to the app.
   void gone() {
+    _closed = true;
     readEnded();
     if (!_done.isCompleted) _done.complete();
   }
@@ -186,9 +239,18 @@ class DoxDetachedSocket extends Stream<Uint8List> implements Socket {
 
   // ---- Socket ----
 
-  /// the address the server is bound to
+  /// the local address of the connection
   @override
-  InternetAddress get address => _conn.server.address;
+  late final InternetAddress address = _localAddress();
+
+  InternetAddress _localAddress() {
+    Uint8List a = Uint8List(28);
+    Uint32List len = Uint32List(1)..[0] = 28;
+    if (c.getsockname(_conn.fd, a, len) < 0) return _conn.server.address;
+    return InternetAddress.fromRawAddress(
+      c.familyOf(a) == c.afInet ? a.sublist(4, 8) : a.sublist(8, 24),
+    );
+  }
 
   @override
   int get port => _conn.localPort;
