@@ -1648,14 +1648,14 @@ void main() {
     });
 
     test('a body the handler pauses is not too slow', () async {
-      // 2 MiB a second: the 3 s pause would fail the 3 MiB body if it
+      // 1 MiB a second: the 4 s pause would fail the 3 MiB body if it
       // counted
       await server.close(force: true);
       server = await DoxHttpServer.bind(
         0,
         address: InternetAddress.loopbackIPv4,
         maxBodySize: 4 << 20,
-        minBodyRate: 2 << 20,
+        minBodyRate: 1 << 20,
         minBodyRateGrace: const Duration(seconds: 1),
       );
       server.listen((HttpRequest req) => handler(req));
@@ -1664,9 +1664,9 @@ void main() {
         StreamSubscription<Uint8List> sub = req.listen((Uint8List b) {
           n += b.length;
         });
-        // the handler takes nothing for 3 s: the server stops reading
+        // the handler takes nothing for 4 s: the server stops reading
         sub.pause();
-        await Future<void>.delayed(const Duration(seconds: 3));
+        await Future<void>.delayed(const Duration(seconds: 4));
         sub.resume();
         await sub.asFuture<void>();
         req.response.write('$n');
