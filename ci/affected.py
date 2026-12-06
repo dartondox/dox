@@ -6,10 +6,8 @@ everything runs. Prints `key=value` lines for $GITHUB_OUTPUT:
 
   code      true when any file other than docs changed
   unit      JSON list of the ci/test-matrix.json entries to run in the
-            `unit` group (the `group` field of an entry), for
-            ci/run-group.py
-  unit_services
-            the services those entries need, for ci/start-services.sh
+            `unit` group (the `group` field of an entry), one job of
+            the unit matrix each
   examples  the examples/ apps to run, space separated
   examples_json
             the same apps as a JSON list, for the examples job matrix
@@ -101,8 +99,6 @@ print(f'code={"true" if run_all or code_files else "false"}')
 # Compact JSON: the workflow skips a group job when its list is [].
 for group in ('unit',):
     picked = [e for e in tests if e['group'] == group]
-    services = sorted({s for e in picked for s in e.get('services', '').split()})
     print(f'{group}=' + json.dumps(picked, separators=(',', ':')))
-    print(f'{group}_services=' + ' '.join(services))
 print('examples=' + ' '.join(examples))
 print('examples_json=' + json.dumps(examples, separators=(',', ':')))

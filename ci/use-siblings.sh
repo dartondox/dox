@@ -12,8 +12,7 @@
 # library from there.
 #
 # It writes the root pubspec_overrides.yaml (gitignored, so it is never
-# committed or published) with absolute paths, because ci/run-group.py
-# runs the tests in copies of the repo. Run `dart pub get` after it.
+# committed or published) with absolute paths. Run `dart pub get` after it.
 #
 # On a tag (a release) it does nothing, so lint and the unit tests use
 # pub.dev only.
