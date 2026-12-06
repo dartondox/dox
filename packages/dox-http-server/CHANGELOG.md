@@ -1,6 +1,8 @@
 ## Unreleased
 
 - New: `DoxHttpServer.binder` runs the server under Dox: `Dox().startServer(server: DoxHttpServer.binder)`. Dox opens each port with the settings of `AppConfig`. It is a `ServerAdapter` of dox_annotation, so this package does not depend on dox_core. Add this package to the `pubspec.yaml` of the app.
+- Added: `HttpResponse.detachSocket()`. Your code gets the raw socket of the connection, also on TLS. Shelf `hijack` and `WebSocketTransformer.upgrade` of `dart:io` now work on `DoxHttpServer`. HTTP/2 has no socket to detach.
+- Changed: you can set the status code `101`. The server sends it only in the head that `detachSocket()` writes. A normal answer with `101` goes out as `500`.
 
 ## 0.0.1-alpha.2
 

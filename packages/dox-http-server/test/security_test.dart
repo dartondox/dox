@@ -1068,10 +1068,10 @@ void main() {
   });
 
   group('app values that would change the framing', () {
-    test('statusCode must be 100 to 999, not 101', () async {
+    test('statusCode must be 100 to 999', () async {
       List<Object?> errors = <Object?>[];
       handler = (HttpRequest req) async {
-        for (int code in <int>[101, 99, -1, 1000]) {
+        for (int code in <int>[99, -1, 1000]) {
           try {
             req.response.statusCode = code;
             errors.add(null);

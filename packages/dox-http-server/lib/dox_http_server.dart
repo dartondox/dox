@@ -5,6 +5,7 @@ library;
 
 import 'dart:io' show HttpServer;
 
+export 'src/detached.dart' show DoxDetachedSocket;
 export 'src/dox_adapter.dart' show DoxServerAdapter;
 export 'src/file.dart' show DoxFile;
 export 'src/gzip.dart' show Gzip;

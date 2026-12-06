@@ -289,6 +289,24 @@ void main() {
     http.close();
   });
 
+  test(
+    'detachSocket over TLS: plain bytes for the app, TLS on the wire',
+    () async {
+      handler = (HttpRequest req) async {
+        Socket raw = await req.response.detachSocket(writeHeaders: false);
+        raw.listen((Uint8List b) {
+          raw.add(b);
+          if (b.contains(46)) raw.close();
+        });
+      };
+      SecureSocket s = await tlsSocket(<String>['http/1.1']);
+      s.write('GET / HTTP/1.1\r\nHost: a\r\n\r\nhi.');
+      String out = await s.cast<List<int>>().transform(latin1.decoder).join();
+      expect(out, 'hi.');
+      s.destroy();
+    },
+  );
+
   test('ALPN h2: HTTP/2 over TLS, many streams and a big body', () async {
     SecureSocket s = await tlsSocket(<String>['h2', 'http/1.1']);
     expect(s.selectedProtocol, 'h2');

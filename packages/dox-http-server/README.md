@@ -87,6 +87,17 @@ Response hello(Request request) {
 
 More examples are in the [example](example) folder.
 
+## Take the raw socket
+
+`HttpResponse.detachSocket()` gives the connection to your code. The server then parses no more HTTP on it. Use it for shelf `hijack`, for `WebSocketTransformer.upgrade` of `dart:io`, or for your own protocol.
+
+- The bytes that came after the request head are the first bytes of the socket stream.
+- With `writeHeaders: true`, the server sends the status line and your headers first. It adds no length header.
+- A TLS connection stays encrypted. Your code reads and writes plain bytes.
+- A graceful `close()` of the server does not wait for a detached socket. `close(force: true)` closes it.
+- HTTP/2 has no socket to detach. The call throws an `UnsupportedError`.
+- `socket.close()` sends the bytes that wait, then closes the full connection. The server drops bytes that the client sends after this.
+
 ## The TLS library
 
 TLS and gzip use a small native library (`libdox_tls`, with BoringSSL and libdeflate). A build hook (`hook/build.dart`) gets the library. It tries these sources in this order:
