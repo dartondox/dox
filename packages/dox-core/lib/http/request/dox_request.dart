@@ -440,12 +440,16 @@ class DoxRequest implements IDoxRequest {
   static bool _isFile(dynamic value) => value is RequestFile;
 
   /// The token of an `Authorization: Bearer <token>` header, or null.
+  /// Two `Authorization` lines give null.
   /// ```
   /// req.bearerToken();
   /// ```
   String? bearerToken() {
-    String? value = header(HttpHeaders.authorizationHeader);
-    if (value == null || value.length < 7) return null;
+    // all lines: `header()` gives the first of two
+    List<String>? lines = httpHeaders[HttpHeaders.authorizationHeader];
+    if (lines == null || lines.length != 1) return null;
+    String value = lines.first;
+    if (value.length < 7) return null;
     if (value.substring(0, 7).toLowerCase() != 'bearer ') return null;
     String token = value.substring(7).trim();
     return token.isEmpty ? null : token;

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show Socket;
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/http_request_body.dart'
@@ -470,6 +471,21 @@ void main() {
       j = jsonDecode(res.body);
       expect(j['route_is'], false);
       expect(j['token'], null);
+
+      // two Authorization lines: the server gives the first, no token
+      Uri base = Uri.parse(baseUrl);
+      Socket socket = await Socket.connect(base.host, base.port);
+      socket.write(
+        'GET /no-name HTTP/1.1\r\n'
+        'Host: ${base.host}\r\n'
+        'Authorization: Bearer abc.123\r\n'
+        'Authorization: Bearer abc.123\r\n'
+        'Connection: close\r\n\r\n',
+      );
+      String raw = await utf8.decoder.bind(socket).join();
+      socket.destroy();
+      expect(raw, startsWith('HTTP/1.1 200'));
+      expect(raw, contains('"token":null'));
     });
 
     test('file and hasFile read an upload', () async {
