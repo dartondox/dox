@@ -1041,6 +1041,11 @@ final class H2Session {
 
   /// The head of [res] as one header block in _scratch: the length of it.
   int _encodeHead(DoxHttpResponse res, int length) {
+    // before the table changes: a throw after an insert would leave the
+    // client with a table that is not ours
+    List<String>? cookies = res.hasCookies
+        ? <String>[for (Cookie cookie in res.cookies) cookie.toString()]
+        : null;
     int at = HpackEncoder.writeStatus(
       _scratch,
       _table.start(_scratch, 0),
@@ -1101,9 +1106,9 @@ final class H2Session {
         _serverName.keep(serverHeader, generation, from, at, _table.generation);
       }
     }
-    if (res.hasCookies) {
-      for (Cookie cookie in res.cookies) {
-        at = _field(at, 'set-cookie', cookie.toString());
+    if (cookies != null) {
+      for (String cookie in cookies) {
+        at = _field(at, 'set-cookie', cookie);
       }
     }
     if (length >= 0) {
@@ -1252,7 +1257,6 @@ final class _Head {
   );
 }
 
-/// A token bucket for resets (see dox_http_native `http2ResetBurst`).
 /// Encoded fields of [H2Session._scratch], for the next answer with the
 /// same fields ([of]) on the same table.
 final class _Encoded {
@@ -1283,6 +1287,7 @@ final class _Encoded {
   }
 }
 
+/// A token bucket for resets (see dox_http_native `http2ResetBurst`).
 final class _Bucket {
   _Bucket(int burst, int rate, int now)
     : _burst = burst.toDouble(),

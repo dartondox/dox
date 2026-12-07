@@ -498,9 +498,10 @@ class HpackDecoder {
   }
 }
 
-/// Encoding without the dynamic table and without Huffman: valid and safe.
+/// Fields with no state: the static table only, no Huffman. [HpackTable]
+/// adds the dynamic table for the fields that answers repeat.
 ///
-/// ponytail: add Huffman and the dynamic table when header bytes show up in a benchmark.
+/// ponytail: no Huffman; add it when header bytes show up in a benchmark.
 abstract final class HpackEncoder {
   /// most bytes [writeField] may write for this field
   static int fieldBound(String name, String value) {

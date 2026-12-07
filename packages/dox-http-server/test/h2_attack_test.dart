@@ -1357,4 +1357,57 @@ void main() {
       c.destroy();
     });
   });
+
+  group('our HPACK table for answers', () {
+    Future<Uint8List> headBlock(Client c, int id) async =>
+        (await c.next((Frame f) => f.type == headers && f.id == id)).payload;
+
+    /// SETTINGS_HEADER_TABLE_SIZE
+    List<int> tableSize(int n) => frame(settings, 0, 0, <int>[
+      0,
+      1,
+      n >> 24,
+      (n >> 16) & 0xff,
+      (n >> 8) & 0xff,
+      n & 0xff,
+    ]);
+
+    test('a new client size mid-connection: the next block starts with '
+        'size updates, also an answer with no handler', () async {
+      Client c = await Client.connect();
+      c.get(1);
+      expect((await headBlock(c, 1))[0], 0x88);
+      c.send(tableSize(0));
+      c.get(3);
+      // update to 0, then to 0, then :status 200
+      expect((await headBlock(c, 3)).sublist(0, 3), <int>[0x20, 0x20, 0x88]);
+      c.get(5);
+      expect((await headBlock(c, 5))[0], 0x88);
+      c.send(tableSize(100));
+      c.send(
+        frame(
+          headers,
+          endStream,
+          7,
+          hpack(<(String, String)>[...getFields, ('x-a', 'v' * 10000)]),
+        ),
+      );
+      c.send(
+        frame(
+          continuation,
+          endHeaders,
+          7,
+          hpack(<(String, String)>[('x-b', 'v' * 10000)]),
+        ),
+      );
+      // 431 from _answerNow: update to 0, then 100 (31 + 69), then :status
+      expect((await headBlock(c, 7)).sublist(0, 4), <int>[
+        0x20,
+        0x3f,
+        0x45,
+        0x08,
+      ]);
+      c.destroy();
+    });
+  });
 }
