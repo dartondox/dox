@@ -1,4 +1,4 @@
-## Unreleased
+## 0.0.4
 
 - Faster: a WebSocket message goes directly to the listener of the socket. There is no `StreamController` between them. A listener that is paused, or that comes late, gets the messages in their order, and then the done event, as before.
 - Changed: the listener gets a WebSocket message while the server reads it. Thus, when a message and the close frame of the client come in one read, the answer to the message now goes out before the close. Before, the server dropped it.
