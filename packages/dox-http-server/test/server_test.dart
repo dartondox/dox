@@ -187,7 +187,7 @@ void main() {
       await raw(
         'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip, chunked\r\n\r\n',
       ),
-      startsWith('HTTP/1.1 501'),
+      startsWith('HTTP/1.1 400'),
     );
     expect(
       await raw(

@@ -524,16 +524,16 @@ final class H2Session {
       if (ne == ns || !_fieldValue(bytes, vs, ve)) return null;
       if (bytes[ns] == 0x3a) {
         if (first < f.count) return null; // a pseudo field after a field
-        if (Connection._bytesExact(bytes, ns, ne, ':method')) {
+        if (HttpSyntax.bytesExact(bytes, ns, ne, ':method')) {
           if (method >= 0) return null;
           method = i;
-        } else if (Connection._bytesExact(bytes, ns, ne, ':path')) {
+        } else if (HttpSyntax.bytesExact(bytes, ns, ne, ':path')) {
           if (path >= 0 || ve == vs) return null;
           path = i;
-        } else if (Connection._bytesExact(bytes, ns, ne, ':scheme')) {
+        } else if (HttpSyntax.bytesExact(bytes, ns, ne, ':scheme')) {
           if (scheme >= 0) return null;
           scheme = i;
-        } else if (Connection._bytesExact(bytes, ns, ne, ':authority')) {
+        } else if (HttpSyntax.bytesExact(bytes, ns, ne, ':authority')) {
           if (authority >= 0) return null;
           authority = i;
         } else {
@@ -545,64 +545,64 @@ final class H2Session {
       for (int j = ns; j < ne; j++) {
         int ch = bytes[j];
         if (ch >= 0x41 && ch <= 0x5a) return null; // upper case
-        if (!Connection._isToken(ch)) return null;
+        if (!HttpSyntax.isToken(ch)) return null;
       }
       switch (ne - ns) {
         case 2:
-          if (Connection._bytesExact(bytes, ns, ne, 'te') &&
-              !Connection._bytesExact(bytes, vs, ve, 'trailers')) {
+          if (HttpSyntax.bytesExact(bytes, ns, ne, 'te') &&
+              !HttpSyntax.bytesExact(bytes, vs, ve, 'trailers')) {
             return null;
           }
         case 4:
-          if (Connection._bytesExact(bytes, ns, ne, 'host')) {
+          if (HttpSyntax.bytesExact(bytes, ns, ne, 'host')) {
             // one host, a real one (the app reads it)
-            if (host >= 0 || !Connection.hostOk(bytes, vs, ve)) return null;
+            if (host >= 0 || !HttpSyntax.hostOk(bytes, vs, ve)) return null;
             host = i;
           }
         case 6:
-          if (Connection._bytesExact(bytes, ns, ne, 'cookie')) cookies++;
+          if (HttpSyntax.bytesExact(bytes, ns, ne, 'cookie')) cookies++;
         case 7:
-          if (Connection._bytesExact(bytes, ns, ne, 'upgrade')) return null;
+          if (HttpSyntax.bytesExact(bytes, ns, ne, 'upgrade')) return null;
         case 10:
-          if (Connection._bytesExact(bytes, ns, ne, 'connection') ||
-              Connection._bytesExact(bytes, ns, ne, 'keep-alive')) {
+          if (HttpSyntax.bytesExact(bytes, ns, ne, 'connection') ||
+              HttpSyntax.bytesExact(bytes, ns, ne, 'keep-alive')) {
             return null;
           }
         case 12:
-          if (Connection._bytesExact(bytes, ns, ne, 'content-type')) {
+          if (HttpSyntax.bytesExact(bytes, ns, ne, 'content-type')) {
             form =
-                Connection._bytesAre(bytes, vs, ve, 'multipart/form-data') ||
-                Connection._hasBytes(bytes, vs, ve, 'multipart/form-data');
+                HttpSyntax.bytesAre(bytes, vs, ve, 'multipart/form-data') ||
+                HttpSyntax.hasBytes(bytes, vs, ve, 'multipart/form-data');
           }
         case 14:
-          if (Connection._bytesExact(bytes, ns, ne, 'content-length')) {
-            int? n = Connection._digitsOf(bytes, vs, ve);
+          if (HttpSyntax.bytesExact(bytes, ns, ne, 'content-length')) {
+            int? n = HttpSyntax.digitsOf(bytes, vs, ve);
             if (n == null || (length >= 0 && n != length)) return null;
             length = n;
           }
         case 16:
-          if (Connection._bytesExact(bytes, ns, ne, 'proxy-connection')) {
+          if (HttpSyntax.bytesExact(bytes, ns, ne, 'proxy-connection')) {
             return null;
           }
         case 17:
-          if (Connection._bytesExact(bytes, ns, ne, 'transfer-encoding')) {
+          if (HttpSyntax.bytesExact(bytes, ns, ne, 'transfer-encoding')) {
             return null;
           }
       }
     }
     if (method < 0 || path < 0 || scheme < 0) return null;
     int ss = o[4 * scheme + 2], se = o[4 * scheme + 3];
-    if (!Connection._bytesExact(bytes, ss, se, 'http') &&
-        !Connection._bytesExact(bytes, ss, se, 'https')) {
+    if (!HttpSyntax.bytesExact(bytes, ss, se, 'http') &&
+        !HttpSyntax.bytesExact(bytes, ss, se, 'https')) {
       return null;
     }
     if (authority >= 0) {
       int as = o[4 * authority + 2], ae = o[4 * authority + 3];
-      if (!Connection.hostOk(bytes, as, ae)) return null;
+      if (!HttpSyntax.hostOk(bytes, as, ae)) return null;
       // a host field that is not :authority: the app would see another
       // host than the one the request was routed by
       if (host >= 0 &&
-          !Connection._bytesAre(
+          !HttpSyntax.bytesAre(
             bytes,
             o[4 * host + 2],
             o[4 * host + 3],
@@ -612,7 +612,7 @@ final class H2Session {
       }
     }
     for (int j = o[4 * method + 2]; j < o[4 * method + 3]; j++) {
-      if (!Connection._isToken(bytes[j])) return null;
+      if (!HttpSyntax.isToken(bytes[j])) return null;
     }
     if (o[4 * method + 3] == o[4 * method + 2]) return null;
     // origin form, or `*` for OPTIONS (RFC 9113 8.3.1)
@@ -620,7 +620,7 @@ final class H2Session {
     if (bytes[ps] != 0x2f &&
         !(o[4 * path + 3] - ps == 1 &&
             bytes[ps] == 0x2a &&
-            Connection._bytesExact(
+            HttpSyntax.bytesExact(
               bytes,
               o[4 * method + 2],
               o[4 * method + 3],
@@ -628,13 +628,13 @@ final class H2Session {
             ))) {
       return null;
     }
-    String? target = Connection._target(
+    String? target = HttpSyntax.requestTarget(
       bytes,
       o[4 * path + 2],
       o[4 * path + 3],
     );
     if (target == null) return null;
-    String verb = Connection._method(
+    String verb = HttpSyntax.method(
       bytes,
       o[4 * method + 2],
       o[4 * method + 3],
@@ -643,7 +643,7 @@ final class H2Session {
     // the path makes no second pass over the text; a target that is not
     // plain must read through req.uri and requestedUri with no throw
     int plain = plainScan(bytes, o[4 * path + 2], o[4 * path + 3]);
-    if (plain < 0 && !Connection.targetOk(verb, target, bytes, -1, -1)) {
+    if (plain < 0 && !HttpSyntax.targetOk(verb, target, bytes, -1, -1)) {
       return null;
     }
     // the fields after the pseudo ones are back to back in [bytes]: one
@@ -702,7 +702,7 @@ final class H2Session {
   }
 
   static bool _isCookie(Uint8List b, int ns, int ne) =>
-      Connection._bytesExact(b, ns, ne, 'cookie');
+      HttpSyntax.bytesExact(b, ns, ne, 'cookie');
 
   /// the values of the cookie fields of [f] from [first], joined with "; "
   static Uint8List _joinedCookie(HpackFields f, int first) {
@@ -724,7 +724,7 @@ final class H2Session {
     int first = b[at];
     int last = b[end - 1];
     if (first == 32 || first == 9 || last == 32 || last == 9) return false;
-    return Connection._cleanValue(b, Connection._dataOf(b), at, end);
+    return HttpSyntax.cleanValue(b, HttpSyntax.dataOf(b), at, end);
   }
 
   // ---- errors and limits ----

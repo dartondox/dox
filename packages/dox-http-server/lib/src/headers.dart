@@ -260,14 +260,10 @@ class DoxHttpHeaders implements HttpHeaders {
   }
 
   /// The first value of [name], or null. A header on two lines gives
-  /// its first value, like Go, hyper and Starlette. `dart:io` throws
-  /// there, so a client could turn any read into a 500. All values:
-  /// `this[name]`.
+  /// its first value: a throw there would let a client turn any read
+  /// into a 500. All values: `this[name]`.
   @override
-  String? value(String name) => _one(name);
-
-  /// the first value of [name], or null
-  String? _one(String name) {
+  String? value(String name) {
     if (_raw) {
       String lower = name.toLowerCase();
       for (int i = 0; i < _count; i++) {
@@ -442,7 +438,7 @@ class DoxHttpHeaders implements HttpHeaders {
     if (_mutable) return _contentLength;
     // the parser lets two content-length lines in only when they are the
     // same, so the first is the length
-    String? v = _one(HttpHeaders.contentLengthHeader);
+    String? v = value(HttpHeaders.contentLengthHeader);
     return v == null ? -1 : int.tryParse(v) ?? -1;
   }
 
@@ -459,7 +455,7 @@ class DoxHttpHeaders implements HttpHeaders {
       if (type == null) return null;
       return _typeObject ??= _parsed(type);
     }
-    String? v = _one(HttpHeaders.contentTypeHeader);
+    String? v = value(HttpHeaders.contentTypeHeader);
     return v == null ? null : ContentType.parse(v);
   }
 
@@ -482,7 +478,7 @@ class DoxHttpHeaders implements HttpHeaders {
   @override
   bool get chunkedTransferEncoding {
     if (_mutable) return _chunked;
-    return _one(HttpHeaders.transferEncodingHeader)
+    return value(HttpHeaders.transferEncodingHeader)
             ?.toLowerCase()
             .contains('chunked') ==
         true;
@@ -514,7 +510,7 @@ class DoxHttpHeaders implements HttpHeaders {
   }
 
   DateTime? _date(String name) {
-    String? v = _one(name);
+    String? v = value(name);
     if (v == null) return null;
     try {
       return HttpDate.parse(v);

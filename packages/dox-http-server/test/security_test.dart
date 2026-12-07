@@ -63,9 +63,12 @@ Future<void> _echo(HttpRequest req) async {
 Future<String> raw(
   Object data, {
   Duration wait = const Duration(seconds: 5),
+  List<List<int>>? parts,
 }) async {
   Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
-  s.add(data is String ? latin1.encode(data) : data as List<int>);
+  if (parts == null) {
+    s.add(data is String ? latin1.encode(data) : data as List<int>);
+  }
   BytesBuilder out = BytesBuilder();
   Completer<void> done = Completer<void>();
   rawError = null;
@@ -78,6 +81,13 @@ Future<String> raw(
       if (!done.isCompleted) done.complete();
     },
   );
+  // parts: each in its own read on the server
+  for (List<int> part in parts ?? const <List<int>>[]) {
+    if (done.isCompleted) break;
+    s.add(part);
+    await s.flush();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
   await done.future.timeout(wait);
   s.destroy();
   return latin1.decode(out.takeBytes());
@@ -208,17 +218,10 @@ void main() {
       },
     );
 
-    test('an unknown transfer coding before chunked gets 501', () async {
-      String out = await raw(
-        'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip, chunked'
-        '\r\n\r\n0\r\n\r\n',
-      );
-      expect(status(out), '501');
-      expect(seen, 0);
-    });
-
-    // RFC 9112 6.1, 6.3: a list that can not frame the body is a 400
+    // only `chunked` is read (RFC 9112 6.1): any other value is a 400, so
+    // a proxy in front can not frame the body in another way
     for (String te in <String>[
+      'gzip, chunked', // a coding the server does not decode
       'gzip', // chunked is not last: no length
       'chunked, gzip',
       'chunked, chunked',
@@ -246,7 +249,7 @@ void main() {
       expect(seen, 0);
     });
 
-    test('an unknown coding with a Content-Length gets 400, not 501', () async {
+    test('a coding list with a Content-Length gets 400', () async {
       String out = await raw(
         'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked, chunked'
         '\r\nContent-Length: 5\r\n\r\n0\r\n\r\n',
@@ -354,9 +357,16 @@ void main() {
       expect(seen, 0);
     });
 
-    test('a target longer than the head limit still gets 431', () async {
+    test('a target longer than the head limit gets 414', () async {
       String out = await raw(
         'GET /${'a' * (20 * 1024)} HTTP/1.1\r\nHost: a\r\n\r\n',
+      );
+      expect(status(out), '414');
+    });
+
+    test('header fields past the head limit get 431', () async {
+      String out = await raw(
+        'GET / HTTP/1.1\r\nHost: a\r\nX-A: ${'a' * (20 * 1024)}\r\n\r\n',
       );
       expect(status(out), '431');
     });
@@ -377,6 +387,37 @@ void main() {
         server.http2 = true;
         String out = await raw('$line\r\n\r\n');
         expect(out, isEmpty);
+        expect(seen, 0);
+      });
+    }
+
+    test('a version with no target is a bad HTTP/1 request: 400 on an '
+        'HTTP/2 port too', () async {
+      server.http2 = true;
+      expect(status(await raw('GET HTTP/1.1\r\nHost: a\r\n\r\n')), '400');
+    });
+
+    test('a preface that goes wrong inside its first line: closed on an '
+        'HTTP/2 port, no 505', () async {
+      server.http2 = true;
+      expect(await raw('PRI * HTTP/2.0\n\r\nSM\r\n\r\n'), isEmpty);
+    });
+
+    // the method is checked before the size: the same answer in one
+    // write and in parts
+    for (bool split in <bool>[false, true]) {
+      test('a bad method byte in a big head gets 400 '
+          '(${split ? 'in parts' : 'one write'})', () async {
+        Uint8List head = latin1.encode(
+          'G\x01T /${'a' * (17 * 1024)} HTTP/1.1\r\nHost: a\r\n\r\n',
+        );
+        String out = await raw(
+          head,
+          parts: split
+              ? <List<int>>[head.sublist(0, 2), head.sublist(2)]
+              : null,
+        );
+        expect(status(out), '400');
         expect(seen, 0);
       });
     }

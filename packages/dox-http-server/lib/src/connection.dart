@@ -15,6 +15,7 @@ import 'package:dox_http_server/src/libc.dart' as c;
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/response.dart';
 import 'package:dox_http_server/src/server.dart';
+import 'package:dox_http_server/src/syntax.dart';
 import 'package:dox_http_server/src/tls.dart';
 import 'package:dox_http_server/src/websocket.dart';
 
@@ -215,6 +216,9 @@ class Connection implements Exchange {
 
   /// true until the first bytes show HTTP/1.1 or the HTTP/2 preface
   bool _fresh = true;
+
+  /// the length of the preface line `PRI * HTTP/2.0\r\n`
+  static const int _prefaceLine = 16;
 
   /// no request head came yet (later bytes may be WebSocket frames that
   /// wait for the upgrade)
@@ -487,14 +491,10 @@ class Connection implements Exchange {
   }
 
   /// false when the bytes of a head that is not whole yet can not start
-  /// a request: the method (up to the first space) has a non-token byte.
-  /// Empty lines before the request line are allowed (RFC 9112 2.2).
+  /// a request: the method (up to the first space) has a non-token byte
   static bool _methodSoFar(Uint8List buf, int at, int end) {
-    while (at < end && (buf[at] == 13 || buf[at] == 10)) {
-      at++;
-    }
     for (; at < end && buf[at] != 32; at++) {
-      if (!_isToken(buf[at])) return false;
+      if (!HttpSyntax.isToken(buf[at])) return false;
     }
     return true;
   }
@@ -511,6 +511,13 @@ class Connection implements Exchange {
       for (int i = 0; i < n; i++) {
         if (buf[at + i] != _preface[i]) {
           _fresh = false;
+          // `PRI * HTTP/2.0` came whole: an HTTP/2 client with a broken
+          // preface. It would read an HTTP/1.1 answer as a frame, so the
+          // connection closes with no answer (RFC 9113 3.4)
+          if (i >= _prefaceLine) {
+            _closeQuietly();
+            return end;
+          }
           break;
         }
       }
@@ -555,19 +562,14 @@ class Connection implements Exchange {
       int headEnd = _head(buf, at, end);
       if (headEnd == _failed) return end;
       if (headEnd < 0) {
-        if (end - at > maxHead) {
-          // no space in the line yet: the method alone is too long, a
-          // bad request line (431 is for the header fields)
-          _fail(
-            _hasSpace(buf, at, at + maxHead)
-                ? HttpStatus.requestHeaderFieldsTooLarge
-                : HttpStatus.badRequest,
-          );
+        // the checks of [_head], in its order: the method, then the size.
+        // Eg. a TLS hello on a plain port: no head ever comes, say so now
+        if (!_methodSoFar(buf, at, end)) {
+          _notHttp1();
           return end;
         }
-        if (_firstHead && !_methodSoFar(buf, at, end)) {
-          // eg. a TLS hello on a plain port: no head ever comes, say so now
-          _fail(HttpStatus.badRequest);
+        if (end - at > maxHead) {
+          _tooBig(buf, at);
           return end;
         }
         if (_headStart < 0) _headStart = server.now;
@@ -580,113 +582,6 @@ class Connection implements Exchange {
     return at;
   }
 
-  /// the end of the line that starts at [at] (the index of `\n`), the
-  /// line is buf[at, end of text) without the `\r`
-  static int _lineEnd(Uint8List b, int at, int end) {
-    int i = _newline(b, _dataOf(b), at, end);
-    return i < 0 ? end : i;
-  }
-
-  // ---- 8 bytes per step (SWAR): a byte loop is ~8x slower ----
-
-  static const int _ones = 0x0101010101010101;
-  static const int _highs = 0x8080808080808080;
-
-  /// the index of the first `\n` in b[at, end), or -1
-  static int _newline(Uint8List b, ByteData d, int at, int end) {
-    int i = at;
-    while (i + 8 <= end) {
-      int x = d.getUint64(i, Endian.little) ^ 0x0a0a0a0a0a0a0a0a;
-      if ((x - _ones) & ~x & _highs != 0) break;
-      i += 8;
-    }
-    for (; i < end; i++) {
-      if (b[i] == 10) return i;
-    }
-    return -1;
-  }
-
-  /// a trailer line b[at, end): `token ":" value`, the value with no
-  /// control byte (RFC 9112 7.1.2: field syntax; no fold)
-  static bool _trailerLine(Uint8List b, int at, int end) {
-    int colon = at;
-    while (colon < end && b[colon] != 58) {
-      if (!_isToken(b[colon])) return false;
-      colon++;
-    }
-    return colon > at &&
-        colon < end &&
-        _cleanValue(b, _dataOf(b), colon + 1, end);
-  }
-
-  /// a header value b[at, end) has no control byte but tab (and no DEL)
-  static bool _cleanValue(Uint8List b, ByteData d, int at, int end) {
-    int i = at;
-    while (i + 8 <= end) {
-      int x = d.getUint64(i, Endian.little);
-      int del = x ^ 0x7f7f7f7f7f7f7f7f;
-      // a byte < 0x20, or a 0x7f: the byte loop below decides (tab is fine)
-      if (((x - 0x2020202020202020) & ~x | (del - _ones) & ~del) & _highs !=
-          0) {
-        break;
-      }
-      i += 8;
-    }
-    for (; i < end; i++) {
-      int ch = b[i];
-      if ((ch < 32 && ch != 9) || ch == 127) return false;
-    }
-    return true;
-  }
-
-  static Uint8List? _lastBuf;
-  static ByteData _lastData = ByteData(0);
-
-  /// a ByteData of [b], kept for the next call (the read buffer mostly)
-  static ByteData _dataOf(Uint8List b) {
-    if (identical(b, _lastBuf)) return _lastData;
-    _lastBuf = b;
-    return _lastData = ByteData.sublistView(b);
-  }
-
-  /// 1 for a token byte (RFC 9110): one lookup, no scan per byte
-  static final Uint8List _token = _tokenTable();
-
-  static Uint8List _tokenTable() {
-    Uint8List t = Uint8List(256);
-    for (int ch = 33; ch < 127; ch++) {
-      t[ch] = 1;
-    }
-    for (int ch in '"(),/:;<=>?@[\\]{}'.codeUnits) {
-      t[ch] = 0;
-    }
-    return t;
-  }
-
-  static bool _isToken(int ch) => _token[ch & 0xff] == 1;
-
-  /// the headers [_head] acts on, by their name b[at, end) in any case:
-  /// 1 content-length, 2 transfer-encoding, 3 expect, 4 content-type,
-  /// 5 connection, 6 host, 0 any other. The length picks the one to
-  /// compare.
-  static int _special(Uint8List b, int at, int end) {
-    switch (end - at) {
-      case 4:
-        return _bytesAre(b, at, end, 'host') ? 6 : 0;
-      case 14:
-        return _bytesAre(b, at, end, 'content-length') ? 1 : 0;
-      case 17:
-        return _bytesAre(b, at, end, 'transfer-encoding') ? 2 : 0;
-      case 6:
-        return _bytesAre(b, at, end, 'expect') ? 3 : 0;
-      case 12:
-        return _bytesAre(b, at, end, 'content-type') ? 4 : 0;
-      case 10:
-        return _bytesAre(b, at, end, 'connection') ? 5 : 0;
-    }
-    return 0;
-  }
-
   /// [_head] failed: the error answer is queued
   static const int _failed = -2;
 
@@ -695,80 +590,86 @@ class Connection implements Exchange {
     return _failed;
   }
 
+  /// The first bytes are no HTTP/1 request line. On a port that speaks
+  /// HTTP/2 they may come from an HTTP/2 client with a broken preface,
+  /// which would read an HTTP/1.1 answer as a frame: the connection
+  /// closes with no answer (RFC 9113 3.4). Else a 400.
+  int _notHttp1() {
+    if (server.http2 && _firstHead) {
+      _closeQuietly();
+      return _failed;
+    }
+    return _bad(HttpStatus.badRequest);
+  }
+
+  /// The head at b[at] is past the head limit: see
+  /// [HttpSyntax.oversizedStatus]. A line with no space is no HTTP/1
+  /// request line.
+  int _tooBig(Uint8List b, int at) {
+    int status = HttpSyntax.oversizedStatus(b, at, maxHead);
+    return status == HttpStatus.badRequest ? _notHttp1() : _bad(status);
+  }
+
   /// Parses the head at b[at]: the index after it, -1 when its end is not
   /// in b[at, end) yet, or [_failed]. b[end] on may be more requests.
   int _head(Uint8List b, int at, int end) {
-    ByteData d = _dataOf(b);
-    // request line
-    int lineEnd = _newline(b, d, at, end);
+    ByteData d = HttpSyntax.dataOf(b);
+    int lineEnd = HttpSyntax.newline(b, d, at, end);
     if (lineEnd < 0) return -1;
     int textEnd = lineEnd > at && b[lineEnd - 1] == 13 ? lineEnd - 1 : lineEnd;
-    int sp1 = -1;
-    for (int i = at; i < textEnd; i++) {
-      if (b[i] == 32) {
-        sp1 = i;
-        break;
-      }
-      if (!_isToken(b[i])) return _bad(HttpStatus.badRequest);
+
+    // request line: method SP target SP HTTP-version (8 bytes). The
+    // method first, then the size: as [_parse] does for a part of a head
+    int sp1 = at;
+    while (sp1 < textEnd && b[sp1] != 32) {
+      if (!HttpSyntax.isToken(b[sp1])) return _notHttp1();
+      sp1++;
     }
-    // a method past the head limit is a bad request line, not a big head
-    if (sp1 - at > maxHead) return _bad(HttpStatus.badRequest);
-    if (sp1 <= at) return _badLine(b, -1, textEnd);
-    int sp2 = -1;
-    for (int i = textEnd - 1; i > sp1; i--) {
-      if (b[i] == 32) {
-        sp2 = i;
-        break;
-      }
-    }
-    if (sp2 <= sp1 + 1 || textEnd - sp2 != 9) {
-      return _badLine(b, sp2, textEnd);
+    if (lineEnd - at > maxHead) return _tooBig(b, at);
+    int sp2 = textEnd - 9;
+    bool version = sp2 >= at && HttpSyntax.isVersion(b, sp2 + 1, textEnd);
+    if (sp1 == at || sp2 <= sp1 + 1 || b[sp2] != 32) {
+      // a version but no target is a bad HTTP/1 request, not another
+      // protocol
+      return version ? _bad(HttpStatus.badRequest) : _notHttp1();
     }
     bool http10;
-    if (_bytesExact(b, sp2 + 1, textEnd, 'HTTP/1.1')) {
+    if (HttpSyntax.bytesExact(b, sp2 + 1, textEnd, 'HTTP/1.1')) {
       http10 = false;
-    } else if (_bytesExact(b, sp2 + 1, textEnd, 'HTTP/1.0')) {
+    } else if (HttpSyntax.bytesExact(b, sp2 + 1, textEnd, 'HTTP/1.0')) {
       http10 = true;
-    } else if (server.http2 &&
-        _firstHead &&
-        _bytesExact(b, sp2 + 1, textEnd, 'HTTP/2.0')) {
-      // `PRI * HTTP/2.0` with a broken rest of the preface
-      return _badLine(b, -1, textEnd);
-    } else if (_bytesExact(b, sp2 + 1, sp2 + 6, 'HTTP/')) {
-      return _bad(HttpStatus.httpVersionNotSupported);
+    } else if (!version ||
+        (server.http2 &&
+            _firstHead &&
+            HttpSyntax.bytesExact(b, sp2 + 1, textEnd, 'HTTP/2.0'))) {
+      // no version, or an HTTP/2 client with a broken preface line
+      return _notHttp1();
     } else {
-      return _badLine(b, sp2, textEnd);
+      return _bad(HttpStatus.httpVersionNotSupported);
     }
-    String method = _method(b, at, sp1);
-    String? target = _target(b, sp1 + 1, sp2);
+    String method = HttpSyntax.method(b, at, sp1);
+    String? target = HttpSyntax.requestTarget(b, sp1 + 1, sp2);
     if (target == null) return _bad(HttpStatus.badRequest);
 
-    // headers: offsets only, no strings
+    // header lines: offsets only, no strings
     Uint16List offs = _offsetScratch;
     int count = 0;
     bool sawConnection = false;
     bool sawClose = false;
     bool sawKeepAlive = false;
-    bool sawHost = false;
     int hostStart = -1;
     int hostEnd = -1;
     int contentLength = -1;
     bool chunked = false;
-    // a transfer-encoding error: 400 for a framing that can not be
-    // read, 501 for a coding the server does not know. Decided after
-    // all lines: a content-length too makes it a 400 (smuggling)
-    int teError = 0;
     bool expect = false;
     bool form = false;
     int i = lineEnd + 1;
     int headEnd;
     while (true) {
-      int le = _newline(b, d, i, end);
+      int le = HttpSyntax.newline(b, d, i, end);
       if (le < 0) return -1;
       // offsets are 16 bit: the limit holds them
-      if (le - at > maxHead) {
-        return _bad(HttpStatus.requestHeaderFieldsTooLarge);
-      }
+      if (le - at > maxHead) return _tooBig(b, at);
       int te = le > i && b[le - 1] == 13 ? le - 1 : le;
       if (te == i) {
         headEnd = le + 1; // the empty line
@@ -778,86 +679,74 @@ class Connection implements Exchange {
       if (++count > maxHeaders) {
         return _bad(HttpStatus.requestHeaderFieldsTooLarge);
       }
-      int colon = -1;
-      for (int k = i; k < te; k++) {
-        int ch = b[k];
-        if (ch == 58) {
-          colon = k;
-          break;
-        }
-        if (!_isToken(ch)) return _bad(HttpStatus.badRequest);
+      int colon = i;
+      while (colon < te && b[colon] != 58) {
+        if (!HttpSyntax.isToken(b[colon])) return _bad(HttpStatus.badRequest);
+        colon++;
       }
-      if (colon <= i) return _bad(HttpStatus.badRequest);
-      int vs = colon + 1;
-      int ve = te;
-      while (vs < ve && (b[vs] == 32 || b[vs] == 9)) {
-        vs++;
+      if (colon == i || colon == te) return _bad(HttpStatus.badRequest);
+      int vs = HttpSyntax.skipOws(b, colon + 1, te);
+      int ve = HttpSyntax.trimOwsEnd(b, vs, te);
+      if (!HttpSyntax.cleanValue(b, d, vs, ve)) {
+        return _bad(HttpStatus.badRequest);
       }
-      while (ve > vs && (b[ve - 1] == 32 || b[ve - 1] == 9)) {
-        ve--;
-      }
-      if (!_cleanValue(b, d, vs, ve)) return _bad(HttpStatus.badRequest);
       int o = (count - 1) * 4;
       offs[o] = i - at;
       offs[o + 1] = colon - at;
       offs[o + 2] = vs - at;
       offs[o + 3] = ve - at;
-      switch (_special(b, i, colon)) {
-        case 1: // content-length
-          int? n = _digitsOf(b, vs, ve);
+      switch (HttpSyntax.headerId(b, i, colon)) {
+        case HttpSyntax.contentLength:
+          // two lines with the same length are fine (RFC 9112 6.3)
+          int? n = HttpSyntax.digitsOf(b, vs, ve);
           if (n == null || (contentLength >= 0 && n != contentLength)) {
             return _bad(HttpStatus.badRequest);
           }
           contentLength = n;
-        case 2: // transfer-encoding
-          if (http10 || chunked) return _bad(HttpStatus.badRequest);
-          int codings = _codings(b, vs, ve);
-          if (codings == 1) {
-            chunked = true;
-          } else if (teError == 0) {
-            teError = codings;
+        case HttpSyntax.transferEncoding:
+          // only `chunked` is read. Another coding, a list, a second line
+          // or HTTP/1.0 (no chunked there) is a 400: a proxy in front must
+          // not frame the body in another way (RFC 9112 6.1)
+          if (http10 || chunked || !HttpSyntax.bytesAre(b, vs, ve, 'chunked')) {
+            return _bad(HttpStatus.badRequest);
           }
-        case 3: // expect: an HTTP/1.0 client gets no 1xx (RFC 9110 15.2)
-          expect |= !http10 && _bytesAre(b, vs, ve, '100-continue');
-        case 4: // content-type
+          chunked = true;
+        case HttpSyntax.expect:
+          // an HTTP/1.0 client gets no 1xx (RFC 9110 15.2)
+          expect |= !http10 && HttpSyntax.bytesAre(b, vs, ve, '100-continue');
+        case HttpSyntax.contentType:
           int semi = vs;
           while (semi < ve && b[semi] != 59) {
             semi++;
           }
-          while (semi > vs && (b[semi - 1] == 32 || b[semi - 1] == 9)) {
-            semi--;
-          }
-          form = _bytesAre(b, vs, semi, 'multipart/form-data');
-        case 5: // connection
+          semi = HttpSyntax.trimOwsEnd(b, vs, semi);
+          form = HttpSyntax.bytesAre(b, vs, semi, 'multipart/form-data');
+        case HttpSyntax.connection:
           sawConnection = true;
-          sawClose |= _hasBytes(b, vs, ve, 'close');
-          sawKeepAlive |= _hasBytes(b, vs, ve, 'keep-alive');
-        case 6: // host: two are a 400 (RFC 9112 3.2), a proxy and the app
-          // could each take another one; a value that is no host[:port]
-          // is a 400 too (requestedUri reads it)
-          // an empty Host is a 400 too: the server always has an
-          // authority, so the client must name it (RFC 9112 3.2)
-          if (sawHost || !hostOk(b, vs, ve)) {
+          sawClose |= HttpSyntax.hasBytes(b, vs, ve, 'close');
+          sawKeepAlive |= HttpSyntax.hasBytes(b, vs, ve, 'keep-alive');
+        case HttpSyntax.host:
+          // one host[:port] (RFC 9112 3.2): with two, a proxy and the app
+          // could each take another one. Empty is a 400 too: this server
+          // always has an authority, so the client must name it.
+          if (hostStart >= 0 || !HttpSyntax.hostOk(b, vs, ve)) {
             return _bad(HttpStatus.badRequest);
           }
-          sawHost = true;
           hostStart = vs;
           hostEnd = ve;
       }
       i = le + 1;
     }
-    // two lengths: a request smuggling try
-    if ((chunked || teError != 0) && contentLength >= 0) {
-      return _bad(HttpStatus.badRequest);
-    }
-    if (teError != 0) return _bad(teError);
+    // a length and chunked: a request smuggling try (RFC 9112 6.1)
+    if (chunked && contentLength >= 0) return _bad(HttpStatus.badRequest);
     // HTTP/1.1 must send Host (RFC 9112 3.2). HTTP/1.0 may leave it out
-    if (!http10 && !sawHost) return _bad(HttpStatus.badRequest);
+    if (!http10 && hostStart < 0) return _bad(HttpStatus.badRequest);
     // a target that is not a plain path: req.uri and requestedUri must
     // read it without a throw (a throw outside the handler would stop the
     // server), so it is checked now. A plain path costs nothing here.
     int plain = plainScan(b, sp1 + 1, sp2);
-    if (plain < 0 && !targetOk(method, target, b, hostStart, hostEnd)) {
+    if (plain < 0 &&
+        !HttpSyntax.targetOk(method, target, b, hostStart, hostEnd)) {
       return _bad(HttpStatus.badRequest);
     }
 
@@ -884,10 +773,22 @@ class Connection implements Exchange {
       expectsContinue: expect,
       plain: plain,
     );
+    _startBody(req, chunked, contentLength, expect);
+    return headEnd;
+  }
+
+  /// Dispatches [req], or first reads its body: a small one is collected,
+  /// a big one (or one that waits for a 100) streams to the handler.
+  void _startBody(
+    DoxHttpRequest req,
+    bool chunked,
+    int contentLength,
+    bool expect,
+  ) {
     if (!chunked && contentLength <= 0) {
       req.fullBody = _none;
       _dispatch(req);
-      return headEnd;
+      return;
     }
     _inBody = true;
     _chunked = chunked;
@@ -899,22 +800,20 @@ class Connection implements Exchange {
     _rateAt = server.now;
     _waitsContinue = expect;
     if (expect || contentLength > bufferBody) {
-      // streams from the start
-      _dispatch(req);
-    } else {
-      _collecting = req;
-      _fixedLen = 0;
-      _fixedWant = 0;
-      if (chunked) {
-        _collected = BytesBuilder();
-      } else if (contentLength <= _bodyAtHead) {
-        _fixed = Uint8List(contentLength);
-      } else {
-        _collected = BytesBuilder();
-        _fixedWant = contentLength;
-      }
+      _dispatch(req); // streams from the start
+      return;
     }
-    return headEnd;
+    _collecting = req;
+    _fixedLen = 0;
+    _fixedWant = 0;
+    if (chunked) {
+      _collected = BytesBuilder();
+    } else if (contentLength <= _bodyAtHead) {
+      _fixed = Uint8List(contentLength);
+    } else {
+      _collected = BytesBuilder();
+      _fixedWant = contentLength;
+    }
   }
 
   /// the head bytes b[at, end) and the line offsets in one list
@@ -931,312 +830,8 @@ class Connection implements Exchange {
     return bytes;
   }
 
-  /// the target as text: controls, spaces and non-ASCII bytes are an
-  /// error (null). A target is ASCII (RFC 9112 3.2, RFC 3986 2.1): a
-  /// client sends other bytes %-escaped, as browsers do
-  static String? _target(Uint8List b, int at, int end) {
-    for (int i = at; i < end; i++) {
-      int ch = b[i];
-      if (ch <= 32 || ch >= 127) return null;
-    }
-    return String.fromCharCodes(b, at, end);
-  }
-
-  /// A `Transfer-Encoding` value b[at, end): 1 when it is `chunked`
-  /// (one coding, any case), 400 when the list can not be read (empty,
-  /// an empty element, `chunked` twice or not last), 501 for a coding
-  /// the server does not know (RFC 9112 6.1, 6.3). An empty element is
-  /// a 400, not skipped: a proxy that skips it and one that does not
-  /// would frame the body in two ways.
-  static int _codings(Uint8List b, int at, int end) {
-    // nearly every client sends exactly `chunked`: no list to read
-    if (_bytesAre(b, at, end, 'chunked')) return 1;
-    int n = 0;
-    bool chunkedSeen = false;
-    bool other = false;
-    int i = at;
-    while (true) {
-      int s = i;
-      while (i < end && b[i] != 44) {
-        i++;
-      }
-      int vs = s;
-      int ve = i;
-      while (vs < ve && (b[vs] == 32 || b[vs] == 9)) {
-        vs++;
-      }
-      while (ve > vs && (b[ve - 1] == 32 || b[ve - 1] == 9)) {
-        ve--;
-      }
-      if (ve == vs) return HttpStatus.badRequest;
-      n++;
-      if (_bytesAre(b, vs, ve, 'chunked')) {
-        if (chunkedSeen) return HttpStatus.badRequest;
-        chunkedSeen = true;
-      } else {
-        if (chunkedSeen) return HttpStatus.badRequest; // not last
-        other = true;
-      }
-      if (i >= end) break;
-      i++; // the comma
-    }
-    if (other) {
-      return chunkedSeen ? HttpStatus.notImplemented : HttpStatus.badRequest;
-    }
-    return n == 1 ? 1 : HttpStatus.badRequest;
-  }
-
-  /// Chunk extensions b[at, end), from the first `;` (RFC 9112 7.1.1):
-  /// `;` name, or `;` name `=` token or quoted string, again and again,
-  /// with optional whitespace around. A bare `;` or a byte that is no
-  /// token is false: a proxy may read the size line in another way.
-  static bool _chunkExt(Uint8List b, int at, int end) {
-    int i = at;
-    while (i < end) {
-      if (b[i] != 59) return false; // ;
-      i++;
-      while (i < end && (b[i] == 32 || b[i] == 9)) {
-        i++;
-      }
-      int name = i;
-      while (i < end && _isToken(b[i])) {
-        i++;
-      }
-      if (i == name) return false;
-      while (i < end && (b[i] == 32 || b[i] == 9)) {
-        i++;
-      }
-      if (i < end && b[i] == 61) {
-        // =
-        i++;
-        while (i < end && (b[i] == 32 || b[i] == 9)) {
-          i++;
-        }
-        if (i < end && b[i] == 34) {
-          // a quoted string: no control byte, \ escapes one byte
-          i++;
-          bool closed = false;
-          while (i < end) {
-            int ch = b[i];
-            if (ch == 34) {
-              closed = true;
-              i++;
-              break;
-            }
-            if (ch == 92) {
-              i++;
-              if (i >= end) return false;
-              ch = b[i];
-            }
-            if ((ch < 32 && ch != 9) || ch == 127) return false;
-            i++;
-          }
-          if (!closed) return false;
-        } else {
-          int v = i;
-          while (i < end && _isToken(b[i])) {
-            i++;
-          }
-          if (i == v) return false;
-        }
-        while (i < end && (b[i] == 32 || b[i] == 9)) {
-          i++;
-        }
-      }
-    }
-    return true;
-  }
-
-  /// true when b[at, end) has a space
-  static bool _hasSpace(Uint8List b, int at, int end) {
-    for (int i = at; i < end && i < b.length; i++) {
-      if (b[i] == 32) return true;
-    }
-    return false;
-  }
-
-  /// A request line with no `HTTP/` version (from b[sp], the last space,
-  /// to b[end]). On a port that also speaks HTTP/2 the first one may be
-  /// a broken HTTP/2 preface: the connection closes with no answer, as
-  /// HTTP/2 asks (RFC 9113 3.4). An HTTP/1.1 answer there would be read
-  /// as a frame. Else a 400.
-  int _badLine(Uint8List b, int sp, int end) {
-    if (server.http2 &&
-        _firstHead &&
-        (sp < 0 ||
-            !_bytesExact(b, sp + 1, sp + 6 < end ? sp + 6 : end, 'HTTP/'))) {
-      _inBody = false;
-      _closeAfter = true;
-      _pendingLen = 0;
-      if (_req == null) closeAfterSend();
-      return _failed;
-    }
-    return _bad(HttpStatus.badRequest);
-  }
-
-  /// 1 for a byte of a host name (RFC 3986 unreserved): letters, digits,
-  /// `-._~`
-  static final Uint8List _hostByte = _hostTable();
-
-  static Uint8List _hostTable() {
-    Uint8List t = Uint8List(256);
-    for (int ch in '-._~'.codeUnits) {
-      t[ch] = 1;
-    }
-    for (int ch = 0x30; ch <= 0x39; ch++) {
-      t[ch] = 1;
-    }
-    for (int ch = 0x41; ch <= 0x5a; ch++) {
-      t[ch] = 1;
-      t[ch + 32] = 1;
-    }
-    return t;
-  }
-
-  /// b[at, end) is `host[:port]`: a name of [_hostByte]s or an IPv6
-  /// address in brackets, and a port of at most 5 digits up to 65535 (or
-  /// none after the colon). Anything else would leak into requestedUri
-  /// (`evil.com/admin?`) or make it throw (`[::1`, `x:abc`).
-  static bool hostOk(Uint8List b, int at, int end) {
-    if (end <= at) return false;
-    int i = at;
-    if (b[at] == 0x5b) {
-      int close = at + 1;
-      while (close < end && b[close] != 0x5d) {
-        close++;
-      }
-      if (close == end) return false;
-      try {
-        Uri.parseIPv6Address(String.fromCharCodes(b, at + 1, close));
-      } on FormatException {
-        return false;
-      }
-      i = close + 1;
-    } else {
-      while (i < end && b[i] != 0x3a) {
-        if (_hostByte[b[i]] == 0) return false;
-        i++;
-      }
-      if (i == at) return false;
-    }
-    if (i == end) return true;
-    if (b[i] != 0x3a || end - i > 6) return false;
-    int port = 0;
-    for (int k = i + 1; k < end; k++) {
-      int d = b[k] - 48;
-      if (d < 0 || d > 9) return false;
-      port = port * 10 + d;
-    }
-    return port <= 65535;
-  }
-
-  /// A target that is not a plain path: true when [DoxHttpRequest.uri]
-  /// and [DoxHttpRequest.requestedUri] read it with no throw. `*` only
-  /// for OPTIONS; an absolute form (http or https) only with the same
-  /// authority as the host b[hostAt, hostEnd) (when there is one, RFC
-  /// 9112 3.2.2: else the app and requestedUri see two hosts); no other
-  /// form (the server is no proxy: no CONNECT).
-  static bool targetOk(
-    String method,
-    String target,
-    Uint8List b,
-    int hostAt,
-    int hostEnd,
-  ) {
-    if (target == '*') return method == 'OPTIONS';
-    // Uri.parse reads `\` before the query as `/`: `/\evil/x` would get
-    // the host evil (in the query it is escaped: no harm)
-    int q = target.indexOf('?');
-    int bs = target.indexOf('\\');
-    if (bs >= 0 && (q < 0 || bs < q)) return false;
-    try {
-      Uri uri = targetUri(target);
-      if (target.codeUnitAt(0) == 0x2f) {
-        // requestedUri puts a checked host before it
-        Uri.parse('http://a$target').port;
-        uri.port;
-        return true;
-      }
-      if (uri.scheme != 'http' && uri.scheme != 'https') return false;
-      if (uri.host.isEmpty || uri.port > 65535 || uri.userInfo.isNotEmpty) {
-        return false;
-      }
-      if (hostAt < 0) return true;
-      Uri? host = Uri.tryParse(
-        '${uri.scheme}://${String.fromCharCodes(b, hostAt, hostEnd)}',
-      );
-      return host != null && host.host == uri.host && host.port == uri.port;
-    } on Object {
-      return false;
-    }
-  }
-
-  /// a content length: digits only
-  static int? _digitsOf(Uint8List b, int at, int end) {
-    if (end <= at || end - at > 15) return null;
-    int n = 0;
-    for (int i = at; i < end; i++) {
-      int d = b[i] - 48;
-      if (d < 0 || d > 9) return null;
-      n = n * 10 + d;
-    }
-    return n;
-  }
-
   /// 4 offsets per header line, for [DoxHttpHeaders.raw]
   static final Uint16List _offsetScratch = Uint16List(maxHeaders * 4);
-
-  /// b[at, end) is [lower], in any case
-  static bool _bytesAre(Uint8List b, int at, int end, String lower) {
-    if (end - at != lower.length) return false;
-    for (int k = 0; k < lower.length; k++) {
-      int ch = b[at + k];
-      if (ch >= 65 && ch <= 90) ch += 32;
-      if (ch != lower.codeUnitAt(k)) return false;
-    }
-    return true;
-  }
-
-  /// b[at, end) is [text], case sensitive
-  static bool _bytesExact(Uint8List b, int at, int end, String text) {
-    if (end - at != text.length) return false;
-    for (int k = 0; k < text.length; k++) {
-      if (b[at + k] != text.codeUnitAt(k)) return false;
-    }
-    return true;
-  }
-
-  /// b[at, end) holds [lower], in any case
-  static bool _hasBytes(Uint8List b, int at, int end, String lower) {
-    for (int i = at; i + lower.length <= end; i++) {
-      if (_bytesAre(b, i, i + lower.length, lower)) return true;
-    }
-    return false;
-  }
-
-  static const List<String> _methods = <String>[
-    'GET',
-    'POST',
-    'PUT',
-    'DELETE',
-    'HEAD',
-    'PATCH',
-    'OPTIONS',
-  ];
-
-  /// the method: the same string for a common one (methods are case
-  /// sensitive, so no folding)
-  static String _method(Uint8List b, int at, int end) {
-    for (String m in _methods) {
-      if (end - at != m.length) continue;
-      int k = 0;
-      while (k < m.length && b[at + k] == m.codeUnitAt(k)) {
-        k++;
-      }
-      if (k == m.length) return m;
-    }
-    return String.fromCharCodes(b, at, end);
-  }
 
   void _dispatch(DoxHttpRequest req) {
     _req = req;
@@ -1260,7 +855,8 @@ class Connection implements Exchange {
       }
       switch (_chunkState) {
         case 0 || 2 || 3:
-          int le = _lineEnd(b, at, end);
+          int le = HttpSyntax.newline(b, HttpSyntax.dataOf(b), at, end);
+          if (le < 0) le = end;
           // a line that does not end: too long is an error (a whole line
           // too, so the answer does not hang on how the bytes came)
           int most = _chunkState == 3 ? maxHead - _chunkLeft : 1024;
@@ -1290,7 +886,7 @@ class Connection implements Exchange {
             // [_chunkLeft] counts their bytes
             if (te == at) {
               _bodyEnd();
-            } else if (!_trailerLine(b, at, te)) {
+            } else if (!HttpSyntax.trailerLine(b, at, te)) {
               _bodyFailed(400, 'bad chunk');
               return end;
             } else {
@@ -1315,13 +911,10 @@ class Connection implements Exchange {
             }
             // the size, then only whitespace before an extension (`3 3`
             // is no size); an extension has no control byte
-            int ext = k;
-            while (ext < te && (b[ext] == 32 || b[ext] == 9)) {
-              ext++;
-            }
+            int ext = HttpSyntax.skipOws(b, k, te);
             if (k == at ||
                 (ext == te && ext > k) ||
-                (ext < te && !_chunkExt(b, ext, te))) {
+                (ext < te && !HttpSyntax.chunkExtOk(b, ext, te))) {
               _bodyFailed(400, 'bad chunk');
               return end;
             }
@@ -1460,9 +1053,7 @@ class Connection implements Exchange {
 
   /// Answers with [status] and no body, then closes: a bad request.
   void _fail(int status) {
-    _inBody = false;
-    _closeAfter = true;
-    _pendingLen = 0;
+    _stopReading();
     if (_req != null) return; // an answer is in flight: just close after
     _addAscii(
       'HTTP/1.1 $status ${_reason(status)}\r\n'
@@ -1470,6 +1061,20 @@ class Connection implements Exchange {
       'date: ${server.dateHeader}\r\n\r\n',
     );
     server.markDirty(this);
+  }
+
+  /// Closes with no answer: a peer that would not read one.
+  void _closeQuietly() {
+    _stopReading();
+    if (_req == null) closeAfterSend();
+  }
+
+  /// No more requests or body bytes are read: the connection closes
+  /// after the answer in flight (if any).
+  void _stopReading() {
+    _inBody = false;
+    _closeAfter = true;
+    _pendingLen = 0;
   }
 
   static String _reason(int status) => switch (status) {
