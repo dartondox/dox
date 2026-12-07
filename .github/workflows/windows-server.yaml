@@ -9,6 +9,12 @@ on:
     paths:
       - 'packages/dox-http-server/**'
       - '.github/workflows/windows-server.yaml'
+  # A PR from a fork runs nothing on push here. A PR from a branch of this
+  # repo skips: its push run tests it.
+  pull_request:
+    paths:
+      - 'packages/dox-http-server/**'
+      - '.github/workflows/windows-server.yaml'
   workflow_dispatch:
 
 permissions:
@@ -22,6 +28,7 @@ jobs:
   # On a push to main: tested=true when this tree already passed on its
   # PR branch (ci/tested-tree.sh). Then the other jobs do not run.
   check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -42,7 +49,7 @@ jobs:
 
   test:
     needs: check
-    if: ${{ !cancelled() && needs.check.outputs.tested != 'true' }}
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.tested != 'true' }}
     runs-on: windows-latest
     # a BoringSSL build with no cache takes a few minutes
     timeout-minutes: 40

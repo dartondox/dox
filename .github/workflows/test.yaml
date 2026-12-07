@@ -16,6 +16,10 @@ on:
       - 'dox_cache-v*'
       - 'dox_core-v*'
       - 'dox_http_server-v*'
+  # A PR from a fork: its pushes go to the fork and run nothing here, so
+  # the PR runs the tests. A PR from a branch of this repo is tested by
+  # its push run: its PR run skips every job.
+  pull_request:
   workflow_call:
 
 permissions:
@@ -39,6 +43,8 @@ jobs:
   # On main, a tree that already passed on its PR branch runs no job
   # (ci/tested-tree.sh).
   changes:
+    # The other jobs need this one, so they skip with it.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     permissions:
       actions: read # ci/tested-tree.sh reads the earlier runs
@@ -316,8 +322,12 @@ jobs:
   # and fails when any job above fails or is cancelled. Skipped jobs pass.
   # The `examples` matrix counts as one job here: its result is `failure`
   # or `cancelled` when any entry is, and `skipped` when none is picked.
+  # The skipped PR run of a branch of this repo names it "test (push run)":
+  # a skipped job counts as passed, so it must not be a second "test" next
+  # to the push run.
   test:
-    if: always()
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'test (push run)' || 'test' }}
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     needs: [changes, lint, unit, examples, template, autobahn]
     runs-on: ubuntu-latest
     steps:
