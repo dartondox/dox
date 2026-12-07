@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/http/request_state.dart';
 import 'package:dox_core/http/http_response_handler.dart';
 import 'package:dox_core/http/request/upload_temp_files.dart';
 import 'package:dox_validation/dox_validation.dart' as dv;
@@ -63,23 +64,20 @@ void _endQuietly(HttpResponse res) {
 
 final List<int> _plainErrorBody = 'Internal Server Error'.codeUnits;
 
-/// the requests of routes with `Route.renderErrorsWith`
-final Expando<DoxRequest> _withRenderer = Expando<DoxRequest>();
-
-/// true once any route has a renderer. Until then no error pays for the
-/// [_withRenderer] lookup.
+/// true once any route has a renderer (`Route.renderErrorsWith`, kept in
+/// `RequestState.withRenderer`). Until then no error pays for the lookup.
 bool _renderersUsed = false;
 
 /// keep [doxReq] so an error of [req] goes to the renderer of its route.
 /// Only for a route that has one.
 void keepForErrorRenderer(HttpRequest req, DoxRequest doxReq) {
   _renderersUsed = true;
-  _withRenderer[req] = doxReq;
+  RequestState.of(req).withRenderer = doxReq;
 }
 
 /// true when [req] already has its request kept for the renderer
 bool errorRendererReady(HttpRequest req) {
-  return _renderersUsed && _withRenderer[req] != null;
+  return _renderersUsed && RequestState.peek(req)?.withRenderer != null;
 }
 
 /// Report [error] and give the response for it, from the
@@ -115,7 +113,9 @@ dynamic renderError(HttpRequest req, Object error, StackTrace stackTrace) {
     if (headSent(req.response)) return null;
 
     /// the route renders its own errors (`Route.renderErrorsWith`)
-    DoxRequest? doxReq = _renderersUsed ? _withRenderer[req] : null;
+    DoxRequest? doxReq = _renderersUsed
+        ? RequestState.peek(req)?.withRenderer
+        : null;
     RouteErrorRenderer? renderer = doxReq?.route.errorRenderer;
     if (renderer != null) {
       DoxResponse? custom = renderer(error, doxReq!);

@@ -479,6 +479,24 @@ class Route {
     return this;
   }
 
+  /// Keep the paths that matched the route added last, with their param
+  /// values. The same path again is found with no scan of the routes.
+  ///
+  /// Use it only for a route with few different paths, like
+  /// `/{service}/{method}` of gRPC. Not for ids in the path
+  /// (`/users/{id}`): each new id is kept, and then dropped. At most 1024
+  /// paths of up to 256 characters are kept per method.
+  Route rememberPaths() {
+    RouteData? last = _last;
+    if (last == null) {
+      throw StateError('Route.rememberPaths(): there is no route.');
+    }
+    for (RouteData data in _lastGroup ?? <RouteData>[last]) {
+      data.rememberPaths = true;
+    }
+    return this;
+  }
+
   /// only match the route added last when its [param] matches [regex].
   /// Else the route does not match, and the next route is tried (or the
   /// client gets 404). The regex must match the whole param text. Use

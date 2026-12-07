@@ -212,6 +212,14 @@ int _indexedFallbackLength = -1;
 /// true when any route or fallback has a domain. else Host is never read.
 bool _hasDomain = false;
 
+/// a path a param route matched, and its raw values
+class _Seen {
+  _Seen(this.route, this.values);
+
+  final RouteData route;
+  final List<String> values;
+}
+
 /// the routes of one method, plus a map for plain paths (no params).
 class _MethodRoutes {
   final List<RouteData> list = <RouteData>[];
@@ -257,6 +265,19 @@ class _MethodRoutes {
         }
       }
     }
+  }
+
+  /// paths a param route matched (no domain routes): the same scan gives
+  /// the same route again. Bounded: a client can send any path.
+  /// ponytail: cleared when full; an LRU when apps see more than 1024
+  /// hot param paths per method.
+  final Map<String, _Seen> seen = <String, _Seen>{};
+
+  static const int _seenMax = 1024;
+
+  void remember(String path, RouteData route, List<String> values) {
+    if (seen.length >= _seenMax) seen.clear();
+    seen[path] = _Seen(route, values);
   }
 
   /// the routes to scan for [path], in registration order.
@@ -328,6 +349,13 @@ RouteMatch? _getMatchRoute(String inputRoute, String method, String? domain) {
   inputRoute = sanitizeRoutePath(inputRoute).trim();
   RouteMatch? exact = group.exact[inputRoute];
   if (exact != null) return exact;
+  // a path seen before: its route and values, with no scan. Each request
+  // still gets its own params map.
+  _Seen? seen = group.seen.isEmpty ? null : group.seen[inputRoute];
+  if (seen != null) {
+    Map<String, dynamic>? params = _paramsOf(seen.route, seen.values);
+    if (params != null) return (route: seen.route, params: params);
+  }
   String? host = domain?.toLowerCase();
   String? hostName = host == null ? null : _withoutPort(host);
 
@@ -360,6 +388,9 @@ RouteMatch? _getMatchRoute(String inputRoute, String method, String? domain) {
       if (values == null) continue;
       Map<String, dynamic>? params = _paramsOf(route, values);
       if (params == null) continue;
+      if (route.rememberPaths && !_hasDomain && inputRoute.length <= 256) {
+        group.remember(inputRoute, route, values);
+      }
       return (route: route, params: params);
     }
     RegExpMatch? match = pattern.firstMatch(inputRoute);

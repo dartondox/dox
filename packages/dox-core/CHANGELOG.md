@@ -1,5 +1,8 @@
 ## Unreleased
 
+- New: `Route.rememberPaths()` keeps the paths that matched a param route, with their param values. The same path again finds its route with no scan of the routes. Use it only for a route with few different paths, for example `/{service}/{method}` of gRPC. Do not use it for ids in the path. Dox keeps a maximum of 1024 paths of up to 256 characters for each method. A route without it works as before.
+- Faster: Dox keeps the state of a request in one slot on the request (`ServerAdapter.stateOf`), not in three `Expando` lookups. dox_http_server gives a field on its request. The other servers use one `Expando`.
+- Faster: Dox finds the kind of the request body (JSON, urlencoded, form data) once for each `Content-Type` and keeps it. Before, Dox made lower case strings of the type on each request. A type that is two kinds (for example `application/json-form-data`) is now only the first kind: JSON, then urlencoded, then form data.
 - Faster: `req.integer()` reads a value of 1 to 15 digits with no call to `num.tryParse`. Other values (with a sign, a point or spaces) give the same result as before.
 - Faster: `req.input()` and the other input helpers do one map lookup for a key that has a value, not two.
 

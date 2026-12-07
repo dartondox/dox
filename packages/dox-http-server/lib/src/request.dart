@@ -78,6 +78,9 @@ class DoxHttpRequest extends Stream<Uint8List> implements HttpRequest {
   /// the handler runs.
   Uint8List? fullBody;
 
+  /// what Dox keeps for this request (ServerAdapter.stateOf)
+  Object? doxState;
+
   /// true when the body comes in parts while the handler runs
   bool get isStreamed => fullBody == null;
 

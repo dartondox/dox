@@ -62,6 +62,10 @@ class ExtraRouter extends Router {
       (DoxRequest req) => 'tags ${req.param['t']}',
     ).where('t', '[^<>]+');
     Route.post('only-post', (DoxRequest req) => 'posted');
+    Route.get(
+      'rpc/{service}/{method}',
+      (DoxRequest req) => 'rpc ${req.param['service']} ${req.param['method']}',
+    ).where('method', '[A-Z][a-z]+').rememberPaths();
 
     Route.get('forgot', <dynamic>[Forgot(), (DoxRequest req) => 'controller']);
 
@@ -112,6 +116,18 @@ void main() {
     (await client.get('/old'))
         .expectStatus(301)
         .expectHeader('location', '/new');
+  });
+
+  test('rememberPaths: a path seen before gives the same route', () async {
+    for (int i = 0; i < 3; i++) {
+      (await client.get('/rpc/a.B/Get')).expectBody('rpc a.B Get');
+      (await client.get('/rpc/a.B/Put')).expectBody('rpc a.B Put');
+    }
+    // the where check still runs: no match, the fallback answers
+    (await client.get('/rpc/a.B/get')).expectBody('fallback /rpc/a.B/get');
+    (await client.get('/rpc/a.B/get')).expectBody('fallback /rpc/a.B/get');
+    // each request gets its own params map
+    (await client.get('/rpc/x%20y/Get')).expectBody('rpc x y Get');
   });
 
   test('where picks the route by the param text', () async {

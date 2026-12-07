@@ -239,6 +239,106 @@ void main() {
     expect(heads.last['grpc-message'], 'fine');
   });
 
+  /// a gRPC call on h2c with [headers] first, for the stream tests below
+  Future<(HttpServer, ClientTransportConnection)> h2cServer(
+    void Function(HttpRequest req) handler,
+  ) async {
+    HttpServer server = await adapter.bind(
+      0,
+      '127.0.0.1',
+      settings(http2: true),
+    );
+    addTearDown(() => server.close(force: true));
+    server.listen(handler);
+    Socket socket = await Socket.connect('127.0.0.1', server.port);
+    ClientTransportConnection c = ClientTransportConnection.viaSocket(socket);
+    addTearDown(c.terminate);
+    return (server, c);
+  }
+
+  List<Header> grpcHead() => <Header>[
+    Header.ascii(':method', 'POST'),
+    Header.ascii(':scheme', 'http'),
+    Header.ascii(':path', '/a.B/C'),
+    Header.ascii(':authority', 'x'),
+    Header.ascii('content-type', 'application/grpc'),
+    Header.ascii('te', 'trailers'),
+  ];
+
+  test('grpcStream: a body that is not whole yet streams', () async {
+    List<Object?> seen = <Object?>[];
+    (HttpServer, ClientTransportConnection) s = await h2cServer((
+      HttpRequest req,
+    ) async {
+      GrpcStream stream = adapter.grpcStream(req)!;
+      seen.add(stream.wholeBody);
+      List<int> body = await stream.body.expand((Uint8List b) => b).toList();
+      seen.add(body.length);
+      stream
+        ..start(200)
+        ..setOkTrailer()
+        ..end();
+    });
+    ClientTransportStream call = s.$2.makeRequest(grpcHead());
+    // HEADERS and a first DATA with no END_STREAM, in one write
+    call.sendData(<int>[0, 0, 0, 0, 4, 1, 2]);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    call.sendData(<int>[3, 4], endStream: true);
+    await call.incomingMessages.drain<void>();
+    expect(seen, <Object?>[null, 9]);
+  });
+
+  test('grpcStream: HEADERS alone, the client waits for the head', () async {
+    (HttpServer, ClientTransportConnection) s = await h2cServer((
+      HttpRequest req,
+    ) async {
+      GrpcStream stream = adapter.grpcStream(req)!;
+      stream.start(200);
+      await stream.flush();
+      List<int> body = await stream.body.expand((Uint8List b) => b).toList();
+      stream
+        ..add(body)
+        ..setOkTrailer()
+        ..end();
+    });
+    ClientTransportStream call = s.$2.makeRequest(grpcHead());
+    List<int> data = <int>[];
+    Map<String, String> last = <String, String>{};
+    bool sent = false;
+    await for (StreamMessage m in call.incomingMessages) {
+      if (m is HeadersStreamMessage) {
+        last = <String, String>{
+          for (Header h in m.headers)
+            String.fromCharCodes(h.name): String.fromCharCodes(h.value),
+        };
+        if (!sent) {
+          sent = true;
+          call.sendData(<int>[0, 0, 0, 0, 1, 9], endStream: true);
+        }
+      } else if (m is DataStreamMessage) {
+        data.addAll(m.bytes);
+      }
+    }
+    expect(data, <int>[0, 0, 0, 0, 1, 9]);
+    expect(last['grpc-status'], '0');
+  });
+
+  test('grpcStream: a reset after the dispatch calls onGone once', () async {
+    int gone = 0;
+    (HttpServer, ClientTransportConnection) s = await h2cServer((
+      HttpRequest req,
+    ) {
+      GrpcStream stream = adapter.grpcStream(req)!;
+      stream.onGone(() => gone++);
+    });
+    ClientTransportStream call = s.$2.makeRequest(grpcHead());
+    call.sendData(<int>[0, 0, 0, 0, 4, 1]);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    call.terminate();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(gone, 1);
+  });
+
   test('grpcStream on HTTP/1.1 is no HTTP/2, trailers are there', () async {
     HttpServer server = await adapter.bind(0, '127.0.0.1', settings());
     addTearDown(() => server.close(force: true));

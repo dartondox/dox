@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/http/request_state.dart';
 import 'package:dox_core/http/http_controller_handler.dart';
 import 'package:dox_core/http/http_cors_handler.dart';
 import 'package:dox_core/http/http_error_handler.dart';
@@ -223,16 +224,15 @@ bool _underPrefix(String path, String prefix) {
 final Map<String, (RawRequestHandler, List<dynamic>, RouteData)> _mountRoutes =
     <String, (RawRequestHandler, List<dynamic>, RouteData)>{};
 
-/// requests that have an answer: the mount handler started (it writes
-/// the answer itself), or Dox sent one (eg. a middleware said no). after
-/// that nothing more is sent, not even a changed answer of a `next`
-/// middleware like `ETag`, and the handler does not start.
-final Expando<bool> _started = Expando<bool>();
-
 /// run the global middleware, then the mount handler. a middleware that
 /// gives a response sends it, and the handler never runs. the body is not
 /// read here, so the handler can still read it. `terminate` steps run
 /// once the answer is sent.
+///
+/// `RequestState.started`: the mount handler started (it writes the
+/// answer itself), or Dox sent one (eg. a middleware said no). after that
+/// nothing more is sent, not even a changed answer of a `next` middleware
+/// like `ETag`, and the handler does not start.
 void _runMount(HttpRequest req, String prefix, RawRequestHandler handler) {
   List<dynamic> global = Dox().allGlobalMiddleware;
   (RawRequestHandler, List<dynamic>, RouteData)? cached = _mountRoutes[prefix];
@@ -256,17 +256,17 @@ void _runMount(HttpRequest req, String prefix, RawRequestHandler handler) {
   Future<dynamic>.sync(() => runMiddlewareAndController(doxReq)).then(
     (dynamic value) {
       _handled(req);
-      if (_started[req] == true) {
+      if (RequestState.peek(req)?.started == true) {
         value = null;
       } else {
-        _started[req] = true;
+        RequestState.of(req).started = true;
         _send(req, value);
       }
       if (ends.isNotEmpty) _terminate(req, doxReq, value, ends);
     },
     onError: (Object error, StackTrace stackTrace) {
       _handled(req);
-      _started[req] = true;
+      RequestState.of(req).started = true;
       if (ends.isEmpty) {
         httpErrorHandler(req, error, stackTrace);
         return;
@@ -295,8 +295,8 @@ RouteData _mountRoute(
         HttpRequest raw = req.httpRequest;
 
         /// a `next` middleware gave up early and an answer is sent
-        if (_started[raw] == true) return null;
-        _started[raw] = true;
+        if (RequestState.peek(raw)?.started == true) return null;
+        RequestState.of(raw).started = true;
         try {
           await handler(raw);
         } catch (error, stackTrace) {

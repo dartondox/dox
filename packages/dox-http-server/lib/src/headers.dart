@@ -151,16 +151,20 @@ class DoxHttpHeaders implements HttpHeaders {
     );
   }
 
-  /// true when the name of header line [i] is [lower], in any case
-  bool _nameIs(int i, String lower) {
+  /// true when the name of header line [i] is [name], in any case.
+  /// Both sides fold here, so a lookup makes no lower case string.
+  bool _nameIs(int i, String name) {
     Uint8List b = _head!;
     int at = _offset(b, i * 4);
     int n = _offset(b, i * 4 + 1) - at;
-    if (n != lower.length) return false;
+    if (n != name.length) return false;
     for (int k = 0; k < n; k++) {
       int ch = b[at + k];
+      int want = name.codeUnitAt(k);
+      if (ch == want) continue;
       if (ch >= 65 && ch <= 90) ch += 32;
-      if (ch != lower.codeUnitAt(k)) return false;
+      if (want >= 65 && want <= 90) want += 32;
+      if (ch != want) return false;
     }
     return true;
   }
@@ -265,9 +269,8 @@ class DoxHttpHeaders implements HttpHeaders {
   @override
   String? value(String name) {
     if (_raw) {
-      String lower = name.toLowerCase();
       for (int i = 0; i < _count; i++) {
-        if (_nameIs(i, lower)) return _part(i, 2);
+        if (_nameIs(i, name)) return _part(i, 2);
       }
       return null;
     }
@@ -396,6 +399,19 @@ class DoxHttpHeaders implements HttpHeaders {
     if (_locked() || !_map.containsKey(name)) return;
     _own();
     _map.remove(name);
+  }
+
+  /// For the server: the lines and type of [source] from now on, shared
+  /// until one side changes (like [DoxHttpHeaders.response]). No
+  /// content-length.
+  void shareFrom(DoxHttpHeaders source) {
+    if (_locked()) return;
+    _shared = true;
+    _m = source._share();
+    _type = source._type;
+    _typeObject = source._typeObject;
+    _contentLength = -1;
+    _chunked = false;
   }
 
   @override

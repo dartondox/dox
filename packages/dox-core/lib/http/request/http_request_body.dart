@@ -233,17 +233,50 @@ class HttpBody {
 
   /// http request data is form data
   static bool isFormData(ContentType? contentType) {
-    return contentType?.mimeType.toLowerCase().contains('form-data') == true;
+    return contentType != null && _kindOf(contentType) == _formData;
   }
 
   /// http request data is json
   static bool isJson(ContentType? contentType) {
-    return contentType?.mimeType.toLowerCase().contains('json') == true;
+    return contentType != null && _kindOf(contentType) == _jsonKind;
   }
 
   /// http request data is application/x-www-form-urlencoded
   static bool isUrlEncoded(ContentType? contentType) {
-    return contentType?.mimeType.toLowerCase() ==
-        'application/x-www-form-urlencoded';
+    return contentType != null && _kindOf(contentType) == _urlEncodedKind;
+  }
+
+  static const int _other = 0;
+  static const int _jsonKind = 1;
+  static const int _urlEncodedKind = 2;
+  static const int _formData = 3;
+
+  /// the last type seen and its kind. [contentTypeOf] gives the same
+  /// object for the same header text, so most requests hit this and
+  /// make no lower case strings.
+  static ContentType? _lastType;
+  static int _lastKind = _other;
+
+  static int _kindOf(ContentType type) {
+    if (identical(type, _lastType)) return _lastKind;
+    int kind = _has(type, 'json')
+        ? _jsonKind
+        : type.primaryType.toLowerCase() == 'application' &&
+              type.subType.toLowerCase() == 'x-www-form-urlencoded'
+        ? _urlEncodedKind
+        : _has(type, 'form-data')
+        ? _formData
+        : _other;
+    _lastType = type;
+    _lastKind = kind;
+    return kind;
+  }
+
+  /// [part] (no `/` in it) is in the mime type of [type], in any case.
+  /// The two halves, not `mimeType`: that getter makes a new string on
+  /// each call.
+  static bool _has(ContentType type, String part) {
+    return type.primaryType.toLowerCase().contains(part) ||
+        type.subType.toLowerCase().contains(part);
   }
 }
