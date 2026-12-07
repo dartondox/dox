@@ -50,7 +50,9 @@ contains() {
   esac
 }
 
-if [ -n "${tree:-}" ] && [ -n "${parent:-}" ]; then
+# gh prints the error JSON on a failure: only plain SHAs go on.
+sha_re='^[0-9a-f]{40}$'
+if [[ ${tree:-} =~ $sha_re && ${parent:-} =~ $sha_re ]]; then
   runs=$(gh api "repos/$repo/actions/workflows/$workflow/runs?status=success&per_page=100" \
     --jq ".workflow_runs[]
       | select(.conclusion == \"success\"
