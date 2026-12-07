@@ -256,6 +256,8 @@ void main() {
       'x' * 16383 + '😀' * 30000, // a pair on a part border
       '${'✓' * 16383}\ud800${'x' * 60000}', // a lone one on the border
       'x' * 100000 + '\ud83d',
+      'é${'😀' * 40000}', // a pair split by the 16384-unit border
+      'é${'x' * 16382}\ud800\ud800\udc00${'x' * 70000}', // lone, then a pair
     ];
     Completer<WebSocket> serverSide = Completer<WebSocket>();
     handler = (DoxHttpRequest req) async {

@@ -1420,8 +1420,13 @@ class Connection implements Exchange {
       length = i;
       for (int from = i; from < n;) {
         int to = from + 16384 < n ? from + 16384 : n;
-        // a surrogate pair stays in one part
-        if (to < n && text.codeUnitAt(to - 1) & 0xfc00 == 0xd800) to++;
+        // a surrogate pair stays in one part (only a real pair: a lone
+        // high surrogate before a pair must not take its high half)
+        if (to < n &&
+            text.codeUnitAt(to - 1) & 0xfc00 == 0xd800 &&
+            text.codeUnitAt(to) & 0xfc00 == 0xdc00) {
+          to++;
+        }
         _ensureOut(3 * (to - from));
         int end = utf8Into(text, from, to, _out, _outEnd);
         length += end - _outEnd;
