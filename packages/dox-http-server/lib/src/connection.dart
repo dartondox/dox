@@ -1379,20 +1379,64 @@ class Connection implements Exchange {
     _ensureOut(head + n);
     int at = _outEnd + head;
     int i = asciiInto(text, _out, at);
-    if (i < n) {
-      // not ASCII: the exact length, then all the text again from the
-      // start (a grown buffer kept only the bytes before [_outEnd])
-      int length = i + utf8Size(text, i);
-      if (unsent + length > cap) return false;
-      head = _wsHeadSize(length);
-      _ensureOut(head + length);
-      at = _outEnd + head;
-      asciiInto(text, _out, at);
-      utf8Into(text, i, _out, at + i);
-      n = length;
-    }
+    if (i < n) return _wsTextUtf8(text, i, cap);
     _wsHead(0x81, n);
     _outEnd += n;
+    server.markDirty(this);
+    return true;
+  }
+
+  /// [wsText] for text with a code unit over 127 at [i]: one pass, no
+  /// count of the bytes first.
+  bool _wsTextUtf8(String text, int i, int cap) {
+    int n = text.length;
+    int length;
+    if (n < 65536) {
+      // room for 3 bytes a unit after the ASCII part (at most ~192 KiB)
+      int bound = i + 3 * (n - i);
+      int head = _wsHeadSize(bound);
+      _ensureOut(head + bound);
+      int start = _outEnd;
+      int at = start + head;
+      // again: a buffer that grew kept only the bytes before [_outEnd]
+      asciiInto(text, _out, at);
+      length = utf8Into(text, i, n, _out, at + i) - at;
+      if (unsent + length > cap) return false;
+      int real = _wsHeadSize(length);
+      if (real != head) {
+        // fewer bytes than room for: a smaller head, the bytes move back
+        _out.setRange(start + real, start + real + length, _out, at);
+      }
+      _wsHead(0x81, length);
+      _outEnd += length;
+    } else {
+      // 65536 units or more are 65536 bytes or more: the head has 10
+      // bytes. The bytes go out in parts that grow the buffer as they
+      // come, so a big text never takes 3 times its size.
+      _ensureOut(10 + i);
+      _outEnd += 10;
+      asciiInto(text, _out, _outEnd);
+      _outEnd += i;
+      length = i;
+      for (int from = i; from < n;) {
+        int to = from + 16384 < n ? from + 16384 : n;
+        // a surrogate pair stays in one part
+        if (to < n && text.codeUnitAt(to - 1) & 0xfc00 == 0xd800) to++;
+        _ensureOut(3 * (to - from));
+        int end = utf8Into(text, from, to, _out, _outEnd);
+        length += end - _outEnd;
+        _outEnd = end;
+        from = to;
+      }
+      // a buffer that grew or moved its bytes changed the offsets: the
+      // frame starts [length] + 10 bytes before the end
+      int start = _outEnd - length - 10;
+      if (unsent - 10 > cap) {
+        _outEnd = start;
+        return false;
+      }
+      _wsHeadAt(start, 0x81, length);
+    }
     server.markDirty(this);
     return true;
   }
@@ -1402,8 +1446,12 @@ class Connection implements Exchange {
   /// The head of a frame with fin set and [n] payload bytes, at [_outEnd]
   /// (room is there: [_ensureOut] came first).
   void _wsHead(int b0, int n) {
+    _outEnd = _wsHeadAt(_outEnd, b0, n);
+  }
+
+  /// The head of a frame at [at]. Returns where it ends.
+  int _wsHeadAt(int at, int b0, int n) {
     Uint8List o = _out;
-    int at = _outEnd;
     o[at++] = b0;
     if (n < 126) {
       o[at++] = n;
@@ -1417,7 +1465,7 @@ class Connection implements Exchange {
         o[at++] = (n >> shift) & 0xff;
       }
     }
-    _outEnd = at;
+    return at;
   }
 
   // ---- a file answer ----

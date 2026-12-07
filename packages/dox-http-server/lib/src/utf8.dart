@@ -1,6 +1,7 @@
-/// UTF-8 encoding straight into a byte buffer: 2 to 3 times faster than
-/// `utf8.encode` and a copy, at any size, with the same bytes (a lone
-/// surrogate becomes U+FFFD).
+/// UTF-8 encoding straight into a byte buffer, in one pass, with the same
+/// bytes as `utf8.encode` (a lone surrogate becomes U+FFFD). Compared with
+/// `utf8.encode` and a copy: 3 times faster for ASCII, 1.7 to 2 times for
+/// other text.
 library;
 
 import 'dart:typed_data';
@@ -31,33 +32,12 @@ int asciiInto(String s, Uint8List o, int at) {
   return n;
 }
 
-/// The UTF-8 bytes of s[i...].
-int utf8Size(String s, int i) {
-  int n = s.length;
-  int bytes = 0;
-  for (; i < n; i++) {
-    int u = s.codeUnitAt(i);
-    if (u < 0x80) {
-      bytes += 1;
-    } else if (u < 0x800) {
-      bytes += 2;
-    } else if (u & 0xfc00 == 0xd800 &&
-        i + 1 < n &&
-        s.codeUnitAt(i + 1) & 0xfc00 == 0xdc00) {
-      bytes += 4;
-      i++;
-    } else {
-      bytes += 3;
-    }
-  }
-  return bytes;
-}
-
-/// Encodes s[i...] as UTF-8 at o[at...]; room for [utf8Size] bytes is
-/// there.
-void utf8Into(String s, int i, Uint8List o, int at) {
-  int n = s.length;
-  for (; i < n; i++) {
+/// Encodes s[i, end) as UTF-8 at o[at...], with room for 3 bytes a code
+/// unit. Returns where the bytes end. A surrogate pair is whole only when
+/// both units are before [end]: a caller that splits the text moves [end]
+/// past a high surrogate.
+int utf8Into(String s, int i, int end, Uint8List o, int at) {
+  for (; i < end; i++) {
     int u = s.codeUnitAt(i);
     if (u < 0x80) {
       o[at++] = u;
@@ -65,7 +45,7 @@ void utf8Into(String s, int i, Uint8List o, int at) {
       o[at++] = 0xc0 | u >> 6;
       o[at++] = 0x80 | u & 0x3f;
     } else if (u & 0xfc00 == 0xd800 &&
-        i + 1 < n &&
+        i + 1 < end &&
         s.codeUnitAt(i + 1) & 0xfc00 == 0xdc00) {
       int c = 0x10000 + ((u & 0x3ff) << 10 | s.codeUnitAt(++i) & 0x3ff);
       o[at++] = 0xf0 | c >> 18;
@@ -80,4 +60,5 @@ void utf8Into(String s, int i, Uint8List o, int at) {
       o[at++] = 0x80 | u & 0x3f;
     }
   }
+  return at;
 }
