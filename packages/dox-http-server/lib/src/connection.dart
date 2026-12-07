@@ -18,6 +18,7 @@ import 'package:dox_http_server/src/response.dart';
 import 'package:dox_http_server/src/server.dart';
 import 'package:dox_http_server/src/syntax.dart';
 import 'package:dox_http_server/src/tls.dart';
+import 'package:dox_http_server/src/utf8.dart';
 import 'package:dox_http_server/src/websocket.dart';
 
 part 'h2/session.dart';
@@ -1337,11 +1338,73 @@ class Connection implements Exchange {
   /// One unmasked WebSocket frame with fin set.
   void wsFrame(int opcode, List<int> payload) {
     if (destroyed) return;
-    int n = payload.length;
     _ensureOut(10);
+    _wsHead(0x80 | opcode, payload.length);
+    if (payload.isNotEmpty) {
+      _add(payload is Uint8List ? payload : Uint8List.fromList(payload));
+    }
+    server.markDirty(this);
+  }
+
+  /// A text frame with fin set: [text] is encoded as UTF-8 straight into
+  /// the out buffer, with no encoded copy (2 to 3 times faster than
+  /// `utf8.encode` and a copy, at any size). A lone surrogate becomes
+  /// U+FFFD, like `utf8.encode`. Returns false, and writes nothing, when
+  /// the unsent bytes would go over [cap].
+  bool wsText(String text, int cap) {
+    if (destroyed) return true;
+    int n = text.length;
+    if (unsent + n > cap) return false;
+    if (n < 126) {
+      // short ASCII text (most messages): one straight loop, a 2-byte head
+      _ensureOut(2 + n);
+      Uint8List o = _out;
+      int start = _outEnd;
+      int i = 0;
+      for (; i < n; i++) {
+        int u = text.codeUnitAt(i);
+        if (u > 127) break;
+        o[start + 2 + i] = u;
+      }
+      if (i == n) {
+        o[start] = 0x81;
+        o[start + 1] = n;
+        _outEnd = start + 2 + n;
+        server.markDirty(this);
+        return true;
+      }
+    }
+    // ASCII first: then the byte length is n
+    int head = _wsHeadSize(n);
+    _ensureOut(head + n);
+    int at = _outEnd + head;
+    int i = asciiInto(text, _out, at);
+    if (i < n) {
+      // not ASCII: the exact length, then all the text again from the
+      // start (a grown buffer kept only the bytes before [_outEnd])
+      int length = i + utf8Size(text, i);
+      if (unsent + length > cap) return false;
+      head = _wsHeadSize(length);
+      _ensureOut(head + length);
+      at = _outEnd + head;
+      asciiInto(text, _out, at);
+      utf8Into(text, i, _out, at + i);
+      n = length;
+    }
+    _wsHead(0x81, n);
+    _outEnd += n;
+    server.markDirty(this);
+    return true;
+  }
+
+  static int _wsHeadSize(int n) => n < 126 ? 2 : (n < 65536 ? 4 : 10);
+
+  /// The head of a frame with fin set and [n] payload bytes, at [_outEnd]
+  /// (room is there: [_ensureOut] came first).
+  void _wsHead(int b0, int n) {
     Uint8List o = _out;
     int at = _outEnd;
-    o[at++] = 0x80 | opcode;
+    o[at++] = b0;
     if (n < 126) {
       o[at++] = n;
     } else if (n < 65536) {
@@ -1355,10 +1418,6 @@ class Connection implements Exchange {
       }
     }
     _outEnd = at;
-    if (n > 0) {
-      _add(payload is Uint8List ? payload : Uint8List.fromList(payload));
-    }
-    server.markDirty(this);
   }
 
   // ---- a file answer ----

@@ -209,4 +209,191 @@ void main() {
     s.destroy();
     await read.catchError((Object _) {});
   });
+
+  test('every payload length comes back the same (text and binary)', () async {
+    WebSocket ws = await WebSocket.connect(url);
+    StreamIterator<dynamic> next = StreamIterator<dynamic>(ws);
+    // 0 to 300 bytes: the 8-byte unmask path at each alignment and tail
+    for (int n = 0; n <= 300; n++) {
+      String text = String.fromCharCodes(
+        List<int>.generate(n, (int i) => 32 + (i * 7 + n) % 95),
+      );
+      ws.add(text);
+      Uint8List bytes = Uint8List.fromList(
+        List<int>.generate(n, (int i) => (i * 31 + n) & 0xff),
+      );
+      ws.add(bytes);
+      expect(await next.moveNext(), isTrue);
+      expect(next.current, text, reason: 'text of $n bytes');
+      expect(await next.moveNext(), isTrue);
+      expect(next.current, bytes, reason: 'binary of $n bytes');
+    }
+    ws.add('héllo ✓ 😀');
+    expect(await next.moveNext(), isTrue);
+    expect(next.current, 'héllo ✓ 😀');
+    await ws.close();
+  });
+
+  test('text from the server is the same bytes as utf8.encode', () async {
+    List<String> texts = <String>[
+      '',
+      'a',
+      'é',
+      '✓',
+      '😀',
+      'abcdefghijklmnopqrstuvwxyz😀', // ASCII run of 4s, then an emoji
+      'สวัสดี' * 21, // 126 chars, 378 bytes: a bigger head than its length
+      'x' * 125,
+      'x' * 124 + 'é', // 126 bytes: the head grows past the guess
+      'é' * 32767 + 'x', // 65535 bytes
+      'é' * 32768, // 65536 bytes: the 10-byte head
+      'abc\ud800def', // a lone high surrogate
+      'abc\udc00', // a lone low surrogate
+      '\ud83d', // a high surrogate at the end
+      'x' * 200000 + '✓',
+    ];
+    Completer<WebSocket> serverSide = Completer<WebSocket>();
+    handler = (DoxHttpRequest req) async {
+      serverSide.complete(await DoxWebSocket.upgrade(req));
+    };
+    // a raw client: it sees the bytes of each frame
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    s.add(
+      latin1.encode(
+        'GET /ws HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\n'
+        'connection: Upgrade\r\nsec-websocket-version: 13\r\n'
+        'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+      ),
+    );
+    BytesBuilder got = BytesBuilder();
+    Future<void> read = s.listen(got.add).asFuture<void>();
+    WebSocket ws = await serverSide.future;
+    texts.forEach(ws.add);
+    await ws.close();
+    await read.timeout(const Duration(seconds: 10));
+    s.destroy();
+    Uint8List bytes = got.takeBytes();
+    int at = latin1.decode(bytes).indexOf('\r\n\r\n') + 4;
+    for (String text in texts) {
+      List<int> want = utf8.encode(text);
+      expect(bytes[at], 0x81, reason: 'text frame for ${text.length} chars');
+      int len = bytes[at + 1];
+      at += 2;
+      if (len == 126) {
+        len = bytes[at] << 8 | bytes[at + 1];
+        at += 2;
+      } else if (len == 127) {
+        len = 0;
+        for (int i = 0; i < 8; i++) {
+          len = len << 8 | bytes[at + i];
+        }
+        at += 8;
+      }
+      expect(len, want.length, reason: 'length for ${text.length} chars');
+      expect(
+        bytes.sublist(at, at + len),
+        want,
+        reason: 'bytes for ${text.length} chars',
+      );
+      at += len;
+    }
+  });
+
+  test('text over the backlog limit drops the client (1008)', () async {
+    Completer<WebSocket> serverSide = Completer<WebSocket>();
+    handler = (DoxHttpRequest req) async {
+      serverSide.complete(
+        await DoxWebSocket.upgrade(req, maxMessageSize: 1000),
+      );
+    };
+    // a client that never reads
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    s.add(
+      latin1.encode(
+        'GET /ws HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\n'
+        'connection: Upgrade\r\nsec-websocket-version: 13\r\n'
+        'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+      ),
+    );
+    WebSocket ws = await serverSide.future;
+    // 4 MiB of 3-byte chars in one turn: over 1 MiB unsent
+    for (int i = 0; i < 64; i++) {
+      ws.add('✓' * 21846);
+    }
+    await ws.done.timeout(const Duration(seconds: 10));
+    expect(ws.closeCode, WebSocketStatus.policyViolation);
+    s.destroy();
+  });
+
+  test('a binary message is not changed by the next reads', () async {
+    Completer<List<Uint8List>> kept = Completer<List<Uint8List>>();
+    handler = (DoxHttpRequest req) async {
+      WebSocket s = await DoxWebSocket.upgrade(req);
+      List<Uint8List> got = <Uint8List>[];
+      s.listen((dynamic m) {
+        got.add(m as Uint8List);
+        if (got.length == 50) kept.complete(got);
+      });
+    };
+    WebSocket ws = await WebSocket.connect(url);
+    for (int i = 0; i < 50; i++) {
+      ws.add(Uint8List(40)..fillRange(0, 40, i));
+      if (i % 10 == 0) await Future<void>.delayed(Duration.zero);
+    }
+    List<Uint8List> got = await kept.future;
+    for (int i = 0; i < 50; i++) {
+      expect(got[i], everyElement(i), reason: 'message $i');
+    }
+    await ws.close();
+  });
+
+  test('pause keeps the order; done comes after the last message', () async {
+    Completer<List<Object>> events = Completer<List<Object>>();
+    handler = (DoxHttpRequest req) async {
+      WebSocket s = await DoxWebSocket.upgrade(req);
+      List<Object> got = <Object>[];
+      late StreamSubscription<dynamic> sub;
+      sub = s.listen((dynamic m) {
+        got.add(m as Object);
+        if (m == '2') {
+          // a paused listener gets nothing until it resumes
+          sub.pause(Future<void>.delayed(const Duration(milliseconds: 50)));
+        }
+      }, onDone: () => events.complete(got..add('done')));
+    };
+    WebSocket ws = await WebSocket.connect(url);
+    for (int i = 0; i < 6; i++) {
+      ws.add('$i');
+    }
+    await ws.close();
+    expect(await events.future, <Object>['0', '1', '2', '3', '4', '5', 'done']);
+  });
+
+  test('a late listener gets the messages, then done', () async {
+    Completer<WebSocket> serverSide = Completer<WebSocket>();
+    handler = (DoxHttpRequest req) async {
+      serverSide.complete(await DoxWebSocket.upgrade(req));
+    };
+    WebSocket ws = await WebSocket.connect(url);
+    ws.add('a');
+    ws.add('b');
+    await ws.close();
+    WebSocket s = await serverSide.future;
+    await s.done;
+    // listened after the socket closed
+    expect(await s.toList(), <Object>['a', 'b']);
+    expect(() => s.listen(null), throwsStateError);
+  });
+
+  test('asFuture completes when the client closes', () async {
+    Completer<Future<int>> future = Completer<Future<int>>();
+    handler = (DoxHttpRequest req) async {
+      WebSocket s = await DoxWebSocket.upgrade(req);
+      future.complete(s.listen(null).asFuture<int>(7));
+    };
+    WebSocket ws = await WebSocket.connect(url);
+    ws.add('x');
+    await ws.close();
+    expect(await (await future.future), 7);
+  });
 }
