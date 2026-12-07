@@ -65,7 +65,7 @@ void main() {
       });
       String text = await raw(
         server.port,
-        'HEAD / HTTP/1.1\r\nConnection: close\r\n\r\n',
+        'HEAD / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       );
       expect(text, isNot(contains('content-length')));
     },
@@ -85,7 +85,7 @@ void main() {
       });
       String text = await raw(
         server.port,
-        'HEAD / HTTP/1.1\r\nConnection: close\r\n\r\n',
+        'HEAD / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       );
       expect(statusOf(text), 204);
       expect(text.toLowerCase(), isNot(contains('content-length')));
@@ -105,7 +105,7 @@ void main() {
     for (String path in <String>['/', '/json']) {
       String text = await raw(
         server.port,
-        'GET $path HTTP/1.1\r\nConnection: close\r\n\r\n',
+        'GET $path HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       );
       expect(
         RegExp(

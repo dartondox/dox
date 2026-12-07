@@ -129,7 +129,9 @@ void main() {
             );
           });
           Socket socket = await Socket.connect('127.0.0.1', server.port);
-          socket.write('GET / HTTP/1.1\r\nContent-Length: 100\r\n\r\n');
+          socket.write(
+            'GET / HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n',
+          );
           socket.write('some body');
           await socket.close();
           socket.listen(null);

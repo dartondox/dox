@@ -52,7 +52,7 @@ void main() {
       });
       String s = await raw(
         server.port,
-        'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+        'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       );
       expect(s, endsWith('false'));
     },
@@ -70,7 +70,7 @@ void main() {
       });
       String s = await raw(
         server.port,
-        'GET / HTTP/1.1\r\nAccept: a, b\r\nConnection: close\r\n\r\n',
+        'GET / HTTP/1.1\r\nHost: a\r\nAccept: a, b\r\nConnection: close\r\n\r\n',
       );
       expect(s, endsWith('2'));
     },

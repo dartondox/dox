@@ -63,9 +63,12 @@ Future<void> _echo(HttpRequest req) async {
 Future<String> raw(
   Object data, {
   Duration wait = const Duration(seconds: 5),
+  List<List<int>>? parts,
 }) async {
   Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
-  s.add(data is String ? latin1.encode(data) : data as List<int>);
+  if (parts == null) {
+    s.add(data is String ? latin1.encode(data) : data as List<int>);
+  }
   BytesBuilder out = BytesBuilder();
   Completer<void> done = Completer<void>();
   rawError = null;
@@ -78,6 +81,13 @@ Future<String> raw(
       if (!done.isCompleted) done.complete();
     },
   );
+  // parts: each in its own read on the server
+  for (List<int> part in parts ?? const <List<int>>[]) {
+    if (done.isCompleted) break;
+    s.add(part);
+    await s.flush();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
   await done.future.timeout(wait);
   s.destroy();
   return latin1.decode(out.takeBytes());
@@ -134,44 +144,51 @@ void main() {
     const String h = 'Host: a\r\nConnection: close\r\n';
     Map<String, String> bad = <String, String>{
       'two Content-Length values':
-          'POST / HTTP/1.1\r\n${h}Content-Length: 3\r\nContent-Length: 4'
+          'POST / HTTP/1.1\r\nHost: a\r\n${h}Content-Length: 3\r\nContent-Length: 4'
           '\r\n\r\nabcd',
       'a Content-Length list':
-          'POST / HTTP/1.1\r\n${h}Content-Length: 3, 3\r\n\r\nabc',
+          'POST / HTTP/1.1\r\nHost: a\r\n${h}Content-Length: 3, 3\r\n\r\nabc',
       'Content-Length +3':
-          'POST / HTTP/1.1\r\n${h}Content-Length: +3\r\n\r\nabc',
-      'Content-Length -1': 'POST / HTTP/1.1\r\n${h}Content-Length: -1\r\n\r\n',
+          'POST / HTTP/1.1\r\nHost: a\r\n${h}Content-Length: +3\r\n\r\nabc',
+      'Content-Length -1':
+          'POST / HTTP/1.1\r\nHost: a\r\n${h}Content-Length: -1\r\n\r\n',
       'Content-Length 0x3':
-          'POST / HTTP/1.1\r\n${h}Content-Length: 0x3\r\n\r\nabc',
+          'POST / HTTP/1.1\r\nHost: a\r\n${h}Content-Length: 0x3\r\n\r\nabc',
       'an empty Content-Length':
-          'POST / HTTP/1.1\r\n${h}Content-Length:\r\n\r\n',
+          'POST / HTTP/1.1\r\nHost: a\r\n${h}Content-Length:\r\n\r\n',
       'a Content-Length of 20 digits':
-          'POST / HTTP/1.1\r\n${h}Content-Length: 99999999999999999999\r\n\r\n',
+          'POST / HTTP/1.1\r\nHost: a\r\n${h}Content-Length: 99999999999999999999\r\n\r\n',
       'Transfer-Encoding and Content-Length':
-          'POST / HTTP/1.1\r\n${h}Transfer-Encoding: chunked\r\n'
+          'POST / HTTP/1.1\r\nHost: a\r\n${h}Transfer-Encoding: chunked\r\n'
           'Content-Length: 3\r\n\r\n0\r\n\r\n',
       'Content-Length and Transfer-Encoding':
-          'POST / HTTP/1.1\r\n${h}Content-Length: 3\r\n'
+          'POST / HTTP/1.1\r\nHost: a\r\n${h}Content-Length: 3\r\n'
           'Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n',
       'two Transfer-Encoding lines':
-          'POST / HTTP/1.1\r\n${h}Transfer-Encoding: chunked\r\n'
+          'POST / HTTP/1.1\r\nHost: a\r\n${h}Transfer-Encoding: chunked\r\n'
           'Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n',
       'Transfer-Encoding in HTTP/1.0':
           'POST / HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n',
-      'a space before the colon': 'GET / HTTP/1.1\r\n${h}Foo : bar\r\n\r\n',
+      'a space before the colon':
+          'GET / HTTP/1.1\r\nHost: a\r\n${h}Foo : bar\r\n\r\n',
       'Transfer-Encoding with a space before the colon':
-          'POST / HTTP/1.1\r\n${h}Transfer-Encoding : chunked\r\n'
+          'POST / HTTP/1.1\r\nHost: a\r\n${h}Transfer-Encoding : chunked\r\n'
           'Content-Length: 3\r\n\r\nabc',
-      'a folded line (obs-fold)': 'GET / HTTP/1.1\r\n${h}Foo: a\r\n b\r\n\r\n',
-      'a folded first line': 'GET / HTTP/1.1\r\n Foo: a\r\n$h\r\n',
-      'a lone CR in a value': 'GET / HTTP/1.1\r\n${h}Foo: a\rb\r\n\r\n',
+      'a folded line (obs-fold)':
+          'GET / HTTP/1.1\r\nHost: a\r\n${h}Foo: a\r\n b\r\n\r\n',
+      'a folded first line': 'GET / HTTP/1.1\r\nHost: a\r\n Foo: a\r\n$h\r\n',
+      'a lone CR in a value':
+          'GET / HTTP/1.1\r\nHost: a\r\n${h}Foo: a\rb\r\n\r\n',
       'a lone CR as a line end': 'GET / HTTP/1.1\r$h\r\n',
-      'NUL in a value': 'GET / HTTP/1.1\r\n${h}Foo: a\u0000b\r\n\r\n',
-      'DEL in a value': 'GET / HTTP/1.1\r\n${h}Foo: a\u007fb\r\n\r\n',
-      'an empty name': 'GET / HTTP/1.1\r\n$h: x\r\n\r\n',
-      'a line with no colon': 'GET / HTTP/1.1\r\n${h}Foo\r\n\r\n',
+      'NUL in a value':
+          'GET / HTTP/1.1\r\nHost: a\r\n${h}Foo: a\u0000b\r\n\r\n',
+      'DEL in a value':
+          'GET / HTTP/1.1\r\nHost: a\r\n${h}Foo: a\u007fb\r\n\r\n',
+      'an empty name': 'GET / HTTP/1.1\r\nHost: a\r\n$h: x\r\n\r\n',
+      'a line with no colon': 'GET / HTTP/1.1\r\nHost: a\r\n${h}Foo\r\n\r\n',
       'two Host lines': 'GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n',
-      'a control byte in the target': 'GET /a\u0001b HTTP/1.1\r\n$h\r\n',
+      'a control byte in the target':
+          'GET /a\u0001b HTTP/1.1\r\nHost: a\r\n$h\r\n',
       'HTTP/0.9': 'GET /\r\n\r\n',
     };
     for (MapEntry<String, String> c in bad.entries) {
@@ -201,14 +218,43 @@ void main() {
       },
     );
 
-    test('an unknown transfer coding gets 501', () async {
-      for (String te in <String>['gzip', 'gzip, chunked', 'chunked, chunked']) {
+    // only `chunked` is read (RFC 9112 6.1): any other value is a 400, so
+    // a proxy in front can not frame the body in another way
+    for (String te in <String>[
+      'gzip, chunked', // a coding the server does not decode
+      'gzip', // chunked is not last: no length
+      'chunked, gzip',
+      'chunked, chunked',
+      '', // empty value
+      ', chunked', // an empty element, leading
+      'chunked,', // trailing
+      'chunked, , chunked',
+    ]) {
+      test('400: Transfer-Encoding "$te"', () async {
         String out = await raw(
           'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: $te\r\n\r\n'
           '0\r\n\r\n',
         );
-        expect(status(out), '501', reason: te);
-      }
+        expect(status(out), '400', reason: out);
+        expect(seen, 0);
+      });
+    }
+
+    test('a Transfer-Encoding folded on a next line gets 400', () async {
+      String out = await raw(
+        'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding:\r\n chunked\r\n'
+        '\r\n0\r\n\r\n',
+      );
+      expect(status(out), '400');
+      expect(seen, 0);
+    });
+
+    test('a coding list with a Content-Length gets 400', () async {
+      String out = await raw(
+        'POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked, chunked'
+        '\r\nContent-Length: 5\r\n\r\n0\r\n\r\n',
+      );
+      expect(status(out), '400');
       expect(seen, 0);
     });
 
@@ -270,19 +316,141 @@ void main() {
       expect(out, endsWith('POST / abc'));
     });
 
-    test('no Host on HTTP/1.1 (like dart:io and native)', () async {
+    test('no Host: 400 on HTTP/1.1 (RFC 9112 3.2), fine on HTTP/1.0', () async {
       handler = (HttpRequest req) async {
         req.response.write('${req.requestedUri}');
         await req.response.close();
       };
-      // RFC 9112 3.2 asks for 400. It stays accepted on purpose, like
-      // dart:io and dox_http_native: old clients and health checks send
-      // HTTP/1.1 with no Host, and an app that moves from either server
-      // must not start to fail them. A bad or second Host is still 400.
-      String out = await raw('GET /p HTTP/1.1\r\nConnection: close\r\n\r\n');
+      expect(
+        status(await raw('GET /p HTTP/1.1\r\nConnection: close\r\n\r\n')),
+        '400',
+      );
+      expect(seen, 0);
+      String out = await raw('GET /p HTTP/1.0\r\n\r\n');
       expect(status(out), '200');
       // the server address and port, like dart:io
       expect(out, endsWith('http://127.0.0.1:${server.port}/p'));
+    });
+  });
+
+  group('compliance (Http11Probe, h2spec)', () {
+    test('an HTTP/1.0 client gets no 100 Continue (RFC 9110 15.2)', () async {
+      handler = (HttpRequest req) async {
+        await req.drain<void>();
+        req.response.write('ok');
+        await req.response.close();
+      };
+      String out = await raw(
+        'POST / HTTP/1.0\r\nHost: a\r\nExpect: 100-continue\r\n'
+        'Content-Length: 2\r\n\r\nab',
+      );
+      expect(out, isNot(contains('100 Continue')));
+      expect(status(out), '200');
+      expect(out, endsWith('ok'));
+    });
+
+    test('a method longer than the head limit gets 400, not 431', () async {
+      String out = await raw(
+        '${'A' * (20 * 1024)} / HTTP/1.1\r\nHost: a\r\n\r\n',
+      );
+      expect(status(out), '400');
+      expect(seen, 0);
+    });
+
+    test('a target longer than the head limit gets 414', () async {
+      String out = await raw(
+        'GET /${'a' * (20 * 1024)} HTTP/1.1\r\nHost: a\r\n\r\n',
+      );
+      expect(status(out), '414');
+    });
+
+    test('header fields past the head limit get 431', () async {
+      String out = await raw(
+        'GET / HTTP/1.1\r\nHost: a\r\nX-A: ${'a' * (20 * 1024)}\r\n\r\n',
+      );
+      expect(status(out), '431');
+    });
+
+    test('a broken HTTP/2 preface on an HTTP/2 port: closed, no HTTP/1.1 '
+        'answer (RFC 9113 3.4)', () async {
+      server.http2 = true;
+      String out = await raw('INVALID CONNECTION PREFACE\r\n\r\n');
+      expect(out, isEmpty);
+      expect(seen, 0);
+    });
+
+    for (String line in <String>[
+      'GARBAGE', // no space
+      'PRI * HTTP/2.0\r\n\r\nXX', // the first line right, the rest not
+    ]) {
+      test('"$line" on an HTTP/2 port: closed, no answer', () async {
+        server.http2 = true;
+        String out = await raw('$line\r\n\r\n');
+        expect(out, isEmpty);
+        expect(seen, 0);
+      });
+    }
+
+    test('a version with no target is a bad HTTP/1 request: 400 on an '
+        'HTTP/2 port too', () async {
+      server.http2 = true;
+      expect(status(await raw('GET HTTP/1.1\r\nHost: a\r\n\r\n')), '400');
+    });
+
+    test('a preface that goes wrong inside its first line: closed on an '
+        'HTTP/2 port, no 505', () async {
+      server.http2 = true;
+      expect(await raw('PRI * HTTP/2.0\n\r\nSM\r\n\r\n'), isEmpty);
+    });
+
+    // the method is checked before the size: the same answer in one
+    // write and in parts
+    for (bool split in <bool>[false, true]) {
+      test('a bad method byte in a big head gets 400 '
+          '(${split ? 'in parts' : 'one write'})', () async {
+        Uint8List head = latin1.encode(
+          'G\x01T /${'a' * (17 * 1024)} HTTP/1.1\r\nHost: a\r\n\r\n',
+        );
+        String out = await raw(
+          head,
+          parts: split
+              ? <List<int>>[head.sublist(0, 2), head.sublist(2)]
+              : null,
+        );
+        expect(status(out), '400');
+        expect(seen, 0);
+      });
+    }
+
+    test('a header on two lines: value() gives the first, no throw; '
+        'gzip still works', () async {
+      server.autoCompress = true;
+      handler = (HttpRequest req) async {
+        req.response.write(
+          '${req.headers.value('x-a')}|${req.headers['x-a']}|${'z' * 400}',
+        );
+        await req.response.close();
+      };
+      String out = await raw(
+        'GET / HTTP/1.1\r\nHost: a\r\nX-A: 1\r\nX-A: 2\r\n'
+        'Accept-Encoding: gzip\r\nAccept-Encoding: br\r\n'
+        'Connection: close\r\n\r\n',
+      );
+      expect(status(out), '200', reason: out);
+      expect(out.toLowerCase(), contains('content-encoding: gzip'));
+    });
+
+    test('the same line on an HTTP/1.1 only port gets 400', () async {
+      String out = await raw('INVALID CONNECTION PREFACE\r\n\r\n');
+      expect(status(out), '400');
+    });
+
+    test('an HTTP/1.1 request line on an HTTP/2 port still works', () async {
+      server.http2 = true;
+      String out = await raw(
+        'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+      );
+      expect(status(out), '200');
     });
   });
 
@@ -307,7 +475,7 @@ void main() {
       'a lone LF after the data': '3\r\nabc\n0\r\n\r\n',
       'more data than the size': '3\r\nabcX\r\n0\r\n\r\n',
       'a lone LF ends a trailer':
-          '3\r\nabc\r\n0\r\nX: a\n\r\nGET /evil HTTP/1.1\r\n\r\n',
+          '3\r\nabc\r\n0\r\nX: a\n\r\nGET /evil HTTP/1.1\r\nHost: a\r\n\r\n',
       'a lone CR in a trailer': '3\r\nabc\r\n0\r\nX: a\rb\r\n\r\n',
       'a lone LF ends the last chunk': '3\r\nabc\r\n0\n\r\n',
       'a long extension, whole': '3;${'a' * 2000}\r\nabc\r\n0\r\n\r\n',
@@ -315,6 +483,12 @@ void main() {
       'a trailer with no colon': '3\r\nabc\r\n0\r\nGARBAGE\r\n\r\n',
       'a folded trailer': '3\r\nabc\r\n0\r\nX: a\r\n y: b\r\n\r\n',
       'a trailer name that is no token': '3\r\nabc\r\n0\r\nX Y: b\r\n\r\n',
+      // RFC 9112 7.1.1: `;` needs a name, a name is a token
+      'a bare semicolon': '3;\r\nabc\r\n0\r\n\r\n',
+      'an extension name that is no token': '3;a@b\r\nabc\r\n0\r\n\r\n',
+      'a space inside an extension name': '3;a b\r\nabc\r\n0\r\n\r\n',
+      'an empty extension value': '3;a=\r\nabc\r\n0\r\n\r\n',
+      'a quoted value that does not end': '3;a="b\r\nabc\r\n0\r\n\r\n',
     };
     for (MapEntry<String, String> c in bad.entries) {
       test('400: ${c.key}', () async {
@@ -331,6 +505,16 @@ void main() {
       );
       expect(out, endsWith('POST / abcde'));
     });
+
+    test(
+      'several extensions, quoted escapes and whitespace are fine',
+      () async {
+        String out = await raw(
+          chunked('3 ; a = b ;c;d="e\\"f"\r\nabc\r\n2;x\r\nde\r\n0\r\n\r\n'),
+        );
+        expect(out, endsWith('POST / abcde'));
+      },
+    );
 
     test('a chunk size over maxBodySize gets 413 before its bytes', () async {
       String out = await raw(chunked('${(2 << 20).toRadixString(16)}\r\nab'));
@@ -481,8 +665,9 @@ void main() {
         expect(out, isNot(contains('THREW')), reason: why);
         if (status(out) == '200') ok++;
       }
-      // many are valid: the check is not a 400 for all
-      expect(ok, greaterThan(50));
+      // many are valid: the check is not a 400 for all. A target with é
+      // and a request with no Host are 400s, so fewer pass than before
+      expect(ok, greaterThan(20));
     });
 
     Map<String, String> badHost = <String, String>{
@@ -528,16 +713,12 @@ void main() {
       }
     });
 
-    test('an empty Host is allowed (RFC 9112 3.2): no authority', () async {
-      handler = (HttpRequest req) async {
-        req.response.write('${req.requestedUri}');
-        await req.response.close();
-      };
+    test('an empty Host gets 400 (RFC 9112 3.2)', () async {
       String out = await raw(
         'GET /p HTTP/1.1\r\nHost: \r\nConnection: close\r\n\r\n',
       );
-      expect(status(out), '200');
-      expect(out, endsWith('\r\n\r\nhttp:///p'));
+      expect(status(out), '400');
+      expect(seen, 0);
     });
 
     test('requestedUri has the scheme of the connection, not of the '

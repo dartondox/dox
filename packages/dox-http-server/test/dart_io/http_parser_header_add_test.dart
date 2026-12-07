@@ -23,7 +23,7 @@ void main() {
         request.response.close();
       });
       String text = await raw(server.port, <int>[
-        ...'GET / HTTP/1.1\r\nUser-Agent: Bob'.codeUnits,
+        ...'GET / HTTP/1.1\r\nHost: a\r\nUser-Agent: Bob'.codeUnits,
         0xE2, 0x80, 0x99, // U+2019 in UTF-8
         ...'s browser\r\nConnection: close\r\n\r\n'.codeUnits,
       ]);

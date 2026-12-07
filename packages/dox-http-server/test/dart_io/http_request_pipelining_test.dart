@@ -36,9 +36,9 @@ void main() {
       onDone: closed.complete,
     );
     for (int i = 0; i < requestCount; i++) {
-      s.write('GET /$i HTTP/1.1\r\nX-Header-1: 111\r\n\r\n');
+      s.write('GET /$i HTTP/1.1\r\nHost: a\r\nX-Header-1: 111\r\n\r\n');
     }
-    s.write('GET /done HTTP/1.1\r\nConnection: close\r\n\r\n');
+    s.write('GET /done HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n');
     await s.close();
     await done.future.timeout(const Duration(seconds: 10));
     await closed.future.timeout(const Duration(seconds: 10));

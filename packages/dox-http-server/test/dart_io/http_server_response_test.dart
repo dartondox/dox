@@ -312,7 +312,7 @@ void main() {
     });
     String text = await raw(
       server.port,
-      'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
     );
     expect((await got.future).length, 3);
     expect(text, endsWith('\u0001\u0002'));
@@ -335,7 +335,7 @@ void main() {
       });
       String text = await raw(
         server.port,
-        'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+        'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       );
       expect(statusOf(text), 500);
       expect(text.toLowerCase(), contains('content-length: 0'));

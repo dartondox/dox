@@ -21,7 +21,7 @@ void main() {
     Socket socket = await Socket.connect('127.0.0.1', server.port);
     Completer<void> done = Completer<void>();
     socket.listen(null, onDone: done.complete);
-    socket.write('GET / HTTP/1.1\r\nContent-Length: 0\r\n\r\n');
+    socket.write('GET / HTTP/1.1\r\nHost: a\r\nContent-Length: 0\r\n\r\n');
     await done.future.timeout(const Duration(seconds: 5));
     await socket.close();
   });
