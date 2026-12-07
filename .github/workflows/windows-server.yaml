@@ -47,7 +47,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ci/tested-tree.sh windows-server.yaml | tee -a "$GITHUB_OUTPUT"
 
+  # Not "test": that is the required check of the test workflow.
   test:
+    name: windows
     needs: check
     if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.tested != 'true' }}
     runs-on: windows-latest

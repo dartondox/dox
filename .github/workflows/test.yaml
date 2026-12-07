@@ -322,12 +322,12 @@ jobs:
   # and fails when any job above fails or is cancelled. Skipped jobs pass.
   # The `examples` matrix counts as one job here: its result is `failure`
   # or `cancelled` when any entry is, and `skipped` when none is picked.
-  # The skipped PR run of a branch of this repo names it "test (push run)":
-  # a skipped job counts as passed, so it must not be a second "test" next
-  # to the push run.
+  # In the PR run of a branch of this repo every job above skips, so this
+  # job is named "test (push run)": it must not be a second, green "test"
+  # next to the push run. It runs, so its name is not shown raw.
   test:
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'test (push run)' || 'test' }}
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
+    if: always()
     needs: [changes, lint, unit, examples, template, autobahn]
     runs-on: ubuntu-latest
     steps:
