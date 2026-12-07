@@ -11151,7 +11151,7 @@ Run the setup command in your app:
 dox add grpc
 ```
 
-It adds the packages, a sample `protos/greeter.proto` file, `lib/routes/grpc.dart` and `APP_HTTP2=true` in `.env`. To add the packages yourself, run `dart pub add dox_grpc protobuf grpc`.
+It adds the `dox_grpc` package, a sample `protos/greeter.proto` file, `lib/routes/grpc.dart` and `APP_HTTP2=true` in `.env`. It also adds `protos/**` to the sources of `build.yaml`. To add the package yourself, run `dart pub add dox_grpc`.
 
 gRPC works only over [HTTP/2](http2.md). A new app turns it on from the `APP_HTTP2` key:
 
@@ -11199,23 +11199,44 @@ message HelloReply {
 }
 ```
 
+### Well-known types
+
+The well-known types come with `dox_grpc`: empty, timestamp, duration, wrappers, field_mask, struct and any. Import them with no extra files:
+
+```proto title="protos/greeter.proto"
+import "google/protobuf/timestamp.proto";
+
+message HelloReply {
+  string message = 1;
+  google.protobuf.Timestamp sent_at = 2;
+}
+```
+
 ## Generate the Dart code
 
-Install `protoc` and its Dart plugin one time. `~/.pub-cache/bin` must be on your `PATH`:
+The builder of `dox_grpc` reads the `.proto` files in `protos`. The setup command added `protos/**` to the sources of `build.yaml`. If you added the package yourself, add the line:
 
-```bash
-brew install protobuf
-dart pub global activate protoc_plugin
+```yaml title="build.yaml"
+targets:
+  $default:
+    sources:
+      - lib/**
+      - bin/**
+      - test/**
+      - protos/**
+      - pubspec.yaml
+      - $package$
 ```
 
-Generate the code. Do this again after each change to the `.proto` file:
+Generate the code:
 
 ```bash
-mkdir -p lib/generated
-protoc --dart_out=grpc:lib/generated -Iprotos protos/greeter.proto
+dart run build_runner build
 ```
 
-It writes the message classes and a `GreeterServiceBase` class to `lib/generated`.
+It writes `greeter.pb.dart`, `greeter.pbenum.dart` and `greeter.pbgrpc.dart` to `lib/generated`. They have the message classes and a `GreeterServiceBase` class.
+
+Run the command again after each change to a `.proto` file. Or run `dart run build_runner watch`, which does it for you.
 
 ## Write the service
 
@@ -11228,12 +11249,13 @@ import '../../generated/greeter.pbgrpc.dart';
 
 class GreeterService extends GreeterServiceBase {
   @override
-  Future<HelloReply> sayHello(
-      ServiceCall call, HelloRequest request) async {
+  HelloReply sayHello(ServiceCall call, HelloRequest request) {
     return HelloReply(message: 'Hello ${request.name}');
   }
 }
 ```
+
+A method with no `await` returns the reply directly. This is the fastest call.
 
 ## Register the service
 
@@ -11337,12 +11359,23 @@ service Greeter {
 
 ### Unary calls
 
-One request and one reply. The method returns a `Future`:
+One request and one reply. A method with no `await` returns the reply directly, because this is the fastest call:
 
 ```dart
 @override
-Future<HelloReply> sayHello(ServiceCall call, HelloRequest request) async {
+HelloReply sayHello(ServiceCall call, HelloRequest request) {
   return HelloReply(message: 'Hello ${request.name}');
+}
+```
+
+A method that must `await` returns a `Future`:
+
+```dart
+@override
+Future<HelloReply> sayHello(
+    ServiceCall call, HelloRequest request) async {
+  String title = await loadTitle(request.name);
+  return HelloReply(message: 'Hello $title ${request.name}');
 }
 ```
 
@@ -11440,7 +11473,7 @@ The client also gets the message of the error. The message of a 5xx error shows 
 
 ```dart
 @override
-Future<HelloReply> sayHello(ServiceCall call, HelloRequest request) async {
+HelloReply sayHello(ServiceCall call, HelloRequest request) {
   String? language = call.clientMetadata!['accept-language'];
   call.headers!['x-served-by'] = 'greeter';
   call.trailers!['x-done'] = 'yes';
@@ -11524,6 +11557,38 @@ class GreeterService extends GreeterServiceBase {
   HttpClient get client => _client ??= HttpClient();
 }
 ```
+
+## Use protoc
+
+The builder makes server code only. Use `protoc` when you need one of these:
+
+- Client stubs, to call a gRPC service from your app.
+- JSON (`toProto3Json`), reflection, `Any.pack` or extensions.
+- `Int64` values. With the builder, an `int64` field is a Dart `int`.
+- Unknown fields. The builder drops the fields that the `.proto` file does not have.
+- proto2 groups or editions.
+
+Add the two packages that the `protoc` code uses:
+
+```bash
+dart pub add protobuf grpc
+```
+
+Install `protoc` and its Dart plugin one time. `~/.pub-cache/bin` must be on your `PATH`:
+
+```bash
+brew install protobuf
+dart pub global activate protoc_plugin
+```
+
+Generate the code. Do this again after each change to the `.proto` file:
+
+```bash
+mkdir -p lib/generated
+protoc --dart_out=grpc:lib/generated -Iprotos protos/greeter.proto
+```
+
+The file names, the class names and the method names are the same. A unary method must then return a `Future`. Do not keep `protos/**` in `build.yaml`, because the builder then writes over the `protoc` files.
 
 ## Deployment
 
