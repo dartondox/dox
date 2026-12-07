@@ -246,6 +246,17 @@ jobs:
         run: ci/pub-get-retry.sh
       # The package on pub.dev must have the hashes of the libraries of
       # this release. The PR below puts them on main.
+      # `dart run` runs the hook of dox_http_server first. Its hashes are
+      # still those of the last release, so a download of this release's
+      # library fails the check. The hook takes build/tls/ first (git
+      # ignored, so not in the package): the linux library of this tag.
+      - name: The library of this release for the hook
+        if: startsWith(github.ref_name, 'dox_http_server-v')
+        working-directory: packages/dox-http-server
+        run: |
+          mkdir -p build/tls
+          curl -fsSL --retry 3 -o build/tls/libdox_tls.so \
+            "https://github.com/dartondox/dox/releases/download/$GITHUB_REF_NAME/dox_http_server-linux-x64.so"
       - name: Fill the hashes of the libraries
         if: startsWith(github.ref_name, 'dox_http_server-v')
         working-directory: packages/dox-http-server
@@ -275,6 +286,16 @@ jobs:
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: stable
+      # `dart run` runs the hook of dox_http_server first. Its hashes are
+      # still those of the last release, so a download of this release's
+      # library fails the check. The hook takes build/tls/ first (git
+      # ignored, so not in the package): the linux library of this tag.
+      - name: The library of this release for the hook
+        working-directory: packages/dox-http-server
+        run: |
+          mkdir -p build/tls
+          curl -fsSL --retry 3 -o build/tls/libdox_tls.so \
+            "https://github.com/dartondox/dox/releases/download/$GITHUB_REF_NAME/dox_http_server-linux-x64.so"
       - name: Fill the hashes
         working-directory: packages/dox-http-server
         run: dart run tool/native_hashes.dart "$GITHUB_REF_NAME"
