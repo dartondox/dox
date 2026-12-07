@@ -27,9 +27,13 @@ on:
 permissions:
   contents: read
 
+# Its own group: called from publish.yaml, github.workflow is the caller's
+# name, the same group as the called test.yaml, which then cancelled the
+# library build of the dox_http_server-v0.0.2 tag. A tag run is never
+# cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: server-native-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 env:
   # the oldest glibc that the Linux library loads on (as dox-http-native)
