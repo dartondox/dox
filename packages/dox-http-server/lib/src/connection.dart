@@ -949,6 +949,8 @@ class Connection implements Exchange {
   /// a 400, not skipped: a proxy that skips it and one that does not
   /// would frame the body in two ways.
   static int _codings(Uint8List b, int at, int end) {
+    // nearly every client sends exactly `chunked`: no list to read
+    if (_bytesAre(b, at, end, 'chunked')) return 1;
     int n = 0;
     bool chunkedSeen = false;
     bool other = false;
