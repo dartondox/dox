@@ -28,9 +28,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # On a push to main: tested=true when this tree already passed on its
+  # PR branch (ci/tested-tree.sh). Then the other jobs do not run.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # ci/tested-tree.sh reads the earlier runs
+      contents: read
+    outputs:
+      tested: ${{ steps.tree.outputs.tested }}
+    steps:
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: tree
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/tested-tree.sh fuzz.yml | tee -a "$GITHUB_OUTPUT"
+
   # one job for each file in packages/dox-core/fuzz, so the targets run
   # at the same time
   targets:
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -90,13 +113,14 @@ jobs:
           # files. Its input is in the log.
           if-no-files-found: ignore
 
-  # one result for all the targets
+  # one result for all the targets (or none, when this tree already passed: see the check job)
   fuzz:
-    needs: target
+    needs: [check, target]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           RESULT: ${{ needs.target.result }}
-        run: test "$RESULT" = success
+          TESTED: ${{ needs.check.outputs.tested }}
+        run: test "$RESULT" = success || { test "$TESTED" = true && test "$RESULT" = skipped; }

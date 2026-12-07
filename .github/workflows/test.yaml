@@ -36,8 +36,13 @@ jobs:
   # Skipped jobs pass, so the required `test` check is not stuck. A branch
   # is compared with main, so one docs-only push on top of code commits
   # still runs the tests of that code.
+  # On main, a tree that already passed on its PR branch runs no job
+  # (ci/tested-tree.sh).
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read # ci/tested-tree.sh reads the earlier runs
+      contents: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
       unit: ${{ steps.diff.outputs.unit }}
@@ -50,6 +55,7 @@ jobs:
       - id: diff
         env:
           BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: ci/changes.sh
 
   lint:
