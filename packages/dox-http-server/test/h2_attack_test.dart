@@ -1222,4 +1222,139 @@ void main() {
       c.destroy();
     });
   });
+
+  group('a block the same as the last one (request memo)', () {
+    /// a literal field with incremental indexing: a new table entry
+    List<int> indexed(String name, String value) => <int>[
+      0x40,
+      ...hpackInt(name.length, 7, 0),
+      ...latin1.encode(name),
+      ...hpackInt(value.length, 7, 0),
+      ...latin1.encode(value),
+    ];
+
+    test('the same bytes after a table change give the new fields', () async {
+      List<String> seen = <String>[];
+      handler = (HttpRequest req) async {
+        seen.add('${req.uri} ${req.headers.value('x-v')}');
+        await req.response.close();
+      };
+      Client c = await Client.connect();
+      List<int> get = hpack(getFields);
+      // 0xbe: the newest table entry
+      List<int> newest = <int>[...get, 0xbe];
+      c.send(
+        frame(headers, endHeaders | endStream, 1, <int>[
+          ...get,
+          ...indexed('x-v', 'one'),
+        ]),
+      );
+      expect(await c.statusOf(1), '200');
+      c.send(frame(headers, endHeaders | endStream, 3, newest));
+      expect(await c.statusOf(3), '200');
+      c.send(frame(headers, endHeaders | endStream, 5, newest));
+      expect(await c.statusOf(5), '200');
+      c.send(
+        frame(headers, endHeaders | endStream, 7, <int>[
+          ...get,
+          ...indexed('x-v', 'two'),
+        ]),
+      );
+      expect(await c.statusOf(7), '200');
+      c.send(frame(headers, endHeaders | endStream, 9, newest));
+      expect(await c.statusOf(9), '200');
+      expect(seen, <String>['/ one', '/ one', '/ one', '/ two', '/ two']);
+      c.destroy();
+    });
+
+    test(
+      'the same block again gives the same request, another one its own',
+      () async {
+        List<String> seen = <String>[];
+        handler = (HttpRequest req) async {
+          seen.add('${req.method} ${req.uri} ${req.headers.value('x-a')}');
+          await req.response.close();
+        };
+        Client c = await Client.connect();
+        List<(String, String)> a = <(String, String)>[
+          (':method', 'GET'),
+          (':scheme', 'http'),
+          (':path', '/a?x=1'),
+          (':authority', 'h'),
+          ('x-a', '1'),
+        ];
+        List<(String, String)> b = <(String, String)>[
+          ...a.take(2),
+          (':path', '/a?x=2'),
+          ...a.skip(3),
+        ];
+        c.get(1, fields: a);
+        expect(await c.statusOf(1), '200');
+        c.get(3, fields: a);
+        expect(await c.statusOf(3), '200');
+        c.get(5, fields: b);
+        expect(await c.statusOf(5), '200');
+        c.get(7, fields: a);
+        expect(await c.statusOf(7), '200');
+        expect(seen, <String>[
+          'GET /a?x=1 1',
+          'GET /a?x=1 1',
+          'GET /a?x=2 1',
+          'GET /a?x=1 1',
+        ]);
+        c.destroy();
+      },
+    );
+
+    test('a bad block again is reset again', () async {
+      Client c = await Client.connect();
+      List<(String, String)> bad = <(String, String)>[
+        ...getFields,
+        ('X-Up', '1'),
+      ];
+      c.get(1, fields: bad);
+      expect((await c.rstOf(1)).code, protocolError);
+      c.get(3, fields: bad);
+      expect((await c.rstOf(3)).code, protocolError);
+      c.get(5);
+      expect(await c.statusOf(5), '200');
+      c.destroy();
+    });
+
+    test(
+      'a content-length and the end of the stream, again: reset again',
+      () async {
+        Client c = await Client.connect();
+        List<(String, String)> post = <(String, String)>[
+          (':method', 'POST'),
+          (':scheme', 'http'),
+          (':path', '/'),
+          ('content-length', '3'),
+        ];
+        // with a body first: the block is remembered
+        c.get(1, fields: post, end: false);
+        c.send(frame(data, endStream, 1, <int>[1, 2, 3]));
+        expect(await c.statusOf(1), '200');
+        c.get(3, fields: post);
+        expect((await c.rstOf(3)).code, protocolError);
+        c.destroy();
+      },
+    );
+
+    test('trailers with the bytes of the last request are trailers', () async {
+      Client c = await Client.connect();
+      List<(String, String)> post = <(String, String)>[
+        (':method', 'POST'),
+        (':scheme', 'http'),
+        (':path', '/'),
+      ];
+      c.get(1, fields: post);
+      expect(await c.statusOf(1), '200');
+      // the same block on an open stream: trailers with pseudo fields
+      c.get(3, fields: post, end: false);
+      c.get(3, fields: post);
+      expect((await c.rstOf(3)).code, protocolError);
+      c.destroy();
+    });
+  });
 }

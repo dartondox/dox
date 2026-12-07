@@ -146,6 +146,18 @@ final class H2Session {
   final HpackDecoder _decoder = HpackDecoder();
   static final HpackFields _fields = HpackFields();
 
+  /// The last request block, as bytes, and the table generation it was
+  /// decoded on. A client sends the same block again and again (the same
+  /// request, its fields indexed): the same bytes on the same table decode
+  /// to the same fields, so [_memo] is the checked result again.
+  final Uint8List _memoBlock = Uint8List(_memoMax);
+  int _memoLength = -1;
+  int _memoGeneration = 0;
+  _Head? _memo;
+
+  /// blocks past this are not remembered
+  static const int _memoMax = 256;
+
   /// streams with DATA to send, in turn
   final ListQueue<H2Stream> _ready = ListQueue<H2Stream>();
 
@@ -453,16 +465,21 @@ final class H2Session {
   ) {
     HpackFields fields = _fields..clear();
     bool tooBig = false;
-    try {
-      // always decode: the table must stay in step with the client
-      _decoder.decode(b, p, e, fields, maxListSize: maxHead);
-    } on HpackTooLarge {
-      tooBig = true;
-    } on HpackException {
-      return _fail(_compressionError);
-    }
     bool end = flags & _endStream != 0;
     H2Stream? s = _streams[id];
+    int generation = _decoder.generation;
+    // a hit decodes nothing: the block did not change the table before
+    _Head? memo = s == null && _repeats(b, p, e, generation) ? _memo : null;
+    if (memo == null) {
+      try {
+        // always decode: the table must stay in step with the client
+        _decoder.decode(b, p, e, fields, maxListSize: maxHead);
+      } on HpackTooLarge {
+        tooBig = true;
+      } on HpackException {
+        return _fail(_compressionError);
+      }
+    }
     if (s != null) {
       // trailers: they end the body
       if (s._remoteDone) return _streamError(id, _streamClosed);
@@ -493,18 +510,38 @@ final class H2Session {
     if (tooBig) {
       return _answerNow(id, HttpStatus.requestHeaderFieldsTooLarge);
     }
-    DoxHttpRequest? req;
-    H2Stream stream = H2Stream._(this, id);
-    req = _request(stream, fields);
+    _Head? head = memo ?? _check(fields);
     // a body length, but the request ends here: malformed (RFC 9113 8.1.1)
-    if (req == null || end && stream._length > 0) {
+    if (head == null || end && head.length > 0) {
       return _streamError(id, _protocolError);
     }
-    stream._open(req, end);
+    if (memo == null &&
+        generation == _decoder.generation &&
+        e - p <= _memoMax) {
+      _memoBlock.setRange(0, e - p, b, p);
+      _memoLength = e - p;
+      _memoGeneration = generation;
+      _memo = head;
+    }
+    H2Stream stream = H2Stream._(this, id);
+    stream._length = head.length;
+    stream._limit = head.form ? server.maxMultipartSize : server.maxBodySize;
+    stream._open(head.request(stream), end);
   }
 
-  /// The request of [fields], or null when they break RFC 9113 8.3.
-  DoxHttpRequest? _request(H2Stream stream, HpackFields f) {
+  /// true when b[p, e) is the remembered block and the table is the same
+  bool _repeats(Uint8List b, int p, int e, int generation) {
+    int n = _memoLength;
+    if (e - p != n || generation != _memoGeneration) return false;
+    Uint8List m = _memoBlock;
+    for (int i = 0; i < n; i++) {
+      if (b[p + i] != m[i]) return false;
+    }
+    return true;
+  }
+
+  /// The checked head of [fields], or null when they break RFC 9113 8.3.
+  _Head? _check(HpackFields f) {
     Uint8List bytes = f.bytes;
     Uint16List o = f.offsets;
     int method = -1, path = -1, scheme = -1, authority = -1;
@@ -689,16 +726,7 @@ final class H2Session {
       k = _put16(head, k, at + 6);
       _put16(head, k, at + 6 + cookie.length);
     }
-    stream._length = length;
-    stream._limit = form ? server.maxMultipartSize : server.maxBodySize;
-    return DoxHttpRequest(
-      stream,
-      verb,
-      target,
-      DoxHttpHeaders.packed(head, size, count, http10: false, persistent: true),
-      '2.0',
-      plain: plain,
-    );
+    return _Head(verb, target, head, size, count, plain, length, form);
   }
 
   static bool _isCookie(Uint8List b, int ns, int ne) =>
@@ -1172,6 +1200,43 @@ final class H2Session {
   void drained() {
     if (_ready.isNotEmpty) _pump();
   }
+}
+
+/// A checked request head. It holds no state of one request: the head
+/// bytes are shared, request headers can not change.
+final class _Head {
+  final String method;
+  final String target;
+  final Uint8List packed;
+  final int size;
+  final int count;
+  final int plain;
+
+  /// content-length, or -1
+  final int length;
+
+  /// multipart/form-data: its own body limit
+  final bool form;
+
+  _Head(
+    this.method,
+    this.target,
+    this.packed,
+    this.size,
+    this.count,
+    this.plain,
+    this.length,
+    this.form,
+  );
+
+  DoxHttpRequest request(H2Stream stream) => DoxHttpRequest(
+    stream,
+    method,
+    target,
+    DoxHttpHeaders.packed(packed, size, count, http10: false, persistent: true),
+    '2.0',
+    plain: plain,
+  );
 }
 
 /// A token bucket for resets (see dox_http_native `http2ResetBurst`).
