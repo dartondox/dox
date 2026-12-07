@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.13
 
 - New: `Route.rememberPaths()` keeps the paths that matched a param route, with their param values. The same path again finds its route with no scan of the routes. Use it only for a route with few different paths, for example `/{service}/{method}` of gRPC. Do not use it for ids in the path. Dox keeps a maximum of 1024 paths of up to 256 characters for each method. A route without it works as before.
 - Faster: Dox keeps the state of a request in one slot on the request (`ServerAdapter.stateOf`), not in three `Expando` lookups. dox_http_server gives a field on its request. The other servers use one `Expando`.

@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.3
 
 - New: `GrpcStream.onGone(callback)` calls `callback` once, when the client is gone. The default uses `gone`. A server can do it with no `Future`. Extend `GrpcStream`, do not implement it.
 - New: `ServerAdapter.stateOf(req)` and `ServerAdapter.setStateOf(req, state)` keep one object for each request. dox_core keeps the state of a request there. The default uses an `Expando`. A server can give a field on its request.
