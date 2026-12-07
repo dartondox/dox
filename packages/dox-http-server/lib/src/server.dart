@@ -110,7 +110,7 @@ class DoxHttpServer extends Stream<HttpRequest>
     int? maxConnections,
     int backlog = 2048,
     int minBodyRate = 240,
-    Duration minBodyRateGrace = const Duration(seconds: 5),
+    Duration minBodyRateGrace = const Duration(seconds: 10),
     DoxTlsOptions? tls,
   }) async {
     if (!c.isSupported) {
