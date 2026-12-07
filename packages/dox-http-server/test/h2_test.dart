@@ -105,6 +105,35 @@ void main() {
     await c.finish();
   });
 
+  test('answer headers through the table: right on each answer of one '
+      'connection, also after the defaults change', () async {
+    server.serverHeader = 'dox';
+    handler = (HttpRequest req) async {
+      String t = req.uri.queryParameters['t']!;
+      req.response.headers.contentType = t == 'j'
+          ? ContentType.json
+          : ContentType.text;
+      req.response.cookies.add(Cookie('sid', t));
+      req.response.write(t);
+      await req.response.close();
+    };
+    ClientTransportConnection c = await connect();
+    for (int i = 0; i < 6; i++) {
+      if (i == 3) server.defaultResponseHeaders.set('x-new', 'yes');
+      String t = i.isEven ? 'j' : 'p';
+      Answer a = await send(c, 'GET', '/?t=$t');
+      expect(a.text, t);
+      expect(
+        a.headers['content-type'],
+        t == 'j' ? startsWith('application/json') : startsWith('text/plain'),
+      );
+      expect(a.headers['server'], 'dox');
+      expect(a.headers['set-cookie'], startsWith('sid=$t'));
+      expect(a.headers['x-new'], i >= 3 ? 'yes' : isNull);
+    }
+    await c.finish();
+  });
+
   test('many cookie fields reach the app as one, joined with "; "', () async {
     handler = (HttpRequest req) async {
       req.response.write(

@@ -357,4 +357,104 @@ void main() {
       );
     });
   });
+
+  group('our table for answers (HpackTable)', () {
+    const List<(String, String)> fields = <(String, String)>[
+      ('content-type', 'text/plain; charset=utf-8'),
+      ('x-frame-options', 'SAMEORIGIN'),
+      ('x-content-type-options', 'nosniff'),
+      ('server', 'dox'),
+    ];
+
+    /// one header block of [fields] through [t]
+    Uint8List block(HpackTable t, List<(String, String)> fields) {
+      Uint8List out = Uint8List(16384);
+      int at = t.start(out, 0);
+      for ((String, String) f in fields) {
+        at = t.writeField(out, at, f.$1, f.$2);
+      }
+      return Uint8List.sublistView(out, 0, at);
+    }
+
+    List<String> text(List<(String, String)> fields) => <String>[
+      for ((String, String) f in fields) '${f.$1}: ${f.$2}',
+    ];
+
+    test('a field goes in once, then it is one byte', () {
+      HpackTable t = HpackTable();
+      HpackDecoder d = HpackDecoder();
+      Uint8List first = block(t, fields);
+      expect(decode(d, first), text(fields));
+      int generation = t.generation;
+      Uint8List again = block(t, fields);
+      expect(again.length, fields.length);
+      expect(decode(d, again), text(fields));
+      expect(t.generation, generation);
+      // a new field goes in: the older ones move, and still decode right
+      List<(String, String)> more = <(String, String)>[
+        ('content-type', 'application/json'),
+        ...fields,
+      ];
+      expect(decode(d, block(t, more)), text(more));
+      expect(decode(d, block(t, more)), text(more));
+    });
+
+    test('secrets and static entries do not go in', () {
+      HpackTable t = HpackTable();
+      HpackDecoder d = HpackDecoder();
+      List<(String, String)> f = <(String, String)>[
+        ('set-cookie', 'sid=1'),
+        ('authorization', 'x'),
+        ('accept-encoding', 'gzip, deflate'),
+      ];
+      Uint8List b = block(t, f);
+      expect(t.generation, 0);
+      // set-cookie and authorization: never indexed (0001)
+      expect(b[0] & 0xf0, 0x10);
+      expect(decode(d, b), text(f));
+      expect(decode(d, block(t, f)), text(f));
+    });
+
+    test('a full table sends the rest as literals', () {
+      HpackTable t = HpackTable();
+      HpackDecoder d = HpackDecoder();
+      // 100 + 32 bytes each: 31 fit in 4096
+      List<(String, String)> f = <(String, String)>[
+        for (int i = 0; i < 40; i++) ('x-$i'.padRight(10, 'n'), 'v' * 90),
+      ];
+      expect(decode(d, block(t, f)), text(f));
+      int generation = t.generation;
+      Uint8List again = block(t, f);
+      expect(t.generation, generation);
+      expect(decode(d, again), text(f));
+      expect(again.length, lessThan(9 * 100 + 31 * 2));
+    });
+
+    test('a smaller client size empties both tables', () {
+      HpackTable t = HpackTable();
+      HpackDecoder d = HpackDecoder();
+      expect(decode(d, block(t, fields)), text(fields));
+      t.setMax(100);
+      Uint8List b = block(t, fields);
+      // size updates to 0, then 100
+      expect(b.sublist(0, 3), <int>[0x20, 0x3f, 0x45]);
+      expect(decode(d, b), text(fields));
+      expect(decode(d, block(t, fields)), text(fields));
+      // no update in the next block
+      expect(block(t, fields)[0] & 0xe0, isNot(0x20));
+    });
+
+    test('a client size over ours changes nothing', () {
+      HpackTable t = HpackTable();
+      t.setMax(65536);
+      expect(t.generation, 0);
+      expect(t.start(Uint8List(8), 0), 0);
+      t.setMax(0);
+      Uint8List b = block(t, fields);
+      expect(b.sublist(0, 2), <int>[0x20, 0x20]);
+      HpackDecoder d = HpackDecoder();
+      expect(decode(d, b), text(fields));
+      expect(decode(d, block(t, fields)), text(fields));
+    });
+  });
 }
