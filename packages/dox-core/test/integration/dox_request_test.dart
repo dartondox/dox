@@ -309,6 +309,31 @@ void main() {
       Map<String, dynamic> jsond = jsonDecode(res.body);
       expect(jsond['title'], 'hello');
     });
+    test('integer: plain digits and the other number forms', () async {
+      Route.get('/request/integers', (DoxRequest req) {
+        return <String, dynamic>{
+          for (String k in <String>['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+            k: req.integer(k, 5),
+        };
+      });
+      http.Response res = await http.get(
+        Uri.parse(
+          '$baseUrl/request/integers?a=007&b=-4&c=1.9&d=%2012&'
+          'e=99999999999999999&f=x&g=',
+        ),
+      );
+      expect(jsonDecode(res.body), <String, dynamic>{
+        'a': 7,
+        'b': -4,
+        'c': 1,
+        'd': 12,
+        'e': 99999999999999999,
+        'f': 5,
+        'g': 5,
+        'h': 5,
+      });
+    });
+
     test('input helpers: dot keys, exists, filled, boolean, integer', () async {
       Route.post('/request/helpers', (DoxRequest req) async {
         return <String, dynamic>{

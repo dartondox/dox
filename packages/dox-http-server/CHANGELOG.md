@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Faster: an HTTP/1.1 request head that is byte for byte the same as the last one with no body is not parsed again. The server uses the parsed result of the last head. Clients often send the same head again on a keep-alive connection (a poll, a health check, the same `GET`). A head with a body, or longer than 512 bytes, is always parsed. On the HttpArena baseline test (2 server cores), Dox goes from 570k to 596k requests a second.
 - Changed: an HTTP/1.1 request with no `Host` header gets `400` (RFC 9112 3.2). An HTTP/1.0 request can still have no `Host`. Before, the server accepted the request, like `dart:io` and the native server.
 - Changed: an empty `Host` header gets `400` (RFC 9112 3.2). Before, the server accepted it, and `requestedUri` was `http:///path`.
 - Changed: a request target with a byte that is not ASCII gets `400` (RFC 9112 3.2, RFC 3986). A client must send other characters %-escaped, as browsers do. An HTTP/2 `:path` with such a byte gets an error too. Before, the server escaped the bytes.

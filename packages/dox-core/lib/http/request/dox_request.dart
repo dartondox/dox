@@ -395,10 +395,29 @@ class DoxRequest implements IDoxRequest {
   int integer(String key, [int defaultValue = 0]) {
     dynamic val = _valueOf(key);
     if (val == null) return defaultValue;
+    if (val is String) {
+      int? digits = _digits(val);
+      if (digits != null) return digits;
+    }
     num? number = val is num ? val : num.tryParse(val.toString().trim());
     // NaN, Infinity and 1e400 have no int value
     if (number == null || !number.isFinite) return defaultValue;
     return number.toInt();
+  }
+
+  /// [text] as an int when it is 1 to 15 ASCII digits (the common query
+  /// value): no trim and no parse of a sign, an exponent or a fraction.
+  /// Null for any other text, which [num.tryParse] reads.
+  static int? _digits(String text) {
+    int n = text.length;
+    if (n == 0 || n > 15) return null;
+    int value = 0;
+    for (int i = 0; i < n; i++) {
+      int d = text.codeUnitAt(i) - 0x30;
+      if (d < 0 || d > 9) return null;
+      value = value * 10 + d;
+    }
+    return value;
   }
 
   /// The uploaded file of the key, or null when it is not a file.
@@ -555,9 +574,16 @@ class DoxRequest implements IDoxRequest {
 
     /// an empty body that made no map yet has no key: no map is made
     Map<String, dynamic>? body = _body ?? madeBodyMap(requestBody);
-    if (body != null && body.containsKey(key)) return body[key];
+    if (body != null && body.isNotEmpty) {
+      dynamic value = body[key];
+      if (value != null || body.containsKey(key)) return value;
+    }
     Map<String, dynamic> query = this.query;
-    return query.containsKey(key) ? query[key] : _absent;
+    // one lookup for a key with a value; a second only to tell a null
+    // value from a missing key
+    dynamic value = query[key];
+    if (value != null) return value;
+    return query.containsKey(key) ? null : _absent;
   }
 
   /// Check if input is present
