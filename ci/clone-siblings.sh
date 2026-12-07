@@ -10,12 +10,26 @@
 # A repo with a branch of the same name as this one (eg. a PR that
 # changes both repos) is cloned on that branch, else on main.
 # A folder that is already there is kept (local dev).
+#
+# `ci/clone-siblings.sh --has-branch <name>` clones nothing. It exits 0
+# when one of these repos has a branch <name>, else 1 (ci/tested-tree.sh).
 set -euo pipefail
 parent=$(cd "$(dirname "$0")/../.." && pwd)
 branch=${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}
+repos="dox-orm dox-auth dox-openapi dox-validation dox-socketio dox-storage dox-queue dox-mailer dox-scheduler dox-cli dox-inertia dox-view ioredis
+  dox-http-native dox-postgres-native dox-mysql-native"
 
-for repo in dox-orm dox-auth dox-openapi dox-validation dox-socketio dox-storage dox-queue dox-mailer dox-scheduler dox-cli dox-inertia dox-view ioredis \
-  dox-http-native dox-postgres-native dox-mysql-native; do
+if [ "${1:-}" = --has-branch ]; then
+  for repo in $repos; do
+    # exit code 2: no such branch. Any other error counts as a branch.
+    rc=0
+    git ls-remote --exit-code "https://github.com/dartondox/$repo.git" "refs/heads/$2" >/dev/null || rc=$?
+    [ "$rc" -eq 2 ] || exit 0
+  done
+  exit 1
+fi
+
+for repo in $repos; do
   if [ -d "$parent/$repo" ]; then
     echo "$parent/$repo is there"
     continue

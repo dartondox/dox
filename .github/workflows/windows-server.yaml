@@ -19,7 +19,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # On a push to main: tested=true when this tree already passed on its
+  # PR branch (ci/tested-tree.sh). Then the other jobs do not run.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # ci/tested-tree.sh reads the earlier runs
+      contents: read
+    outputs:
+      tested: ${{ steps.tree.outputs.tested }}
+    steps:
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: tree
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/tested-tree.sh windows-server.yaml | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.tested != 'true' }}
     runs-on: windows-latest
     # a BoringSSL build with no cache takes a few minutes
     timeout-minutes: 40
