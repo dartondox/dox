@@ -1202,7 +1202,6 @@ final class H2Session {
   }
 }
 
-/// A token bucket for resets (see dox_http_native `http2ResetBurst`).
 /// A checked request head. It holds no state of one request: the head
 /// bytes are shared, request headers can not change.
 final class _Head {
@@ -1240,6 +1239,7 @@ final class _Head {
   );
 }
 
+/// A token bucket for resets (see dox_http_native `http2ResetBurst`).
 final class _Bucket {
   _Bucket(int burst, int rate, int now)
     : _burst = burst.toDouble(),
