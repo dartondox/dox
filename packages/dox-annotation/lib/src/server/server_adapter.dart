@@ -98,6 +98,9 @@ abstract base class ServerFile {
 /// One gRPC call on an HTTP/2 stream of the server. dox_grpc reads the
 /// request and writes the answer through it. Each [ServerAdapter] that
 /// speaks HTTP/2 has its own kind (see [ServerAdapter.grpcStream]).
+///
+/// Extend it, do not implement it: a new member then comes with a default
+/// body, and an adapter that extends it keeps compiling.
 abstract class GrpcStream {
   const GrpcStream();
 
@@ -122,6 +125,11 @@ abstract class GrpcStream {
   /// connection died) before the answer was sent. Never completes for an
   /// answer that ends normally.
   Future<void> get gone;
+
+  /// Calls [callback] once, when [gone] completes. It runs in the zone of
+  /// the server, so it must not throw. A server can do it with no Future.
+  /// Call it once per stream: a server may keep only the last callback.
+  void onGone(void Function() callback) => gone.then((_) => callback());
 
   /// true once the status and the headers went out
   bool get headSent;
@@ -279,4 +287,15 @@ abstract class ServerAdapter {
   /// The trailers of [res]: they go out after the body on HTTP/2, and are
   /// dropped on HTTP/1.1. null when the server sends no trailers.
   HttpHeaders? trailers(HttpResponse res) => null;
+
+  /// The state that Dox keeps for [req] (set with [setStateOf]), or null.
+  /// The default keeps it in an [Expando]. A server can keep it in a field
+  /// of its request: an [Expando] costs a lookup, and GC work for each
+  /// request.
+  Object? stateOf(HttpRequest req) => _states[req];
+
+  /// Keeps [state] for [req], until the request is gone.
+  void setStateOf(HttpRequest req, Object state) => _states[req] = state;
+
+  static final Expando<Object> _states = Expando<Object>('dox state');
 }

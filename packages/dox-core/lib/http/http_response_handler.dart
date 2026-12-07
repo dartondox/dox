@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/http/request_state.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/json.dart' show giveBackJsonBytes, jsonBytesView;
 
@@ -279,22 +280,20 @@ bool headSent(HttpResponse res) => DoxServer.adapter.headSent(res);
 /// unused `close()`.
 void endResponse(HttpResponse res) => DoxServer.adapter.end(res);
 
-/// requests whose handler sends the answer itself
-final Expando<bool> _owned = Expando<bool>();
-
-/// true once any request took over its answer. Until then no request
-/// pays for the [_owned] lookup.
+/// true once any request took over its answer (`RequestState.owned`).
+/// Until then no request pays for the lookup.
 bool _ownedUsed = false;
 
 /// Dox sends nothing more for [req]: its handler owns the answer. See
 /// `DoxRequest.takeOverResponse`.
 void takeOverResponse(HttpRequest req) {
   _ownedUsed = true;
-  _owned[req] = true;
+  RequestState.of(req).owned = true;
 }
 
 /// true when the handler of [req] took over its answer
-bool responseTakenOver(HttpRequest req) => _ownedUsed && _owned[req] == true;
+bool responseTakenOver(HttpRequest req) =>
+    _ownedUsed && RequestState.peek(req)?.owned == true;
 
 /// the APP_ENV value [_show] was made from. the answer is made again
 /// only when the value changes, so most errors skip the string work.
@@ -493,4 +492,6 @@ bool answerStarted(HttpResponse res) => DoxServer.adapter.answerStarted(res);
 
 /// the handler took over, but never started the answer (it threw first).
 /// Dox answers for it, so the client does not wait for a timeout.
-void releaseTakeOver(HttpRequest req) => _owned[req] = false;
+void releaseTakeOver(HttpRequest req) {
+  RequestState.peek(req)?.owned = false;
+}

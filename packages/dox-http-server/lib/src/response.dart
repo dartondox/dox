@@ -195,6 +195,9 @@ class DoxHttpResponse implements HttpResponse {
 
   Completer<void>? _goneWait;
 
+  /// For the server: called like [gone] completes, with no Future
+  void Function()? onGone;
+
   /// Completes when the client is gone (it reset the stream, or the
   /// connection died) before the answer was sent. Never completes for an
   /// answer that ends normally.
@@ -208,6 +211,18 @@ class DoxHttpResponse implements HttpResponse {
   /// Trailers: HTTP/2 sends them after the body (gRPC puts its status
   /// there). HTTP/1.1 drops them. Set them before [close].
   DoxHttpHeaders get trailers => _trailers ??= DoxHttpHeaders.empty();
+
+  /// For the server: [name] is [value] in the trailers. With no trailer
+  /// set yet, they share the lines of [shared] until a change (the same
+  /// OK status of every gRPC call), and nothing new is made.
+  void setTrailer(String name, String value, DoxHttpHeaders shared) {
+    DoxHttpHeaders? t = _trailers;
+    if (t == null || t.lines.isEmpty) {
+      _trailers = DoxHttpHeaders.response(shared);
+    } else {
+      t.set(name, value);
+    }
+  }
 
   /// the trailers when one was set, for the connection
   DoxHttpHeaders? get trailersOrNull {
@@ -318,6 +333,9 @@ class DoxHttpResponse implements HttpResponse {
     _gone = true;
     Completer<void>? goneWait = _goneWait;
     if (goneWait != null && !_closed) goneWait.complete();
+    void Function()? goneCall = onGone;
+    onGone = null;
+    if (goneCall != null && !_closed) goneCall();
     _bodyClear();
     unawaited(_source?.cancel());
     _source = null;

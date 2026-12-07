@@ -25,6 +25,9 @@ class RouteData {
   /// renders the errors of this route, see `Route.renderErrorsWith`
   RouteErrorRenderer? errorRenderer;
 
+  /// keep the matched paths of this route, see `Route.rememberPaths`
+  bool rememberPaths = false;
+
   /// for a `Route.fallback` with `when`: runs for any method when it
   /// gives true. null: GET and HEAD only.
   FallbackCondition? fallbackWhen;

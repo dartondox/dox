@@ -191,6 +191,19 @@ final class DoxServerAdapter extends ServerAdapter {
       req is DoxHttpRequest ? DoxGrpcStream(req) : null;
 
   @override
+  Object? stateOf(HttpRequest req) =>
+      req is DoxHttpRequest ? req.doxState : super.stateOf(req);
+
+  @override
+  void setStateOf(HttpRequest req, Object state) {
+    if (req is DoxHttpRequest) {
+      req.doxState = state;
+    } else {
+      super.setStateOf(req, state);
+    }
+  }
+
+  @override
   HttpHeaders? trailers(HttpResponse res) =>
       res is DoxHttpResponse ? res.trailers : null;
 

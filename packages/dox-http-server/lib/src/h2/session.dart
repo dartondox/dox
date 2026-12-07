@@ -152,6 +152,7 @@ final class H2Session {
   final _Encoded _type = _Encoded();
   final _Encoded _defaults = _Encoded();
   final _Encoded _serverName = _Encoded();
+  final _Encoded _trailerLines = _Encoded();
   static final HpackFields _fields = HpackFields();
 
   /// The last request block, as bytes, and the table generation it was
@@ -182,6 +183,25 @@ final class H2Session {
   /// Parses frames from b[at, end). Returns where it stopped: a frame that
   /// is not whole waits for more bytes.
   int parse(Uint8List b, int at, int end) {
+    at = _parse(b, at, end);
+    if (_waiting.isNotEmpty) _startWaiting();
+    return at;
+  }
+
+  /// gRPC streams that wait for the end of this read, see [H2Stream._open]
+  final List<H2Stream> _waiting = <H2Stream>[];
+
+  /// The read is over, and the body of these gRPC calls is not whole: they
+  /// stream (a client stream, or a client that sends the body later).
+  void _startWaiting() {
+    for (int i = 0; i < _waiting.length; i++) {
+      H2Stream s = _waiting[i];
+      if (!s._closed && !s._dispatched) s._streamNow();
+    }
+    _waiting.clear();
+  }
+
+  int _parse(Uint8List b, int at, int end) {
     while (end - at >= 9 && !_dead && !conn.destroyed) {
       int len = b[at] << 16 | b[at + 1] << 8 | b[at + 2];
       int type = b[at + 3];
@@ -1018,6 +1038,11 @@ final class H2Session {
   void _trailerFrames(int id, DoxHttpHeaders trailers) {
     int at = _table.start(_scratch, 0);
     Map<String, List<String>> lines = trailers.lines;
+    if (trailers.shared) {
+      // the same trailers on every answer (the OK status of gRPC)
+      _headerFrames(id, _sharedLines(at, lines, _trailerLines), true);
+      return;
+    }
     for (String name in lines.keys) {
       if (_connectionSpecific(name)) continue;
       for (String value in lines[name]!) {
@@ -1064,20 +1089,7 @@ final class H2Session {
       }
     }
     if (headers.shared) {
-      Map<String, List<String>> lines = headers.lines;
-      if (_defaults.holds(lines, _table.generation)) {
-        at = _defaults.copy(at);
-      } else {
-        int from = at;
-        int generation = _table.generation;
-        for (String name in lines.keys) {
-          if (_connectionSpecific(name)) continue;
-          for (String value in lines[name]!) {
-            at = _tableField(at, name, value);
-          }
-        }
-        _defaults.keep(lines, generation, from, at, _table.generation);
-      }
+      at = _sharedLines(at, headers.lines, _defaults);
     } else {
       // a loop, not forEach: a closure that writes `at` makes a context
       // on every call, even when this branch does not run
@@ -1115,6 +1127,21 @@ final class H2Session {
       _room(at, 23);
       at = HpackEncoder.writeLength(_scratch, at, length);
     }
+    return at;
+  }
+
+  /// [lines] that many answers share, through [_table], kept in [cache]
+  int _sharedLines(int at, Map<String, List<String>> lines, _Encoded cache) {
+    if (cache.holds(lines, _table.generation)) return cache.copy(at);
+    int from = at;
+    int generation = _table.generation;
+    for (String name in lines.keys) {
+      if (_connectionSpecific(name)) continue;
+      for (String value in lines[name]!) {
+        at = _tableField(at, name, value);
+      }
+    }
+    cache.keep(lines, generation, from, at, _table.generation);
     return at;
   }
 
@@ -1429,12 +1456,25 @@ final class H2Stream implements Exchange {
     String? type = request.headers.value(HttpHeaders.contentTypeHeader);
     bool grpc = type != null && type.startsWith('application/grpc');
     _grpc = grpc;
-    if (grpc || _length > _wholeBody) {
-      // a big body (or gRPC) streams to the handler
+    if (_length > _wholeBody) {
+      // a big body streams to the handler
       _dispatch();
     } else {
       _whole = BytesBuilder();
+      // A gRPC call waits only for the end of this read: a unary call
+      // that came whole (HEADERS and its DATA in one read) gets its body
+      // at once. Else it streams: a client stream may wait for an answer
+      // before it sends more.
+      if (grpc) session._waiting.add(this);
     }
+  }
+
+  /// a gRPC call whose body did not end in its first read: it streams
+  void _streamNow() {
+    BytesBuilder whole = _whole!;
+    _whole = null;
+    _dispatch();
+    if (whole.isNotEmpty) _deliver(whole.takeBytes());
   }
 
   void _dispatch() {

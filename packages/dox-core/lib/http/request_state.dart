@@ -1,0 +1,33 @@
+import 'dart:io';
+
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/server/dox_server.dart';
+
+/// What Dox keeps for one request. The server keeps it
+/// (`ServerAdapter.stateOf`): in a field of its request, or in an
+/// `Expando`.
+class RequestState {
+  /// the request of a route with `Route.renderErrorsWith`
+  DoxRequest? withRenderer;
+
+  /// the handler sends the answer itself (`DoxRequest.takeOverResponse`)
+  bool owned = false;
+
+  /// a mount handler started, or Dox sent an answer for it
+  bool started = false;
+
+  /// the state of [req], made on first use
+  static RequestState of(HttpRequest req) {
+    Object? state = DoxServer.adapter.stateOf(req);
+    if (state is RequestState) return state;
+    RequestState made = RequestState();
+    DoxServer.adapter.setStateOf(req, made);
+    return made;
+  }
+
+  /// the state of [req], or null when none was made
+  static RequestState? peek(HttpRequest req) {
+    Object? state = DoxServer.adapter.stateOf(req);
+    return state is RequestState ? state : null;
+  }
+}
