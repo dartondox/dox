@@ -7,7 +7,8 @@ import 'huffman.dart';
 ///
 /// [HpackDecoder] reads the header blocks of one connection and keeps the
 /// dynamic table the client builds. [HpackEncoder] writes our answer headers
-/// and needs no state.
+/// with no state. [HpackTable] is our side of the table the client keeps for
+/// our answers.
 
 /// A header block that cannot be decoded. The connection must close with
 /// COMPRESSION_ERROR, because the dynamic table is now out of sync.
@@ -497,9 +498,10 @@ class HpackDecoder {
   }
 }
 
-/// Encoding without the dynamic table and without Huffman: valid and safe.
+/// Fields with no state: the static table only, no Huffman. [HpackTable]
+/// adds the dynamic table for the fields that answers repeat.
 ///
-/// ponytail: add Huffman and the dynamic table when header bytes show up in a benchmark.
+/// ponytail: no Huffman; add it when header bytes show up in a benchmark.
 abstract final class HpackEncoder {
   /// most bytes [writeField] may write for this field
   static int fieldBound(String name, String value) {
@@ -514,7 +516,16 @@ abstract final class HpackEncoder {
   /// - only the name in it: literal without indexing, with the indexed name
   /// - else: literal without indexing, with a new name
   /// - a secret name (cookie ...): never indexed (RFC 7541 7.1.3)
-  static int writeField(Uint8List out, int at, String name, String value) {
+  ///
+  /// With [indexing], a literal asks the client to keep the field in its
+  /// dynamic table (not for a secret name).
+  static int writeField(
+    Uint8List out,
+    int at,
+    String name,
+    String value, {
+    bool indexing = false,
+  }) {
     bool never = _secret(name);
     int nameIndex = 0;
     List<int>? same = _staticByName[name];
@@ -527,11 +538,25 @@ abstract final class HpackEncoder {
       }
       nameIndex = same[0];
     }
-    at = _writeInt(out, at, nameIndex, 4, never ? 0x10 : 0x00);
+    if (indexing && !never) {
+      at = _writeInt(out, at, nameIndex, 6, 0x40);
+    } else {
+      at = _writeInt(out, at, nameIndex, 4, never ? 0x10 : 0x00);
+    }
     if (nameIndex == 0) {
       at = _writeString(out, at, name);
     }
     return _writeString(out, at, value);
+  }
+
+  /// true when name and value are one entry of the static table
+  static bool inStatic(String name, String value) {
+    List<int>? same = _staticByName[name];
+    if (same == null) return false;
+    for (int i = 0; i < same.length; i++) {
+      if (_staticValues[same[i] - 1] == value) return true;
+    }
+    return false;
   }
 
   /// `:status` for [status]: an indexed static entry for 200, 204, 206, 304, 400, 404, 500, else literal.
@@ -616,5 +641,78 @@ abstract final class HpackEncoder {
       out[at++] = s.codeUnitAt(i);
     }
     return at;
+  }
+}
+
+/// Our side of the dynamic table that the client keeps for our answers
+/// (one per connection). A field goes in on its first use, and after that
+/// it is one byte. The caller gives only fields that most answers repeat.
+///
+/// No eviction: a field that does not fit goes as a literal. Thus the index
+/// of an entry changes only by our own inserts.
+/// ponytail: no eviction; evict the oldest when apps fill the table with
+/// fields that do not repeat.
+final class HpackTable {
+  /// we use at most this much of the client's table
+  static const int maxSize = 4096;
+
+  int _max = maxSize;
+  int _size = 0;
+
+  /// entries since the last clear
+  int _n = 0;
+
+  /// name, then value: the insert number of the entry (0 is the oldest)
+  final Map<String, Map<String, int>> _entries = <String, Map<String, int>>{};
+
+  /// a size update to send at the start of the next block
+  bool _update = false;
+
+  /// Changes on each insert and clear: the same fields encode to the same
+  /// bytes only while it stays the same.
+  int generation = 0;
+
+  /// The SETTINGS_HEADER_TABLE_SIZE of the client. A smaller size clears
+  /// the table on both sides (RFC 7541 4.2).
+  void setMax(int max) {
+    if (max > maxSize) max = maxSize;
+    if (max == _max) return;
+    _max = max;
+    _entries.clear();
+    _size = 0;
+    _n = 0;
+    _update = true;
+    generation++;
+  }
+
+  /// Writes the size update that a new client size needs, at the start of a
+  /// header block. Returns the new end (at most 6 bytes).
+  int start(Uint8List out, int at) {
+    if (!_update) return at;
+    _update = false;
+    // 0 first: the client empties its table, as we did
+    at = HpackEncoder._writeInt(out, at, 0, 5, 0x20);
+    return HpackEncoder._writeInt(out, at, _max, 5, 0x20);
+  }
+
+  /// Writes one field: indexed when the client has it, else a literal that
+  /// it keeps when there is room. The caller made sure out has
+  /// HpackEncoder.fieldBound bytes free.
+  int writeField(Uint8List out, int at, String name, String value) {
+    Map<String, int>? values = _entries[name];
+    int? k = values?[value];
+    if (k != null) {
+      return HpackEncoder._writeInt(out, at, 62 + _n - 1 - k, 7, 0x80);
+    }
+    int size = name.length + value.length + _fieldOverhead;
+    if (_size + size > _max ||
+        HpackEncoder._secret(name) ||
+        HpackEncoder.inStatic(name, value)) {
+      return HpackEncoder.writeField(out, at, name, value);
+    }
+    _size += size;
+    generation++;
+    (values ?? (_entries[name] = <String, int>{}))[value] = _n++;
+    return HpackEncoder.writeField(out, at, name, value, indexing: true);
   }
 }

@@ -144,6 +144,14 @@ final class H2Session {
   BytesBuilder? _block;
 
   final HpackDecoder _decoder = HpackDecoder();
+
+  /// our side of the client's table for our answers
+  final HpackTable _table = HpackTable();
+
+  // fields most answers repeat, encoded through [_table]
+  final _Encoded _type = _Encoded();
+  final _Encoded _defaults = _Encoded();
+  final _Encoded _serverName = _Encoded();
   static final HpackFields _fields = HpackFields();
 
   /// The last request block, as bytes, and the table generation it was
@@ -284,9 +292,10 @@ final class H2Session {
             return _fail(_protocolError);
           }
           _peerFrame = value;
+        case 1: // HEADER_TABLE_SIZE
+          _table.setMax(value);
         default:
-        // HEADER_TABLE_SIZE: our encoder has no dynamic table. The others
-        // do not change what we send.
+        // the others do not change what we send
       }
     }
     _frameHead(0, _fSettings, _ack, 0);
@@ -1007,7 +1016,7 @@ final class H2Session {
 
   /// the trailers as the last HEADERS, with END_STREAM
   void _trailerFrames(int id, DoxHttpHeaders trailers) {
-    int at = 0;
+    int at = _table.start(_scratch, 0);
     Map<String, List<String>> lines = trailers.lines;
     for (String name in lines.keys) {
       if (_connectionSpecific(name)) continue;
@@ -1020,7 +1029,11 @@ final class H2Session {
 
   /// An answer with no handler: [status] and no body.
   void _answerNow(int id, int status) {
-    int at = HpackEncoder.writeStatus(_scratch, 0, status);
+    int at = HpackEncoder.writeStatus(
+      _scratch,
+      _table.start(_scratch, 0),
+      status,
+    );
     _headerFrames(id, at, true);
     _remember(id);
     server.markDirty(conn);
@@ -1028,20 +1041,43 @@ final class H2Session {
 
   /// The head of [res] as one header block in _scratch: the length of it.
   int _encodeHead(DoxHttpResponse res, int length) {
-    int at = HpackEncoder.writeStatus(_scratch, 0, res.statusCode);
+    // before the table changes: a throw after an insert would leave the
+    // client with a table that is not ours
+    List<String>? cookies = res.hasCookies
+        ? <String>[for (Cookie cookie in res.cookies) cookie.toString()]
+        : null;
+    int at = HpackEncoder.writeStatus(
+      _scratch,
+      _table.start(_scratch, 0),
+      res.statusCode,
+    );
     DoxHttpHeaders headers = res.headers;
     String? type = headers.type;
     if (type != null) {
-      Uint8List field = _typeField(type);
-      _room(at, field.length);
-      _scratch.setRange(at, at + field.length, field);
-      at += field.length;
+      if (_type.holds(type, _table.generation)) {
+        at = _type.copy(at);
+      } else {
+        int from = at;
+        int generation = _table.generation;
+        at = _tableField(at, 'content-type', type);
+        _type.keep(type, generation, from, at, _table.generation);
+      }
     }
     if (headers.shared) {
-      Uint8List lines = _defaultBlock(headers.lines);
-      _room(at, lines.length);
-      _scratch.setRange(at, at + lines.length, lines);
-      at += lines.length;
+      Map<String, List<String>> lines = headers.lines;
+      if (_defaults.holds(lines, _table.generation)) {
+        at = _defaults.copy(at);
+      } else {
+        int from = at;
+        int generation = _table.generation;
+        for (String name in lines.keys) {
+          if (_connectionSpecific(name)) continue;
+          for (String value in lines[name]!) {
+            at = _tableField(at, name, value);
+          }
+        }
+        _defaults.keep(lines, generation, from, at, _table.generation);
+      }
     } else {
       // a loop, not forEach: a closure that writes `at` makes a context
       // on every call, even when this branch does not run
@@ -1060,10 +1096,19 @@ final class H2Session {
       at += date.length;
     }
     String? serverHeader = server.serverHeader;
-    if (serverHeader != null) at = _field(at, 'server', serverHeader);
-    if (res.hasCookies) {
-      for (Cookie cookie in res.cookies) {
-        at = _field(at, 'set-cookie', cookie.toString());
+    if (serverHeader != null) {
+      if (_serverName.holds(serverHeader, _table.generation)) {
+        at = _serverName.copy(at);
+      } else {
+        int from = at;
+        int generation = _table.generation;
+        at = _tableField(at, 'server', serverHeader);
+        _serverName.keep(serverHeader, generation, from, at, _table.generation);
+      }
+    }
+    if (cookies != null) {
+      for (String cookie in cookies) {
+        at = _field(at, 'set-cookie', cookie);
       }
     }
     if (length >= 0) {
@@ -1071,6 +1116,12 @@ final class H2Session {
       at = HpackEncoder.writeLength(_scratch, at, length);
     }
     return at;
+  }
+
+  /// [name]: [value] through [_table]: one byte once the client keeps it
+  int _tableField(int at, String name, String value) {
+    _room(at, HpackEncoder.fieldBound(name, value));
+    return _table.writeField(_scratch, at, name, value);
   }
 
   int _field(int at, String name, String value) {
@@ -1084,39 +1135,6 @@ final class H2Session {
       name == 'keep-alive' ||
       name == 'upgrade' ||
       name == 'proxy-connection';
-
-  static Map<String, List<String>>? _defaultsOf;
-  static Uint8List _defaults = Uint8List(0);
-
-  /// the encoded fields of the shared default headers, made once per map
-  static Uint8List _defaultBlock(Map<String, List<String>> lines) {
-    if (identical(lines, _defaultsOf)) return _defaults;
-    BytesBuilder out = BytesBuilder();
-    lines.forEach((String name, List<String> values) {
-      if (_connectionSpecific(name)) return;
-      for (String value in values) {
-        Uint8List one = Uint8List(HpackEncoder.fieldBound(name, value));
-        int n = HpackEncoder.writeField(one, 0, name, value);
-        out.add(Uint8List.sublistView(one, 0, n));
-      }
-    });
-    _defaultsOf = lines;
-    return _defaults = out.takeBytes();
-  }
-
-  static String? _typeOf;
-  static Uint8List _type = Uint8List(0);
-
-  /// the encoded `content-type`: most answers use one of a few types
-  static Uint8List _typeField(String type) {
-    if (!identical(type, _typeOf) && type != _typeOf) {
-      Uint8List one = Uint8List(HpackEncoder.fieldBound('content-type', type));
-      int n = HpackEncoder.writeField(one, 0, 'content-type', type);
-      _typeOf = type;
-      _type = Uint8List.sublistView(one, 0, n);
-    }
-    return _type;
-  }
 
   String? _dateOf;
   Uint8List _date = Uint8List(0);
@@ -1237,6 +1255,36 @@ final class _Head {
     '2.0',
     plain: plain,
   );
+}
+
+/// Encoded fields of [H2Session._scratch], for the next answer with the
+/// same fields ([of]) on the same table.
+final class _Encoded {
+  Object? of;
+  int generation = -1;
+  Uint8List bytes = Uint8List(0);
+
+  bool holds(Object fields, int generation) =>
+      generation == this.generation &&
+      (identical(fields, of) || fields is String && fields == of);
+
+  /// copies the bytes to _scratch[at]: the new end
+  int copy(int at) {
+    H2Session._room(at, bytes.length);
+    H2Session._scratch.setRange(at, at + bytes.length, bytes);
+    return at + bytes.length;
+  }
+
+  /// Keeps _scratch[from, to) for [fields]. Not when the encode changed the
+  /// table ([before] is not [after]): the next encode gives other bytes.
+  void keep(Object fields, int before, int from, int to, int after) {
+    if (before != after) return;
+    of = fields;
+    generation = after;
+    bytes = Uint8List.fromList(
+      Uint8List.sublistView(H2Session._scratch, from, to),
+    );
+  }
 }
 
 /// A token bucket for resets (see dox_http_native `http2ResetBurst`).
