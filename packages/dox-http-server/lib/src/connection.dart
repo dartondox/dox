@@ -763,7 +763,8 @@ class Connection implements Exchange {
     bool persistent = sawConnection
         ? !sawClose && (!http10 || sawKeepAlive)
         : !http10;
-    if (!chunked && contentLength <= 0 && !expect) {
+    // no body, and the body limit of [_memoRequest] (a form has its own)
+    if (!chunked && contentLength <= 0 && !expect && !form) {
       memo.remember(
         packed,
         headEnd - at,
