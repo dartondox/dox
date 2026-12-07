@@ -1,3 +1,8 @@
+## Unreleased
+
+- Faster: `req.integer()` reads a value of 1 to 15 digits with no call to `num.tryParse`. Other values (with a sign, a point or spaces) give the same result as before.
+- Faster: `req.input()` and the other input helpers do one map lookup for a key that has a value, not two.
+
 ## 3.2.12
 
 - New: `AppConfig.minBodyRate` (default 240 bytes a second) and `AppConfig.minBodyRateGrace` (default 5 seconds). When the grace time is over, a request body that came slower on average gets `408`. Thus a client cannot hold a connection with one byte each few seconds. Set `minBodyRate` to 0 to stop the check. `DoxHttpServer.binder` (dox_http_server) only: the native server ignores it.

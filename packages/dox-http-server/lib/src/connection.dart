@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:dox_http_server/src/detached.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/gzip.dart';
+import 'package:dox_http_server/src/head_memo.dart';
 import 'package:dox_http_server/src/h2/hpack.dart';
 import 'package:dox_http_server/src/headers.dart';
 import 'package:dox_http_server/src/target.dart';
@@ -614,6 +615,8 @@ class Connection implements Exchange {
   /// in b[at, end) yet, or [_failed]. b[end] on may be more requests.
   int _head(Uint8List b, int at, int end) {
     ByteData d = HttpSyntax.dataOf(b);
+    HeadMemo memo = _memo;
+    if (memo.matches(b, d, at, end)) return _memoRequest(memo, at);
     int lineEnd = HttpSyntax.newline(b, d, at, end);
     if (lineEnd < 0) return -1;
     int textEnd = lineEnd > at && b[lineEnd - 1] == 13 ? lineEnd - 1 : lineEnd;
@@ -756,18 +759,33 @@ class Connection implements Exchange {
       _bodyLeft = contentLength;
       return _bad(HttpStatus.requestEntityTooLarge);
     }
+    Uint8List packed = _packHead(b, at, headEnd, offs, count);
+    bool persistent = sawConnection
+        ? !sawClose && (!http10 || sawKeepAlive)
+        : !http10;
+    // no body, and the body limit of [_memoRequest] (a form has its own)
+    if (!chunked && contentLength <= 0 && !expect && !form) {
+      memo.remember(
+        packed,
+        headEnd - at,
+        count,
+        method,
+        target,
+        plain,
+        http10: http10,
+        persistent: persistent,
+      );
+    }
     DoxHttpRequest req = DoxHttpRequest(
       this,
       method,
       target,
       DoxHttpHeaders.packed(
-        _packHead(b, at, headEnd, offs, count),
+        packed,
         headEnd - at,
         count,
         http10: http10,
-        persistent: sawConnection
-            ? !sawClose && (!http10 || sawKeepAlive)
-            : !http10,
+        persistent: persistent,
       ),
       http10 ? '1.0' : '1.1',
       expectsContinue: expect,
@@ -775,6 +793,31 @@ class Connection implements Exchange {
     );
     _startBody(req, chunked, contentLength, expect);
     return headEnd;
+  }
+
+  /// the last head with no body, for this isolate
+  static final HeadMemo _memo = HeadMemo();
+
+  /// The request of a head that matched [memo] at [at]: the index after
+  /// the head. It has no body, so it goes to the app now.
+  int _memoRequest(HeadMemo memo, int at) {
+    _bodyLimit = server.maxBodySize;
+    DoxHttpRequest req = DoxHttpRequest(
+      this,
+      memo.method,
+      memo.target,
+      DoxHttpHeaders.packed(
+        memo.packed!,
+        memo.length,
+        memo.count,
+        http10: memo.http10,
+        persistent: memo.persistent,
+      ),
+      memo.http10 ? '1.0' : '1.1',
+      plain: memo.plain,
+    );
+    _startBody(req, false, -1, false);
+    return at + memo.length;
   }
 
   /// Dispatches [req], or first reads its body: a small one is collected,

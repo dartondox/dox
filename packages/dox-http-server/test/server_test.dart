@@ -116,6 +116,55 @@ void main() {
     client.close();
   });
 
+  group('a head the same as the last one (head memo)', () {
+    Future<void> show(HttpRequest req) async {
+      req.response.write(
+        '[${req.method} ${req.uri} ${req.headers.host} '
+        '${req.headers.value('x-a')} ${req.persistentConnection}]',
+      );
+      await req.response.close();
+    }
+
+    test('the same head again gets its own answer', () async {
+      handler = show;
+      String head = 'GET /m?a=1 HTTP/1.1\r\nHost: a\r\nX-A: 1\r\n\r\n';
+      String out = await raw(
+        '$head$head${head.replaceFirst('Host: a', 'Host: b')}'
+        'GET /m?a=1 HTTP/1.1\r\nHost: a\r\nX-A: 1\r\nX-B: 2\r\n\r\n'
+        '$head'
+        'GET /m?a=1 HTTP/1.1\r\nHost: a\r\nX-A: 1\r\nConnection: close\r\n\r\n',
+      );
+      expect(count(out, '[GET /m?a=1 a 1 true]'), 4, reason: out);
+      expect(count(out, '[GET /m?a=1 b 1 true]'), 1, reason: out);
+      expect(count(out, '[GET /m?a=1 a 1 false]'), 1, reason: out);
+    });
+
+    test('a head with a body is not taken for the one before', () async {
+      handler = _echo;
+      String get = 'GET / HTTP/1.1\r\nHost: a\r\n\r\n';
+      String out = await raw(
+        '$get'
+        'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n\r\nabc'
+        '$get'
+        'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+      );
+      expect(count(out, 'HTTP/1.1 200'), 4, reason: out);
+      expect(count(out, 'x-method: POST'), 1, reason: out);
+      expect(out, contains('abc'));
+    });
+
+    test('a head cut in parts still matches', () async {
+      handler = show;
+      String head = 'GET /p HTTP/1.1\r\nHost: a\r\n\r\n';
+      String out = await raw(
+        '$head$head'
+        'GET /p HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
+        split: <int>[head.length + 5, head.length + 20],
+      );
+      expect(count(out, '[GET /p a null true]'), 2, reason: out);
+    });
+  });
+
   test('a head in split reads', () async {
     String out = await raw(
       'POST /a HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n'
