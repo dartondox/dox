@@ -21,12 +21,6 @@ class _ReqHeaders implements HttpHeaders {
   }
 
   @override
-  List<String>? operator [](String name) {
-    reads++;
-    return name == 'origin' && origin != null ? <String>[origin!] : null;
-  }
-
-  @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 

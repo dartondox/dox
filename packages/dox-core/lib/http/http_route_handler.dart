@@ -9,7 +9,6 @@ import 'package:dox_core/http/http_response_handler.dart';
 import 'package:dox_core/http/http_static_handler.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/utils/utils.dart';
-import 'package:dox_core/utils/request_header.dart';
 
 /// the route for a request, and its params (null for a route with none).
 /// the params are not put on the shared [RouteData], so no copy of it is
@@ -28,9 +27,7 @@ RouteMatch? httpRouteHandler(
 }) {
   /// read Host once. only domain routes need it.
   _routeIndex();
-  String? host = _hasDomain
-      ? firstRequestHeader(req.headers, HttpHeaders.hostHeader)
-      : null;
+  String? host = _hasDomain ? req.headers.value(HttpHeaders.hostHeader) : null;
   String path = requestPath(req);
   RouteMatch? match = _getMatchRoute(path, method ?? req.method, host);
 
@@ -46,7 +43,7 @@ RouteMatch? httpRouteHandler(
     if (req.method == HttpRequestMethod.OPTIONS.name) {
       RouteData? target = _getMatchRoute(
         path,
-        requestHeader(req.headers, 'access-control-request-method') ?? '',
+        req.headers.value('access-control-request-method') ?? '',
         host,
       )?.route;
       httpCorsHandler(target?.corsEnabled, req);
@@ -185,9 +182,7 @@ RegExp _prefixPattern(RegExp pattern) {
 /// without reading its body.
 bool httpPathHasRoute(HttpRequest req) {
   Map<String, _MethodRoutes> index = _routeIndex();
-  String? host = _hasDomain
-      ? firstRequestHeader(req.headers, HttpHeaders.hostHeader)
-      : null;
+  String? host = _hasDomain ? req.headers.value(HttpHeaders.hostHeader) : null;
   String path = requestPath(req);
   for (String method in index.keys) {
     if (_getMatchRoute(path, method, host) != null) return true;

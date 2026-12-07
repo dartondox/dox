@@ -1,7 +1,3 @@
-## Unreleased
-
-- Fixed: a request header on two lines gave `500` when Dox read it. Examples are `Content-Type`, `Origin`, `Accept`, `X-Forwarded-For`, `req.header()` and `req.locale`. `HttpHeaders.value` throws on two values. Now Dox joins the two values with `, ` (RFC 9110 5.3). For `Content-Type` and `Host`, Dox uses the first value.
-
 ## 3.2.12
 
 - New: `AppConfig.minBodyRate` (default 240 bytes a second) and `AppConfig.minBodyRateGrace` (default 5 seconds). When the grace time is over, a request body that came slower on average gets `408`. Thus a client cannot hold a connection with one byte each few seconds. Set `minBodyRate` to 0 to stop the check. `DoxHttpServer.binder` (dox_http_server) only: the native server ignores it.

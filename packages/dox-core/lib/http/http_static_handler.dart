@@ -8,7 +8,6 @@ import 'package:dox_annotation/server.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
-import 'package:dox_core/utils/request_header.dart';
 
 /// A folder of files served under a path prefix, see `Route.staticFiles`.
 class StaticFolder {
@@ -103,7 +102,7 @@ Future<bool> httpStaticHandler(
   } on ArgumentError {
     return false;
   }
-  String? host = firstRequestHeader(req.headers, HttpHeaders.hostHeader);
+  String? host = req.headers.value(HttpHeaders.hostHeader);
   for (StaticFolder folder in folders) {
     if (!folder.servesHost(host)) continue;
     File? file = folder.fileFor(segments);

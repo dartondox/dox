@@ -11,7 +11,6 @@ import 'package:dox_core/http/request/http_request_body.dart';
 import 'package:dox_core/http/request/upload_temp_files.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/utils/utils.dart';
-import 'package:dox_core/utils/request_header.dart';
 
 /// this is a class which get matched routes and
 /// pass http request to route middleware and controllers
@@ -149,9 +148,7 @@ void _runOverridden(
   ContentType? contentType,
 ) {
   String? method =
-      MethodOverride.fromHeader(
-        requestHeader(req.headers, MethodOverride.headerName),
-      ) ??
+      MethodOverride.fromHeader(req.headers.value(MethodOverride.headerName)) ??
       MethodOverride.from(body.map);
   RouteMatch? match = httpRouteHandler(req, method: method, body: body);
   if (match == null) return;

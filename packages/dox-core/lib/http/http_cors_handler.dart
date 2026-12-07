@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:dox_core/utils/request_header.dart';
 
 void httpCorsHandler(bool? enabled, HttpRequest req) {
   CORSConfig cors = Dox().config.cors;
@@ -26,7 +25,7 @@ void httpCorsHandler(bool? enabled, HttpRequest req) {
   if (origin is List) {
     /// the answer depends on the request Origin, so caches must know it.
     res.headers.add(HttpHeaders.varyHeader, 'Origin');
-    origin = corsAllowOrigin(origin, requestHeader(req.headers, 'origin'));
+    origin = corsAllowOrigin(origin, req.headers.value('origin'));
   }
   _setCorsValue(res, HttpHeaders.accessControlAllowOriginHeader, origin);
   _setCorsValue(res, HttpHeaders.accessControlAllowMethodsHeader, cors.methods);

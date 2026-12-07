@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:dox_core/server/dox_server.dart';
-import 'package:dox_core/utils/request_header.dart';
 
 /// Decides when to believe `X-Forwarded-For` / `X-Forwarded-Proto`.
 ///
@@ -67,13 +66,10 @@ class TrustedProxy {
       return (ip: remote, scheme: direct);
     }
     return (
-      ip: _cached.clientIp(
-        remote,
-        requestHeader(req.headers, 'x-forwarded-for'),
-      ),
+      ip: _cached.clientIp(remote, req.headers.value('x-forwarded-for')),
       scheme: _cached.scheme(
         remote,
-        requestHeader(req.headers, 'x-forwarded-proto'),
+        req.headers.value('x-forwarded-proto'),
         direct,
       ),
     );

@@ -9,7 +9,6 @@ import 'package:dox_core/http/request/trusted_proxy.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/utils.dart';
-import 'package:dox_core/utils/request_header.dart';
 
 class DoxRequest implements IDoxRequest {
   final RouteData route;
@@ -131,11 +130,11 @@ class DoxRequest implements IDoxRequest {
 
   /// [expectsJson] for the [headers] of a request.
   static bool expectsJsonFor(HttpHeaders headers) {
-    if (requestHeader(headers, 'x-inertia') != null) return false;
-    String accept = requestHeader(headers, HttpHeaders.acceptHeader) ?? '';
+    if (headers.value('x-inertia') != null) return false;
+    String accept = headers.value(HttpHeaders.acceptHeader) ?? '';
     if (accept.contains('/json') || accept.contains('+json')) return true;
     return HttpBody.isJson(HttpBody.contentTypeOf(headers)) ||
-        requestHeader(headers, 'x-requested-with') == 'XMLHttpRequest';
+        headers.value('x-requested-with') == 'XMLHttpRequest';
   }
 
   /// the query string, read on first use. bracket keys nest, like the
@@ -585,7 +584,7 @@ class DoxRequest implements IDoxRequest {
   /// ```
   @override
   String? header(String key) {
-    return requestHeader(httpHeaders, key);
+    return httpHeaders.value(key);
   }
 
   /// Get all headers value
@@ -702,10 +701,7 @@ class DoxRequest implements IDoxRequest {
   /// The first language of the `Accept-Language` header, like `th`.
   /// `null` when there is none.
   String? get locale {
-    String? header = requestHeader(
-      httpHeaders,
-      HttpHeaders.acceptLanguageHeader,
-    );
+    String? header = httpHeaders.value(HttpHeaders.acceptLanguageHeader);
     if (header == null) return null;
     String first = header.split(',').first.split(';').first.trim();
     if (first.isEmpty || first == '*') return null;
