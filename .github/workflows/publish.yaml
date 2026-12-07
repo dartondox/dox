@@ -261,9 +261,11 @@ jobs:
   # dox_http_server only: a PR with the hashes that the package on pub.dev
   # has. Not in the publish job, so the job with the pub.dev token does not
   # also get write access to the repo.
+  # `!cancelled()`: the `test` job before `publish` is skipped when
+  # ci-passed is true. A bare `if` would then skip this job too.
   server-hashes:
     needs: publish
-    if: startsWith(github.ref_name, 'dox_http_server-v')
+    if: ${{ !cancelled() && needs.publish.result == 'success' && startsWith(github.ref_name, 'dox_http_server-v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # push the hashes branch
