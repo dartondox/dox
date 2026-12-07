@@ -319,6 +319,45 @@ void main() {
       ]);
     });
 
+    test('precedence applies only to routes accepting the request', () {
+      void action(DoxRequest req) {}
+      Route.get('item/{rest*}', action);
+      Route.get('item/{name}', action);
+      Route.get('item/{id}', action).where('id', '[a-z0-9%]+');
+      Route.domain('team.example', () {
+        Route.get('item/new', action);
+      });
+
+      Map<String, dynamic>? params(String path, [String? host]) =>
+          Route().index.match('/item/$path', 'GET', host)?.params;
+      expect(
+        Route().index
+            .match('/item/new', 'GET', 'TEAM.example:8080')
+            ?.route
+            .path,
+        '/item/new',
+      );
+      expect(params('new', 'other.example'), <String, dynamic>{'id': 'new'});
+      expect(params('a%20b'), <String, dynamic>{'name': 'a b'});
+      expect(params('a/b'), <String, dynamic>{'rest': 'a/b'});
+      expect(Route().index.match('/item/new', 'POST'), isNull);
+    });
+
+    test(
+      'editing a registered route invalidates its compiled and cached paths',
+      () {
+        Route.get('item/{id}', (DoxRequest req) {}).rememberPaths();
+        RouteData item = Route().routes.single;
+        expect(Route().index.match('/item/name', 'GET')?.route, same(item));
+        Route().where('id', '[0-9]+');
+        expect(Route().index.match('/item/name', 'GET'), isNull);
+        expect(Route().index.match('/item/5', 'GET')?.route, same(item));
+        item.path = '/other/{id}';
+        expect(Route().index.match('/item/5', 'GET'), isNull);
+        expect(Route().index.match('/other/5', 'GET')?.route, same(item));
+      },
+    );
+
     test('where sets the param regex on every route of match', () {
       Route.match(
         <String>['GET', 'PUT'],

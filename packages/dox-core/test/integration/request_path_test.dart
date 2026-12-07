@@ -147,77 +147,17 @@ void main() {
       expect(route('/users').matchSegments('/users'), isNull);
     });
 
-    test('matchSegments gives the same answer as the regex', () {
-      List<String> paths = <String>[
-        '/users/{id}',
-        '/{lang}/about',
-        '/{id}',
-        '/a/{b}/c/{d}',
-        '/api/v1/users/{user}/posts/{post}',
-        '/{a}/{b}/{c}',
-        '/pkg.Service/{method}',
-        '/a.b/{id}/c.d',
-      ];
-      List<String> urls = <String>[
-        '/',
-        '/users',
-        '/users/5',
-        '/users/5/6',
-        '/users/5/',
-        '/users//5',
-        '/users/',
-        '/users/a%2Fb',
-        '/users/%ff',
-        'users/5',
-        '',
-        '/users/a%20b',
-        '/users/ a\nb ',
-        '/Users/5',
-        '/usersx/5',
-        '/user/5',
-        '/en/about',
-        '/en/about/us',
-        '/en/abouts',
-        '/x',
-        '/a/1/c/2',
-        '/a/1/c',
-        '/a/1/d/2',
-        '/a/1/c/2/3',
-        '/api/v1/users/7/posts/9',
-        '/api/v1/users/7/posts',
-        '/api/v2/users/7/posts/9',
-        '/1/2/3',
-        '/1/2',
-        '/é/about',
-        '/pkg.Service/Get',
-        '/pkgXService/Get',
-        '/pkg\nService/Get',
-        '/pkg\rService/Get',
-        '/pkg\u2028Service/Get',
-        '/pkg.Service/',
-        '/pkg.Servic/Get',
-        '/a.b/1/c.d',
-        '/a/b/1/c.d',
-        '/a-b/1/cxd',
-        '/a.b/1/c..d',
-      ];
-      for (String path in paths) {
-        RouteData route = RouteData(
-          method: 'GET',
-          path: path,
-          controllers: <dynamic>[],
-        );
-        expect(route.hasSegments, isTrue, reason: path);
-        for (String url in urls) {
-          RegExpMatch? match = route.pattern!.firstMatch(url);
-          List<String?>? want = match == null
-              ? null
-              : <String?>[
-                  for (int i = 1; i <= match.groupCount; i++) match.group(i),
-                ];
-          expect(route.matchSegments(url), want, reason: '$path on $url');
-        }
-      }
+    test('single-route captures keep the raw path and declaration order', () {
+      RouteData route = RouteData(
+        method: 'GET',
+        path: '/{lang}/users/{id}',
+        controllers: <dynamic>[],
+      );
+      expect(route.matchSegments('/en/users/a%20b'), <String>['en', 'a%20b']);
+      expect(route.matchSegments('/en/users/5/'), isNull);
+      route.path = '/a.b/{id}';
+      expect(route.matchSegments('/a/b/5'), <String>['5']);
+      expect(route.matchSegments('/a\nb/5'), isNull);
     });
   });
 

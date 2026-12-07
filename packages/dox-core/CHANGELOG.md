@@ -1,3 +1,8 @@
+## Unreleased
+
+- Behavior change: `GET /users/new` now runs the `/users/new` handler even if `/users/{id}` was added first. For the same method and host, `/users/{id}` with a matching `where` rule wins over `/users/{name}`, and `/users/{name}` wins over `/users/{rest*}`. Registration order breaks ties.
+- Faster: Dox looks up parameter routes by path segment. A request for `/api/posts/42` skips sibling routes such as `/api/users/{id}` that share only the `/api` prefix.
+
 ## 3.2.14
 
 - Changed: the default `AppConfig.minBodyRateGrace` is now 10 seconds (before: 5 seconds). A slow client, for example a phone on a bad network, gets more time to start its upload before the `minBodyRate` check. A body that is too slow still gets `408`, but after 10 seconds. To keep the old value, set `minBodyRateGrace: Duration(seconds: 5)`.
