@@ -27,12 +27,7 @@ import 'package:dox_http_server/src/request.dart';
 /// It implements the `dart:io` [WebSocket] API, the same as
 /// `NativeWebSocket` of dox_http_native.
 class DoxWebSocket extends Stream<dynamic> implements WebSocket {
-  DoxWebSocket._(this._conn, this.protocol, this._max) {
-    _messages
-      ..onListen = _resumed
-      ..onResume = _resumed
-      ..onCancel = _cancelled;
-  }
+  DoxWebSocket._(this._conn, this.protocol, this._max);
 
   /// true when [request] asks for a WebSocket upgrade: GET, HTTP/1.1,
   /// `Upgrade: websocket`, `Connection: upgrade`, version 13 and a key.
@@ -131,16 +126,25 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   final Connection _conn;
   final int _max;
 
-  /// sync: [_deliver] gives all messages of a read in one microtask, so
-  /// the echoes of a pipelined read go out in one send
-  final StreamController<dynamic> _messages = StreamController<dynamic>(
-    sync: true,
-  );
+  /// The one listener. Messages go straight to its handler: no
+  /// StreamController, whose zone hop and checks cost more than the echo.
+  _Listener? _sub;
+  bool _listened = false;
 
-  /// messages the app did not take yet: [_deliver] gives them only while
-  /// it takes them, so the controller never buffers and [_held] is exact
+  /// the socket is closed: after the messages that wait, the listener
+  /// gets done
+  bool _ended = false;
+  bool _doneSent = false;
+
+  /// messages the app did not take yet (no listener, or it is paused)
   final ListQueue<Object> _inbox = ListQueue<Object>();
   bool _delivering = false;
+
+  /// true when a message can go to the listener now
+  bool get _taking {
+    _Listener? sub = _sub;
+    return sub != null && !sub.cancelled && sub.pauses == 0;
+  }
 
   /// bytes of the messages in [_inbox]: over 1 MiB the socket is not
   /// read (backpressure, like dart:io), until the app takes them
@@ -152,8 +156,9 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   /// message limit: a message in parts goes on when the app takes them.
   bool get holding => _held > 1024 * 1024;
 
+  /// The listener came, or it is not paused any more.
   void _resumed() {
-    if (_inbox.isNotEmpty) scheduleMicrotask(_deliver);
+    if (_inbox.isNotEmpty || _ended) scheduleMicrotask(_deliver);
   }
 
   /// the app cancelled: messages are dropped, the socket reads on (so a
@@ -240,25 +245,34 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     _conn.wsFrame(_ping, const <int>[]);
   }
 
+  /// The socket gives no error events: [onError] is never called.
   @override
   StreamSubscription<dynamic> listen(
     void Function(dynamic event)? onData, {
     Function? onError,
     void Function()? onDone,
     bool? cancelOnError,
-  }) => _messages.stream.listen(
-    onData,
-    onError: onError,
-    onDone: onDone,
-    cancelOnError: cancelOnError,
-  );
+  }) {
+    if (_listened) throw StateError('Stream has already been listened to.');
+    _listened = true;
+    _Listener sub = _Listener(this, onData, onDone);
+    _sub = sub;
+    _resumed();
+    return sub;
+  }
 
   /// Sends a [String] as a text message, a `List<int>` as binary. After
   /// [close], or once the socket is closed, the message is dropped.
   @override
   void add(dynamic data) {
     if (data is String) {
-      _send(_text, utf8.encode(data));
+      if (_state != WebSocket.open) return;
+      // encoded straight into the out buffer, no encoded copy
+      if (!_conn.wsText(data, _cap)) {
+        // the client does not read: drop it (policy violation)
+        _closeCode = WebSocketStatus.policyViolation;
+        _conn.destroy();
+      }
     } else if (data is List<int>) {
       // a value that is not a byte would go out cut to 8 bits
       checkBytes(data);
@@ -387,18 +401,77 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
         return end;
       }
       if (end - at < head + len) return at;
-      int m = at + head - 4;
-      Uint8List data = Uint8List(len);
-      for (int i = 0; i < len; i++) {
-        data[i] = b[m + 4 + i] ^ b[m + (i & 3)];
-      }
-      at += head + len;
+      int start = at + head;
+      _unmask(b, start, start + len, start - 4);
+      at = start + len;
       _heard = _conn.server.now;
-      _frame(fin, opcode, data);
+      if (fin && _fragOp == 0 && (opcode == _text || opcode == _binary)) {
+        // a whole message in one frame: decoded or copied from the read
+        // buffer, with no view in between
+        _whole(opcode, b, start, at);
+      } else {
+        // a view of the read buffer: it is only good until parse returns
+        _frame(fin, opcode, Uint8List.sublistView(b, start, at));
+      }
     }
     return at;
   }
 
+  /// A message in one frame, at b[start, end).
+  void _whole(int opcode, Uint8List b, int start, int end) {
+    if (_state != WebSocket.open) return;
+    if (opcode == _binary) return _queue(b.sublist(start, end));
+    if (end - start <= 32) {
+      // short ASCII text (most chat-like messages): no decoder call
+      int all = 0;
+      for (int i = start; i < end; i++) {
+        all |= b[i];
+      }
+      if (all < 0x80) return _queue(String.fromCharCodes(b, start, end));
+    }
+    String text;
+    try {
+      text = _utf8.convert(b, start, end);
+    } on FormatException {
+      return _closeWith(WebSocketStatus.invalidFramePayloadData, '');
+    }
+    _queue(text);
+  }
+
+  static const Utf8Decoder _utf8 = Utf8Decoder();
+
+  /// Unmasks b[start, end) in place with the 4 mask bytes at [mask]. The
+  /// frame is whole and its bytes are read only once, so the read buffer
+  /// can hold the payload: no copy for a text message.
+  static void _unmask(Uint8List b, int start, int end, int mask) {
+    int i = start;
+    if (end - start >= 32) {
+      // 8 bytes a step once i is 8-aligned in the buffer
+      int to = start + (-(b.offsetInBytes + start) & 7);
+      for (; i < to; i++) {
+        b[i] ^= b[mask + ((i - start) & 3)];
+      }
+      // the mask as a little endian word, turned to start at byte i
+      int r = ((i - start) & 3) * 8;
+      int k32 =
+          b[mask] | b[mask + 1] << 8 | b[mask + 2] << 16 | b[mask + 3] << 24;
+      if (r != 0) k32 = (k32 >> r | k32 << (32 - r)) & 0xffffffff;
+      int k = k32 | k32 << 32;
+      int words = (end - i) >> 3;
+      Uint64List w = Uint64List.view(b.buffer, b.offsetInBytes + i, words);
+      for (int j = 0; j < words; j++) {
+        w[j] ^= k;
+      }
+      i += words << 3;
+    }
+    // a plain loop: a switch on the mask byte compiles to much slower code
+    for (; i < end; i++) {
+      b[i] ^= b[mask + ((i - start) & 3)];
+    }
+  }
+
+  /// [data] is a view of the read buffer: what is kept after this call
+  /// is copied.
   void _frame(bool fin, int opcode, Uint8List data) {
     switch (opcode) {
       case 0:
@@ -411,7 +484,7 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
           int op = _fragOp;
           _fragOp = 0;
           _frags = null;
-          _message(op, frags.takeBytes());
+          _message(op, frags.takeBytes(), owned: true);
         }
       case _text || _binary:
         if (_fragOp != 0) {
@@ -419,7 +492,8 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
         }
         if (fin) return _message(opcode, data);
         _fragOp = opcode;
-        _frags = BytesBuilder(copy: false)..add(data);
+        // copy: true, the view is not good after parse returns
+        _frags = BytesBuilder()..add(data);
       case _close:
         _peerClose(data);
       case _ping:
@@ -433,9 +507,13 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     }
   }
 
-  void _message(int opcode, Uint8List data) {
+  /// [data] is a view of the read buffer unless [owned]: then a binary
+  /// message is copied.
+  void _message(int opcode, Uint8List data, {bool owned = false}) {
     if (_state != WebSocket.open) return;
-    if (opcode == _binary) return _queue(data);
+    if (opcode == _binary) {
+      return _queue(owned ? data : Uint8List.fromList(data));
+    }
     String text;
     try {
       text = utf8.decode(data);
@@ -447,6 +525,16 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
 
   void _queue(Object message) {
     if (_dropping) return;
+    if (_inbox.isEmpty && !_delivering && _taking) {
+      // the app takes messages and none waits: to the listener at once,
+      // no queue and no microtask. The echoes of a read still go out in
+      // one send (the flush is a microtask after the read).
+      _delivering = true;
+      _sub!.data(message);
+      _delivering = false;
+      if (_ended) _maybeDone();
+      return;
+    }
     _held += _size(message);
     if (_inbox.isEmpty) scheduleMicrotask(_deliver);
     _inbox.add(message);
@@ -463,16 +551,22 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     // [_finish] runs after this microtask. The listener may have closed
     // the socket (eg. an echo over the backlog limit): then the stream is
     // closed, no more messages
-    while (_inbox.isNotEmpty &&
-        _messages.hasListener &&
-        !_messages.isPaused &&
-        !_messages.isClosed) {
+    while (_inbox.isNotEmpty && _taking) {
       Object message = _inbox.removeFirst();
       _held -= _size(message);
-      _messages.add(message);
+      _sub!.data(message);
     }
     _delivering = false;
     if (wasHolding && !holding) _conn.readAgain();
+    _maybeDone();
+  }
+
+  /// done for the listener, once: the socket is closed and it took all
+  /// messages
+  void _maybeDone() {
+    if (!_ended || _doneSent || _inbox.isNotEmpty || !_taking) return;
+    _doneSent = true;
+    _sub!.done();
   }
 
   void _peerClose(Uint8List data) {
@@ -523,14 +617,11 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   }
 
   void _finish() {
-    // the messages the app did not take wait in the controller, before
-    // the end
-    while (_inbox.isNotEmpty && !_messages.isClosed) {
-      _messages.add(_inbox.removeFirst());
-    }
+    // the messages the app did not take go first, then done: now if the
+    // listener takes them, else when it comes or resumes
+    _ended = true;
+    _deliver();
     _held = 0;
-    // not awaited: with no listener the close future never completes
-    unawaited(_messages.close());
     _done.complete();
   }
 
@@ -543,5 +634,103 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
             code == WebSocketStatus.abnormalClosure ||
             (code > WebSocketStatus.internalServerError && code < 3000) ||
             code > 4999);
+  }
+}
+
+/// The subscription of a [DoxWebSocket]: the socket calls the handlers
+/// directly, in the zone of [DoxWebSocket.listen].
+class _Listener implements StreamSubscription<dynamic> {
+  _Listener(
+    this._ws,
+    void Function(dynamic data)? handleData,
+    void Function()? handleDone,
+  ) : _zone = Zone.current {
+    onData(handleData);
+    onDone(handleDone);
+  }
+
+  final DoxWebSocket _ws;
+  final Zone _zone;
+  void Function(dynamic data)? _onData;
+  void Function()? _onDone;
+
+  /// pause calls not resumed yet
+  int pauses = 0;
+
+  /// cancelled, or done was sent: no more events
+  bool cancelled = false;
+
+  static final Future<void> _cancelled = Future<void>.value();
+
+  @override
+  void onData(void Function(dynamic data)? handleData) {
+    _onData = handleData == null
+        ? null
+        : _zone.registerUnaryCallback<void, dynamic>(handleData);
+  }
+
+  /// The socket gives no error events: the handler is never called.
+  @override
+  void onError(Function? handleError) {}
+
+  @override
+  void onDone(void Function()? handleDone) {
+    _onDone = handleDone == null
+        ? null
+        : _zone.registerCallback<void>(handleDone);
+  }
+
+  @override
+  void pause([Future<void>? resumeSignal]) {
+    if (cancelled) return;
+    pauses++;
+    resumeSignal?.whenComplete(resume);
+  }
+
+  @override
+  void resume() {
+    if (cancelled || pauses == 0) return;
+    pauses--;
+    if (pauses == 0) _ws._resumed();
+  }
+
+  @override
+  bool get isPaused => pauses > 0;
+
+  @override
+  Future<void> cancel() {
+    if (!cancelled) {
+      cancelled = true;
+      _onData = null;
+      _onDone = null;
+      _ws._cancelled();
+    }
+    return _cancelled;
+  }
+
+  @override
+  Future<E> asFuture<E>([E? futureValue]) {
+    if (futureValue == null && null is! E) {
+      throw ArgumentError.notNull('futureValue');
+    }
+    E value = futureValue as E;
+    Completer<E> completer = Completer<E>();
+    _onDone = () => completer.complete(value);
+    return completer.future;
+  }
+
+  /// A message for the handler.
+  void data(Object message) {
+    void Function(dynamic data)? handler = _onData;
+    if (handler != null) _zone.runUnaryGuarded<dynamic>(handler, message);
+  }
+
+  /// The socket is closed and every message was given: the last event.
+  void done() {
+    void Function()? handler = _onDone;
+    cancelled = true;
+    _onData = null;
+    _onDone = null;
+    if (handler != null) _zone.runGuarded(handler);
   }
 }

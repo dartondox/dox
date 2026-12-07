@@ -1337,11 +1337,73 @@ class Connection implements Exchange {
   /// One unmasked WebSocket frame with fin set.
   void wsFrame(int opcode, List<int> payload) {
     if (destroyed) return;
-    int n = payload.length;
     _ensureOut(10);
+    _wsHead(0x80 | opcode, payload.length);
+    if (payload.isNotEmpty) {
+      _add(payload is Uint8List ? payload : Uint8List.fromList(payload));
+    }
+    server.markDirty(this);
+  }
+
+  /// A text frame with fin set: [text] is encoded as UTF-8 straight into
+  /// the out buffer, with no encoded copy (2 to 3 times faster than
+  /// `utf8.encode` and a copy, at any size). A lone surrogate becomes
+  /// U+FFFD, like `utf8.encode`. Returns false, and writes nothing, when
+  /// the unsent bytes would go over [cap].
+  bool wsText(String text, int cap) {
+    if (destroyed) return true;
+    int n = text.length;
+    if (unsent + n > cap) return false;
+    if (n < 126) {
+      // short ASCII text (most messages): one straight loop, a 2-byte head
+      _ensureOut(2 + n);
+      Uint8List o = _out;
+      int start = _outEnd;
+      int i = 0;
+      for (; i < n; i++) {
+        int u = text.codeUnitAt(i);
+        if (u > 127) break;
+        o[start + 2 + i] = u;
+      }
+      if (i == n) {
+        o[start] = 0x81;
+        o[start + 1] = n;
+        _outEnd = start + 2 + n;
+        server.markDirty(this);
+        return true;
+      }
+    }
+    // ASCII first: then the byte length is n
+    int head = _wsHeadSize(n);
+    _ensureOut(head + n);
+    int at = _outEnd + head;
+    int i = _asciiInto(text, _out, at);
+    if (i < n) {
+      // not ASCII: the exact length, then all the text again from the
+      // start (a grown buffer kept only the bytes before [_outEnd])
+      int length = i + _utf8Size(text, i);
+      if (unsent + length > cap) return false;
+      head = _wsHeadSize(length);
+      _ensureOut(head + length);
+      at = _outEnd + head;
+      _asciiInto(text, _out, at);
+      _utf8Into(text, i, _out, at + i);
+      n = length;
+    }
+    _wsHead(0x81, n);
+    _outEnd += n;
+    server.markDirty(this);
+    return true;
+  }
+
+  static int _wsHeadSize(int n) => n < 126 ? 2 : (n < 65536 ? 4 : 10);
+
+  /// The head of a frame with fin set and [n] payload bytes, at [_outEnd]
+  /// (room is there: [_ensureOut] came first).
+  void _wsHead(int b0, int n) {
     Uint8List o = _out;
     int at = _outEnd;
-    o[at++] = 0x80 | opcode;
+    o[at++] = b0;
     if (n < 126) {
       o[at++] = n;
     } else if (n < 65536) {
@@ -1355,10 +1417,83 @@ class Connection implements Exchange {
       }
     }
     _outEnd = at;
-    if (n > 0) {
-      _add(payload is Uint8List ? payload : Uint8List.fromList(payload));
+  }
+
+  /// Copies the code units of [s] to o[at...] while they are ASCII.
+  /// Returns how many: s.length when all of [s] is ASCII.
+  static int _asciiInto(String s, Uint8List o, int at) {
+    int n = s.length;
+    int i = 0;
+    if (n >= 16) {
+      // 4 units a store: 20-35% faster than a byte a step. One view a
+      // call (no view is kept: it would hold a pool buffer)
+      ByteData d = ByteData.sublistView(o);
+      for (; i + 4 <= n; i += 4) {
+        int a = s.codeUnitAt(i);
+        int b = s.codeUnitAt(i + 1);
+        int c = s.codeUnitAt(i + 2);
+        int e = s.codeUnitAt(i + 3);
+        if ((a | b | c | e) > 127) break;
+        d.setUint32(at + i, a | b << 8 | c << 16 | e << 24, Endian.little);
+      }
     }
-    server.markDirty(this);
+    for (; i < n; i++) {
+      int u = s.codeUnitAt(i);
+      if (u > 127) return i;
+      o[at + i] = u;
+    }
+    return n;
+  }
+
+  /// The UTF-8 bytes of s[i...].
+  static int _utf8Size(String s, int i) {
+    int n = s.length;
+    int bytes = 0;
+    for (; i < n; i++) {
+      int u = s.codeUnitAt(i);
+      if (u < 0x80) {
+        bytes += 1;
+      } else if (u < 0x800) {
+        bytes += 2;
+      } else if (u & 0xfc00 == 0xd800 &&
+          i + 1 < n &&
+          s.codeUnitAt(i + 1) & 0xfc00 == 0xdc00) {
+        bytes += 4;
+        i++;
+      } else {
+        bytes += 3;
+      }
+    }
+    return bytes;
+  }
+
+  /// Encodes s[i...] as UTF-8 at o[at...]; room for [_utf8Size] bytes is
+  /// there.
+  static void _utf8Into(String s, int i, Uint8List o, int at) {
+    int n = s.length;
+    for (; i < n; i++) {
+      int u = s.codeUnitAt(i);
+      if (u < 0x80) {
+        o[at++] = u;
+      } else if (u < 0x800) {
+        o[at++] = 0xc0 | u >> 6;
+        o[at++] = 0x80 | u & 0x3f;
+      } else if (u & 0xfc00 == 0xd800 &&
+          i + 1 < n &&
+          s.codeUnitAt(i + 1) & 0xfc00 == 0xdc00) {
+        int c = 0x10000 + ((u & 0x3ff) << 10 | s.codeUnitAt(++i) & 0x3ff);
+        o[at++] = 0xf0 | c >> 18;
+        o[at++] = 0x80 | c >> 12 & 0x3f;
+        o[at++] = 0x80 | c >> 6 & 0x3f;
+        o[at++] = 0x80 | c & 0x3f;
+      } else {
+        // a lone surrogate: U+FFFD, like utf8.encode
+        if (u & 0xf800 == 0xd800) u = 0xfffd;
+        o[at++] = 0xe0 | u >> 12;
+        o[at++] = 0x80 | u >> 6 & 0x3f;
+        o[at++] = 0x80 | u & 0x3f;
+      }
+    }
   }
 
   // ---- a file answer ----
