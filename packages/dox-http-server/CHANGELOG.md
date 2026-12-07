@@ -3,7 +3,7 @@
 - Faster: a WebSocket message goes directly to the listener of the socket. There is no `StreamController` between them. A listener that is paused, or that comes late, gets the messages in their order, and then the done event, as before.
 - Changed: the listener gets a WebSocket message while the server reads it. Thus, when a message and the close frame of the client come in one read, the answer to the message now goes out before the close. Before, the server dropped it.
 - Faster: the server unmasks a WebSocket frame in the read buffer, with no copy. A text message of 32 bytes or less that is all ASCII does not go through the UTF-8 decoder. A binary message is still a copy that the app keeps.
-- Faster: `WebSocket.add` encodes a `String` as UTF-8 directly into the out buffer of the connection. There is no encoded copy. This encoder is 2 to 3 times faster than `utf8.encode` and a copy, for all sizes and for ASCII, Thai, emoji and mixed text. A lone surrogate becomes U+FFFD, the same as `utf8.encode`.
+- Faster: `WebSocket.add` encodes a `String` as UTF-8 directly into the out buffer of the connection. There is no encoded copy. This encoder uses one pass. It is approximately 3 times faster than `utf8.encode` and a copy for ASCII text and JSON, and 1.7 to 1.9 times faster for Thai, emoji and mixed text, at all sizes. A text of 65,536 characters or more is encoded in parts, so the out buffer never holds 3 times the size of the text. A lone surrogate becomes U+FFFD, the same as `utf8.encode`.
 - On the HttpArena `echo-ws-pipeline` test (2 server cores, 512 connections), Dox goes from 6.36M to 8.9M messages a second. At 4,096 connections, Dox goes from 5.53M to 6.97M. The memory did not change (approximately 20 MiB at 512 connections).
 
 ## 0.0.3

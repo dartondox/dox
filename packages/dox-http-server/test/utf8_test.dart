@@ -5,17 +5,13 @@ import 'dart:typed_data';
 import 'package:dox_http_server/src/utf8.dart';
 import 'package:test/test.dart';
 
-/// [s] encoded with asciiInto, utf8Size and utf8Into at offset [at], the
-/// way the WebSocket text frame does it.
+/// [s] encoded with asciiInto and utf8Into at offset [at], the way the
+/// WebSocket text frame does it.
 Uint8List encode(String s, int at) {
   Uint8List o = Uint8List(at + s.length * 3 + 8);
   int i = asciiInto(s, o, at);
-  int length = s.length;
-  if (i < s.length) {
-    length = i + utf8Size(s, i);
-    utf8Into(s, i, o, at + i);
-  }
-  return Uint8List.sublistView(o, at, at + length);
+  int end = i < s.length ? utf8Into(s, i, s.length, o, at + i) : at + i;
+  return Uint8List.sublistView(o, at, end);
 }
 
 void main() {
@@ -67,10 +63,13 @@ void main() {
     }
   });
 
-  test('utf8Size counts from an index', () {
+  test('utf8Into stops at end; asciiInto stops at the first non-ASCII', () {
     String s = 'ab✓😀\ud800';
-    expect(utf8Size(s, 0), utf8.encode(s).length);
-    expect(utf8Size(s, 2), utf8.encode(s.substring(2)).length);
-    expect(asciiInto(s, Uint8List(16), 0), 2);
+    Uint8List o = Uint8List(32);
+    expect(asciiInto(s, o, 0), 2);
+    int end = utf8Into(s, 2, 3, o, 0);
+    expect(o.sublist(0, end), utf8.encode('✓'));
+    end = utf8Into(s, 2, s.length, o, 0);
+    expect(o.sublist(0, end), utf8.encode(s.substring(2)));
   });
 }
