@@ -272,6 +272,31 @@ void main() {
   });
   tearDown(() => server.close(force: true));
 
+  test('WebSocket over TLS: pipelined text and binary echo', () async {
+    handler = (HttpRequest req) async {
+      WebSocket ws = await DoxWebSocket.upgrade(req as DoxHttpRequest);
+      ws.listen(ws.add);
+    };
+    WebSocket ws = await WebSocket.connect(
+      'wss://127.0.0.1:${server.port}/ws',
+      customClient: client(),
+    );
+    StreamIterator<dynamic> next = StreamIterator<dynamic>(ws);
+    // all sent before one echo is read: many frames in one TLS read, the
+    // handler answers inside that read
+    List<Object> sent = <Object>[];
+    for (int n = 0; n <= 3000; n += 97) {
+      sent.add('t${'é✓x' * (n ~/ 3)}');
+      sent.add(Uint8List.fromList(List<int>.generate(n, (int i) => i & 0xff)));
+    }
+    sent.forEach(ws.add);
+    for (Object want in sent) {
+      expect(await next.moveNext(), isTrue);
+      expect(next.current, want);
+    }
+    await ws.close();
+  });
+
   test('HTTPS over HTTP/1.1: keep-alive and a big body both ways', () async {
     HttpClient http = client();
     Uint8List big = pattern(3 * 1024 * 1024);

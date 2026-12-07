@@ -18,6 +18,7 @@ import 'package:dox_http_server/src/response.dart';
 import 'package:dox_http_server/src/server.dart';
 import 'package:dox_http_server/src/syntax.dart';
 import 'package:dox_http_server/src/tls.dart';
+import 'package:dox_http_server/src/utf8.dart';
 import 'package:dox_http_server/src/websocket.dart';
 
 part 'h2/session.dart';
@@ -1377,17 +1378,17 @@ class Connection implements Exchange {
     int head = _wsHeadSize(n);
     _ensureOut(head + n);
     int at = _outEnd + head;
-    int i = _asciiInto(text, _out, at);
+    int i = asciiInto(text, _out, at);
     if (i < n) {
       // not ASCII: the exact length, then all the text again from the
       // start (a grown buffer kept only the bytes before [_outEnd])
-      int length = i + _utf8Size(text, i);
+      int length = i + utf8Size(text, i);
       if (unsent + length > cap) return false;
       head = _wsHeadSize(length);
       _ensureOut(head + length);
       at = _outEnd + head;
-      _asciiInto(text, _out, at);
-      _utf8Into(text, i, _out, at + i);
+      asciiInto(text, _out, at);
+      utf8Into(text, i, _out, at + i);
       n = length;
     }
     _wsHead(0x81, n);
@@ -1417,83 +1418,6 @@ class Connection implements Exchange {
       }
     }
     _outEnd = at;
-  }
-
-  /// Copies the code units of [s] to o[at...] while they are ASCII.
-  /// Returns how many: s.length when all of [s] is ASCII.
-  static int _asciiInto(String s, Uint8List o, int at) {
-    int n = s.length;
-    int i = 0;
-    if (n >= 16) {
-      // 4 units a store: 20-35% faster than a byte a step. One view a
-      // call (no view is kept: it would hold a pool buffer)
-      ByteData d = ByteData.sublistView(o);
-      for (; i + 4 <= n; i += 4) {
-        int a = s.codeUnitAt(i);
-        int b = s.codeUnitAt(i + 1);
-        int c = s.codeUnitAt(i + 2);
-        int e = s.codeUnitAt(i + 3);
-        if ((a | b | c | e) > 127) break;
-        d.setUint32(at + i, a | b << 8 | c << 16 | e << 24, Endian.little);
-      }
-    }
-    for (; i < n; i++) {
-      int u = s.codeUnitAt(i);
-      if (u > 127) return i;
-      o[at + i] = u;
-    }
-    return n;
-  }
-
-  /// The UTF-8 bytes of s[i...].
-  static int _utf8Size(String s, int i) {
-    int n = s.length;
-    int bytes = 0;
-    for (; i < n; i++) {
-      int u = s.codeUnitAt(i);
-      if (u < 0x80) {
-        bytes += 1;
-      } else if (u < 0x800) {
-        bytes += 2;
-      } else if (u & 0xfc00 == 0xd800 &&
-          i + 1 < n &&
-          s.codeUnitAt(i + 1) & 0xfc00 == 0xdc00) {
-        bytes += 4;
-        i++;
-      } else {
-        bytes += 3;
-      }
-    }
-    return bytes;
-  }
-
-  /// Encodes s[i...] as UTF-8 at o[at...]; room for [_utf8Size] bytes is
-  /// there.
-  static void _utf8Into(String s, int i, Uint8List o, int at) {
-    int n = s.length;
-    for (; i < n; i++) {
-      int u = s.codeUnitAt(i);
-      if (u < 0x80) {
-        o[at++] = u;
-      } else if (u < 0x800) {
-        o[at++] = 0xc0 | u >> 6;
-        o[at++] = 0x80 | u & 0x3f;
-      } else if (u & 0xfc00 == 0xd800 &&
-          i + 1 < n &&
-          s.codeUnitAt(i + 1) & 0xfc00 == 0xdc00) {
-        int c = 0x10000 + ((u & 0x3ff) << 10 | s.codeUnitAt(++i) & 0x3ff);
-        o[at++] = 0xf0 | c >> 18;
-        o[at++] = 0x80 | c >> 12 & 0x3f;
-        o[at++] = 0x80 | c >> 6 & 0x3f;
-        o[at++] = 0x80 | c & 0x3f;
-      } else {
-        // a lone surrogate: U+FFFD, like utf8.encode
-        if (u & 0xf800 == 0xd800) u = 0xfffd;
-        o[at++] = 0xe0 | u >> 12;
-        o[at++] = 0x80 | u >> 6 & 0x3f;
-        o[at++] = 0x80 | u & 0x3f;
-      }
-    }
   }
 
   // ---- a file answer ----

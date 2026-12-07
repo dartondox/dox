@@ -529,9 +529,14 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
       // the app takes messages and none waits: to the listener at once,
       // no queue and no microtask. The echoes of a read still go out in
       // one send (the flush is a microtask after the read).
+      // finally: a zone whose error handler throws must not leave the
+      // socket stuck in delivering
       _delivering = true;
-      _sub!.data(message);
-      _delivering = false;
+      try {
+        _sub!.data(message);
+      } finally {
+        _delivering = false;
+      }
       if (_ended) _maybeDone();
       return;
     }
@@ -551,12 +556,15 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     // [_finish] runs after this microtask. The listener may have closed
     // the socket (eg. an echo over the backlog limit): then the stream is
     // closed, no more messages
-    while (_inbox.isNotEmpty && _taking) {
-      Object message = _inbox.removeFirst();
-      _held -= _size(message);
-      _sub!.data(message);
+    try {
+      while (_inbox.isNotEmpty && _taking) {
+        Object message = _inbox.removeFirst();
+        _held -= _size(message);
+        _sub!.data(message);
+      }
+    } finally {
+      _delivering = false;
     }
-    _delivering = false;
     if (wasHolding && !holding) _conn.readAgain();
     _maybeDone();
   }
