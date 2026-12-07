@@ -1,4 +1,4 @@
-## Unreleased
+## 0.0.3
 
 - Changed: the default `minBodyRateGrace` of `DoxHttpServer.bind` is now 10 seconds (before: 5 seconds), the same as the new `AppConfig` default of dox_core.
 

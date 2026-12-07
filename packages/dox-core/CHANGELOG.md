@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.14
 
 - Changed: the default `AppConfig.minBodyRateGrace` is now 10 seconds (before: 5 seconds). A slow client, for example a phone on a bad network, gets more time to start its upload before the `minBodyRate` check. A body that is too slow still gets `408`, but after 10 seconds. To keep the old value, set `minBodyRateGrace: Duration(seconds: 5)`.
 
