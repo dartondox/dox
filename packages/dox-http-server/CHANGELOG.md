@@ -1,4 +1,4 @@
-## Unreleased
+## 0.0.2
 
 - Faster: on HTTP/2, a gRPC call with a small body waits for the end of the read, not for the end of its body. A unary call that came whole in one read gets its body at once, with no stream. A call whose body did not end in that read streams, as before. On the HttpArena gRPC test (2 server cores), Dox goes from 290k to 523k calls a second, together with the other gRPC changes in dox_core and dox_grpc. The memory did not change (approximately 70 MiB).
 - Faster: a gRPC answer with the default headers uses one shared head and one shared `grpc-status: 0` trailer. The server encodes them once for each connection. A trailer that the call set before (for example `grpc-message`) is kept.
