@@ -291,7 +291,8 @@ void main() {
     expect(seen.port, 81);
     expect(seen.value('accept'), 'text/html');
     expect(seen['x-two'], <String>['1', '2']);
-    expect(() => seen.value('x-two'), throwsA(isA<HttpException>()));
+    // a header on two lines: the first value, no throw
+    expect(seen.value('x-two'), seen['x-two']!.first);
     expect(seen.value('missing'), isNull);
     expect(seen.persistentConnection, isFalse);
     expect(all['x-two'], <String>['1', '2']);

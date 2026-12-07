@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Fixed: a request header on two lines gave `500` when Dox read it. Examples are `Content-Type`, `Origin`, `Accept`, `X-Forwarded-For` and `req.header()`. `HttpHeaders.value` throws on two values. Now Dox joins the two values with `, ` (RFC 9110 5.3). For `Content-Type` and `Host`, Dox uses the first value.
+- Fixed: a request header on two lines gave `500` when Dox read it. Examples are `Content-Type`, `Origin`, `Accept`, `X-Forwarded-For`, `req.header()` and `req.locale`. `HttpHeaders.value` throws on two values. Now Dox joins the two values with `, ` (RFC 9110 5.3). For `Content-Type` and `Host`, Dox uses the first value.
 
 ## 3.2.12
 

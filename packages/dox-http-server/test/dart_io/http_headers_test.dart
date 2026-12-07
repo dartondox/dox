@@ -28,10 +28,8 @@ void main() {
     expect(headers.value(HttpHeaders.pragmaHeader), 'pragma1');
     headers.add(HttpHeaders.pragmaHeader, 'pragma2');
     expect(headers[HttpHeaders.pragmaHeader]!.length, 2);
-    expect(
-      () => headers.value(HttpHeaders.pragmaHeader),
-      throwsA(isA<HttpException>()),
-    );
+    // dart:io throws here; dox_http_server gives the first value
+    expect(headers.value(HttpHeaders.pragmaHeader), 'pragma1');
     headers.add(HttpHeaders.pragmaHeader, <String>['pragma3', 'pragma4']);
     expect(headers[HttpHeaders.pragmaHeader], <String>[
       'pragma1',

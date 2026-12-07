@@ -712,7 +712,8 @@ class Connection implements Exchange {
       if (!_isToken(b[i])) return _bad(HttpStatus.badRequest);
     }
     // a method past the head limit is a bad request line, not a big head
-    if (sp1 <= at || sp1 - at > maxHead) return _bad(HttpStatus.badRequest);
+    if (sp1 - at > maxHead) return _bad(HttpStatus.badRequest);
+    if (sp1 <= at) return _badLine(b, -1, textEnd);
     int sp2 = -1;
     for (int i = textEnd - 1; i > sp1; i--) {
       if (b[i] == 32) {
@@ -728,6 +729,11 @@ class Connection implements Exchange {
       http10 = false;
     } else if (_bytesExact(b, sp2 + 1, textEnd, 'HTTP/1.0')) {
       http10 = true;
+    } else if (server.http2 &&
+        _firstHead &&
+        _bytesExact(b, sp2 + 1, textEnd, 'HTTP/2.0')) {
+      // `PRI * HTTP/2.0` with a broken rest of the preface
+      return _badLine(b, -1, textEnd);
     } else if (_bytesExact(b, sp2 + 1, sp2 + 6, 'HTTP/')) {
       return _bad(HttpStatus.httpVersionNotSupported);
     } else {

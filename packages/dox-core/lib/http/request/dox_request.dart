@@ -702,7 +702,10 @@ class DoxRequest implements IDoxRequest {
   /// The first language of the `Accept-Language` header, like `th`.
   /// `null` when there is none.
   String? get locale {
-    String? header = httpHeaders.value(HttpHeaders.acceptLanguageHeader);
+    String? header = requestHeader(
+      httpHeaders,
+      HttpHeaders.acceptLanguageHeader,
+    );
     if (header == null) return null;
     String first = header.split(',').first.split(';').first.trim();
     if (first.isEmpty || first == '*') return null;

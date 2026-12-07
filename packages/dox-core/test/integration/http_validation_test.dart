@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/router/route_data.dart';
@@ -335,6 +336,21 @@ void main() {
         headers: <String, String>{'Accept-Language': 'th-TH,th;q=0.9,en;q=0.8'},
       );
       expect(json(res), <String, dynamic>{'locale': 'th'});
+    });
+
+    test('Accept-Language on two lines: the first language, no 500', () async {
+      Socket socket = await Socket.connect(
+        'localhost',
+        Dox().server.httpServer.port,
+      );
+      socket.write(
+        'GET /locale HTTP/1.1\r\nHost: a\r\nAccept-Language: th\r\n'
+        'Accept-Language: en\r\nConnection: close\r\n\r\n',
+      );
+      String reply = await utf8.decoder.bind(socket).join();
+      socket.destroy();
+      expect(reply.split('\r\n').first, contains('200'));
+      expect(reply, endsWith('{"locale":"th"}'));
     });
   });
 

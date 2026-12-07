@@ -369,6 +369,36 @@ void main() {
       expect(seen, 0);
     });
 
+    for (String line in <String>[
+      'GARBAGE', // no space
+      'PRI * HTTP/2.0\r\n\r\nXX', // the first line right, the rest not
+    ]) {
+      test('"$line" on an HTTP/2 port: closed, no answer', () async {
+        server.http2 = true;
+        String out = await raw('$line\r\n\r\n');
+        expect(out, isEmpty);
+        expect(seen, 0);
+      });
+    }
+
+    test('a header on two lines: value() gives the first, no throw; '
+        'gzip still works', () async {
+      server.autoCompress = true;
+      handler = (HttpRequest req) async {
+        req.response.write(
+          '${req.headers.value('x-a')}|${req.headers['x-a']}|${'z' * 400}',
+        );
+        await req.response.close();
+      };
+      String out = await raw(
+        'GET / HTTP/1.1\r\nHost: a\r\nX-A: 1\r\nX-A: 2\r\n'
+        'Accept-Encoding: gzip\r\nAccept-Encoding: br\r\n'
+        'Connection: close\r\n\r\n',
+      );
+      expect(status(out), '200', reason: out);
+      expect(out.toLowerCase(), contains('content-encoding: gzip'));
+    });
+
     test('the same line on an HTTP/1.1 only port gets 400', () async {
       String out = await raw('INVALID CONNECTION PREFACE\r\n\r\n');
       expect(status(out), '400');

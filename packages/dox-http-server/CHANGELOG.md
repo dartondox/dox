@@ -2,12 +2,13 @@
 
 - Changed: an HTTP/1.1 request with no `Host` header gets `400` (RFC 9112 3.2). An HTTP/1.0 request can still have no `Host`. Before, the server accepted the request, like `dart:io` and the native server.
 - Changed: an empty `Host` header gets `400` (RFC 9112 3.2). Before, the server accepted it, and `requestedUri` was `http:///path`.
-- Changed: a request target with a byte that is not ASCII gets `400` (RFC 9112 3.2, RFC 3986). A client must send other characters %-escaped, as browsers do. Before, the server escaped the bytes.
+- Changed: a request target with a byte that is not ASCII gets `400` (RFC 9112 3.2, RFC 3986). A client must send other characters %-escaped, as browsers do. An HTTP/2 `:path` with such a byte gets an error too. Before, the server escaped the bytes.
+- Changed: `headers.value()` gives the first value of a header that came on two lines, like Go, hyper and Starlette. Before, it threw an `HttpException`, like `dart:io`. Thus a client could cause a `500`, or stop a gzip answer (two `Accept-Encoding` lines), an HTTP/2 connection (two `content-type` fields) or a WebSocket upgrade. `headers[name]` gives all values.
 - Fixed: a `Transfer-Encoding` value that cannot frame the body gets `400`, not `501` (RFC 9112 6.1 and 6.3). This includes an empty value, an empty list element, `chunked` two times, and `chunked` that is not the last coding. An unknown coding before `chunked` (for example `gzip, chunked`) still gets `501`. With a `Content-Length` too, all of them get `400`.
 - Fixed: a chunk extension must be `;` with a token name, and an optional token or quoted value (RFC 9112 7.1.1). A bare `;` or a name that is not a token gets `400`. Before, the server accepted them.
 - Fixed: an HTTP/1.0 client that sends `Expect: 100-continue` does not get `100 Continue` (RFC 9110 15.2).
 - Fixed: a method that is longer than the head limit gets `400`, not `431`.
-- Fixed: on a port with HTTP/2, a first request line with no `HTTP/` version closes the connection with no answer. A broken HTTP/2 preface is an example (RFC 9113 3.4). Before, the server sent an HTTP/1.1 `400`, and an HTTP/2 client read it as a frame.
+- Fixed: on a port with HTTP/2, a broken HTTP/2 preface closes the connection with no answer (RFC 9113 3.4). This includes a first line with no `HTTP/` version, a first line with no space, and `PRI * HTTP/2.0` with a bad rest. Before, the server sent an HTTP/1.1 `400`, and an HTTP/2 client read it as a frame.
 
 ## 0.0.1
 
