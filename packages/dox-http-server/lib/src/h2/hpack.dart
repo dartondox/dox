@@ -267,6 +267,10 @@ class HpackDecoder {
   int _n = 0;
   int _size = 0;
 
+  /// Changes when the dynamic table changes: the same block bytes decode
+  /// to the same fields only while it stays the same.
+  int generation = 0;
+
   // The block being read.
   Uint8List _block = Uint8List(0);
   int _pos = 0;
@@ -328,6 +332,7 @@ class HpackDecoder {
           throw HpackException('table size update over the limit');
         }
         _max = size;
+        generation++;
         _evict();
         continue;
       }
@@ -385,6 +390,7 @@ class HpackDecoder {
   }
 
   void _insert(Uint8List entry, int nameLen) {
+    generation++;
     _entries[_head] = entry;
     _nameLens[_head] = nameLen;
     _head = (_head + 1) % _entries.length;
@@ -403,6 +409,7 @@ class HpackDecoder {
   }
 
   void _clearTable() {
+    generation++;
     for (int i = 0; i < _entries.length; i++) {
       _entries[i] = null;
     }
