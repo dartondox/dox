@@ -350,5 +350,23 @@ void main() {
       http.Response plain = await http.get(Uri.parse('$baseUrl/ip'));
       expect(jsonDecode(plain.body)['scheme'], 'http');
     });
+
+    test('trusted proxy: X-Forwarded-For on two lines (HAProxy)', () async {
+      // the client sent the first line, the proxy added the second
+      Socket socket = await Socket.connect(
+        'localhost',
+        Dox().server.httpServer.port,
+      );
+      socket.write(
+        'GET /ip HTTP/1.1\r\n'
+        'Host: localhost\r\n'
+        'X-Forwarded-For: 6.6.6.6\r\n'
+        'X-Forwarded-For: 1.2.3.4\r\n'
+        'Connection: close\r\n\r\n',
+      );
+      String raw = await utf8.decoder.bind(socket).join();
+      socket.destroy();
+      expect(raw, contains('"ip":"1.2.3.4"'));
+    });
   });
 }

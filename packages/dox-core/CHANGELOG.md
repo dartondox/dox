@@ -1,5 +1,6 @@
 ## 3.2.13
 
+- Fix: `req.ip()` behind a trusted proxy reads all `X-Forwarded-For` lines. A proxy like HAProxy adds its hop as a new line. dox_http_native 3.2.12 and dox_http_server 0.0.2 give the first line of a repeated header for `value()`, so `req.ip()` could give the value that the client sent.
 - New: `Route.rememberPaths()` keeps the paths that matched a param route, with their param values. The same path again finds its route with no scan of the routes. Use it only for a route with few different paths, for example `/{service}/{method}` of gRPC. Do not use it for ids in the path. Dox keeps a maximum of 1024 paths of up to 256 characters for each method. A route without it works as before.
 - Faster: Dox keeps the state of a request in one slot on the request (`ServerAdapter.stateOf`), not in three `Expando` lookups. dox_http_server gives a field on its request. The other servers use one `Expando`.
 - Faster: Dox finds the kind of the request body (JSON, urlencoded, form data) once for each `Content-Type` and keeps it. Before, Dox made lower case strings of the type on each request. A type that is two kinds (for example `application/json-form-data`) is now only the first kind: JSON, then urlencoded, then form data.

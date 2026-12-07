@@ -66,13 +66,22 @@ class TrustedProxy {
       return (ip: remote, scheme: direct);
     }
     return (
-      ip: _cached.clientIp(remote, req.headers.value('x-forwarded-for')),
+      ip: _cached.clientIp(remote, _allLines(req, 'x-forwarded-for')),
       scheme: _cached.scheme(
         remote,
         req.headers.value('x-forwarded-proto'),
         direct,
       ),
     );
+  }
+
+  /// all lines of [name], joined with `,`: a proxy like HAProxy adds its
+  /// hop as a new line, and `value()` gives only the first line (the one
+  /// the client sent)
+  static String? _allLines(HttpRequest req, String name) {
+    List<String>? lines = req.headers[name];
+    if (lines == null || lines.isEmpty) return null;
+    return lines.length == 1 ? lines.first : lines.join(',');
   }
 
   /// `::ffff:1.2.3.4` becomes `1.2.3.4`. The server listens on IPv6, so
