@@ -132,7 +132,7 @@ class AppConfig {
   /// turns the check off. Dart server (dox_http_server) only. Default 240.
   final int minBodyRate;
 
-  /// The start of a body that [minBodyRate] does not check. Default 5
+  /// The start of a body that [minBodyRate] does not check. Default 10
   /// seconds.
   final Duration minBodyRateGrace;
 
@@ -328,7 +328,7 @@ class AppConfig {
     this.maxMultipartSize = 100 * 1024 * 1024,
     this.bodyTimeout = const Duration(seconds: 120),
     this.minBodyRate = 240,
-    this.minBodyRateGrace = const Duration(seconds: 5),
+    this.minBodyRateGrace = const Duration(seconds: 10),
     this.idleTimeout = const Duration(seconds: 30),
     this.maxConnections,
     this.http2 = false,

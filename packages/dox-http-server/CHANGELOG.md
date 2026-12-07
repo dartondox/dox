@@ -1,3 +1,7 @@
+## Unreleased
+
+- Changed: the default `minBodyRateGrace` of `DoxHttpServer.bind` is now 10 seconds (before: 5 seconds), the same as the new `AppConfig` default of dox_core.
+
 ## 0.0.2
 
 - Faster: on HTTP/2, a gRPC call with a small body waits for the end of the read, not for the end of its body. A unary call that came whole in one read gets its body at once, with no stream. A call whose body did not end in that read streams, as before. On the HttpArena gRPC test (2 server cores), Dox goes from 290k to 523k calls a second, together with the other gRPC changes in dox_core and dox_grpc. The memory did not change (approximately 70 MiB).

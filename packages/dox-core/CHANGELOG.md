@@ -1,3 +1,7 @@
+## Unreleased
+
+- Changed: the default `AppConfig.minBodyRateGrace` is now 10 seconds (before: 5 seconds). A slow client, for example a phone on a bad network, gets more time to start its upload before the `minBodyRate` check. A body that is too slow still gets `408`, but after 10 seconds. To keep the old value, set `minBodyRateGrace: Duration(seconds: 5)`.
+
 ## 3.2.13
 
 - Fix: `req.ip()` behind a trusted proxy reads all `X-Forwarded-For` lines. A proxy like HAProxy adds its hop as a new line. dox_http_native 3.2.12 and dox_http_server 0.0.2 give the first line of a repeated header for `value()`, so `req.ip()` could give the value that the client sent.
