@@ -452,6 +452,9 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// HTTP/2 answer bytes queued and not sent yet (see h2HeldCap).
   int h2Held = 0;
 
+  /// open HTTP/2 connections (see h2HeldCap)
+  int h2Conns = 0;
+
   /// Connections that linger now (see [lingerSlots]).
   int lingering = 0;
 

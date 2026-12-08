@@ -152,8 +152,20 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
 
   int get _cap => max(4 * _max, 1024 * 1024);
 
-  /// Unsent bytes past which a ping gets no pong.
+  /// Unsent bytes past which a ping gets no pong now (see [drained]).
   static const int pongCap = 1024 * 1024;
+
+  /// the payload of the last ping with no pong yet
+  Uint8List? _pongDue;
+
+  /// For the connection: the out buffer is empty. A ping that got no pong
+  /// (see [pongCap]) gets it now.
+  void drained() {
+    Uint8List? due = _pongDue;
+    if (due == null) return;
+    _pongDue = null;
+    _send(_pong, due);
+  }
 
   /// For the connection: true while it must not read. 1 MiB whatever the
   /// message limit: a message in parts goes on when the app takes them.
@@ -501,9 +513,14 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
         _peerClose(data);
       case _ping:
         // a client that sends pings but reads no pongs: past [pongCap]
-        // unsent bytes no new pong is sent (RFC 6455 5.5.3: a pong may
-        // answer only the last ping), so pongs can not fill the memory
-        if (_conn.unsent > pongCap) break;
+        // unsent bytes only the last ping is kept, and its pong goes out
+        // when the out buffer is empty (RFC 6455 5.5.3: a pong may answer
+        // only the last ping), so pongs can not fill the memory
+        if (_conn.unsent > pongCap) {
+          _pongDue = Uint8List.fromList(data);
+          break;
+        }
+        _pongDue = null;
         _send(_pong, data);
       case _pong:
         break;

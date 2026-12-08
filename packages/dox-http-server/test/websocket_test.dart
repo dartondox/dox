@@ -164,9 +164,9 @@ void main() {
         'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
       ),
     );
-    // 200,000 pings of 125 bytes: 25 MB of pongs, more than the kernel
-    // buffers take, and less than the 64 MiB message backlog limit
-    int pings = 200000;
+    // 500,000 pings of 125 bytes: 63 MB of pongs, far more than the
+    // kernel buffers take, and less than the 64 MiB message backlog limit
+    int pings = 500000;
     List<int> one = <int>[
       0x89,
       0x80 | 125,

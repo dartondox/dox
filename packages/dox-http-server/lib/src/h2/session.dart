@@ -76,9 +76,11 @@ const int _maxSettings = 100;
 const int _maxBacklog = 4 * 1024 * 1024;
 const int _maxEmpty = 100;
 
-/// HTTP/2 answer bytes that one server holds before a stream with no
-/// send window is reset: a client that gives no window (CVE-2019-9517)
-/// can not make the server hold answers until the memory is full.
+/// HTTP/2 answer bytes that one server holds before it sheds: a client
+/// that gives no window (CVE-2019-9517) or reads slowly can not make the
+/// server hold answers until the memory is full. Over it, a connection
+/// that holds more than its share (this / HTTP/2 connections) loses its
+/// biggest answers (see [H2Session._shed]).
 const int h2HeldCap = 64 * 1024 * 1024;
 
 /// reset stream ids we remember, so late frames on them are dropped
@@ -95,6 +97,7 @@ final class H2Session {
       ) {
     // our SETTINGS, then the bigger connection window
     DoxHttpServer server = conn.server;
+    server.h2Conns++;
     _frameHead(18, _fSettings, 0, 0);
     _setting(3, server.maxConcurrentStreams);
     _setting(4, _streamWindow);
@@ -195,6 +198,12 @@ final class H2Session {
 
   /// gRPC streams that wait for the end of this read, see [H2Stream._open]
   final List<H2Stream> _waiting = <H2Stream>[];
+
+  /// answer bytes of this connection queued and not sent (see [_shed])
+  int _answers = 0;
+
+  /// [gone] ran: the server count of HTTP/2 connections is down
+  bool _gone = false;
 
   /// The read is over, and the body of these gRPC calls is not whole: they
   /// stream (a client stream, or a client that sends the body later).
@@ -861,6 +870,10 @@ final class H2Session {
 
   /// The connection is gone: every stream ends.
   void gone() {
+    if (!_gone) {
+      _gone = true;
+      server.h2Conns--;
+    }
     _dead = true;
     for (H2Stream s in List<H2Stream>.of(_streams.values)) {
       _close(s, HttpException('connection closed', uri: uriOf(s.req)));
@@ -899,6 +912,26 @@ final class H2Session {
   /// pins the cap with slow handlers loses its own streams, not the next
   /// user's. No reset token: the client broke no rule. False when [s]
   /// itself was reset.
+  /// The server holds over [h2HeldCap] of answers: while this connection
+  /// holds more than its share, its answers that hold the most (ties: the
+  /// oldest) are reset with ENHANCE_YOUR_CALM, so the connection that
+  /// holds the memory pays, not the others.
+  void _shed() {
+    int share = h2HeldCap ~/ max(1, server.h2Conns);
+    while (server.h2Held > h2HeldCap && _answers > share) {
+      H2Stream? victim;
+      int most = 0;
+      for (H2Stream o in _streams.values) {
+        if (o._queued > most) {
+          most = o._queued;
+          victim = o;
+        }
+      }
+      if (victim == null) break;
+      victim._overCap();
+    }
+  }
+
   bool _evict(H2Stream s, int n) {
     while (_unread + n > _connWindow) {
       H2Stream? victim;
@@ -1197,6 +1230,7 @@ final class H2Session {
   /// waits for the end of the event loop turn (see
   /// DoxHttpServer.markDirtyLater).
   void _pump({bool later = false}) {
+    if (server.h2Held > h2HeldCap) _shed();
     while (_ready.isNotEmpty && conn.unsent < _hold && !conn.destroyed) {
       H2Stream s = _ready.removeFirst();
       s._inTurn = false;
@@ -1207,11 +1241,6 @@ final class H2Session {
       if (n > _sendWindow) n = _sendWindow;
       if (n > _peerFrame) n = _peerFrame;
       if (n <= 0 && left > 0) {
-        if (server.h2Held > h2HeldCap) {
-          // too many answers wait for windows: free this one
-          s._overCap();
-          continue;
-        }
         // blocked by a window: a WINDOW_UPDATE wakes it again
         if (_sendWindow <= 0) {
           _ready.addFirst(s);
@@ -1566,9 +1595,12 @@ final class H2Stream implements Exchange {
     session._rstOut(id, _noError);
   }
 
-  /// no window for the answer while the server holds over [h2HeldCap]
+  /// shed: the server holds over [h2HeldCap] (see [H2Session._shed])
   void _overCap() {
-    session._close(this, HttpException('no send window', uri: uriOf(req)));
+    session._close(
+      this,
+      HttpException('too many answer bytes held', uri: uriOf(req)),
+    );
     session._rstOut(id, _enhanceYourCalm);
   }
 
@@ -1588,6 +1620,7 @@ final class H2Stream implements Exchange {
     _part = null;
     _givePooled();
     _more?.clear();
+    session._answers -= _queued;
     server.h2Held -= _queued;
     _queued = 0;
     if (_fileFd >= 0) {
@@ -1730,6 +1763,7 @@ final class H2Stream implements Exchange {
       (_more ??= ListQueue<Uint8List>()).add(part);
     }
     _queued += part.length;
+    session._answers += part.length;
     server.h2Held += part.length;
   }
 
@@ -1770,6 +1804,7 @@ final class H2Stream implements Exchange {
       conn._outEnd += take;
       _partAt += take;
       _queued -= take;
+      session._answers -= take;
       server.h2Held -= take;
       n -= take;
       if (_partAt == part.length) {

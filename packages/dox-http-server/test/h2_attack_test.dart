@@ -1157,19 +1157,29 @@ void main() {
       c.destroy();
     });
 
-    test('answers held for no window past h2HeldCap are reset at once '
-        '(CVE-2019-9517)', () async {
+    test('past h2HeldCap the connection that holds the answers loses '
+        'them, another connection does not (CVE-2019-9517)', () async {
       Uint8List big = Uint8List(1 << 20);
       handler = (HttpRequest req) async {
-        req.response.add(big);
+        req.response.add(req.uri.path == '/big' ? big : <int>[1, 2, 3]);
         await req.response.close();
       };
+      // a client with a small answer it gives no window yet
+      Client small = await Client.connect();
+      small.send(frame(settings, 0, 0, <int>[0, 4, 0, 0, 0, 0]));
+      small.get(1);
       Client c = await Client.connect();
       // SETTINGS_INITIAL_WINDOW_SIZE 0, and never a WINDOW_UPDATE
       c.send(frame(settings, 0, 0, <int>[0, 4, 0, 0, 0, 0]));
       // 80 answers of 1 MiB: more than the 64 MiB cap
+      List<(String, String)> bigGet = <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', '/big'),
+        (':authority', 'a'),
+      ];
       for (int i = 0; i < 80; i++) {
-        c.get(1 + 2 * i);
+        c.get(1 + 2 * i, fields: bigGet);
       }
       // well before the 2 s stall reset (CANCEL)
       Frame f = await c
@@ -1177,7 +1187,13 @@ void main() {
           .timeout(const Duration(milliseconds: 1500));
       expect(f.code, enhanceYourCalm);
       expect(server.h2Held, lessThanOrEqualTo(h2HeldCap + (1 << 20)));
+      // the small client holds less than its share: not reset, and its
+      // answer comes once it gives a window
+      expect(small.frames.any((Frame f) => f.type == rst), isFalse);
+      small.send(frame(window_, 0, 1, <int>[0, 0, 0, 100]));
+      await small.next((Frame f) => f.type == data && f.id == 1);
       c.destroy();
+      small.destroy();
       DateTime end = DateTime.now().add(const Duration(seconds: 5));
       while (server.h2Held > 0 && DateTime.now().isBefore(end)) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
