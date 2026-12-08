@@ -254,6 +254,9 @@ class Connection implements Exchange {
   @override
   int get unsent => _outEnd - _outStart + _cipherEnd - _cipherStart;
 
+  /// the socket was full at the last send: the client does not read now
+  bool get stalled => _blocked;
+
   // ---- events ----
 
   /// For tests only: runs at the start of [onEvents], in an assert (so a
@@ -563,7 +566,7 @@ class Connection implements Exchange {
       if (_req != null || at >= end || unsent > outCap) return at;
       // the server is full and this client does not read its answers:
       // drop it, its unsent bytes go with it
-      if (unsent > DoxHttpServer.outSize && server.full) {
+      if (unsent > DoxHttpServer.outSize && _blocked && server.full) {
         destroy();
         return end;
       }
@@ -889,6 +892,8 @@ class Connection implements Exchange {
       _collected = BytesBuilder();
     } else if (contentLength <= _bodyAtHead) {
       _fixed = Uint8List(contentLength);
+      _bodyHeld = contentLength;
+      server.hold(contentLength);
     } else {
       _collected = BytesBuilder();
       _fixedWant = contentLength;
@@ -1038,10 +1043,14 @@ class Connection implements Exchange {
     if (_collecting != null) {
       // a body that waits for its end is held here: it counts. A body
       // that streams goes to the handler at once, which reads it at its
-      // own pace (the read pauses while it does not)
-      _bodyHeld += view.length;
-      server.hold(view.length);
-      if (server.full) {
+      // own pace (the read pauses while it does not). [_fixed] counts
+      // whole when it is made.
+      if (_fixed == null) {
+        _bodyHeld += view.length;
+        server.hold(view.length);
+      }
+      // a body that started goes on while only answers fill the server
+      if (server.fullOfRequests) {
         return _bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
       }
     }
@@ -1062,6 +1071,9 @@ class Connection implements Exchange {
         if (collected.length * 4 >= want) {
           int n = collected.length;
           _fixed = Uint8List(want)..setRange(0, n, collected.takeBytes());
+          // the whole list is held now, not only the bytes that came
+          server.hold(want - _bodyHeld);
+          _bodyHeld = want;
           _fixedLen = n;
           _collected = null;
           _fixedWant = 0;
@@ -2293,8 +2305,11 @@ class Connection implements Exchange {
 
   /// [_out] or [_cipher] changed: [DoxHttpServer.answers] follows
   void _countOut() {
-    int n = _out.length + _cipher.length;
-    server.answers += n - _outCounted;
+    // a buffer of outSize does not count (see [DoxHttpServer.takeBuffer])
+    int n =
+        (_out.length > DoxHttpServer.outSize ? _out.length : 0) +
+        (_cipher.length > DoxHttpServer.outSize ? _cipher.length : 0);
+    server.holdAnswers(n - _outCounted);
     _outCounted = n;
   }
 

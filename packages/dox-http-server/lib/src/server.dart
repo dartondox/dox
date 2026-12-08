@@ -107,16 +107,18 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// of these servers closes.
   /// Windows on arm64 has no ready-built TLS library (see [DoxTlsOptions]).
   ///
-  /// [maxBufferedBytes] caps the bytes this server holds for all its
-  /// clients at once: request bodies of requests in flight, parts of
-  /// heads, HTTP/2 header blocks, WebSocket messages, and answers that
-  /// wait to go out. Past it the server takes no new work until bytes go:
-  /// a request with a body gets 503, a new HTTP/2 stream is refused, a
-  /// WebSocket message closes its socket with 1013. A request with no
-  /// body is still served. Each limit of one client is far smaller, but
-  /// many clients at once could fill the memory with them. Null: an
-  /// eighth of the memory the process may use, shared by one server per
-  /// CPU (see [MemoryBudget]).
+  /// [maxBufferedBytes] caps the bytes the servers of this isolate hold
+  /// for all their clients at once (one count for all of them, eg. more
+  /// ports): request bodies that wait for their end, grown buffers of
+  /// heads and answers, HTTP/2 header blocks, WebSocket messages, and
+  /// answers that wait to go out. Past it the server takes no new body
+  /// until bytes go: a request with a body gets 503, a WebSocket message
+  /// closes its socket with 1013, a client that does not read is
+  /// dropped. A request with no body is still served, unless the bytes
+  /// clients sent fill it alone. Each limit of one client is far
+  /// smaller, but many clients at once could fill the memory with them.
+  /// Null: an eighth of the memory the process may use, shared by one
+  /// isolate per CPU (see [MemoryBudget]).
   static Future<DoxHttpServer> bind(
     int port, {
     Object? address,
@@ -344,12 +346,23 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// (see [bind])
   final int minSendRate;
 
-  /// The bytes held for clients now: the pool buffers that connections
-  /// hold, and the bytes the connections count with [hold].
-  int buffered = 0;
+  /// The bytes held for clients now, by all servers of this isolate: the
+  /// grown pool buffers that connections hold, and the bytes the
+  /// connections count with [hold]. A buffer of [outSize] does not count:
+  /// each connection has at most a few, so the count of connections caps
+  /// them, and one byte would count as 16 KiB.
+  int get buffered => _buffered;
+  static int _buffered = 0;
 
   /// The part of [buffered] that is answers waiting for their clients.
-  int answers = 0;
+  int get answers => _answers;
+  static int _answers = 0;
+
+  /// [n] answer bytes more (or fewer) wait for their clients
+  @pragma('vm:prefer-inline')
+  void holdAnswers(int n) {
+    _answers += n;
+  }
 
   /// over [maxBufferedBytes]: no new body until bytes go, and a client
   /// that does not read its answers is dropped
@@ -363,7 +376,7 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// [n] bytes more (or fewer, when negative) held for a client
   @pragma('vm:prefer-inline')
   void hold(int n) {
-    buffered += n;
+    _buffered += n;
   }
 
   Duration _idleTimeout;
@@ -708,10 +721,8 @@ class DoxHttpServer extends Stream<HttpRequest>
       .allocate<Uint8>(length)
       .asTypedList(length, finalizer: malloc.nativeFree);
 
-  /// A buffer of [outSize] for a connection: it counts in [buffered] until
-  /// [giveBuffer] takes it back.
+  /// A buffer of [outSize] for a connection (not in [buffered]).
   Uint8List takeBuffer() {
-    buffered += outSize;
     return _outPool.isNotEmpty ? _outPool.removeLast() : nativeBytes(outSize);
   }
 
@@ -726,7 +737,8 @@ class DoxHttpServer extends Stream<HttpRequest>
     while (size <= than || size < n) {
       size *= 2;
     }
-    buffered += size;
+    // a grown buffer counts in [buffered] until [giveBuffer] takes it
+    if (size > outSize) _buffered += size;
     List<Uint8List>? pool = _grownPool[size];
     if (pool != null && pool.isNotEmpty) return pool.removeLast();
     return nativeBytes(size);
@@ -736,7 +748,7 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// 1 MiB; a bigger burst is freed by the GC
   void giveBuffer(Uint8List buffer) {
     int size = buffer.length;
-    buffered -= size;
+    if (size > outSize) _buffered -= size;
     if (size == outSize) {
       if (_outPool.length < 1024) _outPool.add(buffer);
       return;

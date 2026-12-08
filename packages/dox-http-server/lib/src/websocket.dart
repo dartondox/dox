@@ -357,8 +357,10 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     if (_state != WebSocket.open) return;
     int unsent = _conn.unsent;
     if (unsent + data.length > _cap ||
-        unsent > DoxHttpServer.outSize && _conn.server.full) {
-      // the client does not read: drop it (policy violation)
+        unsent > DoxHttpServer.outSize && _conn.stalled && _conn.server.full) {
+      // the client does not read (its socket is full): drop it (policy
+      // violation). A client whose bytes only wait for this tick's flush
+      // is not stalled.
       _closeCode = WebSocketStatus.policyViolation;
       _conn.destroy();
       return;
@@ -429,8 +431,9 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
         return end;
       }
       if (end - at < head + len) {
-        // the frame waits in a buffer: not while the server is full
-        if (_conn.server.full) {
+        // the frame waits in a buffer: not while the server is full of
+        // requests (answers do not count: they never stop a message)
+        if (_conn.server.fullOfRequests) {
           _busy();
           return end;
         }
@@ -522,7 +525,7 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
           _frags = null;
           _holdFrags(-_fragsHeld);
           _message(op, frags.takeBytes(), owned: true);
-        } else if (_conn.server.full) {
+        } else if (_conn.server.fullOfRequests) {
           _busy();
         }
       case _text || _binary:

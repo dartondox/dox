@@ -138,6 +138,14 @@ void main() {
           n += part.length;
         }
         if (req.method == 'POST') await hold?.future;
+        if (req.uri.path == '/ws') {
+          WebSocket ws = await DoxWebSocket.upgrade(req as DoxHttpRequest);
+          // two big messages in one tick: the second comes before the
+          // flush of the first
+          ws.add(Uint8List(20 * 1024));
+          ws.add(Uint8List(20 * 1024));
+          return;
+        }
         if (req.uri.path == '/big') {
           req.response.add(Uint8List(32 * 1024 * 1024));
           return req.response.close().catchError((Object _) {});
@@ -145,6 +153,122 @@ void main() {
         req.response.write('got $n');
         await req.response.close();
       });
+    });
+
+    /// a client that asks for a big answer and reads none of it: the
+    /// answer fills the budget. Cancel the result to let it go.
+    Future<Socket> fillWithAnswer() async {
+      Socket slow = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      slow.add(latin1.encode('GET /big HTTP/1.1\r\nhost: a\r\n\r\n'));
+      slow.listen((_) {}).pause();
+      for (int i = 0; i < 50 && !server.full; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(server.full, isTrue);
+      return slow;
+    }
+
+    test('answers that fill the budget do not stop a body that started, '
+        'nor a client that reads', () async {
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder out = BytesBuilder();
+      Completer<void> done = Completer<void>();
+      s.listen(out.add, onDone: done.complete);
+      List<int> body = post(200 * 1024);
+      s.add(body.sublist(0, 100 * 1024));
+      await s.flush();
+      Socket slow = await fillWithAnswer();
+      s.add(body.sublist(100 * 1024));
+      await done.future.timeout(const Duration(seconds: 5));
+      expect(latin1.decode(out.takeBytes()), endsWith('got ${200 * 1024}'));
+      // a WebSocket that reads gets two big messages sent in one tick
+      WebSocket ws = await WebSocket.connect(
+        'ws://127.0.0.1:${server.port}/ws',
+      );
+      List<Object?> got = await ws
+          .take(2)
+          .toList()
+          .timeout(const Duration(seconds: 5));
+      expect(got.length, 2);
+      await ws.close();
+      slow.destroy();
+      expect(await settled(server, 0), 0);
+    });
+
+    test('many clients that sent one byte do not fill the budget', () async {
+      List<Socket> idle = <Socket>[
+        for (int i = 0; i < 200; i++)
+          await Socket.connect(InternetAddress.loopbackIPv4, server.port)
+            ..add(<int>[0x47]),
+      ];
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(server.full, isFalse);
+      expect(await raw(server.port, post(1000)), endsWith('got 1000'));
+      for (Socket s in idle) {
+        s.destroy();
+      }
+    });
+
+    test('a body list made whole counts whole', () async {
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBufferedBytes: 512 * 1024,
+      );
+      server.listen((HttpRequest req) async {
+        await req.drain<void>();
+        req.response.write('ok');
+        await req.response.close();
+      });
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder out = BytesBuilder();
+      Completer<void> done = Completer<void>();
+      s.listen(out.add, onError: (Object _) {}, onDone: done.complete);
+      // a quarter of a 1 MiB body: the server makes the 1 MiB list
+      List<int> body = post(1024 * 1024);
+      s.add(body.sublist(0, 300 * 1024));
+      await s.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(server.buffered, greaterThanOrEqualTo(1024 * 1024));
+      s.add(body.sublist(300 * 1024, 301 * 1024));
+      await done.future.timeout(const Duration(seconds: 5));
+      expect(latin1.decode(out.takeBytes()), startsWith('HTTP/1.1 503'));
+      s.destroy();
+    });
+
+    test('the servers of one isolate share one count', () async {
+      DoxHttpServer other = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBufferedBytes: 256 * 1024,
+      );
+      other.listen((HttpRequest req) async {
+        await req.drain<void>();
+        req.response.write('got');
+        await req.response.close();
+      });
+      hold = Completer<void>();
+      Future<String> first = raw(server.port, post(200 * 1024));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(other.buffered, server.buffered);
+      // the body of the first server fills the budget of the other
+      expect(
+        await raw(other.port, post(100 * 1024)),
+        startsWith('HTTP/1.1 503'),
+      );
+      hold!.complete();
+      await first;
+      await other.close(force: true);
     });
 
     tearDown(() async {

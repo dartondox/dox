@@ -446,7 +446,7 @@ final class H2Session {
     // takes it or the stream ends
     s._charged += size - pad;
     server.hold(size - pad);
-    if (server.full && size > pad) {
+    if (server.fullOfRequests && size > pad) {
       // the server holds all the bytes it may: this body stops
       _giveConnWindow();
       _close(s, HttpException('server busy', uri: uriOf(s.req)));
@@ -1481,7 +1481,7 @@ final class H2Stream implements Exchange {
   /// [n] answer bytes more (or fewer) wait in [_queued]
   void _countQueued(int n) {
     server.hold(n);
-    server.answers += n;
+    server.holdAnswers(n);
     session.queued += n;
   }
 

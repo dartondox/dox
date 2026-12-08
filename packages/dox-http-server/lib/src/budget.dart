@@ -1,8 +1,8 @@
 import 'dart:io';
 
 /// The default of [DoxHttpServer.bind]'s `maxBufferedBytes`: an eighth of
-/// the memory the process may use, shared by one server per CPU it may
-/// use. Each isolate binds its own server, and Dox runs one isolate per
+/// the memory the process may use, shared by one isolate per CPU it may
+/// use. The servers of one isolate share one count, and Dox runs one isolate per
 /// CPU by default. An eighth, not more: a body the server let go stays in
 /// the Dart heap until the next GC, and the system's socket buffers hold
 /// bytes too, so the memory in use runs to about 3 times the count.
@@ -10,7 +10,7 @@ import 'dart:io';
 /// Linux reads the smallest cgroup memory limit of the process and the
 /// cgroups above it (a container, a systemd slice), else the total
 /// memory, and the CPUs of the process's affinity or of its CPU quota,
-/// the fewer. Other systems get 256 MiB per server.
+/// the fewer. Other systems get 256 MiB per isolate.
 class MemoryBudget {
   MemoryBudget._();
 
@@ -18,7 +18,7 @@ class MemoryBudget {
 
   static const int _fallback = 256 * 1024 * 1024;
 
-  /// at least 16 MiB per server: a tiny box still serves
+  /// at least 16 MiB per isolate: a tiny box still serves
   static const int _least = 16 * 1024 * 1024;
 
   static int get perServer => _cached ??= _detect();
