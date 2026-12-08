@@ -90,6 +90,8 @@ void main() {
         for (int i = 0; i < 50 && server.buffered < 32000; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }
+        // no byte for a second: stream 1 is stalled
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
         // stream 3 takes the server past the budget: stream 1 goes
         c.get(3, fields: postFields, end: false);
         c.send(body(3, 32000, end: true));
@@ -99,6 +101,41 @@ void main() {
         expect(await settled(0), 0);
       },
     );
+
+    test('body bytes the handler took count no more', () async {
+      Client c = await Client.connect();
+      // a body that streams (too big to hold whole); 10 KB of it come
+      c.get(
+        1,
+        fields: <(String, String)>[...postFields, ('content-length', '200000')],
+        end: false,
+      );
+      c.send(body(1, 10000));
+      // the handler takes them: none stay counted, though the window
+      // waits for more
+      expect(await settled(0), 0);
+      c.destroy();
+    });
+
+    test('one new body can drop more than one stalled body', () async {
+      Client c = await Client.connect();
+      c.get(1, fields: postFields, end: false);
+      c.send(body(1, 16000));
+      c.get(3, fields: postFields, end: false);
+      c.send(body(3, 16000));
+      for (int i = 0; i < 50 && server.buffered < 32000; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      // 40 KB more: both old streams go
+      c.get(5, fields: postFields, end: false);
+      c.send(body(5, 40000, end: true));
+      expect(await c.statusOf(1), '503');
+      expect(await c.statusOf(3), '503');
+      expect(await c.statusOf(5), '200');
+      c.destroy();
+      expect(await settled(0), 0);
+    });
 
     test('an HTTP/1.1 body makes room by dropping an HTTP/2 one', () async {
       await server.close(force: true);
@@ -115,6 +152,8 @@ void main() {
       for (int i = 0; i < 50 && server.buffered < 40000; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
+      // no byte for a second: stream 1 is stalled
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
       Socket s = await Socket.connect(
         InternetAddress.loopbackIPv4,
         server.port,

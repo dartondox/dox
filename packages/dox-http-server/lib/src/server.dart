@@ -400,8 +400,9 @@ class DoxHttpServer extends Stream<HttpRequest>
       (requestsOnly ? _buffered - _answers : _buffered) - maxBufferedBytes;
 
   /// The server is full ([full], or [fullOfRequests] when [requestsOnly])
-  /// and new body bytes want in: the oldest requests whose body still
-  /// comes in, other than [except], get 503 until there is room. Eg.
+  /// and new body bytes want in: the oldest requests whose body is
+  /// stalled (see [bodyStalled]), other than [except], get 503 until
+  /// there is room. Eg.
   /// clients that send a byte now and then keep their bodies held for
   /// long, and every other body would get 503. Nobody is dropped when
   /// that would not make room. True when there is room now.
@@ -415,19 +416,35 @@ class DoxHttpServer extends Stream<HttpRequest>
       h != null && free < over;
       h = h._holdNext
     ) {
-      if (!identical(h, except) && h.bodyComing) free += h.heldBody;
+      if (!identical(h, except) && h.bodyStalled) free += h.heldBody;
     }
     if (free < over) return false;
-    BodyHolder? h = _firstHolder;
-    while (h != null && over > 0) {
-      BodyHolder? next = h._holdNext;
-      if (!identical(h, except) && h.bodyComing) {
-        h.dropBody();
-        over = _over(requestsOnly);
+    // each drop starts over at the oldest: a drop runs app code (the body
+    // stream fails), which may change the list
+    while (over > 0) {
+      BodyHolder? h = _firstHolder;
+      while (h != null && (identical(h, except) || !h.bodyStalled)) {
+        h = h._holdNext;
       }
-      h = next;
+      if (h == null) break;
+      h.dropBody();
+      over = _over(requestsOnly);
     }
     return over <= 0;
+  }
+
+  /// A body that still comes in is stalled: no byte for a second, or on
+  /// average slower than 4 times [minBodyRate] since it started
+  /// ([lastByte], [started]: [now] then; [bytes] so far). Only a stalled
+  /// body is dropped to make room: one that moves gets to finish, and the
+  /// new body gets 503.
+  bool bodyStalled(int lastByte, int started, int bytes) {
+    int t = now;
+    if (t - lastByte >= 1000) return true;
+    int rate = minBodyRate;
+    return rate > 0 &&
+        t - started > 1000 &&
+        bytes * 1000 < 4 * rate * (t - started);
   }
 
   /// [n] answer bytes more (or fewer) wait for their clients
@@ -1287,8 +1304,9 @@ mixin BodyHolder {
   /// the body bytes held for it now
   int get heldBody;
 
-  /// its body still comes in
-  bool get bodyComing;
+  /// its body still comes in, and it is stalled (see
+  /// [DoxHttpServer.bodyStalled])
+  bool get bodyStalled;
 
   /// drops it with 503 (or a reset): its body bytes count no more
   void dropBody();

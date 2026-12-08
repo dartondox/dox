@@ -1453,6 +1453,9 @@ final class H2Stream with BodyHolder implements Exchange {
   int _delivered = 0;
   int _credited = 0;
 
+  /// streamed body bytes the handler took, no longer in [_charged]
+  int _untaken = 0;
+
   /// body bytes of this stream in [H2Session._unread]: came in, and the
   /// handler did not take them yet
   int _held = 0;
@@ -1481,8 +1484,14 @@ final class H2Stream with BodyHolder implements Exchange {
   @override
   int get heldBody => _charged;
 
+  /// [server.now] when the stream opened
+  int _openedAt = 0;
+
   @override
-  bool get bodyComing => !_remoteDone && !_closed;
+  bool get bodyStalled =>
+      !_remoteDone &&
+      !_closed &&
+      server.bodyStalled(_bodyActive, _openedAt, _received);
 
   /// the server needs room: this body fails with 503 (see
   /// [DoxHttpServer.makeRoom])
@@ -1550,6 +1559,7 @@ final class H2Stream with BodyHolder implements Exchange {
     req = request;
     session._streams[id] = this;
     _bodyActive = server.now;
+    _openedAt = server.now;
     _rateAt = server.now;
     if (end) {
       _remoteDone = true;
@@ -1700,6 +1710,13 @@ final class H2Stream with BodyHolder implements Exchange {
   void bodyTaken() {
     DoxHttpRequest? r = req;
     if (r == null || _closed) return;
+    // the handler took these bytes: the server holds them no more, even
+    // when the window waits for more (below)
+    int took = _delivered - r.waitingBytes - _untaken;
+    if (took > 0) {
+      _untaken += took;
+      _untake(took);
+    }
     int credit = _delivered - r.waitingBytes - _credited;
     if (credit <= 0) return;
     if (_remoteDone) {
@@ -1707,12 +1724,10 @@ final class H2Stream with BodyHolder implements Exchange {
       _credited += credit;
       _held -= credit;
       session._unread -= credit;
-      _untake(credit);
       return;
     }
     if (credit < 16 * 1024) return;
     _credited += credit;
-    _untake(credit);
     _held -= credit;
     _recvWindow += credit;
     session._unread -= credit;

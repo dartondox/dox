@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dox_annotation/server.dart';
+import 'package:dox_core/app.dart';
 import 'package:dox_core/interfaces/app_config.dart';
 import 'package:dox_core/server/adapter/io_server_adapter.dart';
 import 'package:dox_core/server/adapter/native_server_adapter.dart';
@@ -57,7 +58,7 @@ abstract final class ServerAdapters {
     minBodyRateGrace: config.minBodyRateGrace,
     maxBufferedBytes: config.maxBufferedBytes,
     minSendRate: config.minSendRate,
-    isolates: config.totalIsolate,
+    isolates: Dox().isolateCount,
     http2: http2,
     tls: ServerAdapters.tls(tls),
   );

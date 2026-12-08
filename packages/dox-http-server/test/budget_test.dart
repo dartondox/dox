@@ -43,6 +43,13 @@ List<int> post(int size, {bool close = true}) => <int>[
 List<int> get get =>
     latin1.encode('GET /x HTTP/1.1\r\nhost: a\r\nconnection: close\r\n\r\n');
 
+/// A test that needs a client that does not read: on Windows a paused
+/// socket still reads (into the Dart heap), so the server's socket never
+/// gets full
+final Object _noFullSocket = Platform.isWindows
+    ? 'a paused socket still reads on Windows: the server socket never fills'
+    : false;
+
 /// [DoxHttpServer.buffered] once it is [want], else after 5 seconds
 Future<int> settled(DoxHttpServer server, int want) async {
   for (int i = 0; i < 50 && server.buffered != want; i++) {
@@ -205,7 +212,7 @@ void main() {
       await ws.close();
       slow.destroy();
       expect(await settled(server, 0), 0);
-    });
+    }, skip: _noFullSocket);
 
     test('many clients that sent one byte do not fill the budget', () async {
       List<Socket> idle = <Socket>[
@@ -342,7 +349,7 @@ void main() {
       await sub.cancel();
       slow.destroy();
       expect(await settled(server, 0), 0);
-    });
+    }, skip: _noFullSocket);
 
     test('a full server drops the oldest body that still comes in for a '
         'new one', () async {
@@ -361,6 +368,14 @@ void main() {
       for (int i = 0; i < 50 && server.buffered < 200 * 1024; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
+      // while the old body still moves, a new one that does not fit gets
+      // 503: the old one gets to finish
+      expect(
+        await raw(server.port, post(100 * 1024)),
+        startsWith('HTTP/1.1 503'),
+      );
+      // no byte for a second: it is stalled
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
       // a new body takes the server past the budget: the old one goes,
       // this one is served
       expect(await raw(server.port, post(100 * 1024)), endsWith('got 102400'));
@@ -411,6 +426,8 @@ void main() {
         for (int i = 0; i < 50 && server.buffered < 200 * 1024; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }
+        // no byte for a second: the old body is stalled
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
         // a new body of 100 KiB takes the server past the budget: the old
         // one goes, the new one is served
         expect(
@@ -447,7 +464,7 @@ void main() {
       old.destroy();
       slow.destroy();
       expect(await settled(server, 0), 0);
-    });
+    }, skip: _noFullSocket);
 
     test('body bytes the app keeps count, past the budget: 503', () async {
       await server.close(force: true);
@@ -599,7 +616,7 @@ void main() {
     s.destroy();
     expect(await settled(server, 0), 0);
     await server.close(force: true);
-  });
+  }, skip: _noFullSocket);
 
   test('a slow answer long ago does not count against a later one', () async {
     DoxHttpServer server = await DoxHttpServer.bind(

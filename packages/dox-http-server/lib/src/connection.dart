@@ -880,6 +880,7 @@ class Connection with BodyHolder implements Exchange {
     _bodyLeft = chunked ? 0 : contentLength;
     _bodyTotal = 0;
     _bodyActive = server.now;
+    _bodyStart = server.now;
     _rateMs = 0;
     _rateAt = server.now;
     _waitsContinue = expect;
@@ -2331,8 +2332,12 @@ class Connection with BodyHolder implements Exchange {
   @override
   int get heldBody => _bodyHeld;
 
+  /// [server.now] when the body started
+  int _bodyStart = 0;
+
   @override
-  bool get bodyComing => _inBody;
+  bool get bodyStalled =>
+      _inBody && server.bodyStalled(_bodyActive, _bodyStart, _bodyTotal);
 
   /// the server needs room: this body gets 503 (see
   /// [DoxHttpServer.makeRoom])
