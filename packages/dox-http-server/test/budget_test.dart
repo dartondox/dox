@@ -80,6 +80,43 @@ void main() {
       expect(MemoryBudget.cpusAllowed('Name: x\n'), isNull);
       expect(MemoryBudget.perServer, greaterThanOrEqualTo(16 * 1024 * 1024));
     });
+
+    test('the cgroup of the process and those above it', () {
+      expect(
+        MemoryBudget.cgroupDirs('0::/system.slice/a.service\n', 'memory.max'),
+        <String>[
+          '/sys/fs/cgroup/system.slice/a.service/memory.max',
+          '/sys/fs/cgroup/system.slice/memory.max',
+          '/sys/fs/cgroup/memory.max',
+        ],
+      );
+      expect(MemoryBudget.cgroupDirs('0::/\n', 'memory.max'), <String>[
+        '/sys/fs/cgroup/memory.max',
+      ]);
+      expect(MemoryBudget.cgroupDirs(null, 'memory.max'), <String>[
+        '/sys/fs/cgroup/memory.max',
+      ]);
+      expect(
+        MemoryBudget.cgroupDirs(
+          '5:cpu,cpuacct:/docker/x\n4:memory:/docker/x\n',
+          'memory.limit_in_bytes',
+          controller: 'memory',
+        ),
+        <String>[
+          '/sys/fs/cgroup/memory/docker/x/memory.limit_in_bytes',
+          '/sys/fs/cgroup/memory/docker/memory.limit_in_bytes',
+          '/sys/fs/cgroup/memory/memory.limit_in_bytes',
+        ],
+      );
+    });
+
+    test('the CPUs of a quota', () {
+      expect(MemoryBudget.cpuQuota('200000 100000\n'), 2);
+      expect(MemoryBudget.cpuQuota('150000 100000'), 2);
+      expect(MemoryBudget.cpuQuota('max 100000\n'), isNull);
+      expect(MemoryBudget.cpuQuota('-1 100000'), isNull);
+      expect(MemoryBudget.cpuQuota(null), isNull);
+    });
   });
 
   group('maxBufferedBytes', () {
@@ -101,6 +138,10 @@ void main() {
           n += part.length;
         }
         if (req.method == 'POST') await hold?.future;
+        if (req.uri.path == '/big') {
+          req.response.add(Uint8List(32 * 1024 * 1024));
+          return req.response.close().catchError((Object _) {});
+        }
         req.response.write('got $n');
         await req.response.close();
       });
@@ -110,6 +151,83 @@ void main() {
       await server.close(force: true);
       // every byte the budget counted is given back
       expect(server.buffered, 0, reason: 'bytes still counted');
+      expect(server.answers, 0, reason: 'answer bytes still counted');
+    });
+
+    test('a streamed upload far past the budget is read whole', () async {
+      // 16 times the budget: the handler takes the parts as they come, so
+      // the server holds almost none of them
+      int peak = 0;
+      Timer watch = Timer.periodic(
+        const Duration(milliseconds: 5),
+        (Timer _) => peak = server.buffered > peak ? server.buffered : peak,
+      );
+      String answer = await raw(server.port, post(4 * 1024 * 1024));
+      watch.cancel();
+      expect(answer, endsWith('got ${4 * 1024 * 1024}'));
+      expect(peak, lessThan(256 * 1024));
+    });
+
+    test('one big answer to a client that does not read does not stop '
+        'requests with no body', () async {
+      Socket slow = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      slow.add(
+        latin1.encode(
+          'GET /big HTTP/1.1\r\nhost: a\r\nconnection: close\r\n\r\n',
+        ),
+      );
+      StreamSubscription<Uint8List> sub = slow.listen((_) {})..pause();
+      // the answer waits in the server, past the budget
+      for (int i = 0; i < 50 && !server.full; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(server.full, isTrue);
+      expect(server.answers, greaterThan(256 * 1024));
+      // a head that comes in two parts, as a browser may send it
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder out = BytesBuilder();
+      Completer<void> done = Completer<void>();
+      s.listen(out.add, onDone: done.complete);
+      s.add(latin1.encode('GET /x HTTP/1.1\r\nhost: a\r\n'));
+      await s.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      s.add(latin1.encode('connection: close\r\n\r\n'));
+      await done.future.timeout(const Duration(seconds: 5));
+      expect(latin1.decode(out.takeBytes()), startsWith('HTTP/1.1 200'));
+      s.destroy();
+      await sub.cancel();
+      slow.destroy();
+      expect(await settled(server, 0), 0);
+    });
+
+    test('a detached socket does not keep the body counted', () async {
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBufferedBytes: 256 * 1024,
+      );
+      Completer<Socket> detached = Completer<Socket>();
+      server.listen((HttpRequest req) async {
+        await req.drain<void>();
+        detached.complete(await req.response.detachSocket(writeHeaders: false));
+      });
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      s.add(post(100 * 1024, close: false));
+      Socket raw = await detached.future;
+      // the socket lives on, the body bytes are gone
+      expect(await settled(server, 0), 0);
+      raw.destroy();
+      s.destroy();
     });
 
     test('a body past the budget gets 503, a GET is still served', () async {
@@ -188,6 +306,59 @@ void main() {
     expect(got, lessThan(big.length));
     s.destroy();
     expect(await settled(server, 0), 0);
+    await server.close(force: true);
+  });
+
+  test('a slow answer long ago does not count against a later one', () async {
+    DoxHttpServer server = await DoxHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+      minSendRate: 8 * 1024 * 1024,
+      minBodyRateGrace: const Duration(seconds: 2),
+    );
+    const int size = 16 * 1024 * 1024;
+    Uint8List big = Uint8List(size);
+    server.listen((HttpRequest req) async {
+      req.response.add(req.uri.path == '/big' ? big : <int>[1]);
+      await req.response.close().catchError((Object _) {});
+    });
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    int got = 0;
+    bool closed = false;
+    StreamSubscription<Uint8List> sub = s.listen(
+      (Uint8List data) => got += data.length,
+      onError: (Object _) => closed = true,
+      onDone: () => closed = true,
+    );
+    Future<void> gotAtLeast(int n) async {
+      for (int i = 0; i < 200 && got < n && !closed; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+    }
+
+    List<int> ask(String path) =>
+        latin1.encode('GET $path HTTP/1.1\r\nhost: a\r\n\r\n');
+    // answer 1 waits on the client over a sweep, then drains
+    sub.pause();
+    s.add(ask('/big'));
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    sub.resume();
+    await gotAtLeast(size);
+    // a long time of small answers that never wait
+    for (int i = 0; i < 5; i++) {
+      s.add(ask('/small'));
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    int before = got;
+    // answer 2 waits over a sweep again, a short time: no drop
+    sub.pause();
+    s.add(ask('/big'));
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    sub.resume();
+    await gotAtLeast(before + size);
+    expect(closed, isFalse);
+    expect(got, greaterThanOrEqualTo(before + size));
+    s.destroy();
     await server.close(force: true);
   });
 }

@@ -348,8 +348,17 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// hold, and the bytes the connections count with [hold].
   int buffered = 0;
 
-  /// over [maxBufferedBytes]: no new work until bytes go
+  /// The part of [buffered] that is answers waiting for their clients.
+  int answers = 0;
+
+  /// over [maxBufferedBytes]: no new body until bytes go, and a client
+  /// that does not read its answers is dropped
   bool get full => buffered > maxBufferedBytes;
+
+  /// over [maxBufferedBytes] with the bytes clients sent alone: no new
+  /// request at all. Answers do not count here, so one big answer to a
+  /// slow client never stops the requests of others that have no body.
+  bool get fullOfRequests => buffered - answers > maxBufferedBytes;
 
   /// [n] bytes more (or fewer, when negative) held for a client
   @pragma('vm:prefer-inline')

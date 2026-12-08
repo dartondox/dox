@@ -416,6 +416,7 @@ class Connection implements Exchange {
     }
     _cipher.setRange(_cipherEnd, _cipherEnd + n, src, from);
     _cipherEnd += n;
+    _countOut();
   }
 
   /// sends [_cipher]: true when it is all out
@@ -443,6 +444,7 @@ class Connection implements Exchange {
     if (_cipher.isNotEmpty) {
       server.giveBuffer(_cipher);
       _cipher = _none;
+      _countOut();
     }
     return true;
   }
@@ -595,8 +597,9 @@ class Connection implements Exchange {
           _tooBig(buf, at);
           return end;
         }
-        // a part of a head waits in a buffer: none while the server is full
-        if (server.full) {
+        // a part of a head waits in a buffer: none while the server is
+        // full of requests (answers do not count: see fullOfRequests)
+        if (server.fullOfRequests) {
           _bad(HttpStatus.serviceUnavailable);
           return end;
         }
@@ -1032,10 +1035,15 @@ class Connection implements Exchange {
     if (_bodyTotal > _bodyLimit) {
       return _bodyFailed(HttpStatus.requestEntityTooLarge, 'body too big');
     }
-    _bodyHeld += view.length;
-    server.hold(view.length);
-    if (server.full) {
-      return _bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
+    if (_collecting != null) {
+      // a body that waits for its end is held here: it counts. A body
+      // that streams goes to the handler at once, which reads it at its
+      // own pace (the read pauses while it does not)
+      _bodyHeld += view.length;
+      server.hold(view.length);
+      if (server.full) {
+        return _bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
+      }
     }
     Uint8List? fixed = _fixed;
     if (fixed != null) {
@@ -1066,6 +1074,8 @@ class Connection implements Exchange {
         _collecting = null;
         _collected = null;
         req.bodyPart(collected.takeBytes());
+        // the body streams now: it is the handler's, no longer held here
+        _releaseBody();
         _dispatch(req);
       }
       return;
@@ -1350,6 +1360,7 @@ class Connection implements Exchange {
       req.bodyEnd();
     }
     _req = null;
+    _releaseBody();
     detached = socket;
     if (_readClosed) {
       // a half close of the client that came before ends only the input
@@ -1817,7 +1828,7 @@ class Connection implements Exchange {
     // an idle connection holds no buffer: take one from the server pool
     if (_out.isEmpty) {
       _out = server.takeBuffer();
-      if (extra <= _out.length) return;
+      if (extra <= _out.length) return _countOut();
     }
     int live = _outEnd - _outStart;
     if (live + extra <= _out.length && _outStart > 0) {
@@ -1830,6 +1841,7 @@ class Connection implements Exchange {
     }
     _outStart = 0;
     _outEnd = live;
+    _countOut();
   }
 
   static final Uint8List _colon = Uint8List.fromList(': '.codeUnits);
@@ -2048,6 +2060,8 @@ class Connection implements Exchange {
       _releaseOut();
       if (_fileFd < 0 || _pumpFile()) {
         _blocked = false;
+        // the next answer that waits on the client starts a new count
+        _sendAt = 0;
         if (destroyed) return;
         h2?.drained();
         if (_closeAfter && _req == null && !_lingering) _linger();
@@ -2271,6 +2285,17 @@ class Connection implements Exchange {
     if (_out.isEmpty) return;
     server.giveBuffer(_out);
     _out = _none;
+    _countOut();
+  }
+
+  /// the bytes of [_out] and [_cipher] in [DoxHttpServer.answers]
+  int _outCounted = 0;
+
+  /// [_out] or [_cipher] changed: [DoxHttpServer.answers] follows
+  void _countOut() {
+    int n = _out.length + _cipher.length;
+    server.answers += n - _outCounted;
+    _outCounted = n;
   }
 
   void destroy() {
@@ -2289,6 +2314,7 @@ class Connection implements Exchange {
     if (_cipher.isNotEmpty) {
       server.giveBuffer(_cipher);
       _cipher = _none;
+      _countOut();
     }
     if (_fileFd >= 0) {
       c.close(_fileFd);

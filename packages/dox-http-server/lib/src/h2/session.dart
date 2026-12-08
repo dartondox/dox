@@ -138,6 +138,9 @@ final class H2Session {
   /// total, see [_giveConnWindow])
   int _unread = 0;
 
+  /// the answer bytes of all streams that wait to go out
+  int queued = 0;
+
   // a header block that waits for its CONTINUATION
   int _blockId = 0;
   int _blockFlags = 0;
@@ -439,7 +442,8 @@ final class H2Session {
     s._recvWindow -= size - pad;
     s._held += size - pad;
     _unread += size - pad;
-    // the body counts in the server's buffered bytes until the stream ends
+    // the body counts in the server's buffered bytes until the handler
+    // takes it or the stream ends
     s._charged += size - pad;
     server.hold(size - pad);
     if (server.full && size > pad) {
@@ -478,7 +482,9 @@ final class H2Session {
       p += 5;
     }
     if (flags & _endHeaders == 0) {
-      if (e - p > _maxBlock || server.full) return _fail(_enhanceYourCalm);
+      if (e - p > _maxBlock || server.fullOfRequests) {
+        return _fail(_enhanceYourCalm);
+      }
       _holdBlock(e - p);
       _blockId = id;
       _blockFlags = flags | (selfDependent ? 0x100 : 0);
@@ -492,7 +498,7 @@ final class H2Session {
   void _continuation(int flags, int id, Uint8List b, int p, int e) {
     BytesBuilder? block = _block;
     if (block == null || id != _blockId) return _fail(_protocolError);
-    if (block.length + e - p > _maxBlock || server.full) {
+    if (block.length + e - p > _maxBlock || server.fullOfRequests) {
       return _fail(_enhanceYourCalm);
     }
     if (e == p && flags & _endHeaders == 0) _noWork();
@@ -556,7 +562,11 @@ final class H2Session {
     if (selfDependent) return _streamError(id, _protocolError);
     // too many streams, or the server holds all the bytes it may: the
     // client may try the stream again (RFC 9113 8.7)
-    if (_streams.length >= server.maxConcurrentStreams || server.full) {
+    // (a full server refuses streams of a client that does not read its
+    // answers; others still get a stream that has no body)
+    if (_streams.length >= server.maxConcurrentStreams ||
+        server.fullOfRequests ||
+        (server.full && queued > DoxHttpServer.outSize)) {
       if (!_spend(1)) return;
       return _rstOut(id, _refusedStream);
     }
@@ -1434,8 +1444,16 @@ final class H2Stream implements Exchange {
   /// handler did not take them yet
   int _held = 0;
 
-  /// body bytes of this stream in [DoxHttpServer.buffered], until it ends
+  /// body bytes of this stream in [DoxHttpServer.buffered], until the
+  /// handler takes them or the stream ends
   int _charged = 0;
+
+  /// the handler took [n] body bytes: the server no longer holds them
+  void _untake(int n) {
+    int taken = n < _charged ? n : _charged;
+    _charged -= taken;
+    session.server.hold(-taken);
+  }
 
   void _release() {
     if (_charged == 0) return;
@@ -1459,6 +1477,13 @@ final class H2Stream implements Exchange {
 
   /// the pool buffer under [_part], back to the pool when it is sent
   Uint8List? _pooled;
+
+  /// [n] answer bytes more (or fewer) wait in [_queued]
+  void _countQueued(int n) {
+    server.hold(n);
+    server.answers += n;
+    session.queued += n;
+  }
 
   void _givePooled() {
     Uint8List? b = _pooled;
@@ -1611,7 +1636,7 @@ final class H2Stream implements Exchange {
     _part = null;
     _givePooled();
     _more?.clear();
-    server.hold(-_queued);
+    _countQueued(-_queued);
     _queued = 0;
     if (_fileFd >= 0) {
       c.close(_fileFd);
@@ -1639,10 +1664,12 @@ final class H2Stream implements Exchange {
       _credited += credit;
       _held -= credit;
       session._unread -= credit;
+      _untake(credit);
       return;
     }
     if (credit < 16 * 1024) return;
     _credited += credit;
+    _untake(credit);
     _held -= credit;
     _recvWindow += credit;
     session._unread -= credit;
@@ -1756,7 +1783,7 @@ final class H2Stream implements Exchange {
     }
     _queued += part.length;
     // the answer bytes that wait (eg. for window) count in the budget
-    server.hold(part.length);
+    _countQueued(part.length);
   }
 
   bool get _hasData => _unsentBody > 0 || (_endQueued && !_closed);
@@ -1796,7 +1823,7 @@ final class H2Stream implements Exchange {
       conn._outEnd += take;
       _partAt += take;
       _queued -= take;
-      server.hold(-take);
+      _countQueued(-take);
       n -= take;
       if (_partAt == part.length) {
         _givePooled();

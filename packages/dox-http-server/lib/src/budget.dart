@@ -7,9 +7,10 @@ import 'dart:io';
 /// the Dart heap until the next GC, and the system's socket buffers hold
 /// bytes too, so the memory in use runs to about 3 times the count.
 ///
-/// Linux reads the cgroup memory limit (a container), else the total
-/// memory, and the CPUs of the process's affinity. Other systems get
-/// 256 MiB per server.
+/// Linux reads the smallest cgroup memory limit of the process and the
+/// cgroups above it (a container, a systemd slice), else the total
+/// memory, and the CPUs of the process's affinity or of its CPU quota,
+/// the fewer. Other systems get 256 MiB per server.
 class MemoryBudget {
   MemoryBudget._();
 
@@ -24,17 +25,102 @@ class MemoryBudget {
 
   static int _detect() {
     if (!Platform.isLinux) return _fallback;
+    String? self = _read('/proc/self/cgroup');
     int? memory = memoryLimit(
-      cgroup2: _read('/sys/fs/cgroup/memory.max'),
-      cgroup1: _read('/sys/fs/cgroup/memory/memory.limit_in_bytes'),
+      cgroup2: _smallest(cgroupDirs(self, 'memory.max')),
+      cgroup1: _smallest(
+        cgroupDirs(self, 'memory.limit_in_bytes', controller: 'memory'),
+      ),
       meminfo: _read('/proc/meminfo'),
     );
     if (memory == null) return _fallback;
     int cpus =
         cpusAllowed(_read('/proc/self/status')) ?? Platform.numberOfProcessors;
+    int? quota = _quota(self);
+    if (quota != null && quota < cpus) cpus = quota;
     if (cpus < 1) cpus = 1;
     int share = memory ~/ 8 ~/ cpus;
     return share < _least ? _least : share;
+  }
+
+  /// the smallest number in the files at [paths], as text; null when
+  /// none holds one
+  static String? _smallest(List<String> paths) {
+    int? least;
+    for (String path in paths) {
+      int? n = int.tryParse(_read(path)?.trim() ?? '');
+      if (n != null && n > 0 && (least == null || n < least)) least = n;
+    }
+    return least?.toString();
+  }
+
+  /// the CPU quota of the process's cgroup (v2 cpu.max, else v1), the
+  /// smallest on the way up
+  static int? _quota(String? self) {
+    int? least;
+    void take(int? n) {
+      if (n != null && (least == null || n < least!)) least = n;
+    }
+
+    for (String path in cgroupDirs(self, 'cpu.max')) {
+      take(cpuQuota(_read(path)));
+    }
+    for (String dir in cgroupDirs(self, '', controller: 'cpu')) {
+      String? q = _read('${dir}cpu.cfs_quota_us');
+      String? p = _read('${dir}cpu.cfs_period_us');
+      if (q != null && p != null) take(cpuQuota('${q.trim()} ${p.trim()}'));
+    }
+    return least;
+  }
+
+  /// The paths of [file] in the cgroup of the process and in each cgroup
+  /// above it, from `/proc/self/cgroup` ([self]). v2 when [controller] is
+  /// null (`0::/path`), else the v1 hierarchy of that controller. A limit
+  /// can be on any of them (eg. a systemd slice above the service).
+  static List<String> cgroupDirs(
+    String? self,
+    String file, {
+    String? controller,
+  }) {
+    String root = controller == null
+        ? '/sys/fs/cgroup'
+        : '/sys/fs/cgroup/$controller';
+    String path = '/';
+    for (String line in (self ?? '').split('\n')) {
+      List<String> parts = line.split(':');
+      if (parts.length < 3) continue;
+      bool match = controller == null
+          ? parts[0] == '0' && parts[1].isEmpty
+          : parts[1].split(',').contains(controller);
+      if (match) {
+        path = parts.sublist(2).join(':');
+        break;
+      }
+    }
+    List<String> out = <String>[];
+    List<String> segs = path
+        .split('/')
+        .where((String s) => s.isNotEmpty)
+        .toList();
+    for (int i = segs.length; i >= 0; i--) {
+      String dir = '$root/${segs.take(i).join('/')}';
+      if (!dir.endsWith('/')) dir = '$dir/';
+      out.add('$dir$file');
+    }
+    return out;
+  }
+
+  /// The CPUs a quota gives: `quota period` (cgroup v2 cpu.max, or the
+  /// v1 pair), rounded up. Null with no quota (`max`, or -1 in v1).
+  static int? cpuQuota(String? text) {
+    List<String> parts = (text ?? '').trim().split(RegExp(r'\s+'));
+    if (parts.length != 2) return null;
+    int? quota = int.tryParse(parts[0]);
+    int? period = int.tryParse(parts[1]);
+    if (quota == null || period == null || quota <= 0 || period <= 0) {
+      return null;
+    }
+    return (quota + period - 1) ~/ period;
   }
 
   static String? _read(String path) {

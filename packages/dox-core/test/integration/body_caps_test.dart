@@ -76,6 +76,14 @@ void main() {
         expect(res.body, '{"fields":10}');
       });
 
+      test('empty fields do not count', () async {
+        http.Response res = await post(
+          'application/x-www-form-urlencoded',
+          '${form(10)}${'&' * 50}',
+        );
+        expect(res.body, '{"fields":10}');
+      });
+
       test('a urlencoded body of more fields gets 413', () async {
         http.Response res = await post(
           'application/x-www-form-urlencoded',

@@ -216,10 +216,15 @@ class HttpBody {
     int max = Dox().config.maxFormFields;
     // fields are split by `&`: a short body can not have too many
     if (bytes.length > max) {
-      int fields = 1;
+      // an empty field (`a=1&&b=2`) is dropped by the parser: no count
+      int fields = 0;
+      bool inField = false;
       for (int i = 0; i < bytes.length; i++) {
-        if (bytes[i] == 0x26 && ++fields > max) {
-          throw PayloadTooLargeException();
+        if (bytes[i] == 0x26) {
+          inField = false;
+        } else if (!inField) {
+          inField = true;
+          if (++fields > max) throw PayloadTooLargeException();
         }
       }
     }
