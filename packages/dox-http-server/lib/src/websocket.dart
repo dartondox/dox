@@ -159,10 +159,12 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   Uint8List? _pongDue;
 
   /// For the connection: bytes went out. A ping that got no pong (see
-  /// [pongCap]) gets it once the unsent bytes are at [pongCap] or less.
+  /// [pongCap]) gets it once it fits under [pongCap].
   void drained() {
     Uint8List? due = _pongDue;
-    if (due == null || _conn.destroyed || _conn.unsent > pongCap) return;
+    if (due == null || _conn.destroyed || _conn.unsent + due.length > pongCap) {
+      return;
+    }
     _pongDue = null;
     _send(_pong, due);
   }
@@ -514,9 +516,10 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
       case _ping:
         // a client that sends pings but reads no pongs: past [pongCap]
         // unsent bytes only the last ping is kept, and its pong goes out
-        // when the out buffer is empty (RFC 6455 5.5.3: a pong may answer
-        // only the last ping), so pongs can not fill the memory
-        if (_conn.unsent > pongCap) {
+        // once the unsent bytes are back under the cap (RFC 6455 5.5.3: a
+        // pong may answer only the last ping), so pongs can not fill the
+        // memory
+        if (_conn.unsent + data.length > pongCap) {
           _pongDue = Uint8List.fromList(data);
           break;
         }

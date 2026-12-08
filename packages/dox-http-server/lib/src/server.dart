@@ -449,9 +449,6 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// For a connection: costly handshake steps this tick may still run.
   int handshakeBudget = 0;
 
-  /// HTTP/2 answer bytes queued and not sent yet (see h2HeldCap).
-  int h2Held = 0;
-
   /// Connections that linger now (see [lingerSlots]).
   int lingering = 0;
 
@@ -704,9 +701,6 @@ class DoxHttpServer extends Stream<HttpRequest>
 
   /// the socket fd -> connection
   final Map<int, Connection> _conns = <int, Connection>{};
-
-  /// The open connections (see h2HeldCap).
-  Iterable<Connection> get connections => _conns.values;
 
   /// one recv buffer for all connections: bytes that are not parsed at
   /// once are copied to the connection

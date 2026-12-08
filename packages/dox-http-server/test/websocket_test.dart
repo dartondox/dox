@@ -188,10 +188,13 @@ void main() {
     }
     // now read all: the pongs the server sent, and no 1008 close
     int got = 0;
+    bool closed = false;
     Completer<void> idle = Completer<void>();
     Timer quiet = Timer(const Duration(seconds: 2), idle.complete);
     sub.onData((Uint8List b) {
       got += b.length;
+      // the server sends only pongs (0x8a, payload of 7s): 0x88 is a close
+      if (b.contains(0x88)) closed = true;
       quiet.cancel();
       quiet = Timer(const Duration(milliseconds: 500), () {
         if (!idle.isCompleted) idle.complete();
@@ -201,6 +204,7 @@ void main() {
     await idle.future.timeout(const Duration(seconds: 20));
     s.destroy();
     expect(got, lessThan(pings * 127 ~/ 2));
+    expect(closed, isFalse, reason: 'no 1008 close');
   });
 
   test('not an upgrade: 400', () async {
