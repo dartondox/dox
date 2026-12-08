@@ -152,21 +152,22 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
 
   int get _cap => max(4 * _max, 1024 * 1024);
 
-  /// Unsent bytes past which a ping gets no pong now (see [drained]).
-  static const int pongCap = 1024 * 1024;
+  /// Unsent bytes past which a ping gets no pong now (see [drained]):
+  /// small, so a client that reads no pongs holds little memory.
+  static const int pongCap = 16 * 1024;
 
-  /// the payload of the last ping with no pong yet
+  /// the payload of the last ping with no pong yet: [_pongLen] bytes,
+  /// -1 for none
   Uint8List? _pongDue;
+  int _pongLen = -1;
 
   /// For the connection: bytes went out. A ping that got no pong (see
   /// [pongCap]) gets it once it fits under [pongCap].
   void drained() {
-    Uint8List? due = _pongDue;
-    if (due == null || _conn.destroyed || _conn.unsent + due.length > pongCap) {
-      return;
-    }
-    _pongDue = null;
-    _send(_pong, due);
+    int n = _pongLen;
+    if (n < 0 || _conn.destroyed || _conn.unsent + n > pongCap) return;
+    _pongLen = -1;
+    _send(_pong, Uint8List.sublistView(_pongDue!, 0, n));
   }
 
   /// For the connection: true while it must not read. 1 MiB whatever the
@@ -520,10 +521,12 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
         // pong may answer only the last ping), so pongs can not fill the
         // memory
         if (_conn.unsent + data.length > pongCap) {
-          _pongDue = Uint8List.fromList(data);
+          // a control frame holds at most 125 bytes
+          (_pongDue ??= Uint8List(125)).setRange(0, data.length, data);
+          _pongLen = data.length;
           break;
         }
-        _pongDue = null;
+        _pongLen = -1;
         _send(_pong, data);
       case _pong:
         break;

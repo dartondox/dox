@@ -153,7 +153,7 @@ void main() {
     ]);
   });
 
-  test('pings with no read: past 1 MiB unsent no new pong', () async {
+  test('pings with no read: past 16 KiB unsent no new pong', () async {
     // a client that sends pings and reads no pongs (ws-pong-flood): the
     // server must not hold a pong for every ping
     Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
@@ -180,7 +180,13 @@ void main() {
     for (int i = 0; i < 1000; i++) {
       batch.setRange(i * one.length, (i + 1) * one.length, one);
     }
-    StreamSubscription<Uint8List> sub = s.listen((Uint8List _) {});
+    // a 1008 for the backlog closes the socket with no close frame
+    bool ended = false;
+    StreamSubscription<Uint8List> sub = s.listen(
+      (Uint8List _) {},
+      onDone: () => ended = true,
+      onError: (Object _) => ended = true,
+    );
     sub.pause();
     for (int i = 0; i < pings ~/ 1000; i++) {
       s.add(batch);
@@ -202,9 +208,11 @@ void main() {
     });
     sub.resume();
     await idle.future.timeout(const Duration(seconds: 20));
+    bool endedBefore = ended;
     s.destroy();
     expect(got, lessThan(pings * 127 ~/ 2));
-    expect(closed, isFalse, reason: 'no 1008 close');
+    expect(closed, isFalse, reason: 'no close frame');
+    expect(endedBefore, isFalse, reason: 'no 1008 close');
   });
 
   test('not an upgrade: 400', () async {

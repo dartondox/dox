@@ -1979,6 +1979,8 @@ class Connection implements Exchange {
         server.markDirty(this);
       }
     }
+    // after the stall clock: a pong added here is not a write that failed
+    ws?.drained();
   }
 
   void _sendNow() {
@@ -2020,7 +2022,6 @@ class Connection implements Exchange {
         if (_closeAfter && _req == null && !_lingering) _linger();
       }
     }
-    if (!destroyed) ws?.drained();
     _wakeRoom();
   }
 

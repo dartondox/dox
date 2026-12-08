@@ -875,7 +875,7 @@ void main() {
   );
 
   group('WebSocket clients that do not read', () {
-    test('a ping flood with no reads: pongs stop at 1 MiB unsent, no '
+    test('a ping flood with no reads: pongs stop at 16 KiB unsent, no '
         'close', () async {
       Completer<WebSocket> opened = Completer<WebSocket>();
       handler = (HttpRequest req) async {
@@ -921,7 +921,7 @@ void main() {
       got = 0;
       sub.resume();
       await Future<void>.delayed(const Duration(seconds: 1));
-      // what the kernel buffers and 1 MiB in the server took, not 80 MB
+      // what the kernel buffers and 16 KiB in the server took, not 80 MB
       expect(got, lessThan(16 * 1024 * 1024));
       expect(closed, isFalse);
       s.destroy();
