@@ -2215,6 +2215,38 @@ class Connection with BodyHolder implements Exchange {
     server.modify(fd, want);
   }
 
+  /// The answer bytes of this connection that wait for a client that does
+  /// not read: its socket stays full and it took no byte for [stuckMs],
+  /// or, measured over [stuckMs] or more, it reads too slowly to take the
+  /// rest of its answer within 30 seconds (and at least 4 times
+  /// `minSendRate`). HTTP/2 DATA that waits for a window counts when no
+  /// DATA went out for [stuckMs]. Else 0: a client that reads its answer
+  /// at a fair speed is not stuck, however big the answer.
+  int stuckAnswers(int now) {
+    int n = 0;
+    if (_outCounted > 0 && _blocked) {
+      int need = unsent ~/ 30;
+      int least = 4 * server.minSendRate;
+      if (need < least) need = least;
+      if (now - _wroteAt >= stuckMs ||
+          _sendMs >= stuckMs &&
+              (_sentTotal - _sendFrom) * 1000 < need * _sendMs) {
+        n = _outCounted;
+      }
+    }
+    H2Session? session = h2;
+    if (session != null && (n > 0 || session.answersStuck(now))) {
+      n += session.queued;
+    }
+    return n;
+  }
+
+  /// Not a second, as for a body: the system's send buffer of a socket
+  /// can take megabytes at once (8 MiB on macOS loopback, 4 MiB on Linux)
+  /// and is writable again only when a part of it is free, so a client
+  /// that reads 1 MB a second can give the server no room for a second.
+  static const int stuckMs = 5000;
+
   /// Checks the timeouts, once a second.
   void sweep(int now) {
     if (destroyed) return;

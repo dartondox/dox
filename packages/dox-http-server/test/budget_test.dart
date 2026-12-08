@@ -188,7 +188,8 @@ void main() {
       );
       slow.add(latin1.encode('GET /big HTTP/1.1\r\nhost: a\r\n\r\n'));
       slow.listen((_) {}).pause();
-      for (int i = 0; i < 50 && !server.full; i++) {
+      // a client counts as stuck after Connection.stuckMs
+      for (int i = 0; i < 160 && !server.full; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
       expect(server.full, isTrue);
@@ -462,7 +463,8 @@ void main() {
       );
       StreamSubscription<Uint8List> sub = slow.listen((_) {})..pause();
       // the answer waits in the server, past the budget
-      for (int i = 0; i < 50 && !server.full; i++) {
+      // a client counts as stuck after Connection.stuckMs
+      for (int i = 0; i < 160 && !server.full; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
       expect(server.full, isTrue);
@@ -484,6 +486,41 @@ void main() {
       s.destroy();
       await sub.cancel();
       slow.destroy();
+      expect(await settled(server, 0), 0);
+    }, skip: _noFullSocket);
+
+    test('a big answer to a client that reads does not stop a body', () async {
+      // a client that reads all the time, at about 3 MB a second: the 32 MiB
+      // answer is far past the budget for about 10 seconds
+      Socket reader = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      reader.add(
+        latin1.encode(
+          'GET /big HTTP/1.1\r\nhost: a\r\nconnection: close\r\n\r\n',
+        ),
+      );
+      int got = 0;
+      late StreamSubscription<Uint8List> sub;
+      sub = reader.listen((Uint8List part) {
+        got += part.length;
+        // about 3 MB a second
+        sub.pause(
+          Future<void>.delayed(Duration(microseconds: part.length ~/ 3)),
+        );
+      }, onError: (Object _) {});
+      // past Connection.stuckMs: a stuck client would count by now
+      await Future<void>.delayed(const Duration(milliseconds: 6200));
+      printOnFailure(
+        'got $got, answers ${server.answers} stuck ${server.stuckAnswers} buffered ${server.buffered}',
+      );
+      expect(server.answers, greaterThan(256 * 1024));
+      expect(server.stuckAnswers, 0);
+      expect(server.full, isFalse);
+      expect(await raw(server.port, post(100 * 1024)), endsWith('got 102400'));
+      await sub.cancel();
+      reader.destroy();
       expect(await settled(server, 0), 0);
     }, skip: _noFullSocket);
 

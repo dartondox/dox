@@ -359,6 +359,23 @@ class DoxHttpServer extends Stream<HttpRequest>
   int get answers => _answers;
   static int _answers = 0;
 
+  /// The part of [answers] that waits for clients that do not read (see
+  /// [Connection.stuckAnswers]), summed by the sweeps once a second. An
+  /// answer to a client that reads does not count in [full]: two big
+  /// downloads to fast clients must not stop every upload.
+  /// ponytail: up to a second old; a burst of new stuck clients counts
+  /// after [Connection.stuckMs] (requests stay capped by [fullOfRequests])
+  int get stuckAnswers => _stuck < _answers ? _stuck : _answers;
+  static int _stuck = 0;
+
+  /// the share of [_stuck] that this server's last sweep found
+  int _myStuck = 0;
+
+  void _setStuck(int n) {
+    _stuck += n - _myStuck;
+    _myStuck = n;
+  }
+
   /// The requests of this isolate that hold body bytes, oldest first: a
   /// list through the holders, so a request costs no allocation.
   static BodyHolder? _firstHolder;
@@ -398,7 +415,10 @@ class DoxHttpServer extends Stream<HttpRequest>
   }
 
   int _over(bool requestsOnly) =>
-      (requestsOnly ? _buffered - _answers : _buffered) - maxBufferedBytes;
+      _buffered -
+      _answers +
+      (requestsOnly ? 0 : stuckAnswers) -
+      maxBufferedBytes;
 
   /// The server is full ([full], or [fullOfRequests] when [requestsOnly])
   /// and new body bytes want in: the oldest requests whose body is
@@ -484,9 +504,11 @@ class DoxHttpServer extends Stream<HttpRequest>
     _answers += n;
   }
 
-  /// over [maxBufferedBytes]: no new body until bytes go, and a client
-  /// that does not read its answers is dropped
-  bool get full => buffered > maxBufferedBytes;
+  /// over [maxBufferedBytes] with the bytes clients sent and the answers
+  /// that wait for clients that do not read ([stuckAnswers]): no new body
+  /// until bytes go, and a client that does not read its answers is
+  /// dropped
+  bool get full => _over(false) > 0;
 
   /// over [maxBufferedBytes] with the bytes clients sent alone: no new
   /// request at all. Answers do not count here, so one big answer to a
@@ -1170,6 +1192,7 @@ class DoxHttpServer extends Stream<HttpRequest>
     if (_conns.isEmpty) {
       _sweeper?.cancel();
       _sweeper = null;
+      _setStuck(0);
       _date = null;
       if (closing) _shutdown();
     } else if (closing && _conns.length == detached) {
@@ -1180,13 +1203,16 @@ class DoxHttpServer extends Stream<HttpRequest>
   void _sweep(Timer _) {
     _date = null;
     int t = now = _readClock();
+    int stuck = 0;
     for (Connection conn in List<Connection>.of(_conns.values)) {
       try {
         conn.sweep(t);
+        if (!conn.destroyed) stuck += conn.stuckAnswers(t);
       } on Object catch (e, s) {
         connectionFailed(conn, e, s);
       }
     }
+    _setStuck(stuck);
   }
 
   // ---- writes ----
@@ -1307,6 +1333,7 @@ class DoxHttpServer extends Stream<HttpRequest>
     _ready.clear();
     _sweeper?.cancel();
     _sweeper = null;
+    _setStuck(0);
     _waker.stop();
     // a wake the stopped waker took goes to another server
     _listener?.giveBack(close: true);

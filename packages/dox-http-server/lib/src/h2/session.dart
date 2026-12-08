@@ -141,6 +141,17 @@ final class H2Session {
   /// the answer bytes of all streams that wait to go out
   int queued = 0;
 
+  /// when the last DATA went out, or [queued] went up from 0
+  int _dataAt = 0;
+
+  /// answers wait and no DATA went out for [Connection.stuckMs]: the
+  /// client gives no window, or its socket is full (see
+  /// [Connection.stuckAnswers])
+  /// ponytail: a client that gives a tiny window now and then is not
+  /// stuck; `idleMs` ends its stream
+  bool answersStuck(int now) =>
+      queued > 0 && now - _dataAt >= Connection.stuckMs;
+
   /// The client takes no answers now: its socket is full, or it gives no
   /// window (the connection's, or a stream's that has bytes to send). A
   /// client that reads fast is not refused for an answer in flight.
@@ -1545,6 +1556,7 @@ final class H2Stream with BodyHolder implements Exchange {
   void _countQueued(int n) {
     server.hold(n);
     server.holdAnswers(n);
+    if (n < 0 || session.queued == 0) session._dataAt = server.now;
     session.queued += n;
   }
 
