@@ -153,6 +153,56 @@ void main() {
     ]);
   });
 
+  test('pings with no read: past 1 MiB unsent no new pong', () async {
+    // a client that sends pings and reads no pongs (ws-pong-flood): the
+    // server must not hold a pong for every ping
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    s.add(
+      latin1.encode(
+        'GET /ws HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\n'
+        'connection: Upgrade\r\nsec-websocket-version: 13\r\n'
+        'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+      ),
+    );
+    // 200,000 pings of 125 bytes: 25 MB of pongs, more than the kernel
+    // buffers take, and less than the 64 MiB message backlog limit
+    int pings = 200000;
+    List<int> one = <int>[
+      0x89,
+      0x80 | 125,
+      0,
+      0,
+      0,
+      0,
+      ...List<int>.filled(125, 7),
+    ];
+    Uint8List batch = Uint8List(one.length * 1000);
+    for (int i = 0; i < 1000; i++) {
+      batch.setRange(i * one.length, (i + 1) * one.length, one);
+    }
+    StreamSubscription<Uint8List> sub = s.listen((Uint8List _) {});
+    sub.pause();
+    for (int i = 0; i < pings ~/ 1000; i++) {
+      s.add(batch);
+      await s.flush();
+    }
+    // now read all: the pongs the server sent, and no 1008 close
+    int got = 0;
+    Completer<void> idle = Completer<void>();
+    Timer quiet = Timer(const Duration(seconds: 2), idle.complete);
+    sub.onData((Uint8List b) {
+      got += b.length;
+      quiet.cancel();
+      quiet = Timer(const Duration(milliseconds: 500), () {
+        if (!idle.isCompleted) idle.complete();
+      });
+    });
+    sub.resume();
+    await idle.future.timeout(const Duration(seconds: 20));
+    s.destroy();
+    expect(got, lessThan(pings * 127 ~/ 2));
+  });
+
   test('not an upgrade: 400', () async {
     handler = (DoxHttpRequest req) async {
       await expectLater(

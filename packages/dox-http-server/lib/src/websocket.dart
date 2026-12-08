@@ -152,6 +152,9 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
 
   int get _cap => max(4 * _max, 1024 * 1024);
 
+  /// Unsent bytes past which a ping gets no pong.
+  static const int pongCap = 1024 * 1024;
+
   /// For the connection: true while it must not read. 1 MiB whatever the
   /// message limit: a message in parts goes on when the app takes them.
   bool get holding => _held > 1024 * 1024;
@@ -497,8 +500,10 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
       case _close:
         _peerClose(data);
       case _ping:
-        // through [_send]: a client that sends pings but reads no pongs
-        // hits the backlog limit (1008), like one that reads no messages
+        // a client that sends pings but reads no pongs: past [pongCap]
+        // unsent bytes no new pong is sent (RFC 6455 5.5.3: a pong may
+        // answer only the last ping), so pongs can not fill the memory
+        if (_conn.unsent > pongCap) break;
         _send(_pong, data);
       case _pong:
         break;

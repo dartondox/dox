@@ -76,6 +76,11 @@ const int _maxSettings = 100;
 const int _maxBacklog = 4 * 1024 * 1024;
 const int _maxEmpty = 100;
 
+/// HTTP/2 answer bytes that one server holds before a stream with no
+/// send window is reset: a client that gives no window (CVE-2019-9517)
+/// can not make the server hold answers until the memory is full.
+const int h2HeldCap = 64 * 1024 * 1024;
+
 /// reset stream ids we remember, so late frames on them are dropped
 const int _resets = 64;
 
@@ -1202,6 +1207,11 @@ final class H2Session {
       if (n > _sendWindow) n = _sendWindow;
       if (n > _peerFrame) n = _peerFrame;
       if (n <= 0 && left > 0) {
+        if (server.h2Held > h2HeldCap) {
+          // too many answers wait for windows: free this one
+          s._overCap();
+          continue;
+        }
         // blocked by a window: a WINDOW_UPDATE wakes it again
         if (_sendWindow <= 0) {
           _ready.addFirst(s);
@@ -1556,6 +1566,12 @@ final class H2Stream implements Exchange {
     session._rstOut(id, _noError);
   }
 
+  /// no window for the answer while the server holds over [h2HeldCap]
+  void _overCap() {
+    session._close(this, HttpException('no send window', uri: uriOf(req)));
+    session._rstOut(id, _enhanceYourCalm);
+  }
+
   /// no window for the answer for [DoxHttpServer.idleTimeout]
   void _sendStalled() {
     session._close(this, HttpException('send stalled', uri: uriOf(req)));
@@ -1572,6 +1588,7 @@ final class H2Stream implements Exchange {
     _part = null;
     _givePooled();
     _more?.clear();
+    server.h2Held -= _queued;
     _queued = 0;
     if (_fileFd >= 0) {
       c.close(_fileFd);
@@ -1713,6 +1730,7 @@ final class H2Stream implements Exchange {
       (_more ??= ListQueue<Uint8List>()).add(part);
     }
     _queued += part.length;
+    server.h2Held += part.length;
   }
 
   bool get _hasData => _unsentBody > 0 || (_endQueued && !_closed);
@@ -1752,6 +1770,7 @@ final class H2Stream implements Exchange {
       conn._outEnd += take;
       _partAt += take;
       _queued -= take;
+      server.h2Held -= take;
       n -= take;
       if (_partAt == part.length) {
         _givePooled();

@@ -10,6 +10,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
+import 'package:dox_http_server/src/connection.dart' show h2HeldCap;
 import 'package:test/test.dart';
 
 late DoxHttpServer server;
@@ -1154,6 +1155,34 @@ void main() {
       expect((await c.rstOf(1).timeout(const Duration(seconds: 8))).code, 8);
       await c.closed.timeout(const Duration(seconds: 8));
       c.destroy();
+    });
+
+    test('answers held for no window past h2HeldCap are reset at once '
+        '(CVE-2019-9517)', () async {
+      Uint8List big = Uint8List(1 << 20);
+      handler = (HttpRequest req) async {
+        req.response.add(big);
+        await req.response.close();
+      };
+      Client c = await Client.connect();
+      // SETTINGS_INITIAL_WINDOW_SIZE 0, and never a WINDOW_UPDATE
+      c.send(frame(settings, 0, 0, <int>[0, 4, 0, 0, 0, 0]));
+      // 80 answers of 1 MiB: more than the 64 MiB cap
+      for (int i = 0; i < 80; i++) {
+        c.get(1 + 2 * i);
+      }
+      // well before the 2 s stall reset (CANCEL)
+      Frame f = await c
+          .next((Frame f) => f.type == rst && f.code == enhanceYourCalm)
+          .timeout(const Duration(milliseconds: 1500));
+      expect(f.code, enhanceYourCalm);
+      expect(server.h2Held, lessThanOrEqualTo(h2HeldCap + (1 << 20)));
+      c.destroy();
+      DateTime end = DateTime.now().add(const Duration(seconds: 5));
+      while (server.h2Held > 0 && DateTime.now().isBefore(end)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(server.h2Held, 0);
     });
 
     test(
