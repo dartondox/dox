@@ -880,7 +880,7 @@ class Connection with BodyHolder implements Exchange {
     _bodyLeft = chunked ? 0 : contentLength;
     _bodyTotal = 0;
     _bodyActive = server.now;
-    _bodyStart = server.now;
+    _readAgainAt = 0;
     _rateMs = 0;
     _rateAt = server.now;
     _waitsContinue = expect;
@@ -1097,7 +1097,11 @@ class Connection with BodyHolder implements Exchange {
       }
       return;
     }
-    _req?.bodyPart(Uint8List.fromList(view));
+    DoxHttpRequest? req = _req;
+    if (req == null) return;
+    req.bodyPart(Uint8List.fromList(view));
+    // a listener that waits leaves the part held here
+    if (req.waitingBytes != _waitHeld) _syncWait();
   }
 
   void _bodyEnd() {
@@ -1145,7 +1149,10 @@ class Connection with BodyHolder implements Exchange {
   /// The listener took body bytes (or left): read again.
   @override
   void bodyTaken() {
-    if (!destroyed) server.markDirty(this);
+    if (destroyed) return;
+    _readAgainAt = server.now;
+    if (_waitHeld > 0) _syncWait();
+    server.markDirty(this);
   }
 
   /// `100 Continue` for a client that waits for it
@@ -2299,6 +2306,7 @@ class Connection with BodyHolder implements Exchange {
     if (_bodyHeld == 0) return;
     server.hold(-_bodyHeld);
     _bodyHeld = 0;
+    _waitHeld = 0;
     server.removeHolder(this);
   }
 
@@ -2332,12 +2340,39 @@ class Connection with BodyHolder implements Exchange {
   @override
   int get heldBody => _bodyHeld;
 
-  /// [server.now] when the body started
-  int _bodyStart = 0;
+  /// [server.now] when the handler last took body bytes: the server
+  /// reads again from then
+  int _readAgainAt = 0;
 
+  /// streamed body bytes that wait for the listener, in [_bodyHeld]
+  int _waitHeld = 0;
+
+  /// While the server does not read (the handler takes slowly, or a 100
+  /// is not sent), the body is not stalled: the client can not send.
   @override
   bool get bodyStalled =>
-      _inBody && server.bodyStalled(_bodyActive, _bodyStart, _bodyTotal);
+      _inBody &&
+      !_waitsContinue &&
+      _wantRead() &&
+      server.bodyStalled(
+        _bodyActive > _readAgainAt ? _bodyActive : _readAgainAt,
+        _rateMs,
+        _bodyTotal,
+      );
+
+  /// [_bodyHeld] follows the streamed body bytes that wait for the
+  /// listener: they are held here until it takes them
+  void _syncWait() {
+    DoxHttpRequest? r = _req;
+    int w = r == null ? 0 : r.waitingBytes;
+    int d = w - _waitHeld;
+    if (d == 0) return;
+    _waitHeld = w;
+    if (d > 0) return _holdBody(d);
+    _bodyHeld += d;
+    server.hold(d);
+    if (_bodyHeld == 0) server.removeHolder(this);
+  }
 
   /// the server needs room: this body gets 503 (see
   /// [DoxHttpServer.makeRoom])

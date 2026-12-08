@@ -410,6 +410,9 @@ class DoxHttpServer extends Stream<HttpRequest>
   bool makeRoom(BodyHolder? except, {bool requestsOnly = false}) {
     int over = _over(requestsOnly);
     if (over <= 0) return true;
+    // no stalled body made room in this ms: none does now (a flood of
+    // refusals while full walks the list once a ms at most)
+    if (now == _noRoomAt && over >= _noRoomOver) return false;
     int free = 0;
     for (
       BodyHolder? h = _firstHolder;
@@ -418,33 +421,60 @@ class DoxHttpServer extends Stream<HttpRequest>
     ) {
       if (!identical(h, except) && h.bodyStalled) free += h.heldBody;
     }
-    if (free < over) return false;
-    // each drop starts over at the oldest: a drop runs app code (the body
-    // stream fails), which may change the list
-    while (over > 0) {
-      BodyHolder? h = _firstHolder;
-      while (h != null && (identical(h, except) || !h.bodyStalled)) {
-        h = h._holdNext;
-      }
-      if (h == null) break;
-      h.dropBody();
-      over = _over(requestsOnly);
+    if (free < over) {
+      _noRoomAt = now;
+      _noRoomOver = over;
+      return false;
     }
-    return over <= 0;
+    // drops the bodies the walk above counted: an HTTP/2 drop queues a
+    // 503, whose bytes must not drop more
+    int need = over;
+    BodyHolder? h = _firstHolder;
+    while (need > 0 && h != null) {
+      BodyHolder? next = h._holdNext;
+      if (!identical(h, except) && h.bodyStalled) {
+        need -= h.heldBody;
+        h.dropBody();
+        // a drop runs app code (the body stream fails), which may change
+        // the list: go on from the next one if it is still there
+        if (next != null && !next._holding) next = _firstHolder;
+      }
+      h = next;
+    }
+    return need <= 0;
   }
 
-  /// A body that still comes in is stalled: no byte for a second, or on
-  /// average slower than 4 times [minBodyRate] since it started
-  /// ([lastByte], [started]: [now] then; [bytes] so far). Only a stalled
-  /// body is dropped to make room: one that moves gets to finish, and the
-  /// new body gets 503.
-  bool bodyStalled(int lastByte, int started, int bytes) {
+  /// [now] of the last [makeRoom] that found no room, and the excess then
+  int _noRoomAt = -1;
+  int _noRoomOver = 0;
+
+  /// [now] when the event loop came back after a gap (eg. a long GC
+  /// pause): the bytes that waited in the meantime are not read yet, so no
+  /// body is stalled for that time
+  int _resumedAt = 0;
+
+  /// the clock in ms, and notes a gap of the event loop: the sweep runs
+  /// each second, so more than 1.5 s means the loop was held up
+  int _readClock() {
+    int t = _clock.elapsedMilliseconds;
+    if (t - now > 1500) _resumedAt = t;
+    return t;
+  }
+
+  /// A body that still comes in, while the server reads it, is stalled:
+  /// no byte for a second ([lastByte]: [now] then, or when the server
+  /// read again), or slower than 4 times [minBodyRate] on average over
+  /// [readMs], the time the server could read ([bytes] so far). The
+  /// holder says when the server does not read (eg. the handler takes
+  /// slowly): then its body is not stalled. Only a stalled body is
+  /// dropped to make room: one that moves gets to finish, and the new
+  /// body gets 503.
+  bool bodyStalled(int lastByte, int readMs, int bytes) {
     int t = now;
-    if (t - lastByte >= 1000) return true;
+    int since = lastByte > _resumedAt ? lastByte : _resumedAt;
+    if (t - since >= 1000) return true;
     int rate = minBodyRate;
-    return rate > 0 &&
-        t - started > 1000 &&
-        bytes * 1000 < 4 * rate * (t - started);
+    return rate > 0 && readMs > 1000 && bytes * 1000 < 4 * rate * readMs;
   }
 
   /// [n] answer bytes more (or fewer) wait for their clients
@@ -951,7 +981,7 @@ class DoxHttpServer extends Stream<HttpRequest>
 
   void _tick() {
     if (_closed) return;
-    now = _clock.elapsedMilliseconds;
+    now = _readClock();
     _dispatched = 0;
     handshakeBudget = _handshakesPerTick;
     Queue<Connection> waiting = _handshakes;
@@ -1148,7 +1178,7 @@ class DoxHttpServer extends Stream<HttpRequest>
 
   void _sweep(Timer _) {
     _date = null;
-    int t = now = _clock.elapsedMilliseconds;
+    int t = now = _readClock();
     for (Connection conn in List<Connection>.of(_conns.values)) {
       try {
         conn.sweep(t);
@@ -1199,7 +1229,7 @@ class DoxHttpServer extends Stream<HttpRequest>
 
   void _flush() {
     _flushQueued = false;
-    now = _clock.elapsedMilliseconds;
+    now = _readClock();
     List<Connection> list = _dirty;
     _dirty = _spare;
     _spare = list;

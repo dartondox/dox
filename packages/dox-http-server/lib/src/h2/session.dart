@@ -1484,14 +1484,25 @@ final class H2Stream with BodyHolder implements Exchange {
   @override
   int get heldBody => _charged;
 
-  /// [server.now] when the stream opened
-  int _openedAt = 0;
+  /// [server.now] when the handler last gave window back: the client can
+  /// send again from then
+  int _readAgainAt = 0;
 
+  /// A gRPC stream may be quiet for long by design, and while the server
+  /// does not read (no window: the handler takes slowly; or a full out
+  /// buffer) the client can not send: then the body is not stalled.
   @override
   bool get bodyStalled =>
       !_remoteDone &&
       !_closed &&
-      server.bodyStalled(_bodyActive, _openedAt, _received);
+      !_grpc &&
+      _recvWindow > 0 &&
+      _conn._wantRead() &&
+      server.bodyStalled(
+        _bodyActive > _readAgainAt ? _bodyActive : _readAgainAt,
+        _rateMs,
+        _received,
+      );
 
   /// the server needs room: this body fails with 503 (see
   /// [DoxHttpServer.makeRoom])
@@ -1559,7 +1570,6 @@ final class H2Stream with BodyHolder implements Exchange {
     req = request;
     session._streams[id] = this;
     _bodyActive = server.now;
-    _openedAt = server.now;
     _rateAt = server.now;
     if (end) {
       _remoteDone = true;
@@ -1728,6 +1738,7 @@ final class H2Stream with BodyHolder implements Exchange {
     }
     if (credit < 16 * 1024) return;
     _credited += credit;
+    _readAgainAt = server.now;
     _held -= credit;
     _recvWindow += credit;
     session._unread -= credit;

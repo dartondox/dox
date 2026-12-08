@@ -228,6 +228,77 @@ void main() {
       }
     });
 
+    test('stalled: no byte for a second, or slow while the server reads', () {
+      server.now = 100000;
+      // a byte half a second ago, read for under a second: moves
+      expect(server.bodyStalled(99500, 500, 0), isFalse);
+      // no byte for 2 s
+      expect(server.bodyStalled(98000, 500, 0), isTrue);
+      // 5 s of reading, 100 bytes: far under 4 x 240 a second
+      expect(server.bodyStalled(99900, 5000, 100), isTrue);
+      expect(server.bodyStalled(99900, 5000, 10000), isFalse);
+    });
+
+    test('a body the handler pauses counts, and is not dropped', () async {
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBufferedBytes: 1536 * 1024,
+      );
+      Completer<void> resume = Completer<void>();
+      server.listen((HttpRequest req) async {
+        int n = 0;
+        late StreamSubscription<Uint8List> sub;
+        Completer<void> end = Completer<void>();
+        sub = req.listen(
+          (Uint8List part) {
+            n += part.length;
+            if (!resume.isCompleted && !sub.isPaused) {
+              sub.pause();
+              unawaited(resume.future.then((_) => sub.resume()));
+            }
+          },
+          onDone: end.complete,
+          onError: (Object e) => end.complete(),
+        );
+        await end.future;
+        req.response.write('got $n');
+        await req.response.close();
+      });
+      // a 4 MiB upload whose handler stops taking: the server reads up to
+      // the window of the request, and those bytes count
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder out = BytesBuilder();
+      Completer<void> done = Completer<void>();
+      s.listen(out.add, onError: (Object _) {}, onDone: done.complete);
+      List<int> big = post(4 * 1024 * 1024);
+      s.add(big.sublist(0, big.length - 2 * 1024 * 1024));
+      for (int i = 0; i < 50 && server.buffered < 1024 * 1024; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(server.buffered, greaterThanOrEqualTo(1024 * 1024));
+      // no byte for over a second, but the server does not read: it is
+      // not stalled, so a new body that does not fit gets 503
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      expect(
+        await raw(server.port, post(600 * 1024)),
+        startsWith('HTTP/1.1 503'),
+      );
+      resume.complete();
+      s.add(big.sublist(big.length - 2 * 1024 * 1024));
+      await done.future.timeout(const Duration(seconds: 10));
+      expect(
+        latin1.decode(out.takeBytes()),
+        endsWith('got ${4 * 1024 * 1024}'),
+      );
+      s.destroy();
+      expect(await settled(server, 0), 0);
+    });
+
     test('a body bigger than the whole budget gets 503', () async {
       String answer = await raw(server.port, post(1024 * 1024));
       expect(answer, startsWith('HTTP/1.1 503'));
