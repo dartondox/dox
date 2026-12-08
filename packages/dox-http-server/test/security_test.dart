@@ -2158,6 +2158,13 @@ void main() {
         s.listen((List<int> _) {}, onError: (Object _) {});
         clients.add(s);
       }
+      // every client is accepted first, so a backlog can not look like a
+      // close
+      Stopwatch t = Stopwatch()..start();
+      while (server.connectionsInfo().total < lingerSlots + extra &&
+          t.elapsedMilliseconds < 3000) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
       // all bad heads at once, so no linger ends (2 s) before the last
       // answer: each gets a 400, then the server lingers or closes
       List<int> bad = latin1.encode(
@@ -2167,7 +2174,7 @@ void main() {
         s.add(bad);
       }
       // a lingering connection stays in the server; a closed one leaves
-      Stopwatch t = Stopwatch()..start();
+      t.reset();
       while (server.connectionsInfo().total > lingerSlots &&
           t.elapsedMilliseconds < 1500) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
