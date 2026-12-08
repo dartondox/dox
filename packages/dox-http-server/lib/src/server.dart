@@ -449,6 +449,9 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// For a connection: costly handshake steps this tick may still run.
   int handshakeBudget = 0;
 
+  /// Connections that linger now (see [lingerSlots]).
+  int lingering = 0;
+
   /// handshakes that wait for a tick with budget, oldest first (parked:
   /// the poller does not report them)
   final Queue<Connection> _handshakes = Queue<Connection>();
