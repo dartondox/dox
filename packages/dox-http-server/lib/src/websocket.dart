@@ -152,22 +152,33 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
 
   int get _cap => max(4 * _max, 1024 * 1024);
 
-  /// Unsent bytes past which a ping gets no pong now (see [drained]):
-  /// small, so a client that reads no pongs holds little memory.
+  /// Unsent bytes past which only one pong waits behind the data (see
+  /// [drained]): a client that reads no pongs holds little memory, a busy
+  /// client that reads still gets a pong for its keepalive.
   static const int pongCap = 16 * 1024;
 
-  /// the payload of the last ping with no pong yet: [_pongLen] bytes,
-  /// -1 for none
+  /// a pong waits past [pongCap] unsent bytes: the next pings are kept
+  bool _pongOut = false;
+
+  /// the payload of the last kept ping with no pong yet: [_pongLen]
+  /// bytes, -1 for none
   Uint8List? _pongDue;
   int _pongLen = -1;
 
-  /// For the connection: bytes went out. A ping that got no pong (see
-  /// [pongCap]) gets it once it fits under [pongCap].
+  /// For the connection: bytes went out. Under [pongCap] the pong that
+  /// waited is out, so the last kept ping gets its pong.
   void drained() {
+    if (!_pongOut || _conn.destroyed || _conn.unsent > pongCap) return;
+    _pongOut = false;
     int n = _pongLen;
-    if (n < 0 || _conn.destroyed || _conn.unsent + n > pongCap) return;
+    if (n < 0) return;
     _pongLen = -1;
-    _send(_pong, Uint8List.sublistView(_pongDue!, 0, n));
+    _pong1(Uint8List.sublistView(_pongDue!, 0, n));
+  }
+
+  void _pong1(List<int> data) {
+    _send(_pong, data);
+    if (_conn.unsent > pongCap) _pongOut = true;
   }
 
   /// For the connection: true while it must not read. 1 MiB whatever the
@@ -515,19 +526,18 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
       case _close:
         _peerClose(data);
       case _ping:
-        // a client that sends pings but reads no pongs: past [pongCap]
-        // unsent bytes only the last ping is kept, and its pong goes out
-        // once the unsent bytes are back under the cap (RFC 6455 5.5.3: a
-        // pong may answer only the last ping), so pongs can not fill the
-        // memory
-        if (_conn.unsent + data.length > pongCap) {
+        // a client that sends pings but reads no pongs: while one pong
+        // waits past [pongCap] unsent bytes, only the last ping is kept,
+        // and its pong goes out once the unsent bytes are under the cap
+        // (RFC 6455 5.5.3: a pong may answer only the last ping), so
+        // pongs can not fill the memory
+        if (_pongOut) {
           // a control frame holds at most 125 bytes
           (_pongDue ??= Uint8List(125)).setRange(0, data.length, data);
           _pongLen = data.length;
           break;
         }
-        _pongLen = -1;
-        _send(_pong, data);
+        _pong1(data);
       case _pong:
         break;
       default:
