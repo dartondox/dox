@@ -357,7 +357,9 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     if (_state != WebSocket.open) return;
     int unsent = _conn.unsent;
     if (unsent + data.length > _cap ||
-        unsent > DoxHttpServer.outSize && _conn.stalled && _conn.server.full) {
+        unsent > DoxHttpServer.outSize &&
+            _conn.server.full &&
+            _conn.sendStuck(_conn.server.now)) {
       // the client does not read (its socket is full): drop it (policy
       // violation). A client whose bytes only wait for this tick's flush
       // is not stalled.

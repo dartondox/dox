@@ -175,6 +175,51 @@ void main() {
       c.destroy();
       expect(await settled(0), 0);
     });
+
+    test('a client that gives a tiny window now and then is stuck; a fast '
+        'one whose window ran out is not', () async {
+      handler = (HttpRequest req) async {
+        await req.drain<void>();
+        if (req.uri.path == '/big') req.response.add(Uint8List(1 << 20));
+        await req.response.close();
+      };
+      const List<(String, String)> big = <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', '/big'),
+        (':authority', 'a'),
+      ];
+      List<int> credit(int id, int n) => frame(window, 0, id, <int>[
+        n >> 24,
+        n >> 16 & 0xff,
+        n >> 8 & 0xff,
+        n & 0xff,
+      ]);
+      // the default window (64 KiB) goes out, then 100 bytes a second: the
+      // rest of 1 MiB would take hours
+      Client slow = await Client.connect();
+      slow.get(1, fields: big);
+      Timer drip = Timer.periodic(const Duration(seconds: 1), (Timer _) {
+        slow.send(<int>[...credit(0, 100), ...credit(1, 100)]);
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 6500));
+      expect(server.stuckAnswers, greaterThan(0));
+      expect(server.full, isTrue);
+      // the stuck client gets no new stream with a body
+      slow.get(3, fields: postFields, end: false);
+      expect((await slow.rstOf(3)).code, refusedStream);
+      // a client that reads, with its stream window used up a moment ago,
+      // still gets a stream with no body
+      Client fast = await Client.connect();
+      fast.get(1, fields: big);
+      await fast.next((Frame f) => f.type == data && f.id == 1);
+      fast.get(3);
+      expect(await fast.statusOf(3), '200');
+      drip.cancel();
+      slow.destroy();
+      fast.destroy();
+      expect(await settled(0), 0);
+    });
   });
 
   group('WebSocket', () {

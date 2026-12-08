@@ -144,23 +144,31 @@ final class H2Session {
   /// when the last DATA went out, or [queued] went up from 0
   int _dataAt = 0;
 
-  /// answers wait and no DATA went out for [Connection.stuckMs]: the
-  /// client gives no window, or its socket is full (see
-  /// [Connection.stuckAnswers])
-  /// ponytail: a client that gives a tiny window now and then is not
-  /// stuck; `idleMs` ends its stream
-  bool answersStuck(int now) =>
-      queued > 0 && now - _dataAt >= Connection.stuckMs;
+  /// since [queued] went up from 0: the start, and the answer bytes that
+  /// left [queued] since
+  int _queuedFrom = 0;
+  int _dataOut = 0;
 
-  /// The client takes no answers now: its socket is full, or it gives no
-  /// window (the connection's, or a stream's that has bytes to send). A
-  /// client that reads fast is not refused for an answer in flight.
-  bool get _notReading =>
-      conn.stalled ||
-      _sendWindow <= 0 ||
-      _streams.values.any(
-        (H2Stream s) => s._unsentBody > 0 && s._sendWindow <= 0,
-      );
+  /// Answers wait for a client that does not take them: no DATA went out
+  /// for [Connection.stuckMs], or, after [Connection.stuckMs], the DATA
+  /// goes out too slowly to send the rest within 30 seconds (and at
+  /// least 4 times `minSendRate`), eg. a client that gives a tiny window
+  /// now and then. The same rule as [Connection.sendStuck], for windows.
+  bool answersStuck(int now) {
+    if (queued <= 0) return false;
+    if (now - _dataAt >= Connection.stuckMs) return true;
+    int ms = now - _queuedFrom;
+    if (ms < Connection.stuckMs) return false;
+    int need = queued ~/ 30;
+    int least = 4 * server.minSendRate;
+    if (need < least) need = least;
+    return _dataOut * 1000 < need * ms;
+  }
+
+  /// The client does not take its answers (its socket, or its windows):
+  /// a full server refuses its new streams. A client that reads, in the
+  /// middle of a big download, is not refused.
+  bool _stuck(int now) => conn.sendStuck(now) || answersStuck(now);
 
   // a header block that waits for its CONTINUATION
   int _blockId = 0;
@@ -589,7 +597,7 @@ final class H2Session {
     // does not read its answers. A stream with no body is served.
     if (_streams.length >= server.maxConcurrentStreams ||
         (server.full &&
-            (queued > DoxHttpServer.outSize && _notReading ||
+            (queued > DoxHttpServer.outSize && _stuck(server.now) ||
                 !end && !server.makeRoom(null)))) {
       if (!_spend(1)) return;
       return _rstOut(id, _refusedStream);
@@ -1556,8 +1564,15 @@ final class H2Stream with BodyHolder implements Exchange {
   void _countQueued(int n) {
     server.hold(n);
     server.holdAnswers(n);
-    if (n < 0 || session.queued == 0) session._dataAt = server.now;
-    session.queued += n;
+    H2Session s = session;
+    if (n < 0) {
+      s._dataAt = server.now;
+      s._dataOut -= n;
+    } else if (s.queued == 0) {
+      s._dataAt = s._queuedFrom = server.now;
+      s._dataOut = 0;
+    }
+    s.queued += n;
   }
 
   void _givePooled() {

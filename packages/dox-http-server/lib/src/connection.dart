@@ -254,9 +254,6 @@ class Connection with BodyHolder implements Exchange {
   @override
   int get unsent => _outEnd - _outStart + _cipherEnd - _cipherStart;
 
-  /// the socket was full at the last send: the client does not read now
-  bool get stalled => _blocked;
-
   // ---- events ----
 
   /// For tests only: runs at the start of [onEvents], in an assert (so a
@@ -566,7 +563,9 @@ class Connection with BodyHolder implements Exchange {
       if (_req != null || at >= end || unsent > outCap) return at;
       // the server is full and this client does not read its answers:
       // drop it, its unsent bytes go with it
-      if (unsent > DoxHttpServer.outSize && _blocked && server.full) {
+      if (unsent > DoxHttpServer.outSize &&
+          server.full &&
+          sendStuck(server.now)) {
         destroy();
         return end;
       }
@@ -2215,25 +2214,27 @@ class Connection with BodyHolder implements Exchange {
     server.modify(fd, want);
   }
 
+  /// The client does not read its answers: its socket stays full and it
+  /// took no byte for [stuckMs], or, measured over [stuckMs] or more, it
+  /// reads too slowly to take the rest within 30 seconds (and at least 4
+  /// times `minSendRate`). A client that reads at a fair speed is not
+  /// stuck, however big its answer. Only for the rare full path and the
+  /// sweep: no cost per request.
+  bool sendStuck(int now) {
+    if (!_blocked) return false;
+    if (now - _wroteAt >= stuckMs) return true;
+    if (_sendMs < stuckMs) return false;
+    int need = unsent ~/ 30;
+    int least = 4 * server.minSendRate;
+    if (need < least) need = least;
+    return (_sentTotal - _sendFrom) * 1000 < need * _sendMs;
+  }
+
   /// The answer bytes of this connection that wait for a client that does
-  /// not read: its socket stays full and it took no byte for [stuckMs],
-  /// or, measured over [stuckMs] or more, it reads too slowly to take the
-  /// rest of its answer within 30 seconds (and at least 4 times
-  /// `minSendRate`). HTTP/2 DATA that waits for a window counts when no
-  /// DATA went out for [stuckMs]. Else 0: a client that reads its answer
-  /// at a fair speed is not stuck, however big the answer.
+  /// not read (see [sendStuck]); HTTP/2 DATA that waits for windows too
+  /// (see [H2Session.answersStuck]). Else 0.
   int stuckAnswers(int now) {
-    int n = 0;
-    if (_outCounted > 0 && _blocked) {
-      int need = unsent ~/ 30;
-      int least = 4 * server.minSendRate;
-      if (need < least) need = least;
-      if (now - _wroteAt >= stuckMs ||
-          _sendMs >= stuckMs &&
-              (_sentTotal - _sendFrom) * 1000 < need * _sendMs) {
-        n = _outCounted;
-      }
-    }
+    int n = _outCounted > 0 && sendStuck(now) ? _outCounted : 0;
     H2Session? session = h2;
     if (session != null && (n > 0 || session.answersStuck(now))) {
       n += session.queued;
