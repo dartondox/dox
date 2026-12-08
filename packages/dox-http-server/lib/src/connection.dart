@@ -2017,10 +2017,10 @@ class Connection implements Exchange {
         _blocked = false;
         if (destroyed) return;
         h2?.drained();
-        ws?.drained();
         if (_closeAfter && _req == null && !_lingering) _linger();
       }
     }
+    if (!destroyed) ws?.drained();
     _wakeRoom();
   }
 

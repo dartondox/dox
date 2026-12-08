@@ -78,9 +78,8 @@ const int _maxEmpty = 100;
 
 /// HTTP/2 answer bytes that one server holds before it sheds: a client
 /// that gives no window (CVE-2019-9517) or reads slowly can not make the
-/// server hold answers until the memory is full. Over it, a connection
-/// that holds more than its share (this / HTTP/2 connections) loses its
-/// biggest answers (see [H2Session._shed]).
+/// server hold answers until the memory is full. Over it, the connection
+/// that holds the most loses its biggest answers (see [H2Session._shed]).
 const int h2HeldCap = 64 * 1024 * 1024;
 
 /// reset stream ids we remember, so late frames on them are dropped
@@ -97,7 +96,6 @@ final class H2Session {
       ) {
     // our SETTINGS, then the bigger connection window
     DoxHttpServer server = conn.server;
-    server.h2Conns++;
     _frameHead(18, _fSettings, 0, 0);
     _setting(3, server.maxConcurrentStreams);
     _setting(4, _streamWindow);
@@ -201,9 +199,6 @@ final class H2Session {
 
   /// answer bytes of this connection queued and not sent (see [_shed])
   int _answers = 0;
-
-  /// [gone] ran: the server count of HTTP/2 connections is down
-  bool _gone = false;
 
   /// The read is over, and the body of these gRPC calls is not whole: they
   /// stream (a client stream, or a client that sends the body later).
@@ -870,10 +865,6 @@ final class H2Session {
 
   /// The connection is gone: every stream ends.
   void gone() {
-    if (!_gone) {
-      _gone = true;
-      server.h2Conns--;
-    }
     _dead = true;
     for (H2Stream s in List<H2Stream>.of(_streams.values)) {
       _close(s, HttpException('connection closed', uri: uriOf(s.req)));
@@ -905,23 +896,26 @@ final class H2Session {
     _giveConnWindow();
   }
 
-  /// Like dox_http_native: [n] more body bytes for [s] would pass
-  /// [_connWindow] of unread bodies. Resets the streams that hold the most
-  /// (ties: the oldest) until they fit, with ENHANCE_YOUR_CALM (gRPC maps
-  /// it to RESOURCE_EXHAUSTED). So one user of a proxy connection that
-  /// pins the cap with slow handlers loses its own streams, not the next
-  /// user's. No reset token: the client broke no rule. False when [s]
-  /// itself was reset.
-  /// The server holds over [h2HeldCap] of answers: while this connection
-  /// holds more than its share, its answers that hold the most (ties: the
-  /// oldest) are reset with ENHANCE_YOUR_CALM, so the connection that
-  /// holds the memory pays, not the others.
+  /// The server holds over [h2HeldCap] of answers: the connection of the
+  /// server that holds the most loses its biggest answer (ties: the
+  /// oldest) with ENHANCE_YOUR_CALM, until the server is under the cap. So
+  /// the connection that holds the memory pays, not the others. The scan
+  /// of the connections runs only over the cap.
   void _shed() {
-    int share = h2HeldCap ~/ max(1, server.h2Conns);
-    while (server.h2Held > h2HeldCap && _answers > share) {
-      H2Stream? victim;
+    while (server.h2Held > h2HeldCap) {
+      H2Session? big;
       int most = 0;
-      for (H2Stream o in _streams.values) {
+      for (Connection c in server.connections) {
+        H2Session? h = c.h2;
+        if (h != null && h._answers > most) {
+          most = h._answers;
+          big = h;
+        }
+      }
+      if (big == null) break;
+      H2Stream? victim;
+      most = 0;
+      for (H2Stream o in big._streams.values) {
         if (o._queued > most) {
           most = o._queued;
           victim = o;
@@ -932,6 +926,13 @@ final class H2Session {
     }
   }
 
+  /// Like dox_http_native: [n] more body bytes for [s] would pass
+  /// [_connWindow] of unread bodies. Resets the streams that hold the most
+  /// (ties: the oldest) until they fit, with ENHANCE_YOUR_CALM (gRPC maps
+  /// it to RESOURCE_EXHAUSTED). So one user of a proxy connection that
+  /// pins the cap with slow handlers loses its own streams, not the next
+  /// user's. No reset token: the client broke no rule. False when [s]
+  /// itself was reset.
   bool _evict(H2Stream s, int n) {
     while (_unread + n > _connWindow) {
       H2Stream? victim;
@@ -1230,7 +1231,6 @@ final class H2Session {
   /// waits for the end of the event loop turn (see
   /// DoxHttpServer.markDirtyLater).
   void _pump({bool later = false}) {
-    if (server.h2Held > h2HeldCap) _shed();
     while (_ready.isNotEmpty && conn.unsent < _hold && !conn.destroyed) {
       H2Stream s = _ready.removeFirst();
       s._inTurn = false;
@@ -1267,6 +1267,8 @@ final class H2Session {
         _wake(s);
       }
     }
+    // the bytes that could go out are out: what is still held counts
+    if (server.h2Held > h2HeldCap) _shed();
     // nothing to send (all blocked by windows): no flush, else the flush
     // calls drained() and this again, a microtask loop
     if (conn.unsent <= 0) return;

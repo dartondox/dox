@@ -158,11 +158,11 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   /// the payload of the last ping with no pong yet
   Uint8List? _pongDue;
 
-  /// For the connection: the out buffer is empty. A ping that got no pong
-  /// (see [pongCap]) gets it now.
+  /// For the connection: bytes went out. A ping that got no pong (see
+  /// [pongCap]) gets it once the unsent bytes are at [pongCap] or less.
   void drained() {
     Uint8List? due = _pongDue;
-    if (due == null) return;
+    if (due == null || _conn.destroyed || _conn.unsent > pongCap) return;
     _pongDue = null;
     _send(_pong, due);
   }

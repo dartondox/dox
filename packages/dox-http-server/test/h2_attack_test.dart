@@ -1161,9 +1161,18 @@ void main() {
         'them, another connection does not (CVE-2019-9517)', () async {
       Uint8List big = Uint8List(1 << 20);
       handler = (HttpRequest req) async {
-        req.response.add(req.uri.path == '/big' ? big : <int>[1, 2, 3]);
+        List<int> body = switch (req.uri.path) {
+          '/big' => big,
+          '/big4' => Uint8List(4 << 20),
+          _ => <int>[1, 2, 3],
+        };
+        req.response.add(body);
         await req.response.close();
       };
+      // idle connections: a share per connection would be small
+      List<Client> idle = <Client>[
+        for (int i = 0; i < 30; i++) await Client.connect(),
+      ];
       // a client with a small answer it gives no window yet
       Client small = await Client.connect();
       small.send(frame(settings, 0, 0, <int>[0, 4, 0, 0, 0, 0]));
@@ -1192,8 +1201,29 @@ void main() {
       expect(small.frames.any((Frame f) => f.type == rst), isFalse);
       small.send(frame(window_, 0, 1, <int>[0, 0, 0, 100]));
       await small.next((Frame f) => f.type == data && f.id == 1);
+      // after the cap is full: a normal client with an open window gets its
+      // 4 MiB answer, the attacker pays
+      Client normal = await Client.connect();
+      normal.send(frame(window_, 0, 0, <int>[0, 0x40, 0, 0]));
+      normal.send(frame(settings, 0, 0, <int>[0, 4, 0, 0x80, 0, 0]));
+      normal.get(
+        1,
+        fields: <(String, String)>[
+          (':method', 'GET'),
+          (':scheme', 'http'),
+          (':path', '/big4'),
+          (':authority', 'a'),
+        ],
+      );
+      await normal.next((Frame f) => f.type == data && f.id == 1);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(normal.frames.any((Frame f) => f.type == rst), isFalse);
       c.destroy();
       small.destroy();
+      normal.destroy();
+      for (Client i in idle) {
+        i.destroy();
+      }
       DateTime end = DateTime.now().add(const Duration(seconds: 5));
       while (server.h2Held > 0 && DateTime.now().isBefore(end)) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
