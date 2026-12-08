@@ -56,6 +56,15 @@ const int lingerMs = 2000;
 /// bounds the time.
 const int lingerMax = 1 << 20;
 
+/// Most connections of one server that linger at the same time. A
+/// lingering connection keeps reading, so the kernel grows its receive
+/// buffer: many clients that send without end after an error answer
+/// (huge heads, huge bodies) would fill the memory with kernel buffers.
+/// Past this, a closing connection closes at once: unread client bytes
+/// then give a reset, and the client may lose the error answer. Only an
+/// attack has this many at the same time. The cap is per server.
+const int lingerSlots = 256;
+
 /// Over this many unsent bytes the connection reads and parses no more:
 /// a client that sends requests but reads no answers can not make the
 /// server hold its answers with no end.
@@ -2034,8 +2043,9 @@ class Connection implements Exchange {
   /// All is sent and the connection must close: close the sending side,
   /// then read and drop what the client still sends, for a while.
   void _linger() {
-    if (_readClosed) return destroy();
+    if (_readClosed || server.lingering >= lingerSlots) return destroy();
     _lingering = true;
+    server.lingering++;
     _lingerStart = server.now;
     // the body is done: its count now counts the dropped bytes
     _bodyTotal = 0;
@@ -2204,6 +2214,7 @@ class Connection implements Exchange {
   void destroy() {
     if (destroyed) return;
     destroyed = true;
+    if (_lingering) server.lingering--;
     if (ssl != nullptr) {
       Tls.free(ssl);
       ssl = nullptr;

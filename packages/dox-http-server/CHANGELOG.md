@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fixed: many clients that send without end after an error answer (`431`, `413`, `400`) could fill the memory and stop the server. After an error answer, the server reads and drops the data that the client still sends, for a maximum of 2 seconds. Thus the client sees the answer and not a reset. While the server reads, the kernel makes the receive buffer of that connection larger. Now a maximum of 256 connections of one server do this at the same time (`lingerSlots`). More connections close at once. In a test with a memory limit of 1 GiB and 27,000 connections, the HttpArena attacks `header-count-flood`, `header-bomb` and `large-upload` stopped the server before this change. Now the server continues to operate.
+
 ## 0.0.4
 
 - Faster: a WebSocket message goes directly to the listener of the socket. There is no `StreamController` between them. A listener that is paused, or that comes late, gets the messages in their order, and then the done event, as before.

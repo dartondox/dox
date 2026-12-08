@@ -12,7 +12,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
-import 'package:dox_http_server/src/connection.dart' show Connection;
+import 'package:dox_http_server/src/connection.dart'
+    show Connection, lingerSlots;
 import 'package:test/test.dart';
 
 /// true when asserts run (dart test runs with them)
@@ -2139,6 +2140,56 @@ void main() {
       s.destroy();
       expect(cut, isTrue);
       expect(ms, lessThan(1500));
+    });
+  });
+
+  group('lingering connections have a cap', () {
+    // Each lingering connection keeps reading, so the kernel grows its
+    // receive buffer. Past lingerSlots, a closing connection closes at
+    // once, so many clients after an error answer can not fill the memory.
+    test('past lingerSlots a closing connection closes at once', () async {
+      int extra = 16;
+      List<Socket> clients = <Socket>[];
+      for (int i = 0; i < lingerSlots + extra; i++) {
+        Socket s = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        );
+        s.listen((List<int> _) {}, onError: (Object _) {});
+        clients.add(s);
+      }
+      // every client is accepted first, so a backlog can not look like a
+      // close
+      Stopwatch t = Stopwatch()..start();
+      while (server.connectionsInfo().total < lingerSlots + extra &&
+          t.elapsedMilliseconds < 3000) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      // all bad heads at once, so no linger ends (2 s) before the last
+      // answer: each gets a 400, then the server lingers or closes
+      List<int> bad = latin1.encode(
+        'GET / HTTP/1.1\r\nHost: a\r\nBad Header: x\r\n\r\n',
+      );
+      for (Socket s in clients) {
+        s.add(bad);
+      }
+      // a lingering connection stays in the server; a closed one leaves
+      t.reset();
+      while (server.connectionsInfo().total > lingerSlots &&
+          t.elapsedMilliseconds < 1500) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(server.connectionsInfo().total, lingerSlots);
+      expect(server.lingering, lingerSlots);
+      for (Socket s in clients) {
+        s.destroy();
+      }
+      // the client close ends each linger, and the count goes back to 0
+      t.reset();
+      while (server.lingering > 0 && t.elapsedMilliseconds < 5000) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(server.lingering, 0);
     });
   });
 
