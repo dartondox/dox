@@ -79,6 +79,12 @@ void main() {
       expect(MemoryBudget.cpusAllowed('Cpus_allowed_list:\t0-3,8\n'), 5);
       expect(MemoryBudget.cpusAllowed('Name: x\n'), isNull);
       expect(MemoryBudget.perServer, greaterThanOrEqualTo(16 * 1024 * 1024));
+      // fewer isolates: a larger share each
+      expect(
+        MemoryBudget.share(1),
+        greaterThanOrEqualTo(MemoryBudget.share(64)),
+      );
+      expect(MemoryBudget.share(64), greaterThanOrEqualTo(16 * 1024 * 1024));
     });
 
     test('the cgroup of the process and those above it', () {
@@ -215,12 +221,18 @@ void main() {
       }
     });
 
+    test('a body bigger than the whole budget gets 503', () async {
+      String answer = await raw(server.port, post(1024 * 1024));
+      expect(answer, startsWith('HTTP/1.1 503'));
+      expect(await settled(server, 0), 0);
+    });
+
     test('a body list made whole counts whole, and the body goes on', () async {
       await server.close(force: true);
       server = await DoxHttpServer.bind(
         0,
         address: InternetAddress.loopbackIPv4,
-        maxBufferedBytes: 512 * 1024,
+        maxBufferedBytes: 2 * 1024 * 1024,
       );
       server.listen((HttpRequest req) async {
         await req.drain<void>();
@@ -334,8 +346,8 @@ void main() {
 
     test('a full server drops the oldest body that still comes in for a '
         'new one', () async {
-      // a quarter of a 300 KiB body: the server holds the whole list now,
-      // past the budget, and the client sends no more
+      // a quarter of a 200 KiB body: the server holds the whole list now,
+      // and the client sends no more
       Socket old = await Socket.connect(
         InternetAddress.loopbackIPv4,
         server.port,
@@ -343,18 +355,97 @@ void main() {
       BytesBuilder oldOut = BytesBuilder();
       Completer<void> oldDone = Completer<void>();
       old.listen(oldOut.add, onError: (Object _) {}, onDone: oldDone.complete);
-      List<int> body = post(300 * 1024);
-      int head = body.length - 300 * 1024;
-      old.add(body.sublist(0, head + 300 * 1024 ~/ 4));
-      for (int i = 0; i < 50 && !server.full; i++) {
+      List<int> body = post(200 * 1024);
+      int head = body.length - 200 * 1024;
+      old.add(body.sublist(0, head + 200 * 1024 ~/ 4));
+      for (int i = 0; i < 50 && server.buffered < 200 * 1024; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
-      expect(server.full, isTrue);
-      // a new body: the old one goes, this one is served
-      expect(await raw(server.port, post(1000)), endsWith('got 1000'));
+      // a new body takes the server past the budget: the old one goes,
+      // this one is served
+      expect(await raw(server.port, post(100 * 1024)), endsWith('got 102400'));
       await oldDone.future.timeout(const Duration(seconds: 5));
       expect(latin1.decode(oldOut.takeBytes()), startsWith('HTTP/1.1 503'));
       old.destroy();
+      expect(await settled(server, 0), 0);
+    });
+
+    test(
+      'a full server drops an old body the app keeps as it streams',
+      () async {
+        await server.close(force: true);
+        server = await DoxHttpServer.bind(
+          0,
+          address: InternetAddress.loopbackIPv4,
+          maxBufferedBytes: 256 * 1024,
+        );
+        // like dox_core: a body that streams is read whole into memory
+        server.listen((HttpRequest req) async {
+          DoxHttpRequest r = req as DoxHttpRequest;
+          int n = 0;
+          try {
+            await for (List<int> part in req) {
+              r.connection.keepBody(part.length);
+              n += part.length;
+            }
+          } on Object catch (_) {
+            return; // dropped: the server answers
+          }
+          req.response.write('got $n');
+          await req.response.close();
+        });
+        // an old upload of 2 MiB streams, sends 200 KiB, then waits
+        Socket old = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        );
+        BytesBuilder oldOut = BytesBuilder();
+        Completer<void> oldDone = Completer<void>();
+        old.listen(
+          oldOut.add,
+          onError: (Object _) {},
+          onDone: oldDone.complete,
+        );
+        List<int> big = post(2 * 1024 * 1024);
+        old.add(big.sublist(0, big.length - 2 * 1024 * 1024 + 200 * 1024));
+        for (int i = 0; i < 50 && server.buffered < 200 * 1024; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        // a new body of 100 KiB takes the server past the budget: the old
+        // one goes, the new one is served
+        expect(
+          await raw(server.port, post(100 * 1024)),
+          endsWith('got 102400'),
+        );
+        await oldDone.future.timeout(const Duration(seconds: 5));
+        expect(latin1.decode(oldOut.takeBytes()), startsWith('HTTP/1.1 503'));
+        old.destroy();
+        expect(await settled(server, 0), 0);
+      },
+    );
+
+    test('nobody is dropped when that would not make room', () async {
+      // a body that still comes in, counted whole (100 KiB)
+      Socket old = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder oldOut = BytesBuilder();
+      Completer<void> oldDone = Completer<void>();
+      old.listen(oldOut.add, onError: (Object _) {}, onDone: oldDone.complete);
+      List<int> body = post(100 * 1024);
+      int head = body.length - 100 * 1024;
+      old.add(body.sublist(0, head + 30 * 1024));
+      await old.flush();
+      // an answer far past the budget: dropping the old body would not help
+      Socket slow = await fillWithAnswer();
+      expect(await raw(server.port, post(1000)), startsWith('HTTP/1.1 503'));
+      // the old body was not dropped: it ends and is served
+      old.add(body.sublist(head + 30 * 1024));
+      await oldDone.future.timeout(const Duration(seconds: 5));
+      expect(latin1.decode(oldOut.takeBytes()), endsWith('got 102400'));
+      old.destroy();
+      slow.destroy();
       expect(await settled(server, 0), 0);
     });
 

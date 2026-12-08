@@ -33,6 +33,7 @@ final class ServerSettings {
     this.minBodyRateGrace = const Duration(seconds: 5),
     this.maxBufferedBytes,
     this.minSendRate = 240,
+    this.isolates,
     this.http2 = false,
     this.tls,
   });
@@ -74,13 +75,17 @@ final class ServerSettings {
   /// the start of a body that [minBodyRate] does not check
   final Duration minBodyRateGrace;
 
-  /// the most bytes one server holds for its clients at once, null for
-  /// the default of the server (a share of the memory)
+  /// the most bytes the servers of one isolate hold for their clients at
+  /// once, null for the default of the server (a share of the memory)
   final int? maxBufferedBytes;
 
   /// the least response bytes a second a client must read while its
   /// socket stays full, after [minBodyRateGrace]. 0 turns the check off
   final int minSendRate;
+
+  /// the count of isolates that serve the app, null when not known: the
+  /// default [maxBufferedBytes] shares the memory among them
+  final int? isolates;
 
   /// the port also speaks HTTP/2
   final bool http2;

@@ -139,8 +139,8 @@ class AppConfig {
   /// body is still served. Each limit of one client is far smaller, but
   /// many clients at once could fill the memory with them. Dart server
   /// (dox_http_server) only. Default null: an eighth of the memory the
-  /// process may use (the container limit on Linux), shared by one isolate
-  /// per CPU.
+  /// process may use (the container limit on Linux), shared by the
+  /// [totalIsolate] isolates.
   final int? maxBufferedBytes;
 
   /// The least response bytes a second a client must read while its

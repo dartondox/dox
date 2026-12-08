@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dox_annotation/server.dart';
 
+import 'budget.dart';
 import 'file.dart';
 import 'grpc_stream.dart';
 import 'headers.dart';
@@ -66,7 +67,8 @@ final class DoxServerAdapter extends ServerAdapter {
       maxConnections: settings.maxConnections,
       minBodyRate: settings.minBodyRate,
       minBodyRateGrace: settings.minBodyRateGrace,
-      maxBufferedBytes: settings.maxBufferedBytes,
+      maxBufferedBytes:
+          settings.maxBufferedBytes ?? MemoryBudget.share(settings.isolates),
       minSendRate: settings.minSendRate,
       tls: tls == null ? null : _tls(tls),
     );

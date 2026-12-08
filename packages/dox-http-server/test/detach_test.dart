@@ -32,6 +32,7 @@ void main() {
     await server.close(force: true);
     // every byte the budget counted is given back
     expect(server.buffered, 0, reason: 'bytes still counted');
+    expect(server.answers, 0, reason: 'answer bytes still counted');
   });
 
   test('writeHeaders false: raw bytes both ways, from the bytes after '

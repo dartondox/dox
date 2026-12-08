@@ -454,9 +454,10 @@ final class H2Session {
     _unread += size - pad;
     // the body counts in the server's buffered bytes until the handler
     // takes it or the stream ends
-    s._charged += size - pad;
-    server.hold(size - pad);
-    if (server.fullOfRequests && size > pad) {
+    s._charge(size - pad);
+    if (server.fullOfRequests &&
+        size > pad &&
+        !server.makeRoom(s, requestsOnly: true)) {
       // the server holds all the bytes it may: this body stops
       _giveConnWindow();
       _close(s, HttpException('server busy', uri: uriOf(s.req)));
@@ -571,12 +572,14 @@ final class H2Session {
     }
     if (selfDependent) return _streamError(id, _protocolError);
     // too many streams, or the server holds all the bytes it may: the
-    // client may try the stream again (RFC 9113 8.7)
-    // (a full server refuses streams of a client that does not read its
-    // answers; others still get a stream that has no body)
+    // client may try the stream again (RFC 9113 8.7). A full server
+    // refuses a stream with a body (like HTTP/1.1 503), unless old bodies
+    // that still come in make room, and every stream of a client that
+    // does not read its answers. A stream with no body is served.
     if (_streams.length >= server.maxConcurrentStreams ||
-        server.fullOfRequests ||
-        (server.full && queued > DoxHttpServer.outSize && _notReading)) {
+        (server.full &&
+            (queued > DoxHttpServer.outSize && _notReading ||
+                !end && !server.makeRoom(null)))) {
       if (!_spend(1)) return;
       return _rstOut(id, _refusedStream);
     }
@@ -1405,7 +1408,7 @@ final Uint8List _cookieJoin = Uint8List.fromList('; '.codeUnits);
 /// the body of a request with no body (shared: a Uint8List(0) is immutable)
 final Uint8List _emptyBody = Uint8List(0);
 
-final class H2Stream implements Exchange {
+final class H2Stream with BodyHolder implements Exchange {
   H2Stream._(this.session, this.id) : _sendWindow = session._peerWindow;
 
   final H2Session session;
@@ -1463,22 +1466,42 @@ final class H2Stream implements Exchange {
   @override
   bool keepBody(int n) {
     if (_closed) return false;
+    _charge(n);
+    return !server.fullOfRequests || server.makeRoom(this, requestsOnly: true);
+  }
+
+  /// [n] more body bytes held for this stream
+  void _charge(int n) {
+    if (n <= 0) return;
+    if (_charged == 0) server.addHolder(this);
     _charged += n;
     server.hold(n);
-    return !server.fullOfRequests;
   }
+
+  @override
+  int get heldBody => _charged;
+
+  @override
+  bool get bodyComing => !_remoteDone && !_closed;
+
+  /// the server needs room: this body fails with 503 (see
+  /// [DoxHttpServer.makeRoom])
+  @override
+  void dropBody() => _failBody(HttpStatus.serviceUnavailable, 'server busy');
 
   /// the handler took [n] body bytes: the server no longer holds them
   void _untake(int n) {
     int taken = n < _charged ? n : _charged;
     _charged -= taken;
     session.server.hold(-taken);
+    if (_charged == 0) session.server.removeHolder(this);
   }
 
   void _release() {
     if (_charged == 0) return;
     session.server.hold(-_charged);
     _charged = 0;
+    session.server.removeHolder(this);
   }
 
   // the answer

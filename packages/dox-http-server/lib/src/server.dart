@@ -358,9 +358,77 @@ class DoxHttpServer extends Stream<HttpRequest>
   int get answers => _answers;
   static int _answers = 0;
 
-  /// the connections that hold body bytes, oldest first (see
-  /// Connection._evictHeld)
-  final LinkedHashSet<Connection> bodyHolders = LinkedHashSet<Connection>();
+  /// The requests of this isolate that hold body bytes, oldest first: a
+  /// list through the holders, so a request costs no allocation.
+  static BodyHolder? _firstHolder;
+  static BodyHolder? _lastHolder;
+
+  /// [h] holds body bytes now (again: no change)
+  void addHolder(BodyHolder h) {
+    if (h._holding) return;
+    h._holding = true;
+    BodyHolder? last = _lastHolder;
+    h._holdPrev = last;
+    h._holdNext = null;
+    if (last == null) {
+      _firstHolder = h;
+    } else {
+      last._holdNext = h;
+    }
+    _lastHolder = h;
+  }
+
+  /// [h] holds no body bytes now
+  void removeHolder(BodyHolder h) {
+    if (!h._holding) return;
+    h._holding = false;
+    BodyHolder? prev = h._holdPrev, next = h._holdNext;
+    if (prev == null) {
+      _firstHolder = next;
+    } else {
+      prev._holdNext = next;
+    }
+    if (next == null) {
+      _lastHolder = prev;
+    } else {
+      next._holdPrev = prev;
+    }
+    h._holdPrev = h._holdNext = null;
+  }
+
+  int _over(bool requestsOnly) =>
+      (requestsOnly ? _buffered - _answers : _buffered) - maxBufferedBytes;
+
+  /// The server is full ([full], or [fullOfRequests] when [requestsOnly])
+  /// and new body bytes want in: the oldest requests whose body still
+  /// comes in, other than [except], get 503 until there is room. Eg.
+  /// clients that send a byte now and then keep their bodies held for
+  /// long, and every other body would get 503. Nobody is dropped when
+  /// that would not make room. True when there is room now.
+  /// ponytail: oldest first; the slowest first if a fast old upload is hit
+  bool makeRoom(BodyHolder? except, {bool requestsOnly = false}) {
+    int over = _over(requestsOnly);
+    if (over <= 0) return true;
+    int free = 0;
+    for (
+      BodyHolder? h = _firstHolder;
+      h != null && free < over;
+      h = h._holdNext
+    ) {
+      if (!identical(h, except) && h.bodyComing) free += h.heldBody;
+    }
+    if (free < over) return false;
+    BodyHolder? h = _firstHolder;
+    while (h != null && over > 0) {
+      BodyHolder? next = h._holdNext;
+      if (!identical(h, except) && h.bodyComing) {
+        h.dropBody();
+        over = _over(requestsOnly);
+      }
+      h = next;
+    }
+    return over <= 0;
+  }
 
   /// [n] answer bytes more (or fewer) wait for their clients
   @pragma('vm:prefer-inline')
@@ -1206,4 +1274,22 @@ class DoxHttpServer extends Stream<HttpRequest>
     Completer<void>? drained = _drained;
     if (drained != null && !drained.isCompleted) drained.complete();
   }
+}
+
+/// A request (an HTTP/1.1 connection or an HTTP/2 stream) that holds body
+/// bytes in [DoxHttpServer.buffered]: the server can drop it to make room
+/// (see [DoxHttpServer.makeRoom]).
+mixin BodyHolder {
+  BodyHolder? _holdPrev;
+  BodyHolder? _holdNext;
+  bool _holding = false;
+
+  /// the body bytes held for it now
+  int get heldBody;
+
+  /// its body still comes in
+  bool get bodyComing;
+
+  /// drops it with 503 (or a reset): its body bytes count no more
+  void dropBody();
 }

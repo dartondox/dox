@@ -2,6 +2,7 @@
 
 - New: `ServerSettings.maxBufferedBytes` (default null: the server selects the value) and `ServerSettings.minSendRate` (default 240). They are the maximum bytes that one server holds for its clients, and the minimum answer bytes a second that a client must read.
 - New: `ServerAdapter.keepBody(req, n)`. Dox calls it when it keeps `n` more body bytes of `req` in memory, for example when it reads a JSON body. A server with a memory budget counts these bytes until the answer, and gives `false` when the budget is full. The default gives `true` and keeps no count.
+- New: `ServerSettings.isolates`: the number of isolates that serve the app. A server can share its default memory budget among them.
 
 ## 3.2.3
 

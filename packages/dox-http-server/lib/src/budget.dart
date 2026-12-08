@@ -21,10 +21,25 @@ class MemoryBudget {
   /// at least 16 MiB per isolate: a tiny box still serves
   static const int _least = 16 * 1024 * 1024;
 
-  static int get perServer => _cached ??= _detect();
+  /// the share of one isolate, when there is one isolate per CPU
+  static int get perServer => _cached ??= share(null);
 
-  static int _detect() {
-    if (!Platform.isLinux) return _fallback;
+  /// The share of one isolate of [isolates] (null: one per CPU the
+  /// process may use).
+  static int share(int? isolates) {
+    _Limits limits = _limits ??= _detect();
+    int memory = limits.memory;
+    if (memory <= 0) return _fallback;
+    int n = isolates ?? limits.cpus;
+    if (n < 1) n = 1;
+    int part = memory ~/ 8 ~/ n;
+    return part < _least ? _least : part;
+  }
+
+  static _Limits? _limits;
+
+  static _Limits _detect() {
+    if (!Platform.isLinux) return const _Limits(0, 1);
     String? self = _read('/proc/self/cgroup');
     int? memory = memoryLimit(
       cgroup2: _smallest(cgroupDirs(self, 'memory.max')),
@@ -33,14 +48,11 @@ class MemoryBudget {
       ),
       meminfo: _read('/proc/meminfo'),
     );
-    if (memory == null) return _fallback;
     int cpus =
         cpusAllowed(_read('/proc/self/status')) ?? Platform.numberOfProcessors;
     int? quota = _quota(self);
     if (quota != null && quota < cpus) cpus = quota;
-    if (cpus < 1) cpus = 1;
-    int share = memory ~/ 8 ~/ cpus;
-    return share < _least ? _least : share;
+    return _Limits(memory ?? 0, cpus);
   }
 
   /// the smallest number in the files at [paths], as text; null when
@@ -168,4 +180,11 @@ class MemoryBudget {
     }
     return count;
   }
+}
+
+/// the memory (0: not known) and the CPUs the process may use
+final class _Limits {
+  const _Limits(this.memory, this.cpus);
+  final int memory;
+  final int cpus;
 }

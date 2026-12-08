@@ -57,6 +57,7 @@ abstract final class ServerAdapters {
     minBodyRateGrace: config.minBodyRateGrace,
     maxBufferedBytes: config.maxBufferedBytes,
     minSendRate: config.minSendRate,
+    isolates: config.totalIsolate,
     http2: http2,
     tls: ServerAdapters.tls(tls),
   );

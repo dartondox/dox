@@ -69,7 +69,7 @@ const int wsStallMs = 30 * 1000;
 ///
 /// Requests on one connection run one at a time, like dart:io: the next
 /// pipelined request is parsed when the answer of the one before is done.
-class Connection implements Exchange {
+class Connection with BodyHolder implements Exchange {
   Connection(this.server, this.fd, Uint8List address, this.lastActive)
     : _address = address,
       // the first head (after a TLS handshake, or the first HTTP/2
@@ -787,7 +787,9 @@ class Connection implements Exchange {
     }
 
     _bodyLimit = form ? server.maxMultipartSize : server.maxBodySize;
-    if ((chunked || contentLength > 0) && server.full && !_evictHeld()) {
+    if ((chunked || contentLength > 0) &&
+        server.full &&
+        !server.makeRoom(this)) {
       // the server holds all the bytes it may: a body would take more.
       // The closing linger may drop the body the client still sends
       _bodyLeft = contentLength;
@@ -893,6 +895,7 @@ class Connection implements Exchange {
     } else if (contentLength <= _bodyAtHead) {
       _fixed = Uint8List(contentLength);
       _holdBody(contentLength);
+      _roomForWhole();
     } else {
       _collected = BytesBuilder();
       _fixedWant = contentLength;
@@ -1049,7 +1052,8 @@ class Connection implements Exchange {
       // bytes take no more
       if (_fixed == null) {
         _holdBody(view.length);
-        if (server.fullOfRequests) {
+        if (server.fullOfRequests &&
+            !server.makeRoom(this, requestsOnly: true)) {
           return _bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
         }
       }
@@ -1076,6 +1080,7 @@ class Connection implements Exchange {
           _fixedLen = n;
           _collected = null;
           _fixedWant = 0;
+          _roomForWhole();
         }
         return;
       }
@@ -1122,13 +1127,14 @@ class Connection implements Exchange {
     }
     DoxHttpRequest? req = _req;
     _closeAfter = true;
+    // the body fails: the bytes kept of it count no more
+    _releaseBody();
     if (req == null) return;
     DoxHttpResponse res = req.response;
     if (status != HttpStatus.badRequest && !res.headSent && !res.isClosed) {
       // like dox_http_native: the server answers 413 or 408 itself, and a
       // later answer of the handler is dropped
       _req = null;
-      _releaseBody();
       res.markGone();
       _fail(status);
     }
@@ -2292,14 +2298,14 @@ class Connection implements Exchange {
     if (_bodyHeld == 0) return;
     server.hold(-_bodyHeld);
     _bodyHeld = 0;
-    server.bodyHolders.remove(this);
+    server.removeHolder(this);
   }
 
   /// [n] more body bytes of the request are held: they count until the
   /// answer (see [_releaseBody])
   void _holdBody(int n) {
     if (n <= 0) return;
-    if (_bodyHeld == 0) server.bodyHolders.add(this);
+    if (_bodyHeld == 0) server.addHolder(this);
     _bodyHeld += n;
     server.hold(n);
   }
@@ -2310,23 +2316,28 @@ class Connection implements Exchange {
   bool keepBody(int n) {
     if (destroyed || _req == null) return false;
     _holdBody(n);
-    return !server.fullOfRequests;
+    return !server.fullOfRequests || server.makeRoom(this, requestsOnly: true);
   }
 
-  /// The server is full of requests: bodies that still come in, oldest
-  /// first, get 503 until it is not. Eg. clients that send a byte now
-  /// and then keep their bodies held for long, and so every other body
-  /// would get 503. True when there is room for a new body now.
-  /// ponytail: oldest first, the slowest first if a fast old upload gets
-  /// hit
-  bool _evictHeld() {
-    for (Connection c in server.bodyHolders.toList()) {
-      if (!server.fullOfRequests) break;
-      if (identical(c, this) || c._collecting == null) continue;
-      c._bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
+  /// The whole list of the body is counted now: old bodies that still
+  /// come in make room for it, else it gets 503. Its later bytes are
+  /// not checked again.
+  void _roomForWhole() {
+    if (server.fullOfRequests && !server.makeRoom(this, requestsOnly: true)) {
+      _bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
     }
-    return !server.full;
   }
+
+  @override
+  int get heldBody => _bodyHeld;
+
+  @override
+  bool get bodyComing => _inBody;
+
+  /// the server needs room: this body gets 503 (see
+  /// [DoxHttpServer.makeRoom])
+  @override
+  void dropBody() => _bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
 
   /// all is sent: the buffer goes back to the pool
   void _releaseOut() {
