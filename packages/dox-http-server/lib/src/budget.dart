@@ -25,13 +25,27 @@ class MemoryBudget {
   static int get perServer => _cached ??= share(null);
 
   /// The default for a server with [maxBodySize]: the share of one
-  /// isolate of [isolates] (null: one per CPU), but never less than 2
-  /// bodies of [maxBodySize]. A body that the size limit allows must fit
-  /// when the server is idle, else an app with a large `maxBodySize` on a
-  /// small box gets 503 for each such body.
+  /// isolate of [isolates] (null: one per CPU), but at least 2 bodies of
+  /// [maxBodySize] (see [floor]).
   static int forBody(int? isolates, int maxBodySize) {
+    _Limits limits = _limits ??= _detect();
     int part = isolates == null ? perServer : share(isolates);
+    int n = isolates ?? limits.cpus;
+    return floor(part, maxBodySize, limits.memory, n < 1 ? 1 : n);
+  }
+
+  /// [part], but at least 2 bodies of [maxBodySize]: a body that the size
+  /// limit allows must fit when the server is idle, else an app with a
+  /// large `maxBodySize` on a small box gets 503 for each such body. The
+  /// floor is never more than half of [memory] shared by [isolates] (an
+  /// unknown memory, 0: no cap), so a big `maxBodySize` does not give
+  /// every isolate together more than the memory.
+  static int floor(int part, int maxBodySize, int memory, int isolates) {
     int least = 2 * maxBodySize;
+    if (memory > 0) {
+      int most = memory ~/ 2 ~/ isolates;
+      if (least > most) least = most;
+    }
     return part < least ? least : part;
   }
 

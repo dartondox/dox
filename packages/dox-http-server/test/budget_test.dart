@@ -97,11 +97,18 @@ void main() {
     test('the default always holds 2 bodies of maxBodySize', () async {
       // larger than any share, so the floor wins
       const int big = 1 << 40;
-      expect(MemoryBudget.forBody(64, big), 2 * big);
-      expect(MemoryBudget.forBody(null, big), 2 * big);
+      const int mib = 1024 * 1024;
+      // 1 GiB, 8 isolates: a share of 16 MiB
+      expect(MemoryBudget.floor(16 * mib, 10 * mib, 1024 * mib, 8), 20 * mib);
+      expect(MemoryBudget.floor(16 * mib, 1 * mib, 1024 * mib, 8), 16 * mib);
+      // never more than half the memory for all isolates together
+      expect(MemoryBudget.floor(16 * mib, 100 * mib, 1024 * mib, 8), 64 * mib);
+      // unknown memory: no cap
+      expect(MemoryBudget.floor(16 * mib, big, 0, 8), 2 * big);
       expect(MemoryBudget.forBody(64, 1), MemoryBudget.share(64));
       DoxHttpServer s = await DoxHttpServer.bind(0, maxBodySize: big);
-      expect(s.maxBufferedBytes, 2 * big);
+      expect(s.maxBufferedBytes, MemoryBudget.forBody(null, big));
+      expect(s.maxBufferedBytes, greaterThanOrEqualTo(MemoryBudget.perServer));
       await s.close();
     });
 

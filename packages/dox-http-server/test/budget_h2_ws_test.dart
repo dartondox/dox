@@ -220,6 +220,43 @@ void main() {
       fast.destroy();
       expect(await settled(0), 0);
     });
+
+    test('a client that gives no window and resets a stream now and then '
+        'is stuck', () async {
+      handler = (HttpRequest req) async {
+        await req.drain<void>();
+        if (req.uri.path == '/big') req.response.add(Uint8List(256 * 1024));
+        await req.response.close();
+      };
+      const List<(String, String)> big = <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', '/big'),
+        (':authority', 'a'),
+      ];
+      // the bytes of a reset stream go, but not to the client: they must
+      // not look like DATA that it took
+      Client c = await Client.connect();
+      int id = 1;
+      for (; id < 9; id += 2) {
+        c.get(id, fields: big);
+      }
+      int oldest = 1;
+      Timer churn = Timer.periodic(const Duration(seconds: 1), (Timer _) {
+        c.send(frame(rst, 0, oldest, <int>[0, 0, 0, 8]));
+        oldest += 2;
+        c.get(id, fields: big);
+        id += 2;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 6500));
+      churn.cancel();
+      expect(server.stuckAnswers, greaterThan(0));
+      expect(server.full, isTrue);
+      c.get(id, fields: postFields, end: false);
+      expect((await c.rstOf(id)).code, refusedStream);
+      c.destroy();
+      expect(await settled(0), 0);
+    });
   });
 
   group('WebSocket', () {

@@ -376,6 +376,13 @@ class DoxHttpServer extends Stream<HttpRequest>
     _myStuck = n;
   }
 
+  /// For a connection that goes: its stuck bytes of the last sweep
+  void unstuck(int n) {
+    if (n > _myStuck) n = _myStuck;
+    _myStuck -= n;
+    _stuck -= n;
+  }
+
   /// The requests of this isolate that hold body bytes, oldest first: a
   /// list through the holders, so a request costs no allocation.
   static BodyHolder? _firstHolder;

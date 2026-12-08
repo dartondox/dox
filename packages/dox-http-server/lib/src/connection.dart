@@ -2223,7 +2223,9 @@ class Connection with BodyHolder implements Exchange {
   bool sendStuck(int now) {
     if (!_blocked) return false;
     if (now - _wroteAt >= stuckMs) return true;
-    if (_sendMs < stuckMs) return false;
+    // _sendMs and _sendFrom of an earlier full socket are stale until the
+    // sweep starts a new count
+    if (_sendAt == 0 || _sendMs < stuckMs) return false;
     int need = unsent ~/ 30;
     int least = 4 * server.minSendRate;
     if (need < least) need = least;
@@ -2239,8 +2241,12 @@ class Connection with BodyHolder implements Exchange {
     if (session != null && (n > 0 || session.answersStuck(now))) {
       n += session.queued;
     }
-    return n;
+    return _stuckCounted = n;
   }
+
+  /// the bytes of the last [stuckAnswers]: a destroy takes them out of
+  /// [DoxHttpServer.stuckAnswers] at once, not at the next sweep
+  int _stuckCounted = 0;
 
   /// Not a second, as for a body: the system's send buffer of a socket
   /// can take megabytes at once (8 MiB on macOS loopback, 4 MiB on Linux)
@@ -2439,6 +2445,10 @@ class Connection with BodyHolder implements Exchange {
   void destroy() {
     if (destroyed) return;
     destroyed = true;
+    if (_stuckCounted > 0) {
+      server.unstuck(_stuckCounted);
+      _stuckCounted = 0;
+    }
     if (ssl != nullptr) {
       Tls.free(ssl);
       ssl = nullptr;

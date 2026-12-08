@@ -1560,12 +1560,15 @@ final class H2Stream with BodyHolder implements Exchange {
   /// the pool buffer under [_part], back to the pool when it is sent
   Uint8List? _pooled;
 
-  /// [n] answer bytes more (or fewer) wait in [_queued]
-  void _countQueued(int n) {
+  /// [n] answer bytes more (or fewer) wait in [_queued]. Only bytes
+  /// [sent] as DATA show that the client takes its answers: bytes of a
+  /// stream that ends (eg. a reset) go, but do not count as sent, else a
+  /// client that resets a stream now and then would never be stuck.
+  void _countQueued(int n, {bool sent = false}) {
     server.hold(n);
     server.holdAnswers(n);
     H2Session s = session;
-    if (n < 0) {
+    if (sent) {
       s._dataAt = server.now;
       s._dataOut -= n;
     } else if (s.queued == 0) {
@@ -1920,7 +1923,7 @@ final class H2Stream with BodyHolder implements Exchange {
       conn._outEnd += take;
       _partAt += take;
       _queued -= take;
-      _countQueued(-take);
+      _countQueued(-take, sent: true);
       n -= take;
       if (_partAt == part.length) {
         _givePooled();
