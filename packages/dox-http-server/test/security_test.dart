@@ -875,15 +875,11 @@ void main() {
   );
 
   group('WebSocket clients that do not read', () {
-    test('a ping flood with no reads is closed with 1008, memory stays '
-        'bounded', () async {
+    test('a ping flood with no reads: pongs stop at 16 KiB unsent, no '
+        'close', () async {
       Completer<WebSocket> opened = Completer<WebSocket>();
       handler = (HttpRequest req) async {
-        // 64 KiB messages: the backlog limit is max(4 x 64 KiB, 1 MiB)
-        WebSocket ws = await DoxWebSocket.upgrade(
-          req as DoxHttpRequest,
-          maxMessageSize: 64 * 1024,
-        );
+        WebSocket ws = await DoxWebSocket.upgrade(req as DoxHttpRequest);
         ws.listen((Object? _) {});
         opened.complete(ws);
       };
@@ -892,8 +888,9 @@ void main() {
         server.port,
       );
       unawaited(s.done.then<void>((Object? _) {}, onError: (Object _) {}));
+      int got = 0;
       StreamSubscription<Uint8List> sub = s.listen(
-        (Uint8List _) {},
+        (Uint8List b) => got += b.length,
         onError: (Object _) {},
       );
       s.write(
@@ -914,17 +911,19 @@ void main() {
       Uint8List chunk = many.takeBytes();
       bool closed = false;
       unawaited(ws.done.then((Object? _) => closed = true));
-      // at most 200 MB of pings: the server must stop it long before
-      try {
-        for (int i = 0; i < 200 && !closed; i++) {
-          s.add(chunk);
-          await s.flush().timeout(const Duration(seconds: 10));
-        }
-      } on SocketException {
-        // the server dropped the client
+      // 84 MB of pings: past the 64 MiB backlog limit, if every ping got
+      // a pong
+      for (int i = 0; i < 80; i++) {
+        s.add(chunk);
+        await s.flush().timeout(const Duration(seconds: 10));
       }
-      await ws.done.timeout(const Duration(seconds: 10));
-      expect(ws.closeCode, WebSocketStatus.policyViolation);
+      expect(closed, isFalse);
+      got = 0;
+      sub.resume();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      // what the kernel buffers and 16 KiB in the server took, not 80 MB
+      expect(got, lessThan(16 * 1024 * 1024));
+      expect(closed, isFalse);
       s.destroy();
     });
   });

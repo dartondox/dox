@@ -153,6 +153,112 @@ void main() {
     ]);
   });
 
+  test('pings with no read: past 16 KiB unsent no new pong', () async {
+    // a client that sends pings and reads no pongs (ws-pong-flood): the
+    // server must not hold a pong for every ping
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    s.add(
+      latin1.encode(
+        'GET /ws HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\n'
+        'connection: Upgrade\r\nsec-websocket-version: 13\r\n'
+        'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+      ),
+    );
+    // 500,000 pings of 125 bytes: 63 MB of pongs, far more than the
+    // kernel buffers take, and less than the 64 MiB message backlog limit
+    int pings = 500000;
+    List<int> one = <int>[
+      0x89,
+      0x80 | 125,
+      0,
+      0,
+      0,
+      0,
+      ...List<int>.filled(125, 7),
+    ];
+    Uint8List batch = Uint8List(one.length * 1000);
+    for (int i = 0; i < 1000; i++) {
+      batch.setRange(i * one.length, (i + 1) * one.length, one);
+    }
+    // a 1008 for the backlog closes the socket with no close frame
+    bool ended = false;
+    StreamSubscription<Uint8List> sub = s.listen(
+      (Uint8List _) {},
+      onDone: () => ended = true,
+      onError: (Object _) => ended = true,
+    );
+    sub.pause();
+    for (int i = 0; i < pings ~/ 1000; i++) {
+      s.add(batch);
+      await s.flush();
+    }
+    // now read all: the pongs the server sent, and no 1008 close
+    int got = 0;
+    bool closed = false;
+    Completer<void> idle = Completer<void>();
+    Timer quiet = Timer(const Duration(seconds: 2), idle.complete);
+    sub.onData((Uint8List b) {
+      got += b.length;
+      // the server sends only pongs (0x8a, payload of 7s): 0x88 is a close
+      if (b.contains(0x88)) closed = true;
+      quiet.cancel();
+      quiet = Timer(const Duration(milliseconds: 500), () {
+        if (!idle.isCompleted) idle.complete();
+      });
+    });
+    sub.resume();
+    await idle.future.timeout(const Duration(seconds: 20));
+    bool endedBefore = ended;
+    s.destroy();
+    expect(got, lessThan(pings * 127 ~/ 2));
+    expect(closed, isFalse, reason: 'no close frame');
+    expect(endedBefore, isFalse, reason: 'no 1008 close');
+  });
+
+  test(
+    'a ping behind a big unsent message still gets a pong at once',
+    () async {
+      // a busy client that reads slowly: its keepalive needs a pong, though
+      // more than [pongCap] is unsent
+      int big = 4 * 1024 * 1024;
+      handler = (DoxHttpRequest req) async {
+        WebSocket ws = await DoxWebSocket.upgrade(req);
+        ws.add(Uint8List(big));
+        ws.listen((Object? _) => ws.add(Uint8List(big)));
+      };
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder got = BytesBuilder(copy: false);
+      StreamSubscription<Uint8List> sub = s.listen(got.add);
+      s.add(
+        latin1.encode(
+          'GET /ws HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\n'
+          'connection: Upgrade\r\nsec-websocket-version: 13\r\n'
+          'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+        ),
+      );
+      // the first message fills the kernel buffers, the rest waits unsent
+      sub.pause();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      // a ping, then "go": the app sends a second big message
+      s.add(<int>[0x89, 0x80, 0, 0, 0, 0, 0x81, 0x82, 0, 0, 0, 0, 0x67, 0x6f]);
+      await s.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      sub.resume();
+      while (got.length < 2 * big) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      Uint8List all = got.takeBytes();
+      s.destroy();
+      // the messages are zeros: the first 0x8a is the pong, between them
+      int pong = all.indexOf(0x8a);
+      expect(pong, greaterThan(0));
+      expect(pong, lessThan(big + 1024));
+    },
+  );
+
   test('not an upgrade: 400', () async {
     handler = (DoxHttpRequest req) async {
       await expectLater(
