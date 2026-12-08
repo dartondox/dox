@@ -259,6 +259,8 @@ class HttpBody {
   /// counts them in its memory budget. Throws 503 when the server holds
   /// all the bytes it may.
   static void keep(HttpRequest request, int n) {
+    // a body the server holds whole counts there already
+    if (_heldBody(request) != null) return;
     if (!DoxServer.adapter.keepBody(request, n)) {
       throw HttpStatusException(HttpStatus.serviceUnavailable);
     }

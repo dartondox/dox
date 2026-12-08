@@ -215,7 +215,7 @@ void main() {
       }
     });
 
-    test('a body list made whole counts whole', () async {
+    test('a body list made whole counts whole, and the body goes on', () async {
       await server.close(force: true);
       server = await DoxHttpServer.bind(
         0,
@@ -240,10 +240,12 @@ void main() {
       await s.flush();
       await Future<void>.delayed(const Duration(milliseconds: 200));
       expect(server.buffered, greaterThanOrEqualTo(1024 * 1024));
-      s.add(body.sublist(300 * 1024, 301 * 1024));
+      // counted whole already: the rest takes no more, the body ends
+      s.add(body.sublist(300 * 1024));
       await done.future.timeout(const Duration(seconds: 5));
-      expect(latin1.decode(out.takeBytes()), startsWith('HTTP/1.1 503'));
+      expect(latin1.decode(out.takeBytes()), endsWith('ok'));
       s.destroy();
+      expect(await settled(server, 0), 0);
     });
 
     test('the servers of one isolate share one count', () async {
@@ -378,6 +380,31 @@ void main() {
       expect(await settled(server, 0), 0);
       // a body that fits is kept
       expect(await raw(server.port, post(2000)), startsWith('HTTP/1.1 200'));
+    });
+
+    test('a WebSocket upgrade does not keep its body counted', () async {
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder out = BytesBuilder();
+      s.listen(out.add, onError: (Object _) {});
+      s.add(<int>[
+        ...latin1.encode(
+          'GET /ws HTTP/1.1\r\nhost: a\r\nupgrade: websocket\r\n'
+          'connection: upgrade\r\nsec-websocket-version: 13\r\n'
+          'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n'
+          'content-length: 1000\r\n\r\n',
+        ),
+        ...Uint8List(1000),
+      ]);
+      for (int i = 0; i < 50 && out.length < 40 * 1024; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(latin1.decode(out.toBytes().sublist(0, 12)), 'HTTP/1.1 101');
+      // the socket lives on, the body bytes are gone
+      expect(await settled(server, 0), 0);
+      s.destroy();
     });
 
     test('a detached socket does not keep the body counted', () async {

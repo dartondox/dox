@@ -1044,10 +1044,14 @@ class Connection implements Exchange {
       // that streams goes to the handler at once, which reads it at its
       // own pace (the read pauses while it does not). [_fixed] counts
       // whole when it is made.
-      if (_fixed == null) _holdBody(view.length);
-      // a body that started goes on while only answers fill the server
-      if (server.fullOfRequests) {
-        return _bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
+      // a body that started goes on while only answers fill the server.
+      // [_fixed] was counted whole when the server said yes to it: its
+      // bytes take no more
+      if (_fixed == null) {
+        _holdBody(view.length);
+        if (server.fullOfRequests) {
+          return _bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
+        }
       }
     }
     Uint8List? fixed = _fixed;
@@ -1124,6 +1128,7 @@ class Connection implements Exchange {
       // like dox_http_native: the server answers 413 or 408 itself, and a
       // later answer of the handler is dropped
       _req = null;
+      _releaseBody();
       res.markGone();
       _fail(status);
     }
@@ -1335,6 +1340,8 @@ class Connection implements Exchange {
       req.bodyEnd();
     }
     _req = null;
+    // the request is done with: a body it had counts no more
+    _releaseBody();
     ws = socket;
     server.markDirty(this);
   }

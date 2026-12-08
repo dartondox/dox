@@ -537,7 +537,7 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
         // copy: true, the view is not good after parse returns
         _frags = BytesBuilder()..add(data);
         _holdFrags(data.length);
-        if (_conn.server.full) _busy();
+        if (_conn.server.fullOfRequests) _busy();
       case _close:
         _peerClose(data);
       case _ping:

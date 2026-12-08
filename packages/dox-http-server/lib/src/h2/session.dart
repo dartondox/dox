@@ -141,6 +141,16 @@ final class H2Session {
   /// the answer bytes of all streams that wait to go out
   int queued = 0;
 
+  /// The client takes no answers now: its socket is full, or it gives no
+  /// window (the connection's, or a stream's that has bytes to send). A
+  /// client that reads fast is not refused for an answer in flight.
+  bool get _notReading =>
+      conn.stalled ||
+      _sendWindow <= 0 ||
+      _streams.values.any(
+        (H2Stream s) => s._unsentBody > 0 && s._sendWindow <= 0,
+      );
+
   // a header block that waits for its CONTINUATION
   int _blockId = 0;
   int _blockFlags = 0;
@@ -566,7 +576,7 @@ final class H2Session {
     // answers; others still get a stream that has no body)
     if (_streams.length >= server.maxConcurrentStreams ||
         server.fullOfRequests ||
-        (server.full && queued > DoxHttpServer.outSize)) {
+        (server.full && queued > DoxHttpServer.outSize && _notReading)) {
       if (!_spend(1)) return;
       return _rstOut(id, _refusedStream);
     }
