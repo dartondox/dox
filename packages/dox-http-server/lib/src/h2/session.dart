@@ -143,6 +143,14 @@ final class H2Session {
   int _blockFlags = 0;
   BytesBuilder? _block;
 
+  /// the bytes of [_block], in the server's buffered bytes
+  int _blockHeld = 0;
+
+  void _holdBlock(int n) {
+    _blockHeld += n;
+    server.hold(n);
+  }
+
   final HpackDecoder _decoder = HpackDecoder();
 
   /// our side of the client's table for our answers
@@ -431,6 +439,15 @@ final class H2Session {
     s._recvWindow -= size - pad;
     s._held += size - pad;
     _unread += size - pad;
+    // the body counts in the server's buffered bytes until the stream ends
+    s._charged += size - pad;
+    server.hold(size - pad);
+    if (server.full && size > pad) {
+      // the server holds all the bytes it may: this body stops
+      _giveConnWindow();
+      _close(s, HttpException('server busy', uri: uriOf(s.req)));
+      return _rstOut(id, _enhanceYourCalm);
+    }
     if (pad > 0) {
       _windowUpdate(id, pad);
       server.markDirty(conn);
@@ -461,7 +478,8 @@ final class H2Session {
       p += 5;
     }
     if (flags & _endHeaders == 0) {
-      if (e - p > _maxBlock) return _fail(_enhanceYourCalm);
+      if (e - p > _maxBlock || server.full) return _fail(_enhanceYourCalm);
+      _holdBlock(e - p);
       _blockId = id;
       _blockFlags = flags | (selfDependent ? 0x100 : 0);
       _block = BytesBuilder()..add(Uint8List.sublistView(b, p, e));
@@ -474,11 +492,15 @@ final class H2Session {
   void _continuation(int flags, int id, Uint8List b, int p, int e) {
     BytesBuilder? block = _block;
     if (block == null || id != _blockId) return _fail(_protocolError);
-    if (block.length + e - p > _maxBlock) return _fail(_enhanceYourCalm);
+    if (block.length + e - p > _maxBlock || server.full) {
+      return _fail(_enhanceYourCalm);
+    }
     if (e == p && flags & _endHeaders == 0) _noWork();
+    _holdBlock(e - p);
     block.add(Uint8List.sublistView(b, p, e));
     if (flags & _endHeaders == 0) return;
     _block = null;
+    _holdBlock(-_blockHeld);
     Uint8List all = block.takeBytes();
     _headerBlock(id, _blockFlags, _blockFlags & 0x100 != 0, all, 0, all.length);
   }
@@ -532,7 +554,9 @@ final class H2Session {
       return;
     }
     if (selfDependent) return _streamError(id, _protocolError);
-    if (_streams.length >= server.maxConcurrentStreams) {
+    // too many streams, or the server holds all the bytes it may: the
+    // client may try the stream again (RFC 9113 8.7)
+    if (_streams.length >= server.maxConcurrentStreams || server.full) {
       if (!_spend(1)) return;
       return _rstOut(id, _refusedStream);
     }
@@ -857,6 +881,8 @@ final class H2Session {
   /// The connection is gone: every stream ends.
   void gone() {
     _dead = true;
+    _block = null;
+    _holdBlock(-_blockHeld);
     for (H2Stream s in List<H2Stream>.of(_streams.values)) {
       _close(s, HttpException('connection closed', uri: uriOf(s.req)));
     }
@@ -869,6 +895,7 @@ final class H2Session {
     s._closed = true;
     _unread -= s._held;
     s._held = 0;
+    s._release();
     _streams.remove(s.id);
     _ready.remove(s);
     s._ended(error);
@@ -882,6 +909,7 @@ final class H2Session {
     s._closed = true;
     _unread -= s._held;
     s._held = 0;
+    s._release();
     _streams.remove(s.id);
     if (_goingAway && _streams.isEmpty) conn.closeAfterSend();
     _giveConnWindow();
@@ -1406,6 +1434,15 @@ final class H2Stream implements Exchange {
   /// handler did not take them yet
   int _held = 0;
 
+  /// body bytes of this stream in [DoxHttpServer.buffered], until it ends
+  int _charged = 0;
+
+  void _release() {
+    if (_charged == 0) return;
+    session.server.hold(-_charged);
+    _charged = 0;
+  }
+
   // the answer
   int _sendWindow;
   bool _endQueued = false;
@@ -1427,6 +1464,8 @@ final class H2Stream implements Exchange {
     Uint8List? b = _pooled;
     if (b == null) return;
     _pooled = null;
+    // its bytes count as [_queued]: the pool must not count them again
+    server.hold(b.length);
     server.giveBuffer(b);
   }
 
@@ -1572,6 +1611,7 @@ final class H2Stream implements Exchange {
     _part = null;
     _givePooled();
     _more?.clear();
+    server.hold(-_queued);
     _queued = 0;
     if (_fileFd >= 0) {
       c.close(_fileFd);
@@ -1667,6 +1707,8 @@ final class H2Stream implements Exchange {
       Uint8List copy = rest > DoxHttpServer.outSize
           ? (_pooled = server.grownBuffer(0, rest))
           : Uint8List(rest);
+      // [_queued] counts these bytes already (see [_givePooled])
+      if (identical(copy, _pooled)) server.hold(-copy.length);
       copy.setRange(0, rest, body, _partAt);
       _part = Uint8List.sublistView(copy, 0, rest);
       _partAt = 0;
@@ -1713,6 +1755,8 @@ final class H2Stream implements Exchange {
       (_more ??= ListQueue<Uint8List>()).add(part);
     }
     _queued += part.length;
+    // the answer bytes that wait (eg. for window) count in the budget
+    server.hold(part.length);
   }
 
   bool get _hasData => _unsentBody > 0 || (_endQueued && !_closed);
@@ -1752,6 +1796,7 @@ final class H2Stream implements Exchange {
       conn._outEnd += take;
       _partAt += take;
       _queued -= take;
+      server.hold(-take);
       n -= take;
       if (_partAt == part.length) {
         _givePooled();

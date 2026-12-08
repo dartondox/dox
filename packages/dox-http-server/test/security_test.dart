@@ -138,7 +138,11 @@ void main() {
     server.listen((HttpRequest req) => handler(req));
   });
 
-  tearDown(() => server.close(force: true));
+  tearDown(() async {
+    await server.close(force: true);
+    // every byte the budget counted is given back
+    expect(server.buffered, 0, reason: 'bytes still counted');
+  });
 
   group('request smuggling shapes get 400 and run nothing', () {
     const String h = 'Host: a\r\nConnection: close\r\n';
@@ -1928,6 +1932,9 @@ void main() {
           maxBodySize: 4 << 20,
           minBodyRate: 1000,
           minBodyRateGrace: const Duration(seconds: 2),
+          // the client reads nothing for 3 s: past the grace, the send
+          // rate check would drop it. This test is of the body rate only
+          minSendRate: 0,
         );
         server.listen((HttpRequest req) => handler(req));
         handler = (HttpRequest req) async {

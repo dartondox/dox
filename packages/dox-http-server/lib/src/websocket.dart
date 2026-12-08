@@ -10,6 +10,7 @@ import 'package:dox_http_server/src/connection.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/headers.dart' show checkBytes;
 import 'package:dox_http_server/src/request.dart';
+import 'package:dox_http_server/src/server.dart';
 
 /// A WebSocket on the epoll server.
 ///
@@ -18,6 +19,11 @@ import 'package:dox_http_server/src/request.dart';
 /// UTF-8 check of text and the size limit. A message or frame over
 /// `maxMessageSize` bytes closes the socket with 1009. Compression
 /// (permessage-deflate) is never agreed.
+///
+/// While the server holds all the bytes it may (see
+/// `DoxHttpServer.maxBufferedBytes`), a message that is not whole yet
+/// closes the socket with 1013 (try again later), and a client that reads
+/// no answers is dropped.
 ///
 /// Messages to a client wait in the connection until it reads them. Over
 /// 4 times `maxMessageSize` (at least 1 MiB) the socket drops (1008). A
@@ -188,6 +194,26 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   int _fragOp = 0;
   BytesBuilder? _frags;
 
+  /// the bytes of [_frags], in the server's buffered bytes
+  int _fragsHeld = 0;
+
+  void _holdFrags(int n) {
+    _fragsHeld += n;
+    _conn.server.hold(n);
+  }
+
+  /// 1013: the server is busy, try again later (RFC 6455 registry)
+  static const int _tryAgainLater = 1013;
+
+  /// The server holds all the bytes it may: the message being read goes,
+  /// and the socket closes with 1013.
+  void _busy() {
+    _fragOp = 0;
+    _frags = null;
+    _holdFrags(-_fragsHeld);
+    _closeWith(_tryAgainLater, '');
+  }
+
   @override
   final String? protocol;
 
@@ -329,7 +355,9 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
 
   void _send(int opcode, List<int> data) {
     if (_state != WebSocket.open) return;
-    if (_conn.unsent + data.length > _cap) {
+    int unsent = _conn.unsent;
+    if (unsent + data.length > _cap ||
+        unsent > DoxHttpServer.outSize && _conn.server.full) {
       // the client does not read: drop it (policy violation)
       _closeCode = WebSocketStatus.policyViolation;
       _conn.destroy();
@@ -400,7 +428,14 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
         _closeWith(WebSocketStatus.messageTooBig, '');
         return end;
       }
-      if (end - at < head + len) return at;
+      if (end - at < head + len) {
+        // the frame waits in a buffer: not while the server is full
+        if (_conn.server.full) {
+          _busy();
+          return end;
+        }
+        return at;
+      }
       int start = at + head;
       _unmask(b, start, start + len, start - 4);
       at = start + len;
@@ -480,11 +515,15 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
           return _closeWith(WebSocketStatus.protocolError, '');
         }
         frags.add(data);
+        _holdFrags(data.length);
         if (fin) {
           int op = _fragOp;
           _fragOp = 0;
           _frags = null;
+          _holdFrags(-_fragsHeld);
           _message(op, frags.takeBytes(), owned: true);
+        } else if (_conn.server.full) {
+          _busy();
         }
       case _text || _binary:
         if (_fragOp != 0) {
@@ -494,6 +533,8 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
         _fragOp = opcode;
         // copy: true, the view is not good after parse returns
         _frags = BytesBuilder()..add(data);
+        _holdFrags(data.length);
+        if (_conn.server.full) _busy();
       case _close:
         _peerClose(data);
       case _ping:
@@ -610,6 +651,8 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
 
   /// For the connection: it is gone. The socket is closed.
   void gone() {
+    _frags = null;
+    _holdFrags(-_fragsHeld);
     if (_state == WebSocket.closed) return;
     _state = WebSocket.closed;
     _closeCode ??= WebSocketStatus.abnormalClosure;

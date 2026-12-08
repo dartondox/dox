@@ -129,6 +129,7 @@ class HttpBody {
         limit(request, max),
         boundary: contentType.parameters['boundary'],
         memoryLimit: Dox().config.maxBodySize,
+        maxParts: Dox().config.maxFormFields,
       );
       await visitor.process();
       return RequestBody(
@@ -168,6 +169,11 @@ class HttpBody {
 
   static RequestBody _json(Uint8List bytes) {
     if (bytes.isEmpty) return RequestBody.empty();
+    int depth = Dox().config.maxJsonDepth;
+    // each level takes 2 bytes or more: a short body is never too deep
+    if (bytes.length > 2 * depth && tooDeep(bytes, depth)) {
+      return RequestBody(<String, dynamic>{}, kind: BodyKind.invalidJson);
+    }
     try {
       Object? data = JSON.parse(bytes);
       return RequestBody(
@@ -180,7 +186,43 @@ class HttpBody {
     }
   }
 
+  /// true when the arrays and objects of the JSON [bytes] nest deeper
+  /// than [max]. One pass over the bytes, strings skipped.
+  static bool tooDeep(Uint8List bytes, int max) {
+    int depth = 0;
+    int n = bytes.length;
+    for (int i = 0; i < n; i++) {
+      int c = bytes[i];
+      if (c == 0x22) {
+        // a string: up to its closing quote, an escape skips a byte
+        for (i++; i < n; i++) {
+          int s = bytes[i];
+          if (s == 0x5c) {
+            i++;
+          } else if (s == 0x22) {
+            break;
+          }
+        }
+      } else if (c == 0x5b || c == 0x7b) {
+        if (++depth > max) return true;
+      } else if (c == 0x5d || c == 0x7d) {
+        depth--;
+      }
+    }
+    return false;
+  }
+
   static RequestBody _urlEncoded(Uint8List bytes) {
+    int max = Dox().config.maxFormFields;
+    // fields are split by `&`: a short body can not have too many
+    if (bytes.length > max) {
+      int fields = 1;
+      for (int i = 0; i < bytes.length; i++) {
+        if (bytes[i] == 0x26 && ++fields > max) {
+          throw PayloadTooLargeException();
+        }
+      }
+    }
     String text = utf8.decode(bytes, allowMalformed: true);
     Map<String, dynamic> map = <String, dynamic>{};
     try {

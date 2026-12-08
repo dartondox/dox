@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:dox_annotation/server.dart';
 import 'package:ffi/ffi.dart' show malloc;
 
+import 'package:dox_http_server/src/budget.dart';
 import 'package:dox_http_server/src/connection.dart';
 import 'package:dox_http_server/src/dox_adapter.dart';
 import 'package:dox_http_server/src/headers.dart';
@@ -53,6 +54,8 @@ class DoxHttpServer extends Stream<HttpRequest>
     required this.maxConnections,
     required this.minBodyRate,
     required Duration minBodyRateGrace,
+    required this.maxBufferedBytes,
+    required this.minSendRate,
     SharedListener? listener,
   }) : bodyMs = bodyTimeout.inMilliseconds,
        minBodyGraceMs = minBodyRateGrace.inMilliseconds,
@@ -75,7 +78,10 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// [maxMultipartSize]) gets 413. A client that sends no body bytes for
   /// [bodyTimeout] gets 408. A body must also come at [minBodyRate] bytes
   /// a second or more, on average from its start, once [minBodyRateGrace]
-  /// is over: a slower client gets 408 (0 turns the check off). Only body
+  /// is over: a slower client gets 408 (0 turns the check off). An answer
+  /// must go out at [minSendRate] bytes a second or more, on average while
+  /// the socket stays full, once [minBodyRateGrace] is over: a client that
+  /// reads slower is dropped (0 turns the check off). Only body
   /// data counts, not the framing of chunks. The time
   /// while the server does not read (the handler pauses the body, or the
   /// answer waits for the client) does not count. A keep-alive connection with no new request
@@ -100,6 +106,17 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// bind gives a [SocketException]. The port stays bound until the last
   /// of these servers closes.
   /// Windows on arm64 has no ready-built TLS library (see [DoxTlsOptions]).
+  ///
+  /// [maxBufferedBytes] caps the bytes this server holds for all its
+  /// clients at once: request bodies of requests in flight, parts of
+  /// heads, HTTP/2 header blocks, WebSocket messages, and answers that
+  /// wait to go out. Past it the server takes no new work until bytes go:
+  /// a request with a body gets 503, a new HTTP/2 stream is refused, a
+  /// WebSocket message closes its socket with 1013. A request with no
+  /// body is still served. Each limit of one client is far smaller, but
+  /// many clients at once could fill the memory with them. Null: an
+  /// eighth of the memory the process may use, shared by one server per
+  /// CPU (see [MemoryBudget]).
   static Future<DoxHttpServer> bind(
     int port, {
     Object? address,
@@ -111,6 +128,8 @@ class DoxHttpServer extends Stream<HttpRequest>
     int backlog = 2048,
     int minBodyRate = 240,
     Duration minBodyRateGrace = const Duration(seconds: 10),
+    int? maxBufferedBytes,
+    int minSendRate = 240,
     DoxTlsOptions? tls,
   }) async {
     if (!c.isSupported) {
@@ -126,6 +145,13 @@ class DoxHttpServer extends Stream<HttpRequest>
       throw ArgumentError.value(
         maxConnections,
         'maxConnections',
+        'must be 1 or more',
+      );
+    }
+    if (maxBufferedBytes != null && maxBufferedBytes < 1) {
+      throw ArgumentError.value(
+        maxBufferedBytes,
+        'maxBufferedBytes',
         'must be 1 or more',
       );
     }
@@ -209,6 +235,8 @@ class DoxHttpServer extends Stream<HttpRequest>
       maxConnections: maxConnections,
       minBodyRate: minBodyRate,
       minBodyRateGrace: minBodyRateGrace,
+      maxBufferedBytes: maxBufferedBytes ?? MemoryBudget.perServer,
+      minSendRate: minSendRate,
       listener: listener,
     );
     server.tls = tls;
@@ -308,6 +336,27 @@ class DoxHttpServer extends Stream<HttpRequest>
 
   /// the start of a body in ms that [minBodyRate] does not check
   final int minBodyGraceMs;
+
+  /// the most bytes held for clients at once (see [bind])
+  final int maxBufferedBytes;
+
+  /// the least answer bytes a second a client must read, 0 for no check
+  /// (see [bind])
+  final int minSendRate;
+
+  /// The bytes held for clients now: the pool buffers that connections
+  /// hold, and the bytes the connections count with [hold].
+  int buffered = 0;
+
+  /// over [maxBufferedBytes]: no new work until bytes go
+  bool get full => buffered > maxBufferedBytes;
+
+  /// [n] bytes more (or fewer, when negative) held for a client
+  @pragma('vm:prefer-inline')
+  void hold(int n) {
+    buffered += n;
+  }
+
   Duration _idleTimeout;
 
   /// the idle timeout in ms
@@ -650,8 +699,12 @@ class DoxHttpServer extends Stream<HttpRequest>
       .allocate<Uint8>(length)
       .asTypedList(length, finalizer: malloc.nativeFree);
 
-  Uint8List takeBuffer() =>
-      _outPool.isNotEmpty ? _outPool.removeLast() : nativeBytes(outSize);
+  /// A buffer of [outSize] for a connection: it counts in [buffered] until
+  /// [giveBuffer] takes it back.
+  Uint8List takeBuffer() {
+    buffered += outSize;
+    return _outPool.isNotEmpty ? _outPool.removeLast() : nativeBytes(outSize);
+  }
 
   /// grown buffers (outSize << 1 .. 1 MiB) by size: a grown buffer that
   /// goes to the GC is external memory, and that runs a scavenge (HTTP/2
@@ -664,6 +717,7 @@ class DoxHttpServer extends Stream<HttpRequest>
     while (size <= than || size < n) {
       size *= 2;
     }
+    buffered += size;
     List<Uint8List>? pool = _grownPool[size];
     if (pool != null && pool.isNotEmpty) return pool.removeLast();
     return nativeBytes(size);
@@ -673,6 +727,7 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// 1 MiB; a bigger burst is freed by the GC
   void giveBuffer(Uint8List buffer) {
     int size = buffer.length;
+    buffered -= size;
     if (size == outSize) {
       if (_outPool.length < 1024) _outPool.add(buffer);
       return;

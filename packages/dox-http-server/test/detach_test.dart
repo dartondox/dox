@@ -28,7 +28,11 @@ void main() {
     server.listen((HttpRequest req) => handler(req), onError: (Object _) {});
   });
 
-  tearDown(() => server.close(force: true));
+  tearDown(() async {
+    await server.close(force: true);
+    // every byte the budget counted is given back
+    expect(server.buffered, 0, reason: 'bytes still counted');
+  });
 
   test('writeHeaders false: raw bytes both ways, from the bytes after '
       'the head', () async {

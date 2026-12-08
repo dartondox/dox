@@ -59,11 +59,19 @@ class FormDataVisitor {
   /// bytes of this body in memory so far (see [memoryLimit])
   int _inMemory = 0;
 
+  /// the most parts of one body; more get 413. Each part costs a header
+  /// parse and a map entry, far more than its few bytes.
+  final int maxParts;
+
+  /// parts of this body so far (see [maxParts])
+  int _parts = 0;
+
   FormDataVisitor(
     this.request,
     this.body, {
     this.boundary,
     this.memoryLimit = 10 * 1024 * 1024,
+    this.maxParts = 1000,
   });
 
   /// read the parts one by one. a part must be fully read before the
@@ -118,6 +126,7 @@ class FormDataVisitor {
     await for (MimeMultipart formItem in _guard<MimeMultipart>(
       _watch(body).transform(transformer),
     )) {
+      if (++_parts > maxParts) throw PayloadTooLargeException();
       String? partHeaders = formItem.headers['content-disposition'];
       if (partHeaders == null) {
         throw BadRequestException(

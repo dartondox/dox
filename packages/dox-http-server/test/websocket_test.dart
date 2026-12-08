@@ -26,7 +26,11 @@ void main() {
     server.listen((HttpRequest req) => handler(req as DoxHttpRequest));
   });
 
-  tearDown(() => server.close(force: true));
+  tearDown(() async {
+    await server.close(force: true);
+    // every byte the budget counted is given back
+    expect(server.buffered, 0, reason: 'bytes still counted');
+  });
 
   test('echo text and binary, then a close code', () async {
     Completer<WebSocket> serverSide = Completer<WebSocket>();

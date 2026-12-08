@@ -1,3 +1,9 @@
+## Unreleased
+
+- Security: new `AppConfig.maxFormFields` (default 1000). A urlencoded body with more fields, or a multipart body with more parts, gets `413`. A small body with many fields uses much more memory and time than its size shows.
+- Security: new `AppConfig.maxJsonDepth` (default 512). A JSON body with arrays and objects that nest deeper than this is invalid JSON, so the app gets an empty body. A small body with deep nesting uses much more memory than its size shows. Dox does this check only on a body of more than `2 * maxJsonDepth` bytes, so a small body has no extra cost.
+- Security: new `AppConfig.maxBufferedBytes` and `AppConfig.minSendRate`. Dox gives them to dox_http_server. `maxBufferedBytes` is the maximum number of bytes that one isolate holds for all of its clients at the same time. `minSendRate` is the minimum speed at which a client must read an answer. The native server ignores them. Refer to the dox_http_server changelog.
+
 ## 3.2.14
 
 - Changed: the default `AppConfig.minBodyRateGrace` is now 10 seconds (before: 5 seconds). A slow client, for example a phone on a bad network, gets more time to start its upload before the `minBodyRate` check. A body that is too slow still gets `408`, but after 10 seconds. To keep the old value, set `minBodyRateGrace: Duration(seconds: 5)`.

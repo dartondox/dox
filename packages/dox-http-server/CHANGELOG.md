@@ -1,3 +1,11 @@
+## Unreleased
+
+- Security: new `maxBufferedBytes` of `DoxHttpServer.bind`. It is the maximum number of bytes that one server holds for all of its clients at the same time. These bytes are request bodies of open requests, parts of request heads, HTTP/2 header blocks, WebSocket messages, and answers that wait for a slow client. Each limit for one client is small, but many clients together could fill the memory. Before, approximately 30,000 connections that each sent a body of 1 MiB stopped the server with an out-of-memory error.
+- When the server holds `maxBufferedBytes`, it takes no new work until the bytes go. A request with a body gets `503`. A new HTTP/2 stream gets `REFUSED_STREAM`. A WebSocket message that is not complete closes its socket with `1013`. A client that reads no answers is dropped. A request with no body is still served, so health checks continue to work.
+- The default of `maxBufferedBytes` is an eighth of the memory that the process can use, divided by the number of CPUs that the process can use. On Linux, the server reads the cgroup memory limit of the container, or else the total memory. On other systems, the default is 256 MiB for each server.
+- Security: new `minSendRate` of `DoxHttpServer.bind` (default 240 bytes a second). When the socket of a client stays full and the client reads slower than this rate, the server drops the client. The check starts after `minBodyRateGrace`. Before, a client that read one byte each second kept the answer, and the socket buffers of the system, for a long time. Set `minSendRate` to 0 to stop the check.
+- New: `DoxHttpServer.buffered` gives the number of bytes that the server holds for its clients now.
+
 ## 0.0.4
 
 - Faster: a WebSocket message goes directly to the listener of the socket. There is no `StreamController` between them. A listener that is paused, or that comes late, gets the messages in their order, and then the done event, as before.

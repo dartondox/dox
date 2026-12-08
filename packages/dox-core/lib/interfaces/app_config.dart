@@ -118,6 +118,38 @@ class AppConfig {
   /// Bigger bodies get 413 Payload Too Large. Default 100 MB.
   final int maxMultipartSize;
 
+  /// The most fields of a urlencoded body, and the most parts of a
+  /// multipart body. More get 413 Payload Too Large. A body of many tiny
+  /// fields costs far more memory and time to read than its size says.
+  /// Default 1000.
+  final int maxFormFields;
+
+  /// The deepest nesting of arrays and objects in a JSON body. A deeper
+  /// body reads as invalid JSON (an empty body for the app). A small body
+  /// of deep nesting costs far more memory to read than its size says.
+  /// Default 512.
+  final int maxJsonDepth;
+
+  /// The most bytes one isolate holds for its clients at once: request
+  /// bodies of requests in flight, parts of request heads, HTTP/2 header
+  /// blocks, WebSocket messages, and responses that wait for a slow
+  /// client. Past it the server takes no new work until bytes go: a
+  /// request with a body gets 503, a new HTTP/2 stream is refused, a
+  /// WebSocket message closes its socket with 1013. A request with no
+  /// body is still served. Each limit of one client is far smaller, but
+  /// many clients at once could fill the memory with them. Dart server
+  /// (dox_http_server) only. Default null: an eighth of the memory the
+  /// process may use (the container limit on Linux), shared by one isolate
+  /// per CPU.
+  final int? maxBufferedBytes;
+
+  /// The least response bytes a second a client must read while its
+  /// socket stays full. Once [minBodyRateGrace] is over, a client that
+  /// reads slower is dropped. It stops clients that hold a response (and
+  /// its memory) open by reading a byte now and then. 0 turns the check
+  /// off. Dart server (dox_http_server) only. Default 240.
+  final int minSendRate;
+
   /// Idle time with no body bytes. A client that sends no request body
   /// bytes for this long gets 408 Request Timeout. A slow but steady
   /// upload is fine. It stops clients that hold a connection open.
@@ -326,6 +358,10 @@ class AppConfig {
     this.responseHandler,
     this.maxBodySize = 10 * 1024 * 1024,
     this.maxMultipartSize = 100 * 1024 * 1024,
+    this.maxFormFields = 1000,
+    this.maxJsonDepth = 512,
+    this.maxBufferedBytes,
+    this.minSendRate = 240,
     this.bodyTimeout = const Duration(seconds: 120),
     this.minBodyRate = 240,
     this.minBodyRateGrace = const Duration(seconds: 10),

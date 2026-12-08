@@ -96,7 +96,11 @@ void main() {
     server.listen((HttpRequest req) => handler(req));
   });
 
-  tearDown(() => server.close(force: true));
+  tearDown(() async {
+    await server.close(force: true);
+    // every byte the budget counted is given back
+    expect(server.buffered, 0, reason: 'bytes still counted');
+  });
 
   test('GET with HttpClient', () async {
     handler = (HttpRequest req) async {

@@ -81,7 +81,11 @@ void main() {
       }
     });
   });
-  tearDown(() => server.close(force: true));
+  tearDown(() async {
+    await server.close(force: true);
+    // every byte the budget counted is given back
+    expect(server.buffered, 0, reason: 'bytes still counted');
+  });
 
   test('a big file, whole and a range', () async {
     Uint8List want = big.readAsBytesSync();

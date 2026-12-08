@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `ServerSettings.maxBufferedBytes` (default null: the server selects the value) and `ServerSettings.minSendRate` (default 240). They are the maximum bytes that one server holds for its clients, and the minimum answer bytes a second that a client must read.
+
 ## 3.2.3
 
 - New: `GrpcStream.onGone(callback)` calls `callback` once, when the client is gone. The default uses `gone`. A server can do it with no `Future`. Extend `GrpcStream`, do not implement it.

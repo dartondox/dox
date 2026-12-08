@@ -114,6 +114,15 @@ class Connection implements Exchange {
   /// ms of the last body byte while a body is read
   int _bodyActive = 0;
 
+  /// bytes the socket took, all told, for the `minSendRate` check
+  int _sentTotal = 0;
+
+  /// while the socket stays full: the ms counted, [_sentTotal] at the
+  /// start, and the sweep time counted to (0: the socket is not full)
+  int _sendMs = 0;
+  int _sendFrom = 0;
+  int _sendAt = 0;
+
   /// ms of the body so far while the server read it, for the
   /// `minBodyRate` check, and the sweep time it last counted to
   int _rateMs = 0;
@@ -157,6 +166,10 @@ class Connection implements Exchange {
   int _chunkLeft = 0;
   int _bodyTotal = 0;
   int _bodyLimit = 0;
+
+  /// body bytes of the request in flight that count in
+  /// [DoxHttpServer.buffered], until its answer is done
+  int _bodyHeld = 0;
 
   bool _readClosed = false;
   bool _closeAfter = false;
@@ -375,6 +388,7 @@ class Connection implements Exchange {
           break;
         }
         at += sent;
+        _sentTotal += sent;
         lastActive = server.now;
       }
     }
@@ -422,6 +436,7 @@ class Connection implements Exchange {
         return false;
       }
       _cipherStart += n;
+      _sentTotal += n;
       lastActive = server.now;
     }
     _cipherStart = _cipherEnd = 0;
@@ -544,6 +559,12 @@ class Connection implements Exchange {
       // one request at a time: the next waits for this answer, and for
       // room in the out buffer
       if (_req != null || at >= end || unsent > outCap) return at;
+      // the server is full and this client does not read its answers:
+      // drop it, its unsent bytes go with it
+      if (unsent > DoxHttpServer.outSize && server.full) {
+        destroy();
+        return end;
+      }
       // the handler upgraded at once: the bytes after the upgrade request
       // are frames, never a next request
       socket = ws;
@@ -572,6 +593,11 @@ class Connection implements Exchange {
         }
         if (end - at > maxHead) {
           _tooBig(buf, at);
+          return end;
+        }
+        // a part of a head waits in a buffer: none while the server is full
+        if (server.full) {
+          _bad(HttpStatus.serviceUnavailable);
           return end;
         }
         if (_headStart < 0) _headStart = server.now;
@@ -755,6 +781,12 @@ class Connection implements Exchange {
     }
 
     _bodyLimit = form ? server.maxMultipartSize : server.maxBodySize;
+    if ((chunked || contentLength > 0) && server.full) {
+      // the server holds all the bytes it may: a body would take more.
+      // The closing linger may drop the body the client still sends
+      _bodyLeft = contentLength;
+      return _bad(HttpStatus.serviceUnavailable);
+    }
     if (contentLength > _bodyLimit) {
       // the closing linger may drop the body the client still sends
       _bodyLeft = contentLength;
@@ -1000,6 +1032,11 @@ class Connection implements Exchange {
     if (_bodyTotal > _bodyLimit) {
       return _bodyFailed(HttpStatus.requestEntityTooLarge, 'body too big');
     }
+    _bodyHeld += view.length;
+    server.hold(view.length);
+    if (server.full) {
+      return _bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
+    }
     Uint8List? fixed = _fixed;
     if (fixed != null) {
       // the length is known and fits (_bodyLeft stops at its end)
@@ -1055,9 +1092,11 @@ class Connection implements Exchange {
   void _bodyFailed(int status, String why) {
     _inBody = false;
     if (_collecting != null) {
+      // the handler never saw the body: its bytes go now
       _collecting = null;
       _collected = null;
       _fixed = null;
+      _releaseBody();
       return _fail(status);
     }
     DoxHttpRequest? req = _req;
@@ -1545,6 +1584,7 @@ class Connection implements Exchange {
       }
       _filePos += n;
       _fileLeft -= n;
+      _sentTotal += n;
       lastActive = _wroteAt = server.now;
     }
     _fileDone(null);
@@ -1625,6 +1665,7 @@ class Connection implements Exchange {
   void _answered() {
     DoxHttpRequest req = _req!;
     _req = null;
+    _releaseBody();
     if (_inBody || !req.bodyEnded && req.isStreamed) {
       // the rest of the body is not read: drop it with the connection
       _inBody = false;
@@ -1999,6 +2040,7 @@ class Connection implements Exchange {
         return destroy();
       }
       _outStart += n;
+      _sentTotal += n;
       lastActive = server.now;
     }
     if (_outEnd == _outStart && _cipherEnd == _cipherStart) {
@@ -2073,6 +2115,28 @@ class Connection implements Exchange {
         _bodyTotal * 1000 < rate * _rateMs;
   }
 
+  /// The client read slower than `minSendRate` on average while the
+  /// socket stayed full, once the grace time is over: it holds the
+  /// answer in the server, and the system's socket buffers, at almost no
+  /// cost to itself. A socket that was not full at a sweep starts over.
+  bool _sendTooSlow(int now) {
+    int rate = server.minSendRate;
+    if (rate <= 0 || !_blocked) {
+      _sendAt = 0;
+      return false;
+    }
+    if (_sendAt == 0) {
+      _sendAt = now;
+      _sendMs = 0;
+      _sendFrom = _sentTotal;
+      return false;
+    }
+    _sendMs += now - _sendAt;
+    _sendAt = now;
+    return _sendMs > server.minBodyGraceMs &&
+        (_sentTotal - _sendFrom) * 1000 < rate * _sendMs;
+  }
+
   bool _wantRead() {
     if (_readClosed) return false;
     if (_lingering) return true;
@@ -2120,6 +2184,7 @@ class Connection implements Exchange {
       // a frame that stopped half way (no byte for the idle timeout)
       // is dropped too; a quiet socket between frames stays, like dart:io
       if (unsent > 0 && now - _wroteAt > wsStallMs ||
+          _sendTooSlow(now) ||
           socket.closingSince > 0 && now - socket.closingSince > 5000 ||
           _pendingLen > 0 &&
               !socket.holding &&
@@ -2139,7 +2204,7 @@ class Connection implements Exchange {
     }
     // a write that makes no progress: the client does not read
     if (unsent > 0 || _fileFd >= 0) {
-      if (now - _wroteAt > server.idleMs) {
+      if (now - _wroteAt > server.idleMs || _sendTooSlow(now)) {
         destroy();
       } else if (!_wantRead()) {
         // the server does not read while the answer waits for the client:
@@ -2194,6 +2259,13 @@ class Connection implements Exchange {
     _pendingLen = 0;
   }
 
+  /// the body of the request is done with: its bytes count no more
+  void _releaseBody() {
+    if (_bodyHeld == 0) return;
+    server.hold(-_bodyHeld);
+    _bodyHeld = 0;
+  }
+
   /// all is sent: the buffer goes back to the pool
   void _releaseOut() {
     if (_out.isEmpty) return;
@@ -2212,6 +2284,7 @@ class Connection implements Exchange {
     _outStart = _outEnd = 0;
     _releaseOut();
     _releasePending();
+    _releaseBody();
     _cipherStart = _cipherEnd = 0;
     if (_cipher.isNotEmpty) {
       server.giveBuffer(_cipher);
