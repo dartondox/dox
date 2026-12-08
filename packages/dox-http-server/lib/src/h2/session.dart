@@ -1738,7 +1738,8 @@ final class H2Stream with BodyHolder implements Exchange {
     }
     if (credit < 16 * 1024) return;
     _credited += credit;
-    _readAgainAt = server.now;
+    // `now` can be a second old on a quiet server: read the clock
+    _readAgainAt = server.clockMs;
     _held -= credit;
     _recvWindow += credit;
     session._unread -= credit;

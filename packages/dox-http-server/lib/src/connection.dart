@@ -1091,9 +1091,11 @@ class Connection with BodyHolder implements Exchange {
         _collecting = null;
         _collected = null;
         req.bodyPart(collected.takeBytes());
-        // the body streams now: it is the handler's, no longer held here
+        // the body streams now: no longer held as a whole. The part waits
+        // for the listener, and counts as such
         _releaseBody();
         _dispatch(req);
+        _syncWait();
       }
       return;
     }
@@ -1150,7 +1152,6 @@ class Connection with BodyHolder implements Exchange {
   @override
   void bodyTaken() {
     if (destroyed) return;
-    _readAgainAt = server.now;
     if (_waitHeld > 0) _syncWait();
     server.markDirty(this);
   }
@@ -2207,6 +2208,8 @@ class Connection with BodyHolder implements Exchange {
       int t = server.clockMs;
       if (_interest & c.epollIn != 0 && !_waitsContinue) _rateMs += t - _rateAt;
       _rateAt = t;
+      // the read starts again: the client gets a second from now
+      if (want & c.epollIn != 0) _readAgainAt = t;
     }
     _interest = want;
     server.modify(fd, want);
@@ -2340,8 +2343,8 @@ class Connection with BodyHolder implements Exchange {
   @override
   int get heldBody => _bodyHeld;
 
-  /// [server.now] when the handler last took body bytes: the server
-  /// reads again from then
+  /// the clock when the server started to read the body again (after the
+  /// handler took bytes, or the out buffer drained)
   int _readAgainAt = 0;
 
   /// streamed body bytes that wait for the listener, in [_bodyHeld]

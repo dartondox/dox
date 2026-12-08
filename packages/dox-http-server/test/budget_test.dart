@@ -299,6 +299,60 @@ void main() {
       expect(await settled(server, 0), 0);
     });
 
+    test('a chunked body that turns to a stream still counts while the '
+        'handler does not listen', () async {
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBufferedBytes: 4 * 1024 * 1024,
+      );
+      Completer<void> listen = Completer<void>();
+      server.listen((HttpRequest req) async {
+        await listen.future;
+        int n = 0;
+        await for (List<int> part in req) {
+          n += part.length;
+        }
+        req.response.write('got $n');
+        await req.response.close();
+      });
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder out = BytesBuilder();
+      Completer<void> done = Completer<void>();
+      s.listen(out.add, onError: (Object _) {}, onDone: done.complete);
+      s.add(
+        latin1.encode(
+          'POST /x HTTP/1.1\r\nhost: a\r\ntransfer-encoding: chunked\r\n'
+          'connection: close\r\n\r\n',
+        ),
+      );
+      // 1 MiB and a bit: past the size held whole
+      const int chunk = 64 * 1024;
+      for (int i = 0; i < 17; i++) {
+        s.add(<int>[
+          ...latin1.encode('10000\r\n'),
+          ...Uint8List(chunk),
+          13,
+          10,
+        ]);
+      }
+      await s.flush();
+      for (int i = 0; i < 50 && server.buffered < 1024 * 1024; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(server.buffered, greaterThanOrEqualTo(1024 * 1024));
+      listen.complete();
+      s.add(latin1.encode('0\r\n\r\n'));
+      await done.future.timeout(const Duration(seconds: 5));
+      expect(latin1.decode(out.takeBytes()), endsWith('got ${17 * chunk}'));
+      s.destroy();
+      expect(await settled(server, 0), 0);
+    });
+
     test('a body bigger than the whole budget gets 503', () async {
       String answer = await raw(server.port, post(1024 * 1024));
       expect(answer, startsWith('HTTP/1.1 503'));
