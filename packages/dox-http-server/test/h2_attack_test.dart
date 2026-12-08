@@ -1156,6 +1156,160 @@ void main() {
       c.destroy();
     });
 
+    group('answers that wait for clients: http2AnswerBudget '
+        '(CVE-2019-9517)', () {
+      const int mib = 1 << 20;
+      // SETTINGS_INITIAL_WINDOW_SIZE 0, and never a WINDOW_UPDATE
+      List<int> noWindow = frame(settings, 0, 0, <int>[0, 4, 0, 0, 0, 0]);
+      List<int> give(int id, int n) => frame(window_, 0, id, <int>[
+        n >> 24,
+        n >> 16 & 255,
+        n >> 8 & 255,
+        n & 255,
+      ]);
+      List<(String, String)> path(String p) => <(String, String)>[
+        (':method', 'GET'),
+        (':scheme', 'http'),
+        (':path', p),
+        (':authority', 'a'),
+      ];
+
+      /// waits until the server holds [bytes] or more
+      Future<void> held(int bytes) async {
+        DateTime end = DateTime.now().add(const Duration(seconds: 5));
+        while (server.h2Held.bytes < bytes) {
+          if (DateTime.now().isAfter(end)) {
+            fail('the server holds ${server.h2Held.bytes}, not $bytes');
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+      }
+
+      Future<void> heldNothing() async {
+        DateTime end = DateTime.now().add(const Duration(seconds: 5));
+        while (server.h2Held.bytes != 0 && DateTime.now().isBefore(end)) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+        expect(server.h2Held.bytes, 0);
+      }
+
+      setUp(() {
+        handler = (HttpRequest req) async {
+          String p = req.uri.path;
+          req.response.add(
+            p.startsWith('/mib/')
+                ? Uint8List(int.parse(p.substring(5)) * mib)
+                : <int>[1, 2, 3],
+          );
+          await req.response.close();
+        };
+      });
+
+      test('past the budget the answers that never moved are reset, the '
+          'oldest first; a download that moves is not', () async {
+        server.http2AnswerBudget = 8 * mib;
+        // a client that reads its 4 MiB answer window by window
+        Client slow = await Client.connect();
+        slow.get(1, fields: path('/mib/4'));
+        await held(3 * mib);
+        // the attacker: no window, 1 MiB answers
+        Client c = await Client.connect();
+        c.send(noWindow);
+        for (int id = 1; id <= 5; id += 2) {
+          c.get(id, fields: path('/mib/1'));
+        }
+        await held(6 * mib);
+        // the slow client takes a part: its answer moved after the three
+        int got = slow.frames.where((Frame f) => f.type == data).length;
+        slow.send(give(0, 16384));
+        slow.send(give(1, 16384));
+        await slow.next(
+          (Frame f) =>
+              slow.frames.where((Frame f) => f.type == data).length > got,
+        );
+        // two more: 9 MiB wait, over the 8 MiB, so the server sheds to
+        // 6 MiB: the three answers that never moved
+        c.get(7, fields: path('/mib/1'));
+        c.get(9, fields: path('/mib/1'));
+        // well before the 2 s stall reset (CANCEL)
+        for (int id in <int>[1, 3, 5]) {
+          Frame f = await c.rstOf(id).timeout(const Duration(seconds: 1));
+          expect(f.code, enhanceYourCalm);
+        }
+        expect(server.h2Held.bytes, lessThanOrEqualTo(6 * mib));
+        expect(c.frames.where((Frame f) => f.type == rst).length, 3);
+        expect(slow.frames.any((Frame f) => f.type == rst), isFalse);
+        // the connection of the attacker lives: a stream with a window
+        // gets its answer
+        c.get(11);
+        c.send(give(11, 100));
+        c.send(give(0, 100));
+        await c.next((Frame f) => f.type == data && f.id == 11);
+        // and the slow client gets its whole answer
+        slow.send(give(0, 8 * mib));
+        slow.send(give(1, 8 * mib));
+        await slow.next(
+          (Frame f) => f.type == data && f.flags & endStream != 0,
+        );
+        int bytes = 0;
+        for (Frame f in slow.frames) {
+          if (f.type == data) bytes += f.payload.length;
+        }
+        expect(bytes, 4 * mib);
+        c.destroy();
+        slow.destroy();
+        await heldNothing();
+      });
+
+      test('small answers count too: each stream that waits costs '
+          '2 KiB', () async {
+        server.http2AnswerBudget = 64 * 1024;
+        Client c = await Client.connect();
+        c.send(noWindow);
+        for (int i = 0; i < 100; i++) {
+          c.get(1 + 2 * i);
+        }
+        Frame f = await c.rstOf(1).timeout(const Duration(seconds: 1));
+        expect(f.code, enhanceYourCalm);
+        // a stream with a window still gets its answer
+        c.get(201);
+        c.send(give(201, 100));
+        c.send(give(0, 100));
+        await c.next((Frame f) => f.type == data && f.id == 201);
+        expect(server.h2Held.bytes, lessThanOrEqualTo(64 * 1024));
+        expect(server.h2Held.bytes, greaterThan(0));
+        c.destroy();
+        await heldNothing();
+      });
+
+      test('one answer bigger than the budget goes out when no other '
+          'answer waits', () async {
+        server.http2AnswerBudget = mib;
+        Client c = await Client.connect();
+        c.get(1, fields: path('/mib/4'));
+        await held(3 * mib);
+        c.send(give(0, 8 * mib));
+        c.send(give(1, 8 * mib));
+        await c.next((Frame f) => f.type == data && f.flags & endStream != 0);
+        expect(c.frames.any((Frame f) => f.type == rst), isFalse);
+        c.destroy();
+        await heldNothing();
+      });
+
+      test('0 stops the limit', () async {
+        server.http2AnswerBudget = 0;
+        Client c = await Client.connect();
+        c.send(noWindow);
+        for (int id = 1; id <= 5; id += 2) {
+          c.get(id, fields: path('/mib/1'));
+        }
+        await held(3 * mib);
+        expect(c.frames.any((Frame f) => f.type == rst), isFalse);
+        c.destroy();
+        await heldNothing();
+      });
+    });
+
     test(
       'PRIORITY frames are ignored, a self dependency is a stream error',
       () async {

@@ -410,6 +410,25 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// resets per second that come back to the [http2ResetBurst] bucket
   int http2ResetRate = 100;
 
+  /// The memory, in bytes, for HTTP/2 answers that wait for their clients.
+  /// An answer waits when its client gives no flow-control window, or
+  /// reads slowly. Each stream that waits counts its answer bytes and 2 KiB
+  /// for itself. Past the budget, the server resets the answer whose client
+  /// took a byte the longest ago (`ENHANCE_YOUR_CALM`), until 3/4 of the
+  /// budget is in use. So a client that opens many streams and never takes
+  /// the answers (CVE-2019-9517) cannot fill the memory, and its answers go
+  /// before an answer that a slow client still reads. One answer bigger
+  /// than the budget still goes out when no other answer waits.
+  ///
+  /// The budget is for this server only: with one server in each isolate,
+  /// the process can hold the budget times the number of isolates. The
+  /// default is 128 MiB. 0 or less stops the limit.
+  int http2AnswerBudget = 128 * 1024 * 1024;
+
+  /// For a connection: the HTTP/2 answers that wait (see
+  /// [http2AnswerBudget]).
+  late final H2Held h2Held = H2Held(this);
+
   /// The maximum number of costly TLS handshake steps in one turn of the
   /// event loop. A wave of new TLS clients must not stop the clients that
   /// are already connected. A costly step signs with the certificate key
