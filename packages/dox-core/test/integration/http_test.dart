@@ -61,31 +61,40 @@ void main() {
       expect(res.body, 'pong');
     });
 
-    test('first matching route wins, also for plain paths', () async {
-      Route.get('/order_check/{id}', (DoxRequest req) => 'param');
-      Route.get('/order_check/plain', (DoxRequest req) => 'plain');
-      Route.get('/order_plain', (DoxRequest req) => 'first');
-      Route.get('/order_plain', (DoxRequest req) => 'second');
+    test(
+      'a literal wins over a parameter; equivalent routes keep their order',
+      () async {
+        Route.get(
+          '/users/{id}',
+          (DoxRequest req) => 'id ${req.param['id']}',
+        ).rememberPaths();
+        expect(
+          (await http.get(Uri.parse('$baseUrl/users/new'))).body,
+          'id new',
+        );
+        Route.get('/users/new', (DoxRequest req) => 'new user');
+        Route.get('/order_plain', (DoxRequest req) => 'first');
+        Route.get('/order_plain', (DoxRequest req) => 'second');
 
-      http.Response res = await http.get(
-        Uri.parse('$baseUrl/order_check/plain'),
-      );
-      expect(res.body, 'param');
-      res = await http.get(Uri.parse('$baseUrl/order_plain/'));
-      expect(res.body, 'first');
-    });
+        http.Response res = await http.get(Uri.parse('$baseUrl/users/new'));
+        expect(res.body, 'new user');
+        res = await http.get(Uri.parse('$baseUrl/users/42'));
+        expect(res.body, 'id 42');
+        res = await http.get(Uri.parse('$baseUrl/order_plain/'));
+        expect(res.body, 'first');
+      },
+    );
 
     test('plain route after a param route of another path', () async {
       Route.get('/fast_a/{id}', (DoxRequest req) => 'a ${req.param['id']}');
       Route.get('/fast_b', (DoxRequest req) => 'b');
       Route.get('/{fast_any}/c', (DoxRequest req) => 'any');
-      Route.get('/fast_a/c', (DoxRequest req) => 'never');
+      Route.get('/fast_a/c', (DoxRequest req) => 'literal');
 
       expect((await http.get(Uri.parse('$baseUrl/fast_b'))).body, 'b');
       expect((await http.get(Uri.parse('$baseUrl/fast_a/5'))).body, 'a 5');
 
-      /// `/fast_a/{id}` comes first and matches, not the plain route
-      expect((await http.get(Uri.parse('$baseUrl/fast_a/c'))).body, 'a c');
+      expect((await http.get(Uri.parse('$baseUrl/fast_a/c'))).body, 'literal');
 
       /// a param in the first segment matches any first segment
       expect((await http.get(Uri.parse('$baseUrl/zzz/c'))).body, 'any');

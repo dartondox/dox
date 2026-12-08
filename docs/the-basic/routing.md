@@ -149,6 +149,16 @@ class BlogController {
 
 A request to `/blogs/abc` gets a 404, because the text is not an integer. See [Controller](controller.md#parameters).
 
+### Route priority
+
+An exact route such as `/users/new` wins over `/users/{id}` for the same
+method and a matching host, even when the parameter route is registered
+first. A constrained parameter can win over a plain parameter, and a plain
+parameter wins over a catch-all. When a `where` rule captures a slash, it
+acts as a catch-all for the segments it consumed. For example, a request to
+`/files/42/download` matches `/files/{id}/download` even if `/files/{key}`
+accepts `.+`. Registration order breaks ties between equally specific routes.
+
 ### Param in a part with text
 
 Mix text and params in one part of the path:
