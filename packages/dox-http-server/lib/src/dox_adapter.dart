@@ -68,7 +68,8 @@ final class DoxServerAdapter extends ServerAdapter {
       minBodyRate: settings.minBodyRate,
       minBodyRateGrace: settings.minBodyRateGrace,
       maxBufferedBytes:
-          settings.maxBufferedBytes ?? MemoryBudget.share(settings.isolates),
+          settings.maxBufferedBytes ??
+          MemoryBudget.forBody(settings.isolates, settings.maxBodySize),
       minSendRate: settings.minSendRate,
       tls: tls == null ? null : _tls(tls),
     );

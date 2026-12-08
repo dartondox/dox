@@ -118,7 +118,7 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// clients sent fill it alone. Each limit of one client is far
   /// smaller, but many clients at once could fill the memory with them.
   /// Null: an eighth of the memory the process may use, shared by one
-  /// isolate per CPU (see [MemoryBudget]).
+  /// isolate per CPU, but at least 2 × [maxBodySize] (see [MemoryBudget]).
   static Future<DoxHttpServer> bind(
     int port, {
     Object? address,
@@ -237,7 +237,8 @@ class DoxHttpServer extends Stream<HttpRequest>
       maxConnections: maxConnections,
       minBodyRate: minBodyRate,
       minBodyRateGrace: minBodyRateGrace,
-      maxBufferedBytes: maxBufferedBytes ?? MemoryBudget.perServer,
+      maxBufferedBytes:
+          maxBufferedBytes ?? MemoryBudget.forBody(null, maxBodySize),
       minSendRate: minSendRate,
       listener: listener,
     );

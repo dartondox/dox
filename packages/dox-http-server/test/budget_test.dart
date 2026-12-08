@@ -94,6 +94,17 @@ void main() {
       expect(MemoryBudget.share(64), greaterThanOrEqualTo(16 * 1024 * 1024));
     });
 
+    test('the default always holds 2 bodies of maxBodySize', () async {
+      // larger than any share, so the floor wins
+      const int big = 1 << 40;
+      expect(MemoryBudget.forBody(64, big), 2 * big);
+      expect(MemoryBudget.forBody(null, big), 2 * big);
+      expect(MemoryBudget.forBody(64, 1), MemoryBudget.share(64));
+      DoxHttpServer s = await DoxHttpServer.bind(0, maxBodySize: big);
+      expect(s.maxBufferedBytes, 2 * big);
+      await s.close();
+    });
+
     test('the cgroup of the process and those above it', () {
       expect(
         MemoryBudget.cgroupDirs('0::/system.slice/a.service\n', 'memory.max'),
