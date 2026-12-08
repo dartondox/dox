@@ -117,11 +117,13 @@ class _RouteTree {
         (node.ends ??= <_Entry>[]).add(entry);
       } else {
         (node.expressions ??= <_Entry>[]).add(entry);
+        if (!prefix) _registrationOrder = order;
       }
     }
   }
 
   _Node? root;
+  List<int>? _registrationOrder;
   final Map<String, RouteMatch> _exact = <String, RouteMatch>{};
   Map<String, List<_Entry>>? _scoped;
   final Map<String, RouteMatch> _seen = <String, RouteMatch>{};
@@ -147,10 +149,7 @@ class _RouteTree {
         );
       }
     }
-    _Node? dynamicRoutes = root;
-    if (dynamicRoutes == null) return null;
-    _Lookup lookup = _Lookup(path, host)..search(dynamicRoutes);
-    RouteMatch? result = lookup.best;
+    RouteMatch? result = _matchDynamic(path, host);
     if (result != null &&
         cache &&
         result.route.rememberPaths &&
@@ -162,6 +161,15 @@ class _RouteTree {
       );
     }
     return result;
+  }
+
+  RouteMatch? _matchDynamic(String path, String? host) {
+    _Node? node = root;
+    if (node == null) return null;
+    List<int>? order = _registrationOrder;
+    return order == null
+        ? _Lookup(path, host).search(node)
+        : _ExpressionLookup(path, host, order).search(node);
   }
 }
 
@@ -212,6 +220,26 @@ class _Node {
   }
 }
 
+class _SpanningMatch {
+  _SpanningMatch(this.match, this.kinds, this.order);
+  final RouteMatch match;
+  final List<SegmentKind> kinds;
+  final int order;
+
+  bool precedes(
+    RouteMatch other,
+    int otherOrder, [
+    List<SegmentKind>? otherKinds,
+  ]) {
+    int diff = match.route.template.compareSpecificity(
+      other.route.template,
+      kinds,
+      otherKinds,
+    );
+    return diff < 0 || diff == 0 && order < otherOrder;
+  }
+}
+
 class _Lookup {
   _Lookup(this.path, this.host, {this.prefixes});
   final String path;
@@ -223,7 +251,10 @@ class _Lookup {
 
   // Advance past the separator after each segment. A cursor past the end
   // means the last segment was consumed. The root has no segments.
-  void search(_Node root) => walk(root, path == '/' ? 2 : 1);
+  RouteMatch? search(_Node root) {
+    walk(root, path == '/' ? 2 : 1);
+    return best;
+  }
 
   void walk(_Node node, int start) {
     if (rank != null && rank! <= node.firstRank) return;
@@ -282,19 +313,12 @@ class _Lookup {
       RouteMatch match;
       if (template.names.isEmpty) {
         match = entry.literal;
+      } else if (whole) {
+        RouteMatch? full = _matchExpression(entry);
+        if (full == null) continue;
+        match = full;
       } else {
-        List<String?> raw = values;
-        if (whole) {
-          RegExp pattern = prefixes == null
-              ? template.pattern!
-              : template.prefixPattern;
-          RegExpMatch? m = pattern.firstMatch(path);
-          if (m == null) continue;
-          raw = <String?>[
-            for (int i = 1; i <= template.names.length; i++) m.group(i),
-          ];
-        }
-        Map<String, dynamic>? params = template.bind(raw);
+        Map<String, dynamic>? params = template.bind(values);
         if (params == null) continue;
         match = (route: entry.route, params: params);
       }
@@ -305,5 +329,61 @@ class _Lookup {
       }
       prefixes![entry.rank] ??= match;
     }
+  }
+
+  RouteMatch? _matchExpression(_Entry entry) {
+    RoutePath template = entry.route.template;
+    RegExp pattern = prefixes == null
+        ? template.pattern!
+        : template.prefixPattern;
+    RegExpMatch? m = pattern.firstMatch(path);
+    if (m == null) return null;
+    List<String?> raw = <String?>[
+      for (int i = 1; i <= template.names.length; i++) m.group(i),
+    ];
+    Map<String, dynamic>? params = template.bind(raw);
+    if (params == null) return null;
+    return _acceptExpression(entry, raw, (route: entry.route, params: params));
+  }
+
+  RouteMatch? _acceptExpression(
+    _Entry entry,
+    List<String?> raw,
+    RouteMatch match,
+  ) => match;
+}
+
+/// Only whole-path regexes can consume a separator inside a parameter.
+class _ExpressionLookup extends _Lookup {
+  _ExpressionLookup(super.path, super.host, this.order);
+  final List<int> order;
+  _SpanningMatch? _spanning;
+
+  @override
+  RouteMatch? search(_Node root) {
+    RouteMatch? fixed = super.search(root);
+    _SpanningMatch? wide = _spanning;
+    return wide != null && (fixed == null || wide.precedes(fixed, order[rank!]))
+        ? wide.match
+        : fixed;
+  }
+
+  @override
+  RouteMatch? _acceptExpression(
+    _Entry entry,
+    List<String?> raw,
+    RouteMatch match,
+  ) {
+    List<SegmentKind>? kinds = entry.route.template.spanningKinds(raw);
+    if (kinds == null) return match;
+    // A capture spanning a separator can no longer prune by its declared rank.
+    // Compare the best such match with the tree's winner after the search.
+    _SpanningMatch candidate = _SpanningMatch(match, kinds, order[entry.rank]);
+    _SpanningMatch? previous = _spanning;
+    if (previous == null ||
+        candidate.precedes(previous.match, previous.order, previous.kinds)) {
+      _spanning = candidate;
+    }
+    return null;
   }
 }

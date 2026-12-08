@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/router/route_data.dart';
+import 'package:dox_core/router/route_index.dart';
 import 'package:dox_core/http/http_static_handler.dart';
 import 'package:test/test.dart';
 
@@ -341,6 +342,59 @@ void main() {
       expect(params('a%20b'), <String, dynamic>{'name': 'a b'});
       expect(params('a/b'), <String, dynamic>{'rest': 'a/b'});
       expect(Route().index.match('/item/new', 'POST'), isNull);
+    });
+
+    test('a where capture spanning segments yields to the specific route', () {
+      void action(DoxRequest req) {}
+      Route.get('/files/{id}/download', action);
+      Route.get('/files/{key}', action).where('key', '.+');
+      Route.get('/files/{name}', action);
+      Route.get('/{rest*}', action);
+      List<RouteData> routes = Route().routes;
+      for (List<RouteData> order in <List<RouteData>>[
+        routes,
+        routes.reversed.toList(),
+      ]) {
+        RouteIndex index = RouteIndex(order, <RouteData>[]);
+        Map<String, dynamic>? params(String path) =>
+            index.match(path, 'GET')?.params;
+        expect(params('/files/42/download'), <String, dynamic>{'id': '42'});
+        expect(params('/files/images/icon'), <String, dynamic>{
+          'key': 'images/icon',
+        });
+        expect(params('/files/images%2Ficon'), <String, dynamic>{
+          'key': 'images/icon',
+        });
+      }
+    });
+
+    test('overlapping cross-segment rules keep their explicit suffixes', () {
+      void action(DoxRequest req) {}
+      Route.get('/log/{path}', action).where('path', '.+');
+      Route.get('/log/{all}/raw', action).where('all', '.+');
+      Route.get('/log/{prefix}/{name}/raw', action).where('prefix', 'd/.+');
+
+      Map<String, dynamic>? params(String path) =>
+          Route().index.match(path, 'GET')?.params;
+      expect(params('/log/d/a/file/raw'), <String, dynamic>{
+        'prefix': 'd/a',
+        'name': 'file',
+      });
+      expect(params('/log/a/b/raw'), <String, dynamic>{'all': 'a/b'});
+    });
+
+    test('equally specific catch-alls keep registration order', () {
+      void action(DoxRequest req) {}
+      Route.get('/files/{tail*}', action);
+      Route.get('/files/{key}', action).where('key', '.+');
+      List<RouteData> routes = Route().routes;
+      for (List<RouteData> order in <List<RouteData>>[
+        routes,
+        routes.reversed.toList(),
+      ]) {
+        RouteIndex index = RouteIndex(order, <RouteData>[]);
+        expect(index.match('/files/a/b', 'GET')?.route, same(order.first));
+      }
     });
 
     test(

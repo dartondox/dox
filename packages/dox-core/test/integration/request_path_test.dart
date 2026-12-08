@@ -5,7 +5,9 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_response_handler.dart';
 import 'package:dox_core/http/request/http_request_body.dart';
 import 'package:dox_core/router/route_data.dart';
+import 'package:dox_core/router/route_index.dart';
 import 'package:dox_core/testing.dart';
+import 'package:dox_core/utils/utils.dart';
 import 'package:test/test.dart';
 
 import '../utils/test_app_key.dart';
@@ -146,6 +148,99 @@ void main() {
       );
       expect(route('/users').matchSegments('/users'), isNull);
     });
+
+    test(
+      'RouteIndex.match agrees with the full path regex and decoded params',
+      () {
+        List<String> paths = <String>[
+          '/users/{id}',
+          '/{lang}/about',
+          '/{id}',
+          '/a/{b}/c/{d}',
+          '/api/v1/users/{user}/posts/{post}',
+          '/{a}/{b}/{c}',
+          '/pkg.Service/{method}',
+          '/a.b/{id}/c.d',
+        ];
+        List<String> urls = <String>[
+          '/',
+          '/users',
+          '/users/5',
+          '/users/5/6',
+          '/users/5/',
+          '/users//5',
+          '/users/',
+          '/users/a%2Fb',
+          '/users/%ff',
+          'users/5',
+          '',
+          '/users/a%20b',
+          '/users/ a\nb ',
+          '/Users/5',
+          '/usersx/5',
+          '/user/5',
+          '/en/about',
+          '/en/about/us',
+          '/en/abouts',
+          '/x',
+          '/a/1/c/2',
+          '/a/1/c',
+          '/a/1/d/2',
+          '/a/1/c/2/3',
+          '/api/v1/users/7/posts/9',
+          '/api/v1/users/7/posts',
+          '/api/v2/users/7/posts/9',
+          '/1/2/3',
+          '/1/2',
+          '/é/about',
+          '/pkg.Service/Get',
+          '/pkgXService/Get',
+          '/pkg\nService/Get',
+          '/pkg\rService/Get',
+          '/pkg\u2028Service/Get',
+          '/pkg.Service/',
+          '/pkg.Servic/Get',
+          '/a.b/1/c.d',
+          '/a/b/1/c.d',
+          '/a-b/1/cxd',
+          '/a.b/1/c..d',
+        ];
+        Map<String, String>? expected(RouteData route, String url) {
+          RegExpMatch? match = route.pattern!.firstMatch(
+            sanitizeRoutePath(url).trim(),
+          );
+          if (match == null) return null;
+          String decode(String value) =>
+              value.contains('%') ? Uri.decodeComponent(value) : value;
+          try {
+            return <String, String>{
+              for (int i = 0; i < route.paramNames.length; i++)
+                route.paramNames[i]: decode(match.group(i + 1)!),
+            };
+          } on ArgumentError {
+            return null;
+          } on FormatException {
+            return null;
+          }
+        }
+
+        for (String path in paths) {
+          RouteData route = RouteData(
+            method: 'GET',
+            path: path,
+            controllers: <dynamic>[],
+          );
+          RouteIndex index = RouteIndex(<RouteData>[route], <RouteData>[]);
+          for (String url in urls) {
+            expect(
+              index.match(url, 'GET')?.params,
+              expected(route, url),
+              reason: '$path on $url',
+            );
+          }
+        }
+      },
+    );
 
     test('single-route captures keep the raw path and declaration order', () {
       RouteData route = RouteData(

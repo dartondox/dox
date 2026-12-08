@@ -155,15 +155,62 @@ class RoutePath {
     return end == rule.length && !RegExp('^(?:$rule)\$').hasMatch('');
   }
 
-  int compareSpecificity(RoutePath other) {
+  late final List<int> _captureSegments = <int>[
+    for (int i = 0; i < plan.segments.length; i++)
+      for (RegExpMatch _ in _token.allMatches(plan.segments[i].text)) i,
+  ];
+
+  /// A capture that consumes a raw separator acts as a catch-all over those
+  /// segments. Use the actual capture so arbitrary Dart where rules work.
+  List<SegmentKind>? spanningKinds(List<String?> captures) {
+    List<SegmentKind>? kinds;
+    for (int i = captures.length - 1; i >= 0; i--) {
+      String? value = captures[i];
+      if (value == null || !value.contains('/')) continue;
+      int segment = _captureSegments[i];
+      kinds ??= <SegmentKind>[
+        for (RouteSegment part in plan.segments) part.kind,
+      ];
+      kinds[segment] = SegmentKind.rest;
+      if (segment < plan.segments.length - 1) {
+        kinds.insertAll(
+          segment,
+          List<SegmentKind>.filled(
+            '/'.allMatches(value).length,
+            SegmentKind.rest,
+          ),
+        );
+      }
+    }
+    return kinds;
+  }
+
+  int _priorityAt(int i, int length, List<SegmentKind>? matched) {
+    List<RouteSegment> parts = plan.segments;
+    if (i < length) return (matched?[i] ?? parts[i].kind).index;
+    // A trailing catch-all covers the remaining segments. An exact ending
+    // wins over an omitted optional parameter.
+    if (length > 0 && (matched?.last ?? parts.last.kind) == SegmentKind.rest) {
+      return SegmentKind.rest.index;
+    }
+    return SegmentKind.values.length;
+  }
+
+  int compareSpecificity(
+    RoutePath other, [
+    List<SegmentKind>? matched,
+    List<SegmentKind>? otherMatched,
+  ]) {
     if (names.isEmpty != other.names.isEmpty) return names.isEmpty ? -1 : 1;
     if (names.isEmpty) return 0;
-    List<RouteSegment> a = plan.segments, b = other.plan.segments;
-    for (int i = 0; i < a.length && i < b.length; i++) {
-      int diff = b[i].kind.index - a[i].kind.index;
+    int a = matched?.length ?? plan.segments.length;
+    int b = otherMatched?.length ?? other.plan.segments.length;
+    for (int i = 0; i < a || i < b; i++) {
+      int diff =
+          other._priorityAt(i, b, otherMatched) - _priorityAt(i, a, matched);
       if (diff != 0) return diff;
     }
-    return a.length.compareTo(b.length);
+    return 0;
   }
 
   late final Map<String, RegExp> _checks = <String, RegExp>{

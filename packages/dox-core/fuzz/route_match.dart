@@ -6,17 +6,21 @@ import 'src/fuzz_target.dart';
 
 /// Compare the HTTP route index with full-path regexes in specificity order.
 class RouteMatchTarget extends FuzzTarget {
+  static RouteData _route(String path) =>
+      RouteData(method: 'GET', path: path, controllers: const <dynamic>[]);
+
   final List<RouteData> routes = <RouteData>[
-    for (String path in const <String>[
-      '/users/new',
-      '/users/{id}/posts/{slug}',
-      '/users/{id}',
-      '/files/{rest*}',
-      '/archive/{month?}',
-      '/release/v{id}-{tag}',
-      '/{a}/b/{c}',
-    ])
-      RouteData(method: 'GET', path: path, controllers: const <dynamic>[]),
+    _route('/users/new'),
+    _route('/users/{id}/posts/{slug}'),
+    _route('/users/{number}')..where('number', '[0-9]+'),
+    _route('/users/{id}'),
+    _route('/docs/{id}/download'),
+    _route('/docs/{key}')..where('key', '.+'),
+    _route('/files/{rest*}'),
+    _route('/archive/{month?}'),
+    _route('/release/v{id}-{tag}'),
+    _route('/pkg.Service/{method}'),
+    _route('/{a}/b/{c}'),
   ];
   late final RouteIndex index = RouteIndex(
     routes.reversed.toList(),
@@ -32,11 +36,16 @@ class RouteMatchTarget extends FuzzTarget {
   @override
   List<String> get seeds => const <String>[
     '/users/new',
+    '/users/42',
     '/users/5/posts/hello-world',
     '/x/b/y',
     '/users/a%2Fb/posts/c',
     '/users//posts/x',
     '/files/a/b',
+    '/docs/42/download',
+    '/docs/a/b',
+    '/pkg.Service/Get',
+    '/pkg/Service/Get',
     '/archive',
     '/release/v1-beta',
   ];
