@@ -358,6 +358,10 @@ class DoxHttpServer extends Stream<HttpRequest>
   int get answers => _answers;
   static int _answers = 0;
 
+  /// the connections that hold body bytes, oldest first (see
+  /// Connection._evictHeld)
+  final LinkedHashSet<Connection> bodyHolders = LinkedHashSet<Connection>();
+
   /// [n] answer bytes more (or fewer) wait for their clients
   @pragma('vm:prefer-inline')
   void holdAnswers(int n) {

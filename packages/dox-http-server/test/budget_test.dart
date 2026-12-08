@@ -330,6 +330,56 @@ void main() {
       expect(await settled(server, 0), 0);
     });
 
+    test('a full server drops the oldest body that still comes in for a '
+        'new one', () async {
+      // a quarter of a 300 KiB body: the server holds the whole list now,
+      // past the budget, and the client sends no more
+      Socket old = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder oldOut = BytesBuilder();
+      Completer<void> oldDone = Completer<void>();
+      old.listen(oldOut.add, onError: (Object _) {}, onDone: oldDone.complete);
+      List<int> body = post(300 * 1024);
+      int head = body.length - 300 * 1024;
+      old.add(body.sublist(0, head + 300 * 1024 ~/ 4));
+      for (int i = 0; i < 50 && !server.full; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(server.full, isTrue);
+      // a new body: the old one goes, this one is served
+      expect(await raw(server.port, post(1000)), endsWith('got 1000'));
+      await oldDone.future.timeout(const Duration(seconds: 5));
+      expect(latin1.decode(oldOut.takeBytes()), startsWith('HTTP/1.1 503'));
+      old.destroy();
+      expect(await settled(server, 0), 0);
+    });
+
+    test('body bytes the app keeps count, past the budget: 503', () async {
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBufferedBytes: 256 * 1024,
+      );
+      // like dox_core: a body that streams is read whole into memory
+      server.listen((HttpRequest req) async {
+        DoxHttpRequest r = req as DoxHttpRequest;
+        bool room = true;
+        await for (List<int> part in req) {
+          room = room && r.connection.keepBody(part.length);
+        }
+        req.response.statusCode = room ? 200 : 503;
+        await req.response.close();
+      });
+      String answer = await raw(server.port, post(2 * 1024 * 1024));
+      expect(answer, startsWith('HTTP/1.1 503'));
+      expect(await settled(server, 0), 0);
+      // a body that fits is kept
+      expect(await raw(server.port, post(2000)), startsWith('HTTP/1.1 200'));
+    });
+
     test('a detached socket does not keep the body counted', () async {
       await server.close(force: true);
       server = await DoxHttpServer.bind(

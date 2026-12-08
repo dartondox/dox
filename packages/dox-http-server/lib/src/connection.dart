@@ -787,7 +787,7 @@ class Connection implements Exchange {
     }
 
     _bodyLimit = form ? server.maxMultipartSize : server.maxBodySize;
-    if ((chunked || contentLength > 0) && server.full) {
+    if ((chunked || contentLength > 0) && server.full && !_evictHeld()) {
       // the server holds all the bytes it may: a body would take more.
       // The closing linger may drop the body the client still sends
       _bodyLeft = contentLength;
@@ -892,8 +892,7 @@ class Connection implements Exchange {
       _collected = BytesBuilder();
     } else if (contentLength <= _bodyAtHead) {
       _fixed = Uint8List(contentLength);
-      _bodyHeld = contentLength;
-      server.hold(contentLength);
+      _holdBody(contentLength);
     } else {
       _collected = BytesBuilder();
       _fixedWant = contentLength;
@@ -1045,10 +1044,7 @@ class Connection implements Exchange {
       // that streams goes to the handler at once, which reads it at its
       // own pace (the read pauses while it does not). [_fixed] counts
       // whole when it is made.
-      if (_fixed == null) {
-        _bodyHeld += view.length;
-        server.hold(view.length);
-      }
+      if (_fixed == null) _holdBody(view.length);
       // a body that started goes on while only answers fill the server
       if (server.fullOfRequests) {
         return _bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
@@ -1072,8 +1068,7 @@ class Connection implements Exchange {
           int n = collected.length;
           _fixed = Uint8List(want)..setRange(0, n, collected.takeBytes());
           // the whole list is held now, not only the bytes that came
-          server.hold(want - _bodyHeld);
-          _bodyHeld = want;
+          _holdBody(want - _bodyHeld);
           _fixedLen = n;
           _collected = null;
           _fixedWant = 0;
@@ -2290,6 +2285,40 @@ class Connection implements Exchange {
     if (_bodyHeld == 0) return;
     server.hold(-_bodyHeld);
     _bodyHeld = 0;
+    server.bodyHolders.remove(this);
+  }
+
+  /// [n] more body bytes of the request are held: they count until the
+  /// answer (see [_releaseBody])
+  void _holdBody(int n) {
+    if (n <= 0) return;
+    if (_bodyHeld == 0) server.bodyHolders.add(this);
+    _bodyHeld += n;
+    server.hold(n);
+  }
+
+  /// The app keeps body bytes of the request that streamed (eg. dox_core
+  /// reads a JSON body whole): they count like a held body.
+  @override
+  bool keepBody(int n) {
+    if (destroyed || _req == null) return false;
+    _holdBody(n);
+    return !server.fullOfRequests;
+  }
+
+  /// The server is full of requests: bodies that still come in, oldest
+  /// first, get 503 until it is not. Eg. clients that send a byte now
+  /// and then keep their bodies held for long, and so every other body
+  /// would get 503. True when there is room for a new body now.
+  /// ponytail: oldest first, the slowest first if a fast old upload gets
+  /// hit
+  bool _evictHeld() {
+    for (Connection c in server.bodyHolders.toList()) {
+      if (!server.fullOfRequests) break;
+      if (identical(c, this) || c._collecting == null) continue;
+      c._bodyFailed(HttpStatus.serviceUnavailable, 'server busy');
+    }
+    return !server.full;
   }
 
   /// all is sent: the buffer goes back to the pool

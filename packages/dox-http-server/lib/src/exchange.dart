@@ -42,6 +42,11 @@ abstract interface class Exchange implements HttpConnectionInfo {
     Completer<void> sent,
   );
 
+  /// The app keeps [n] body bytes in memory: they count in
+  /// [DoxHttpServer.buffered] until the answer. False when the server
+  /// holds all the bytes it may.
+  bool keepBody(int n);
+
   /// answer bytes not sent yet
   int get unsent;
 

@@ -246,6 +246,12 @@ abstract class ServerAdapter {
   /// bytes, give null: Dox reads the stream and answers 413.
   Future<Uint8List>? readBody(HttpRequest req, int max);
 
+  /// The app keeps [n] more body bytes of [req] in memory (eg. Dox reads
+  /// a JSON body whole). False when the server holds all the bytes it
+  /// may: Dox answers 503. A server with a memory budget counts them
+  /// until the answer. The default keeps no count.
+  bool keepBody(HttpRequest req, int n) => true;
+
   /// true when [headers] are request headers of the server: they can not
   /// change
   bool fixedHeaders(HttpHeaders headers);

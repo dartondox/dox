@@ -1448,6 +1448,16 @@ final class H2Stream implements Exchange {
   /// handler takes them or the stream ends
   int _charged = 0;
 
+  /// The app keeps body bytes it took (eg. dox_core reads a JSON body
+  /// whole): they count until the stream ends.
+  @override
+  bool keepBody(int n) {
+    if (_closed) return false;
+    _charged += n;
+    server.hold(n);
+    return !server.fullOfRequests;
+  }
+
   /// the handler took [n] body bytes: the server no longer holds them
   void _untake(int n) {
     int taken = n < _charged ? n : _charged;

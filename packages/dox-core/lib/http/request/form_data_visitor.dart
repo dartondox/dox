@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/http/request/http_request_body.dart';
 import 'package:dox_core/http/request/upload_temp_files.dart';
 import 'package:mime/mime.dart';
 import 'package:string_scanner/string_scanner.dart';
@@ -170,6 +171,7 @@ class FormDataVisitor {
     await for (List<int> chunk in _guard(part)) {
       _inMemory += chunk.length;
       if (_inMemory > memoryLimit) throw PayloadTooLargeException();
+      HttpBody.keep(request, chunk.length);
       buffer.add(chunk);
     }
     return _utf8.convert(buffer.takeBytes());
@@ -213,6 +215,7 @@ class FormDataVisitor {
           /// awaiting each write pauses the socket when the disk is slow
           await raf.writeFrom(chunk);
         } else {
+          HttpBody.keep(request, chunk.length);
           buffer.add(chunk);
         }
       }

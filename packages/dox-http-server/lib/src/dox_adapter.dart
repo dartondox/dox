@@ -127,6 +127,10 @@ final class DoxServerAdapter extends ServerAdapter {
   }
 
   @override
+  bool keepBody(HttpRequest req, int n) =>
+      req is! DoxHttpRequest || req.connection.keepBody(n);
+
+  @override
   bool fixedHeaders(HttpHeaders headers) => headers is DoxHttpHeaders;
 
   @override

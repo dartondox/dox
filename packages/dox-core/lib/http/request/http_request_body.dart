@@ -249,9 +249,19 @@ class HttpBody {
     if (whole != null) return whole;
     BytesBuilder builder = BytesBuilder(copy: false);
     await for (List<int> chunk in limit(request, max)) {
+      keep(request, chunk.length);
       builder.add(chunk);
     }
     return builder.takeBytes();
+  }
+
+  /// Dox keeps [n] more body bytes of [request] in memory: the server
+  /// counts them in its memory budget. Throws 503 when the server holds
+  /// all the bytes it may.
+  static void keep(HttpRequest request, int n) {
+    if (!DoxServer.adapter.keepBody(request, n)) {
+      throw HttpStatusException(HttpStatus.serviceUnavailable);
+    }
   }
 
   /// pass the body through, but throw 413 once it passes [max] bytes.
