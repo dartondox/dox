@@ -2150,30 +2150,29 @@ void main() {
     test('past lingerSlots a closing connection closes at once', () async {
       int extra = 16;
       List<Socket> clients = <Socket>[];
-      int closed = 0;
       for (int i = 0; i < lingerSlots + extra; i++) {
         Socket s = await Socket.connect(
           InternetAddress.loopbackIPv4,
           server.port,
         );
-        s.listen(
-          (List<int> _) {},
-          onDone: () => closed++,
-          onError: (Object _) => closed++,
-          cancelOnError: true,
-        );
-        // a bad head: 400, then the server lingers
-        s.add(
-          latin1.encode('GET / HTTP/1.1\r\nHost: a\r\nBad Header: x\r\n\r\n'),
-        );
+        s.listen((List<int> _) {}, onError: (Object _) {});
         clients.add(s);
       }
-      // the extra clients are closed well before the 2 s linger ends
+      // all bad heads at once, so no linger ends (2 s) before the last
+      // answer: each gets a 400, then the server lingers or closes
+      List<int> bad = latin1.encode(
+        'GET / HTTP/1.1\r\nHost: a\r\nBad Header: x\r\n\r\n',
+      );
+      for (Socket s in clients) {
+        s.add(bad);
+      }
+      // a lingering connection stays in the server; a closed one leaves
       Stopwatch t = Stopwatch()..start();
-      while (closed < extra && t.elapsedMilliseconds < 1500) {
+      while (server.connectionsInfo().total > lingerSlots &&
+          t.elapsedMilliseconds < 1500) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
-      expect(closed, extra);
+      expect(server.connectionsInfo().total, lingerSlots);
       expect(server.lingering, lingerSlots);
       for (Socket s in clients) {
         s.destroy();

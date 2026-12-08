@@ -60,7 +60,9 @@ const int lingerMax = 1 << 20;
 /// lingering connection keeps reading, so the kernel grows its receive
 /// buffer: many clients that send without end after an error answer
 /// (huge heads, huge bodies) would fill the memory with kernel buffers.
-/// Past this, a closing connection closes at once.
+/// Past this, a closing connection closes at once: unread client bytes
+/// then give a reset, and the client may lose the error answer. Only an
+/// attack has this many at the same time. The cap is per server.
 const int lingerSlots = 256;
 
 /// Over this many unsent bytes the connection reads and parses no more:
