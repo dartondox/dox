@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/router/route_data.dart';
+import 'package:dox_core/router/route_index.dart';
 import 'package:dox_core/http/http_static_handler.dart';
 import 'package:test/test.dart';
 
@@ -318,6 +319,98 @@ void main() {
         'DELETE',
       ]);
     });
+
+    test('precedence applies only to routes accepting the request', () {
+      void action(DoxRequest req) {}
+      Route.get('item/{rest*}', action);
+      Route.get('item/{name}', action);
+      Route.get('item/{id}', action).where('id', '[a-z0-9%]+');
+      Route.domain('team.example', () {
+        Route.get('item/new', action);
+      });
+
+      Map<String, dynamic>? params(String path, [String? host]) =>
+          Route().index.match('/item/$path', 'GET', host)?.params;
+      expect(
+        Route().index
+            .match('/item/new', 'GET', 'TEAM.example:8080')
+            ?.route
+            .path,
+        '/item/new',
+      );
+      expect(params('new', 'other.example'), <String, dynamic>{'id': 'new'});
+      expect(params('a%20b'), <String, dynamic>{'name': 'a b'});
+      expect(params('a/b'), <String, dynamic>{'rest': 'a/b'});
+      expect(Route().index.match('/item/new', 'POST'), isNull);
+    });
+
+    test('a where capture spanning segments yields to the specific route', () {
+      void action(DoxRequest req) {}
+      Route.get('/files/{id}/download', action);
+      Route.get('/files/{key}', action).where('key', '.+');
+      Route.get('/files/{name}', action);
+      Route.get('/{rest*}', action);
+      List<RouteData> routes = Route().routes;
+      for (List<RouteData> order in <List<RouteData>>[
+        routes,
+        routes.reversed.toList(),
+      ]) {
+        RouteIndex index = RouteIndex(order, <RouteData>[]);
+        Map<String, dynamic>? params(String path) =>
+            index.match(path, 'GET')?.params;
+        expect(params('/files/42/download'), <String, dynamic>{'id': '42'});
+        expect(params('/files/images/icon'), <String, dynamic>{
+          'key': 'images/icon',
+        });
+        expect(params('/files/images%2Ficon'), <String, dynamic>{
+          'key': 'images/icon',
+        });
+      }
+    });
+
+    test('overlapping cross-segment rules keep their explicit suffixes', () {
+      void action(DoxRequest req) {}
+      Route.get('/log/{path}', action).where('path', '.+');
+      Route.get('/log/{all}/raw', action).where('all', '.+');
+      Route.get('/log/{prefix}/{name}/raw', action).where('prefix', 'd/.+');
+
+      Map<String, dynamic>? params(String path) =>
+          Route().index.match(path, 'GET')?.params;
+      expect(params('/log/d/a/file/raw'), <String, dynamic>{
+        'prefix': 'd/a',
+        'name': 'file',
+      });
+      expect(params('/log/a/b/raw'), <String, dynamic>{'all': 'a/b'});
+    });
+
+    test('equally specific catch-alls keep registration order', () {
+      void action(DoxRequest req) {}
+      Route.get('/files/{tail*}', action);
+      Route.get('/files/{key}', action).where('key', '.+');
+      List<RouteData> routes = Route().routes;
+      for (List<RouteData> order in <List<RouteData>>[
+        routes,
+        routes.reversed.toList(),
+      ]) {
+        RouteIndex index = RouteIndex(order, <RouteData>[]);
+        expect(index.match('/files/a/b', 'GET')?.route, same(order.first));
+      }
+    });
+
+    test(
+      'editing a registered route invalidates its compiled and cached paths',
+      () {
+        Route.get('item/{id}', (DoxRequest req) {}).rememberPaths();
+        RouteData item = Route().routes.single;
+        expect(Route().index.match('/item/name', 'GET')?.route, same(item));
+        Route().where('id', '[0-9]+');
+        expect(Route().index.match('/item/name', 'GET'), isNull);
+        expect(Route().index.match('/item/5', 'GET')?.route, same(item));
+        item.path = '/other/{id}';
+        expect(Route().index.match('/item/5', 'GET'), isNull);
+        expect(Route().index.match('/other/5', 'GET')?.route, same(item));
+      },
+    );
 
     test('where sets the param regex on every route of match', () {
       Route.match(

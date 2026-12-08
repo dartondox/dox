@@ -5,6 +5,7 @@ import 'package:dox_core/constants/http_request_method.dart';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_static_handler.dart';
 import 'package:dox_core/router/route_data.dart';
+import 'package:dox_core/router/route_index.dart';
 import 'package:dox_core/utils/utils.dart';
 import 'package:dox_core/server/dox_server.dart';
 
@@ -215,6 +216,24 @@ class Route {
   /// get list of routes registered
   List<RouteData> get routes => _routes;
 
+  RouteIndex? _index;
+  int _routeCount = -1, _fallbackCount = -1, _revision = -1;
+
+  /// The route table of this isolate, built after chained declarations such
+  /// as `where` and rebuilt when the registration changes.
+  RouteIndex get index {
+    if (_index == null ||
+        _routeCount != _routes.length ||
+        _fallbackCount != _fallbacks.length ||
+        _revision != RouteData.routingRevision) {
+      _index = RouteIndex(_routes, _fallbacks);
+      _routeCount = _routes.length;
+      _fallbackCount = _fallbacks.length;
+      _revision = RouteData.routingRevision;
+    }
+    return _index!;
+  }
+
   /// raw handlers added with [mount]
   Map<String, RawRequestHandler> get mounts => _mounts;
 
@@ -342,6 +361,7 @@ class Route {
   // set route list
   void setRoutes(List<RouteData> routeList) {
     _routes = routeList;
+    _index = null;
   }
 
   /// binders added with [bind]
@@ -544,6 +564,7 @@ class Route {
   /// set the fallback routes, eg. in a new isolate
   void setFallbacks(List<RouteData> fallbacks) {
     _fallbacks = fallbacks;
+    _index = null;
   }
 
   /// the route for a GET or HEAD request that matches no other route and
