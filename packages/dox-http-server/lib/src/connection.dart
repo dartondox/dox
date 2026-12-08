@@ -2163,20 +2163,28 @@ class Connection with BodyHolder implements Exchange {
   /// cost to itself. A socket that was not full at a sweep starts over.
   bool _sendTooSlow(int now) {
     int rate = server.minSendRate;
-    if (rate <= 0 || !_blocked) {
+    if (rate <= 0 || _sendAt == 0) return false;
+    return _sendMs > server.minBodyGraceMs &&
+        (_sentTotal - _sendFrom) * 1000 < rate * _sendMs;
+  }
+
+  /// Once a sweep: the time the socket stayed full and the bytes the
+  /// client took meanwhile, for [_sendTooSlow] and [sendStuck], whatever
+  /// `minSendRate` and the kind of connection. A socket that was not
+  /// full at a sweep starts over.
+  void _trackSend(int now) {
+    if (!_blocked) {
       _sendAt = 0;
-      return false;
+      return;
     }
     if (_sendAt == 0) {
       _sendAt = now;
       _sendMs = 0;
       _sendFrom = _sentTotal;
-      return false;
+      return;
     }
     _sendMs += now - _sendAt;
     _sendAt = now;
-    return _sendMs > server.minBodyGraceMs &&
-        (_sentTotal - _sendFrom) * 1000 < rate * _sendMs;
   }
 
   bool _wantRead() {
@@ -2247,6 +2255,7 @@ class Connection with BodyHolder implements Exchange {
   /// the bytes of the last [stuckAnswers]: a destroy takes them out of
   /// [DoxHttpServer.stuckAnswers] at once, not at the next sweep
   int _stuckCounted = 0;
+  int get stuckCounted => _stuckCounted;
 
   /// Not a second, as for a body: the system's send buffer of a socket
   /// can take megabytes at once (8 MiB on macOS loopback, 4 MiB on Linux)
@@ -2261,6 +2270,7 @@ class Connection with BodyHolder implements Exchange {
       if (now - _lingerStart > lingerMs) destroy();
       return;
     }
+    _trackSend(now);
     DoxWebSocket? socket = ws;
     if (socket != null) {
       // a write that makes no progress, or a close handshake that does

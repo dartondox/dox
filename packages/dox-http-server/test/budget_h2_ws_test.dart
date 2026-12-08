@@ -202,21 +202,17 @@ void main() {
       Timer drip = Timer.periodic(const Duration(seconds: 1), (Timer _) {
         slow.send(<int>[...credit(0, 100), ...credit(1, 100)]);
       });
-      await Future<void>.delayed(const Duration(milliseconds: 6500));
-      expect(server.stuckAnswers, greaterThan(0));
-      expect(server.full, isTrue);
-      // the stuck client gets no new stream with a body
-      slow.get(3, fields: postFields, end: false);
-      expect((await slow.rstOf(3)).code, refusedStream);
-      // a client that reads, with its stream window used up a moment ago,
-      // still gets a stream with no body
+      // a client that reads, whose window ran out 3 s ago: not stuck yet
+      await Future<void>.delayed(const Duration(seconds: 3));
       Client fast = await Client.connect();
       fast.get(1, fields: big);
       await fast.next((Frame f) => f.type == data && f.id == 1);
+      // the slow one is stuck: the full server drops it, not the fast one
+      await slow.closed.timeout(const Duration(seconds: 8));
+      drip.cancel();
+      expect(server.full, isFalse);
       fast.get(3);
       expect(await fast.statusOf(3), '200');
-      drip.cancel();
-      slow.destroy();
       fast.destroy();
       expect(await settled(0), 0);
     });
@@ -248,13 +244,9 @@ void main() {
         c.get(id, fields: big);
         id += 2;
       });
-      await Future<void>.delayed(const Duration(milliseconds: 6500));
+      // stuck: the full server drops it
+      await c.closed.timeout(const Duration(seconds: 10));
       churn.cancel();
-      expect(server.stuckAnswers, greaterThan(0));
-      expect(server.full, isTrue);
-      c.get(id, fields: postFields, end: false);
-      expect((await c.rstOf(id)).code, refusedStream);
-      c.destroy();
       expect(await settled(0), 0);
     });
   });

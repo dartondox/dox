@@ -187,20 +187,29 @@ void main() {
     });
 
     /// a client that asks for a big answer and reads none of it: the
-    /// answer fills the budget. Cancel the result to let it go.
-    Future<Socket> fillWithAnswer() async {
+    /// answer is far past the budget. Destroy the result to let it go.
+    Future<Socket> askBigAndRead0() async {
       Socket slow = await Socket.connect(
         InternetAddress.loopbackIPv4,
         server.port,
       );
       slow.add(latin1.encode('GET /big HTTP/1.1\r\nhost: a\r\n\r\n'));
-      slow.listen((_) {}).pause();
-      // a client counts as stuck after Connection.stuckMs
-      for (int i = 0; i < 160 && !server.full; i++) {
+      slow.listen((_) {}, onError: (Object _) {}).pause();
+      for (int i = 0; i < 50 && server.answers <= 256 * 1024; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(server.answers, greaterThan(256 * 1024));
+      return slow;
+    }
+
+    /// the server dropped the stuck client: it is stuck after
+    /// Connection.stuckMs, and a full server drops it at that sweep
+    Future<void> stuckDropped() async {
+      for (int i = 0; i < 200 && server.answers > 0; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
-      expect(server.full, isTrue);
-      return slow;
+      expect(server.answers, 0, reason: 'the stuck client still holds');
+      expect(server.full, isFalse);
     }
 
     test('answers that fill the budget do not stop a body that started, '
@@ -215,10 +224,12 @@ void main() {
       List<int> body = post(200 * 1024);
       s.add(body.sublist(0, 100 * 1024));
       await s.flush();
-      Socket slow = await fillWithAnswer();
+      Socket slow = await askBigAndRead0();
       s.add(body.sublist(100 * 1024));
       await done.future.timeout(const Duration(seconds: 5));
       expect(latin1.decode(out.takeBytes()), endsWith('got ${200 * 1024}'));
+      // the client that reads nothing is dropped when it is stuck
+      await stuckDropped();
       // a WebSocket that reads gets two big messages sent in one tick
       WebSocket ws = await WebSocket.connect(
         'ws://127.0.0.1:${server.port}/ws',
@@ -458,7 +469,7 @@ void main() {
     });
 
     test('one big answer to a client that does not read does not stop '
-        'requests with no body', () async {
+        'requests with no body, and the stuck client goes', () async {
       Socket slow = await Socket.connect(
         InternetAddress.loopbackIPv4,
         server.port,
@@ -468,13 +479,14 @@ void main() {
           'GET /big HTTP/1.1\r\nhost: a\r\nconnection: close\r\n\r\n',
         ),
       );
-      StreamSubscription<Uint8List> sub = slow.listen((_) {})..pause();
+      StreamSubscription<Uint8List> sub = slow.listen(
+        (_) {},
+        onError: (Object _) {},
+      )..pause();
       // the answer waits in the server, past the budget
-      // a client counts as stuck after Connection.stuckMs
-      for (int i = 0; i < 160 && !server.full; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+      for (int i = 0; i < 50 && server.answers <= 256 * 1024; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
       }
-      expect(server.full, isTrue);
       expect(server.answers, greaterThan(256 * 1024));
       // a head that comes in two parts, as a browser may send it
       Socket s = await Socket.connect(
@@ -491,6 +503,7 @@ void main() {
       await done.future.timeout(const Duration(seconds: 5));
       expect(latin1.decode(out.takeBytes()), startsWith('HTTP/1.1 200'));
       s.destroy();
+      await stuckDropped();
       await sub.cancel();
       slow.destroy();
       expect(await settled(server, 0), 0);
@@ -621,28 +634,61 @@ void main() {
       },
     );
 
-    test('nobody is dropped when that would not make room', () async {
-      // a body that still comes in, counted whole (100 KiB)
-      Socket old = await Socket.connect(
-        InternetAddress.loopbackIPv4,
-        server.port,
+    test('minSendRate 0 still finds a stuck client', () async {
+      await server.close(force: true);
+      server = await DoxHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        maxBufferedBytes: 256 * 1024,
+        minSendRate: 0,
       );
-      BytesBuilder oldOut = BytesBuilder();
-      Completer<void> oldDone = Completer<void>();
-      old.listen(oldOut.add, onError: (Object _) {}, onDone: oldDone.complete);
-      List<int> body = post(100 * 1024);
-      int head = body.length - 100 * 1024;
-      old.add(body.sublist(0, head + 30 * 1024));
-      await old.flush();
-      // an answer far past the budget: dropping the old body would not help
-      Socket slow = await fillWithAnswer();
-      expect(await raw(server.port, post(1000)), startsWith('HTTP/1.1 503'));
-      // the old body was not dropped: it ends and is served
-      old.add(body.sublist(head + 30 * 1024));
-      await oldDone.future.timeout(const Duration(seconds: 5));
-      expect(latin1.decode(oldOut.takeBytes()), endsWith('got 102400'));
-      old.destroy();
+      server.listen((HttpRequest req) async {
+        await req.drain<void>();
+        req.response.add(Uint8List(32 * 1024 * 1024));
+        await req.response.close().catchError((Object _) {});
+      });
+      Socket slow = await askBigAndRead0();
+      await stuckDropped();
       slow.destroy();
+    }, skip: _noFullSocket);
+
+    test('nobody is dropped when that would not make room', () async {
+      // two bodies that still come in, each counted whole (120 KiB)
+      List<int> body = post(120 * 1024);
+      int head = body.length - 120 * 1024;
+      List<Socket> olds = <Socket>[];
+      List<BytesBuilder> outs = <BytesBuilder>[];
+      List<Future<void>> dones = <Future<void>>[];
+      for (int i = 0; i < 2; i++) {
+        Socket old = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        );
+        BytesBuilder out = BytesBuilder();
+        Completer<void> done = Completer<void>();
+        old.listen(out.add, onError: (Object _) {}, onDone: done.complete);
+        old.add(body.sublist(0, head + 30 * 1024));
+        await old.flush();
+        olds.add(old);
+        outs.add(out);
+        dones.add(done.future);
+      }
+      for (int i = 0; i < 50 && server.buffered < 240 * 1024; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      // a new body takes the server past the budget, and the old ones
+      // still move: dropping one is not allowed, the new one gets 503
+      expect(
+        await raw(server.port, post(30 * 1024)),
+        startsWith('HTTP/1.1 503'),
+      );
+      // the old bodies were not dropped: they end and are served
+      for (int i = 0; i < 2; i++) {
+        olds[i].add(body.sublist(head + 30 * 1024));
+        await dones[i].timeout(const Duration(seconds: 5));
+        expect(latin1.decode(outs[i].takeBytes()), endsWith('got 122880'));
+        olds[i].destroy();
+      }
       expect(await settled(server, 0), 0);
     }, skip: _noFullSocket);
 

@@ -1211,16 +1211,39 @@ class DoxHttpServer extends Stream<HttpRequest>
     _date = null;
     int t = now = _readClock();
     int stuck = 0;
+    List<Connection>? stuckOnes;
     for (Connection conn in List<Connection>.of(_conns.values)) {
       try {
         conn.sweep(t);
-        if (!conn.destroyed) stuck += conn.stuckAnswers(t);
+        if (conn.destroyed) continue;
+        int n = conn.stuckAnswers(t);
+        if (n > 0) {
+          stuck += n;
+          (stuckOnes ??= <Connection>[]).add(conn);
+        }
       } on Object catch (e, s) {
         connectionFailed(conn, e, s);
       }
     }
     _setStuck(stuck);
+    if (stuckOnes != null && full) _dropStuck(stuckOnes);
   }
+
+  /// The server is full and [stuckOnes] hold answers they do not read:
+  /// drop them, the biggest first, until the server is not full. Else
+  /// they would keep their answers, and every new body would get 503,
+  /// until the idle timeout (an HTTP/2 client that gives a byte of window
+  /// now and then: forever).
+  void _dropStuck(List<Connection> stuckOnes) {
+    stuckOnes.sort(_moreStuck);
+    for (Connection conn in stuckOnes) {
+      if (!full) return;
+      conn.destroy();
+    }
+  }
+
+  static int _moreStuck(Connection a, Connection b) =>
+      b.stuckCounted - a.stuckCounted;
 
   // ---- writes ----
 
