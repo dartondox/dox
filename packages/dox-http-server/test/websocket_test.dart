@@ -153,6 +153,76 @@ void main() {
     ]);
   });
 
+  test('requestBodyBudget: the parts of the messages of all sockets '
+      'together; past it the socket closes with 1013', () async {
+    // ws-fragment-bomb: parts with no end on many sockets. Each socket is
+    // under maxMessageSize, but all together had no limit.
+    server.requestBodyBudget = 250;
+    Future<Socket> open() async {
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      s.add(
+        latin1.encode(
+          'GET /ws HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\n'
+          'connection: Upgrade\r\nsec-websocket-version: 13\r\n'
+          'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+        ),
+      );
+      return s;
+    }
+
+    List<int> mask = <int>[1, 2, 3, 4];
+    List<int> frame(int b0, List<int> data) => <int>[
+      b0,
+      0x80 | data.length,
+      ...mask,
+      for (int i = 0; i < data.length; i++) data[i] ^ mask[i & 3],
+    ];
+    Future<void> held(int bytes) async {
+      DateTime end = DateTime.now().add(const Duration(seconds: 5));
+      while (server.bodiesHeld != bytes) {
+        if (DateTime.now().isAfter(end)) {
+          fail('the server holds ${server.bodiesHeld}, not $bytes');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+
+    List<int> part = List<int>.filled(100, 0x41);
+    // two parts of a message with no end: 200 bytes are kept
+    Socket a = await open();
+    a.listen((_) {}, onError: (Object _) {});
+    a.add(frame(0x01, part));
+    a.add(frame(0x00, part));
+    await held(200);
+    // a part on a second socket passes 250: 1013, and its bytes go
+    Socket b = await open();
+    b.add(frame(0x01, part));
+    BytesBuilder out = BytesBuilder();
+    await b
+        .listen(out.add, onError: (Object _) {})
+        .asFuture<void>()
+        .timeout(const Duration(seconds: 5));
+    b.destroy();
+    Uint8List bytes = out.takeBytes();
+    expect(bytes.sublist(bytes.length - 4), <int>[0x88, 0x02, 0x03, 0xf5]);
+    await held(200);
+    // a message in one frame is not kept: it is echoed
+    WebSocket whole = await WebSocket.connect(url);
+    whole.add('hi');
+    expect(await whole.first, 'hi');
+    // the end of the message: nothing is kept
+    a.add(frame(0x80, part));
+    await held(0);
+    // a socket that leaves with parts gives the bytes back
+    a.add(frame(0x02, part));
+    await held(100);
+    a.destroy();
+    await held(0);
+  });
+
   test('pings with no read: past 16 KiB unsent no new pong', () async {
     // a client that sends pings and reads no pongs (ws-pong-flood): the
     // server must not hold a pong for every ping
