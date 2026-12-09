@@ -52,6 +52,7 @@ AppConfig appConfig = AppConfig(
 | --- | --- | --- | --- |
 | `maxBodySize` | `int` | 10 MB | The biggest JSON or urlencoded body in bytes, and the most a multipart body keeps in memory. A bigger body gets 413. |
 | `maxMultipartSize` | `int` | 100 MB | The biggest multipart body in bytes, for file uploads. A bigger body gets 413. |
+| `maxFormFields` | `int` | 1000 | The most fields of a urlencoded body, and the most parts of a multipart body. A body with more gets 413, and the connection closes. |
 | `bodyTimeout` | `Duration` | 120 seconds | A client that sends no body bytes for this time gets 408. |
 | `idleTimeout` | `Duration` | 30 seconds | Dox closes a keep-alive connection with no new request for this time. See [Behind a load balancer](../digging-deeper/deployment.md#behind-a-load-balancer). |
 | `maxConnections` | `int?` | no limit | The most open connections for each isolate and each port. See [Native server](../digging-deeper/native-server.md#security-notes). |

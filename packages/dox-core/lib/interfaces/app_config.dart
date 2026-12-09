@@ -118,6 +118,13 @@ class AppConfig {
   /// Bigger bodies get 413 Payload Too Large. Default 100 MB.
   final int maxMultipartSize;
 
+  /// The most fields of a urlencoded body, and the most parts of a
+  /// multipart body. A body with more gets 413 Payload Too Large, and the
+  /// connection closes. A body of many very small fields costs much more
+  /// time to read than its size says: 50,000 parts of one byte keep a core
+  /// busy for seconds. Default 1000.
+  final int maxFormFields;
+
   /// Idle time with no body bytes. A client that sends no request body
   /// bytes for this long gets 408 Request Timeout. A slow but steady
   /// upload is fine. It stops clients that hold a connection open.
@@ -326,6 +333,7 @@ class AppConfig {
     this.responseHandler,
     this.maxBodySize = 10 * 1024 * 1024,
     this.maxMultipartSize = 100 * 1024 * 1024,
+    this.maxFormFields = 1000,
     this.bodyTimeout = const Duration(seconds: 120),
     this.minBodyRate = 240,
     this.minBodyRateGrace = const Duration(seconds: 10),

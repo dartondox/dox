@@ -1764,6 +1764,86 @@ void main() {
     }, skip: Platform.isWindows ? 'no /dev/fd on Windows' : false);
   });
 
+  group('requestBodyBudget: whole bodies of all connections together', () {
+    String post(String path, int length, {bool close = true}) =>
+        'POST $path HTTP/1.1\r\nhost: x\r\ncontent-length: $length\r\n'
+        '${close ? 'connection: close\r\n' : ''}\r\n';
+
+    /// waits until the server holds [bytes]
+    Future<void> held(int bytes) async {
+      DateTime end = DateTime.now().add(const Duration(seconds: 5));
+      while (server.bodiesHeld != bytes) {
+        if (DateTime.now().isAfter(end)) {
+          fail('the server holds ${server.bodiesHeld}, not $bytes');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+
+    test('a body that passes the budget gets 503 and its connection '
+        'closes; with a full budget the body is not read; a request with '
+        'no body is served; then bodies are served again', () async {
+      server.requestBodyBudget = 100 * 1024;
+      // a client with 80 KiB of a 90 KiB body: the server holds 80 KiB
+      Socket a = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      BytesBuilder answerA = BytesBuilder();
+      Completer<void> doneA = Completer<void>();
+      a.listen(answerA.add, onDone: doneA.complete, onError: (Object _) {});
+      a.add(latin1.encode(post('/a', 90 * 1024)));
+      a.add(Uint8List(80 * 1024));
+      await a.flush();
+      await held(80 * 1024);
+      // 50 KiB more passes 100 KiB: 503 in the middle of the body
+      String b = await raw('${post('/b', 50 * 1024)}${'x' * (50 * 1024)}');
+      expect(status(b), '503');
+      expect(b, contains('connection: close'));
+      await held(80 * 1024);
+      // the budget is full: 503 at the head, no body byte is sent
+      server.requestBodyBudget = 80 * 1024;
+      String c = await raw(post('/c', 10, close: false));
+      expect(status(c), '503');
+      // a request with no body is served
+      String g = await raw(
+        'GET /g HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n',
+      );
+      expect(status(g), '200');
+      expect(seen, 1);
+      // the first client sends the rest: its answer comes, nothing is held
+      server.requestBodyBudget = 100 * 1024;
+      a.add(Uint8List(10 * 1024));
+      await a.flush();
+      await doneA.future.timeout(const Duration(seconds: 5));
+      expect(status(latin1.decode(answerA.takeBytes())), '200');
+      a.destroy();
+      await held(0);
+      String d = await raw('${post('/d', 1024)}${'x' * 1024}');
+      expect(status(d), '200');
+      await held(0);
+    });
+
+    test('a client that leaves in the middle of its body gives the bytes '
+        'back; 0 stops the limit', () async {
+      server.requestBodyBudget = 100 * 1024;
+      Socket a = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      a.add(latin1.encode(post('/a', 90 * 1024)));
+      a.add(Uint8List(80 * 1024));
+      await a.flush();
+      await held(80 * 1024);
+      a.destroy();
+      await held(0);
+      server.requestBodyBudget = 0;
+      String b = await raw('${post('/b', 200 * 1024)}${'x' * (200 * 1024)}');
+      expect(status(b), '200');
+      await held(0);
+    });
+  });
+
   group('minBodyRate: a body that comes too slowly', () {
     /// a server that wants 1000 body bytes a second after 1 s
     Future<void> rated() async {

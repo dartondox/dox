@@ -129,6 +129,7 @@ class HttpBody {
         limit(request, max),
         boundary: contentType.parameters['boundary'],
         memoryLimit: Dox().config.maxBodySize,
+        maxParts: Dox().config.maxFormFields,
       );
       await visitor.process();
       return RequestBody(
@@ -138,7 +139,10 @@ class HttpBody {
       );
     }
 
-    return _urlEncoded(await readBytes(request, Dox().config.maxBodySize));
+    return _urlEncoded(
+      request,
+      await readBytes(request, Dox().config.maxBodySize),
+    );
   }
 
   /// The body, when it can be made with no wait: a JSON or urlencoded body
@@ -158,7 +162,7 @@ class HttpBody {
     int max = Dox().config.maxBodySize;
     _checkContentLength(request, max);
     if (bytes.length > max) throw PayloadTooLargeException();
-    return json ? _json(bytes) : _urlEncoded(bytes);
+    return json ? _json(bytes) : _urlEncoded(request, bytes);
   }
 
   /// the whole body when the server holds it already (native, or the pure
@@ -180,7 +184,36 @@ class HttpBody {
     }
   }
 
-  static RequestBody _urlEncoded(Uint8List bytes) {
+  /// [request] sent more form fields than `maxFormFields`: 413, and the
+  /// connection closes after the answer. A client that sends such a body
+  /// sends it again on a connection that stays open.
+  static Never tooManyFields(HttpRequest request) {
+    request.response.persistentConnection = false;
+    throw PayloadTooLargeException();
+  }
+
+  /// true when the urlencoded [bytes] hold more than [max] fields. A field
+  /// is the text between two `&`. An empty one (`a=1&&b=2`) is no field.
+  static bool _moreFieldsThan(Uint8List bytes, int max) {
+    // fields are split by `&`: a short body can not have too many
+    if (bytes.length <= max) return false;
+    int fields = 0;
+    bool inField = false;
+    for (int i = 0; i < bytes.length; i++) {
+      if (bytes[i] == 0x26) {
+        inField = false;
+      } else if (!inField) {
+        inField = true;
+        if (++fields > max) return true;
+      }
+    }
+    return false;
+  }
+
+  static RequestBody _urlEncoded(HttpRequest request, Uint8List bytes) {
+    if (_moreFieldsThan(bytes, Dox().config.maxFormFields)) {
+      tooManyFields(request);
+    }
     String text = utf8.decode(bytes, allowMalformed: true);
     Map<String, dynamic> map = <String, dynamic>{};
     try {
