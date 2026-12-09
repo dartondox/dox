@@ -7,7 +7,7 @@ import 'dart:typed_data';
 import 'package:dox_annotation/server.dart';
 import 'package:ffi/ffi.dart' show malloc;
 
-import 'package:dox_http_server/src/connection.dart';
+import 'package:dox_http_server/src/connection/connection.dart';
 import 'package:dox_http_server/src/dox_adapter.dart';
 import 'package:dox_http_server/src/headers.dart';
 import 'package:dox_http_server/src/libc.dart' as c;

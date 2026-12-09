@@ -6,7 +6,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha1;
-import 'package:dox_http_server/src/connection.dart';
+import 'package:dox_http_server/src/connection/connection.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/headers.dart' show checkBytes;
 import 'package:dox_http_server/src/request.dart';

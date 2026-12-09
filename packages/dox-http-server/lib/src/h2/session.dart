@@ -1,4 +1,4 @@
-part of '../connection.dart';
+part of '../connection/connection.dart';
 
 // HTTP/2 over cleartext TCP ("h2c" with prior knowledge, RFC 9113), the
 // same protocol as dox_http_native: the client preface picks HTTP/2 on a
@@ -464,7 +464,7 @@ final class H2Session {
     if (flags & _ack != 0 || _dead) return;
     if (conn.unsent > _maxBacklog) return _fail(_enhanceYourCalm);
     _frameHead(8, _fPing, _ack, 0);
-    conn._add(Uint8List.sublistView(b, p, e));
+    conn.addOut(Uint8List.sublistView(b, p, e));
     server.markDirty(conn);
   }
 
@@ -1095,9 +1095,9 @@ final class H2Session {
   // ---- frames out ----
 
   void _frameHead(int len, int type, int flags, int id) {
-    conn._ensureOut(9 + len);
-    Uint8List o = conn._out;
-    int at = conn._outEnd;
+    conn.ensureOut(9 + len);
+    Uint8List o = conn.outBytes;
+    int at = conn.outEnd;
     o[at] = len >> 16;
     o[at + 1] = len >> 8 & 0xff;
     o[at + 2] = len & 0xff;
@@ -1107,25 +1107,25 @@ final class H2Session {
     o[at + 6] = id >> 16 & 0xff;
     o[at + 7] = id >> 8 & 0xff;
     o[at + 8] = id & 0xff;
-    conn._outEnd = at + 9;
+    conn.outEnd = at + 9;
   }
 
   void _u32(int v) {
-    Uint8List o = conn._out;
-    int at = conn._outEnd;
+    Uint8List o = conn.outBytes;
+    int at = conn.outEnd;
     o[at] = v >> 24 & 0xff;
     o[at + 1] = v >> 16 & 0xff;
     o[at + 2] = v >> 8 & 0xff;
     o[at + 3] = v & 0xff;
-    conn._outEnd = at + 4;
+    conn.outEnd = at + 4;
   }
 
   void _setting(int key, int value) {
-    Uint8List o = conn._out;
-    int at = conn._outEnd;
+    Uint8List o = conn.outBytes;
+    int at = conn.outEnd;
     o[at] = key >> 8;
     o[at + 1] = key & 0xff;
-    conn._outEnd = at + 2;
+    conn.outEnd = at + 2;
     _u32(value);
   }
 
@@ -1159,8 +1159,8 @@ final class H2Session {
         (last ? _endHeaders : 0) | (first && end ? _endStream : 0),
         id,
       );
-      conn._out.setRange(conn._outEnd, conn._outEnd + n, _scratch, at);
-      conn._outEnd += n;
+      conn.outBytes.setRange(conn.outEnd, conn.outEnd + n, _scratch, at);
+      conn.outEnd += n;
       at += n;
       first = false;
       if (last) break;
@@ -1890,25 +1890,25 @@ final class H2Stream implements Exchange {
 
   /// Writes [n] body bytes after a DATA head.
   void _writeBody(int n) {
-    Connection conn = _conn;
+    Connection out = _conn;
     if (_fileFd >= 0) {
       Uint8List view = Uint8List.sublistView(
-        conn._out,
-        conn._outEnd,
-        conn._outEnd + n,
+        out.outBytes,
+        out.outEnd,
+        out.outEnd + n,
       );
       int got = c.pread(_fileFd, view, n, _filePos);
       if (got != n) {
         // the file got shorter: cut the answer
         got = got < 0 ? 0 : got;
         view.fillRange(got, n, 0);
-        conn._outEnd += n;
+        out.outEnd += n;
         _fileDone(FileSystemException('The file could not be sent', _filePath));
         session._close(this, HttpException('file cut', uri: uriOf(req)));
         session._rstOut(id, _internalError);
         return;
       }
-      conn._outEnd += n;
+      out.outEnd += n;
       _filePos += n;
       _fileLeft -= n;
       if (_waiting != null) _recount(n, shed: false);
@@ -1919,8 +1919,8 @@ final class H2Stream implements Exchange {
       Uint8List part = _part!;
       int take = part.length - _partAt;
       if (take > n) take = n;
-      conn._out.setRange(conn._outEnd, conn._outEnd + take, part, _partAt);
-      conn._outEnd += take;
+      out.outBytes.setRange(out.outEnd, out.outEnd + take, part, _partAt);
+      out.outEnd += take;
       _partAt += take;
       _queued -= take;
       n -= take;
