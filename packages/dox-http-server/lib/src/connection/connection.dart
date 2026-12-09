@@ -26,6 +26,7 @@ part '../h2/session.dart';
 part 'body_reader.dart';
 part 'file_answer.dart';
 part 'tls_channel.dart';
+part 'answer_writer.dart';
 
 /// Max size of the request line plus headers. Bigger gets 431.
 const int maxHead = 16 * 1024;
@@ -83,7 +84,7 @@ const int wsStallMs = 30 * 1000;
 /// Requests on one connection run one at a time, like dart:io: the next
 /// pipelined request is parsed when the answer of the one before is done.
 class Connection
-    with OutBuffer, BodyReader, TlsChannel, FileAnswer
+    with OutBuffer, BodyReader, TlsChannel, FileAnswer, AnswerWriter
     implements Exchange {
   Connection(this.server, this.fd, Uint8List address, this.lastActive)
     : _address = address,
@@ -144,7 +145,9 @@ class Connection
   @override
   DoxDetachedSocket? detached;
 
+  @override
   bool _readClosed = false;
+  @override
   bool _closeAfter = false;
   @override
   bool _lingering = false;
@@ -154,10 +157,6 @@ class Connection
   /// a lingering close counts: the answer is out and the write side shut
   @override
   bool get socketClosed => destroyed || _lingering;
-
-  // the answer being written
-  bool _outChunked = false;
-  bool _headOnly = false;
 
   Completer<void>? _room;
 
@@ -702,163 +701,7 @@ class Connection
     server.markDirty(this);
   }
 
-  // ---- answers ----
-
-  /// Answers with [status] and no body, then closes: a bad request.
-  @override
-  void _fail(int status) {
-    _stopReading();
-    if (_req != null) return; // an answer is in flight: just close after
-    addAscii(
-      'HTTP/1.1 $status ${_reason(status)}\r\n'
-      'content-length: 0\r\nconnection: close\r\n'
-      'date: ${server.dateHeader}\r\n\r\n',
-    );
-    server.markDirty(this);
-  }
-
-  /// Closes with no answer: a peer that would not read one.
-  void _closeQuietly() {
-    _stopReading();
-    if (_req == null) closeAfterSend();
-  }
-
-  /// No more requests or body bytes are read: the connection closes
-  /// after the answer in flight (if any).
-  void _stopReading() {
-    _inBody = false;
-    _closeAfter = true;
-    _pendingLen = 0;
-  }
-
-  static String _reason(int status) => switch (status) {
-    100 => 'Continue',
-    101 => 'Switching Protocols',
-    200 => 'OK',
-    201 => 'Created',
-    202 => 'Accepted',
-    204 => 'No Content',
-    206 => 'Partial Content',
-    301 => 'Moved Permanently',
-    302 => 'Found',
-    303 => 'See Other',
-    304 => 'Not Modified',
-    307 => 'Temporary Redirect',
-    308 => 'Permanent Redirect',
-    400 => 'Bad Request',
-    401 => 'Unauthorized',
-    403 => 'Forbidden',
-    404 => 'Not Found',
-    405 => 'Method Not Allowed',
-    408 => 'Request Timeout',
-    409 => 'Conflict',
-    413 => 'Payload Too Large',
-    415 => 'Unsupported Media Type',
-    416 => 'Range Not Satisfiable',
-    422 => 'Unprocessable Entity',
-    429 => 'Too Many Requests',
-    431 => 'Request Header Fields Too Large',
-    500 => 'Internal Server Error',
-    501 => 'Not Implemented',
-    502 => 'Bad Gateway',
-    503 => 'Service Unavailable',
-    505 => 'HTTP Version Not Supported',
-    _ => 'Status',
-  };
-
-  /// true when [res] is the answer this connection waits for
-  @override
-  bool _owns(DoxHttpResponse res) => !destroyed && identical(_req, res.request);
-
-  /// A whole answer (not streamed).
-  @override
-  void finish(DoxHttpResponse res) {
-    if (!_owns(res)) return;
-    Uint8List body = res.takeBody();
-    int status = res.statusCode;
-    bool noBody =
-        (status >= 100 && status < 200) || status == 204 || status == 304;
-    bool head = res.request.method == 'HEAD';
-    if (server.autoCompress &&
-        !res.noGzip &&
-        body.length > 256 &&
-        !noBody &&
-        _gzip(res.request, res)) {
-      // a view of the gzip buffer: copied into the out buffer below
-      body = Gzip.compress(body, server.compressLevel);
-    }
-    int length = body.length;
-    // a 1xx is no final answer: the client still waits, so close after it
-    if (status < 200) _closeAfter = true;
-    // a HEAD answer keeps the length the handler set
-    if (head && length == 0 && res.headers.contentLength > 0) {
-      length = res.headers.contentLength;
-    }
-    _writeHead(res, noBody ? -2 : length);
-    if (!head && !noBody) addOut(body);
-    _answered();
-  }
-
-  /// The head of a streamed answer, and its first part.
-  @override
-  void startStream(DoxHttpResponse res, Uint8List first) {
-    if (!_owns(res)) return;
-    int status = res.statusCode;
-    bool noBody =
-        (status >= 100 && status < 200) || status == 204 || status == 304;
-    _headOnly = noBody || res.request.method == 'HEAD';
-    if (status < 200) _closeAfter = true;
-    int length = res.headers.contentLength;
-    bool http10 = res.request.protocolVersion == '1.0';
-    _outChunked = !noBody && length < 0 && !http10;
-    // HTTP/1.0 with no length: the end of the body is the close
-    if (!noBody && length < 0 && http10) _closeAfter = true;
-    _writeHead(res, noBody ? -2 : length, chunked: _outChunked);
-    // with a first part the head goes out with it (and the parts that
-    // follow in this turn); with none it goes now (SSE, HEAD, 204)
-    if (_headOnly || first.isEmpty) {
-      server.markDirty(this);
-    } else {
-      streamPart(res, first);
-    }
-  }
-
-  @override
-  void streamPart(DoxHttpResponse res, List<int> part) {
-    if (!_owns(res) || _headOnly || part.isEmpty) return;
-    // a typed copy: the plain List case is rare, and setRange from a
-    // Uint8List is a memmove
-    Uint8List data = part is Uint8List ? part : Uint8List.fromList(part);
-    if (_outChunked) {
-      addAscii('${data.length.toRadixString(16)}\r\n');
-      addOut(data);
-      addAscii('\r\n');
-    } else {
-      addOut(data);
-    }
-    // Parts of one turn go out together; a full buffer goes out at once,
-    // else many streams pile up tens of MB and the server idles. Cost: a
-    // lone part under heavy stream load waits for the turn end (~0.5 ms).
-    if (unsent < DoxHttpServer.sendNow) {
-      server.markDirtyLater(this);
-    } else {
-      server.markDirty(this);
-    }
-  }
-
-  @override
-  void endStream(DoxHttpResponse res, {required bool ok}) {
-    if (!_owns(res)) return;
-    if (!ok) {
-      // the client must see that the body is not whole: close
-      _closeAfter = true;
-    } else if (_outChunked && !_headOnly) {
-      addAscii('0\r\n\r\n');
-    }
-    _outChunked = false;
-    _headOnly = false;
-    _answered();
-  }
+  // ---- WebSocket and detached sockets ----
 
   /// For the WebSocket: the app takes messages again, read again.
   void readAgain() {
@@ -909,11 +752,11 @@ class Connection
       _writeLines(res, raw: true);
       int length = res.headers.contentLength;
       if (length >= 0) {
-        addOut(_lengthName);
+        addOut(AnswerWriter._lengthName);
         addDecimal(length);
-        addOut(_crlf);
+        addOut(AnswerWriter._crlf);
       }
-      addOut(_crlf);
+      addOut(AnswerWriter._crlf);
       res.headers.sent = true;
     }
     if (_inBody) {
@@ -1086,86 +929,19 @@ class Connection
     return at;
   }
 
-  // ---- the end of an answer, its head ----
+  // ---- the flush ----
 
   @override
   void _dirty() => server.markDirty(this);
 
+  @override
+  void _dirtyLater() => server.markDirtyLater(this);
+
   /// Closes once all is sent (a WebSocket close).
+  @override
   void closeAfterSend() {
     _closeAfter = true;
     server.markDirty(this);
-  }
-
-  /// the answer of [_req] is all in the out buffer
-  @override
-  void _answered() {
-    DoxHttpRequest req = _req!;
-    _req = null;
-    if (_held != 0) _releaseBody();
-    if (_inBody || !req.bodyEnded && req.isStreamed) {
-      // the rest of the body is not read: drop it with the connection
-      _inBody = false;
-      _closeAfter = true;
-      req.bodyEnd(
-        HttpException('answer sent before the body was read', uri: uriOf(req)),
-      );
-    }
-    server.markDirty(this);
-  }
-
-  /// [length] -1: none (chunked or close), -2: no body at all
-  @override
-  void _writeHead(DoxHttpResponse res, int length, {bool chunked = false}) {
-    DoxHttpRequest req = res.request;
-    bool keep =
-        !_closeAfter &&
-        !_readClosed &&
-        !server.closing &&
-        req.persistentConnection &&
-        res.persistentConnection &&
-        !(_inBody || (req.isStreamed && !req.bodyEnded));
-    if (!keep) _closeAfter = true;
-    _writeLines(res);
-    if (length >= 0) {
-      addOut(_lengthName);
-      addDecimal(length);
-      addOut(_crlf);
-    }
-    if (chunked) addOut(_chunkedLine);
-    if (!keep) {
-      addOut(_closeLine);
-    } else if (req.protocolVersion == '1.0') {
-      addOut(_keepAliveLine);
-    }
-    addOut(_crlf);
-    res.headers.sent = true;
-  }
-
-  /// the status line and the header lines of [res], with no framing.
-  /// [raw]: the `connection` header goes out as the app set it (the head
-  /// of a detached socket: the server frames nothing).
-  void _writeLines(DoxHttpResponse res, {bool raw = false}) {
-    DoxHttpHeaders headers = res.headers;
-    String? type = headers.type;
-    if (headers.shared) {
-      // status, type, default lines and date: one cached copy
-      addOut(server.headPrefix(_statusLine(res), type, headers.lines));
-    } else {
-      addOut(_statusLine(res));
-      if (type != null) addOut(_typeLine(type));
-      _addLines(headers, raw: raw);
-      if (headers.lines[HttpHeaders.dateHeader] == null) {
-        addOut(server.dateLine);
-      }
-    }
-    String? serverHeader = server.serverHeader;
-    if (serverHeader != null) addAscii('server: $serverHeader\r\n');
-    if (res.hasCookies) {
-      for (Cookie cookie in res.cookies) {
-        addAscii('set-cookie: $cookie\r\n');
-      }
-    }
   }
 
   /// true when the client takes gzip and the body may be gzipped. Adds
@@ -1238,96 +1014,6 @@ class Connection
       'font/woff',
       'font/woff2',
     }.contains(t);
-  }
-
-  // ---- the out buffer ----
-
-  static final Uint8List _colon = Uint8List.fromList(': '.codeUnits);
-  static final Uint8List _crlf = Uint8List.fromList('\r\n'.codeUnits);
-  static final Uint8List _lengthName = Uint8List.fromList(
-    'content-length: '.codeUnits,
-  );
-  static final Uint8List _chunkedLine = Uint8List.fromList(
-    'transfer-encoding: chunked\r\n'.codeUnits,
-  );
-  static final Uint8List _closeLine = Uint8List.fromList(
-    'connection: close\r\n'.codeUnits,
-  );
-  static final Uint8List _keepAliveLine = Uint8List.fromList(
-    'connection: keep-alive\r\n'.codeUnits,
-  );
-
-  void _addLines(DoxHttpHeaders headers, {bool raw = false}) {
-    for (MapEntry<String, List<String>> e in headers.lines.entries) {
-      String name = e.key;
-      if (name == 'transfer-encoding') continue;
-      List<String> values = e.value;
-      if (values.length > 1 && name != 'connection' && headers.folds(name)) {
-        // one line, like dart:io
-        values = <String>[values.join(', ')];
-      }
-      for (String value in values) {
-        // the server writes close and keep-alive itself; other tokens
-        // (headers the app marks hop-by-hop) go out, like dart:io
-        if (name == 'connection' && !raw) {
-          value = _otherTokens(value);
-          if (value.isEmpty) continue;
-        }
-        addAscii(name);
-        addOut(_colon);
-        addAscii(value);
-        addOut(_crlf);
-      }
-    }
-  }
-
-  /// the tokens of a connection value but close and keep-alive
-  /// (and no framing header: a proxy that drops the headers a Connection
-  /// line names would frame the answer again)
-  static String _otherTokens(String value) => <String>[
-    for (String token in value.split(','))
-      if (!_framingName(token.trim().toLowerCase())) token.trim(),
-  ].join(', ');
-
-  static bool _framingName(String token) =>
-      token.isEmpty ||
-      token == 'close' ||
-      token == 'keep-alive' ||
-      token == 'content-length' ||
-      token == 'transfer-encoding' ||
-      token == 'upgrade';
-
-  static String _lastType = '';
-  static Uint8List _lastTypeLine = Uint8List(0);
-
-  /// `content-type: <type>\r\n`, kept for the last type (most answers of
-  /// a server share a few types)
-  static Uint8List _typeLine(String type) {
-    if (!identical(type, _lastType)) {
-      _lastTypeLine = Uint8List.fromList('content-type: $type\r\n'.codeUnits);
-      _lastType = type;
-    }
-    return _lastTypeLine;
-  }
-
-  /// `HTTP/1.1 <code> <reason>\r\n`, cached per code for the default
-  /// reason
-  static final Map<int, Uint8List> _status = <int, Uint8List>{};
-
-  static int _lastCode = -1;
-  static Uint8List _lastStatus = Uint8List(0);
-
-  static Uint8List _statusLine(DoxHttpResponse res) {
-    int code = res.statusCode;
-    String reason = res.reasonPhrase;
-    if (reason.isEmpty && code == _lastCode) return _lastStatus;
-    if (reason.isEmpty || reason == _reason(code)) {
-      _lastCode = code;
-      return _lastStatus = _status[code] ??= Uint8List.fromList(
-        'HTTP/1.1 $code ${_reason(code)}\r\n'.codeUnits,
-      );
-    }
-    return Uint8List.fromList('HTTP/1.1 $code $reason\r\n'.codeUnits);
   }
 
   /// For the server's flush microtask: go on with pipelined requests, then
