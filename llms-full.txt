@@ -3228,6 +3228,16 @@ class BlogController {
 
 A request to `/blogs/abc` gets a 404, because the text is not an integer. See [Controller](controller.md#parameters).
 
+### Route priority
+
+An exact route such as `/users/new` wins over `/users/{id}` for the same
+method and a matching host, even when the parameter route is registered
+first. A constrained parameter can win over a plain parameter, and a plain
+parameter wins over a catch-all. When a `where` rule captures a slash, it
+acts as a catch-all for the segments it consumed. For example, a request to
+`/files/42/download` matches `/files/{id}/download` even if `/files/{key}`
+accepts `.+`. Registration order breaks ties between equally specific routes.
+
 ### Param in a part with text
 
 Mix text and params in one part of the path:
@@ -4472,8 +4482,11 @@ A body that is too big gets 413. Change the limits in `AppConfig`:
 AppConfig(
   maxBodySize: 10 * 1024 * 1024,       // JSON and urlencoded, default 10 MB
   maxMultipartSize: 100 * 1024 * 1024, // uploads, default 100 MB
+  maxFormFields: 1000,                 // fields or parts of one form
 );
 ```
+
+A form with more than `maxFormFields` fields also gets 413, and Dox closes the connection. A body of many very small fields is slow to read: 50,000 parts of one byte keep a core busy for seconds.
 
 Set the same limit in your proxy, like `client_max_body_size` in nginx.
 
@@ -32213,6 +32226,7 @@ AppConfig appConfig = AppConfig(
 | --- | --- | --- | --- |
 | `maxBodySize` | `int` | 10 MB | The biggest JSON or urlencoded body in bytes, and the most a multipart body keeps in memory. A bigger body gets 413. |
 | `maxMultipartSize` | `int` | 100 MB | The biggest multipart body in bytes, for file uploads. A bigger body gets 413. |
+| `maxFormFields` | `int` | 1000 | The most fields of a urlencoded body, and the most parts of a multipart body. A body with more gets 413, and the connection closes. |
 | `bodyTimeout` | `Duration` | 120 seconds | A client that sends no body bytes for this time gets 408. |
 | `idleTimeout` | `Duration` | 30 seconds | Dox closes a keep-alive connection with no new request for this time. See [Behind a load balancer](../digging-deeper/deployment.md#behind-a-load-balancer). |
 | `maxConnections` | `int?` | no limit | The most open connections for each isolate and each port. See [Native server](../digging-deeper/native-server.md#security-notes). |
@@ -33773,7 +33787,7 @@ An HTTP exception with a text message answers `{"code":"<errorCode>","message":"
 | `400` | `The body is not valid JSON` | A DTO reads a JSON body that does not parse. | Send valid JSON. |
 | `400` | `The form body is not valid` | A urlencoded body that can not be decoded. | Fix the client encoding. |
 | `415` | `Unsupported Media Type` | A DTO reads a body that is not JSON or form data. | Send `Content-Type: application/json` or form data. |
-| `413` | `Payload Too Large` | The body is bigger than `maxBodySize` or `maxMultipartSize`. | Send less, or raise the limit. |
+| `413` | `Payload Too Large` | The body is bigger than `maxBodySize` or `maxMultipartSize`, or it has more fields or parts than `maxFormFields`. | Send less, or raise the limit. |
 | `419` | `CSRF token mismatch` | `CsrfMiddleware` finds no CSRF token, or a wrong one, on a `POST`, `PUT`, `PATCH` or `DELETE`. | Send the token. See [CSRF](../security/csrf.md). |
 | `429` | `Too Many Requests` | A `RateLimit` middleware sees too many requests. The `Retry-After` header says how many seconds to wait. | Wait, then try again. See [Rate limiting](../security/rate-limiting.md). |
 | `422` | `{"_root":"The input has too many items (max 1000) or levels (max 10)"}` | Form or query keys with more than 1000 list items or 10 levels. | Send less nested data. |
