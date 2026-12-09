@@ -7615,6 +7615,12 @@
 <td>The biggest multipart body in bytes, for file uploads. A bigger body gets 413.</td>
 </tr>
 <tr>
+<td><code>maxFormFields</code></td>
+<td><code>int</code></td>
+<td>1000</td>
+<td>The most fields of a urlencoded body, and the most parts of a multipart body. A body with more gets 413, and the connection closes.</td>
+</tr>
+<tr>
 <td><code>bodyTimeout</code></td>
 <td><code>Duration</code></td>
 <td>120 seconds</td>

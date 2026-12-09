@@ -1895,6 +1895,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#route-priority" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Route priority
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#param-in-a-part-with-text" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7550,6 +7561,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#route-priority" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Route priority
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#param-in-a-part-with-text" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8040,6 +8062,14 @@
 </span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>A request to <code>/blogs/abc</code> gets a 404, because the text is not an integer. See <a href="../controller/#parameters">Controller</a>.</p>
+<h3 id="route-priority">Route priority</h3>
+<p>An exact route such as <code>/users/new</code> wins over <code>/users/{id}</code> for the same
+method and a matching host, even when the parameter route is registered
+first. A constrained parameter can win over a plain parameter, and a plain
+parameter wins over a catch-all. When a <code>where</code> rule captures a slash, it
+acts as a catch-all for the segments it consumed. For example, a request to
+<code>/files/42/download</code> matches <code>/files/{id}/download</code> even if <code>/files/{key}</code>
+accepts <code>.+</code>. Registration order breaks ties between equally specific routes.</p>
 <h3 id="param-in-a-part-with-text">Param in a part with text</h3>
 <p>Mix text and params in one part of the path:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/v{version}/users/{id}'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
