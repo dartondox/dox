@@ -976,6 +976,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#what-is-still-open" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is still open
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1031,6 +1042,28 @@
   
     <nav class="md-nav" aria-label="Benchmark">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rank-in-each-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rank in each family
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#protocol-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protocol tests
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#what-the-numbers-do-not-show" class="md-nav__link">
@@ -1137,7 +1170,7 @@
                           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a8 8 0 0 0 8-8 8 8 0 0 0-8-8 8 8 0 0 0-8 8 8 8 0 0 0 8 8m0-18a10 10 0 0 1 10 10 10 10 0 0 1-10 10C6.47 22 2 17.5 2 12A10 10 0 0 1 12 2m.5 5v5.25l4.5 2.67-.75 1.23L11 13V7z"/></svg>
                           <span class="md-ellipsis">
                             
-                              6 min read
+                              7 min read
                             
                           </span>
                         </div>
@@ -1199,7 +1232,7 @@
 <li><strong>Route matching changed.</strong> <code>/users/new</code> now wins over <code>/users/{id}</code>, also when you added <code>/users/{id}</code> first. See <a href="#read-before-you-update">Read before you update</a>.</li>
 <li><strong>Memory limits for one server.</strong> The Dart server has budgets for request bodies, WebSocket message parts and HTTP/2 answers. They are on by default. See <a href="#memory-limits-in-the-dart-server">Memory limits</a>.</li>
 <li><strong>A limit for form fields.</strong> <code>AppConfig.maxFormFields</code> stops a form of many very small fields. See <a href="#new">New</a>.</li>
-<li><strong>Speed is the same.</strong> Our A/B test found no clear difference. See <a href="#benchmark">Benchmark</a>.</li>
+<li><strong>Results from HttpArena.</strong> This release ran on the HttpArena machine: the benchmark, the protocol tests and 41 attacks. See <a href="#benchmark">Benchmark</a>.</li>
 <li><strong>Easy to update.</strong> Run <code>dart pub upgrade</code>.</li>
 </ul>
 </blockquote>
@@ -1321,43 +1354,49 @@
 <h3 id="data-after-an-error-answer">Data after an error answer</h3>
 <p>After a <code>431</code>, <code>413</code> or <code>400</code> answer, the server reads and drops the data that the client still sends, for a maximum of 2 seconds. Thus the client sees the answer and not a reset. Now a maximum of 256 connections of one server do this at the same time. More connections close at once.</p>
 <h3 id="how-we-tested">How we tested</h3>
-<p>We ran the resilience attacks of HttpArena against the server in a container with a memory limit of 1 GiB or 4 GiB, with approximately 30,000 connections. Before this release, these attacks stopped the server in a few seconds. Now the server continues to operate.</p>
+<p><a href="https://http-arena.com">HttpArena</a> has a resilience test. It runs 41 attacks against the server in a container with 4 GiB of memory and 2 CPUs, each with approximately 32,000 connections. It ran this release in <a href="https://github.com/http-arena/HttpArena/pull/1938">the pull request of the Dox entry</a>.</p>
 <table>
 <thead>
 <tr>
-<th>Attack</th>
-<th>Memory limit</th>
-<th>Before</th>
-<th>This release</th>
+<th>Run</th>
+<th>Dox</th>
+<th style="text-align: right;">Score</th>
+<th style="text-align: right;">Survived</th>
+<th style="text-align: right;">Degraded</th>
+<th style="text-align: right;">Hung</th>
+<th style="text-align: right;">Out of memory</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>ws-fragment-bomb</code></td>
-<td>4 GiB</td>
-<td>Stopped after 4 seconds</td>
-<td>Maximum 1.4 GiB</td>
+<td>8 December</td>
+<td><code>dox_http_server</code> 0.0.4</td>
+<td style="text-align: right;">23.5 of 41</td>
+<td style="text-align: right;">22</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">15</td>
 </tr>
 <tr>
-<td><code>json-bignum</code>, <code>json-nesting-bomb</code>, <code>hashdos</code>, <code>decompression-bomb</code>, <code>decomp-codec-bypass</code></td>
-<td>4 GiB</td>
-<td>Stopped in less than 6 seconds</td>
-<td>Maximum 2 GiB</td>
-</tr>
-<tr>
-<td><code>window-stall</code></td>
-<td>4 GiB</td>
-<td>Stopped after 6 seconds</td>
-<td>Approximately 600 MiB</td>
-</tr>
-<tr>
-<td><code>header-count-flood</code>, <code>header-bomb</code>, <code>large-upload</code></td>
-<td>1 GiB</td>
-<td>Stopped</td>
-<td>Continues to operate</td>
+<td>9 December</td>
+<td>this release</td>
+<td style="text-align: right;">36 of 41</td>
+<td style="text-align: right;">33</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">2</td>
 </tr>
 </tbody>
 </table>
+<p>"Degraded" means that the server did not answer some health checks during the attack, and then recovered. See <a href="https://github.com/http-arena/HttpArena/pull/1938#issuecomment-7545000823">the full report</a>.</p>
+<p>These attacks stopped the server before, and the server survives them now: <code>large-upload</code>, <code>header-bomb</code>, <code>header-count-flood</code>, <code>decompression-bomb</code>, <code>decomp-codec-bypass</code>, <code>hashdos</code>, <code>continuation-flood</code>, <code>hpack-bomb</code>, <code>window-stall</code>, <code>ws-fragment-bomb</code> and <code>ws-deflate-bomb</code>.</p>
+<h3 id="what-is-still-open">What is still open</h3>
+<ul>
+<li><strong><code>slow-read</code>.</strong> The server still runs out of memory. Many clients ask for a large answer and read it very slowly. Use a rate limit in front of the app.</li>
+<li><strong><code>json-bignum</code>.</strong> The result is not stable. The server recovered in one run and ran out of memory in the next run with the same code. We continue to work on it.</li>
+<li><strong><code>hpack-bomb</code>.</strong> The server survived in the last run. It ran out of memory one time in a run before, with the same code.</li>
+<li><strong>6 attacks degrade the server.</strong> They are <code>tiny-chunk-flood</code>, <code>pipelining-flood</code>, <code>json-nesting-bomb</code>, <code>multipart-flood</code>, <code>percent-decode-quadratic</code> and <code>ws-pong-flood</code>. The server recovers in 0 to 31 seconds.</li>
+</ul>
 <h2 id="new">New</h2>
 <h3 id="appconfigmaxformfields"><code>AppConfig.maxFormFields</code></h3>
 <p><code>maxFormFields</code> is the maximum number of fields in a urlencoded body, and the maximum number of parts in a multipart body. The default is 1000. A body with more gets <code>413</code>, and Dox closes the connection.</p>
@@ -1371,54 +1410,191 @@
 <li><strong>Parameter routes.</strong> Dox looks up parameter routes by path segment. A request for <code>/api/posts/42</code> skips routes such as <code>/api/users/{id}</code> that share only the <code>/api</code> prefix. An app with many parameter routes below one prefix gets the most from this.</li>
 </ul>
 <h2 id="benchmark">Benchmark</h2>
-<p>We ran the same app on the previous packages from pub.dev and on this release. The previous packages are <code>dox_core</code> 3.2.14 and <code>dox_http_server</code> 0.0.4. The rig is Linux in Docker on an Apple M2 laptop, with 2 server cores. The load tool has 6 cores. There are 2 rounds.</p>
+<p>HttpArena ran this release on its 64-core benchmark machine, in <a href="https://github.com/http-arena/HttpArena/pull/1938">the pull request of the Dox entry</a>. The entry uses <code>dox_core</code> 3.2.15 and <code>dox_http_server</code> 0.0.5 from pub.dev. See <a href="https://github.com/http-arena/HttpArena/pull/1938#issuecomment-7544620948">the full result</a>.</p>
 <table>
 <thead>
 <tr>
-<th>Case</th>
-<th style="text-align: right;">Before</th>
-<th style="text-align: right;">This release</th>
+<th>Test</th>
+<th style="text-align: right;">Connections</th>
+<th style="text-align: right;">Requests a second</th>
 <th style="text-align: right;">Memory</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>baseline</code>, HTTP/1.1, 512 connections</td>
-<td style="text-align: right;">430K to 479K</td>
-<td style="text-align: right;">379K to 469K</td>
-<td style="text-align: right;">34 → 34-50 MiB</td>
+<td><code>baseline</code>, HTTP/1.1</td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">2,899,735</td>
+<td style="text-align: right;">667 MiB</td>
 </tr>
 <tr>
-<td>Pipelined, 512 connections</td>
-<td style="text-align: right;">2.91M to 3.21M</td>
-<td style="text-align: right;">3.04M to 3.54M</td>
-<td style="text-align: right;">33 → 33 MiB</td>
+<td><code>pipelined</code></td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">18,566,694</td>
+<td style="text-align: right;">654 MiB</td>
 </tr>
 <tr>
-<td><code>json-comp</code>, 512 connections</td>
-<td style="text-align: right;">49K to 64K</td>
-<td style="text-align: right;">62K to 71K</td>
-<td style="text-align: right;">36-37 → 37-38 MiB</td>
+<td><code>limited-conn</code></td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">2,324,591</td>
+<td style="text-align: right;">850 MiB</td>
 </tr>
 <tr>
-<td><code>baseline-h2c</code>, 256 connections</td>
-<td style="text-align: right;">1.89M to 2.54M</td>
-<td style="text-align: right;">2.16M to 2.48M</td>
-<td style="text-align: right;">37-41 → 39-40 MiB</td>
+<td><code>json-comp</code></td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">756,972</td>
+<td style="text-align: right;">791 MiB</td>
 </tr>
 <tr>
-<td>WebSocket echo, 512 connections</td>
-<td style="text-align: right;">835K to 839K</td>
-<td style="text-align: right;">696K to 818K</td>
-<td style="text-align: right;">34 → 34 MiB</td>
+<td><code>json-tls</code></td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">1,384,192</td>
+<td style="text-align: right;">743 MiB</td>
+</tr>
+<tr>
+<td><code>async</code></td>
+<td style="text-align: right;">32,000</td>
+<td style="text-align: right;">1,704,278</td>
+<td style="text-align: right;">1.6 GiB</td>
+</tr>
+<tr>
+<td><code>async-db</code></td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">280,764</td>
+<td style="text-align: right;">906 MiB</td>
+</tr>
+<tr>
+<td><code>fortunes</code></td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">56,780</td>
+<td style="text-align: right;">1,017 MiB</td>
+</tr>
+<tr>
+<td><code>baseline-h2</code></td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">11,689,249</td>
+<td style="text-align: right;">653 MiB</td>
+</tr>
+<tr>
+<td><code>baseline-h2c</code></td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">12,218,079</td>
+<td style="text-align: right;">662 MiB</td>
+</tr>
+<tr>
+<td><code>static-h2</code></td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">600,993</td>
+<td style="text-align: right;">1.9 GiB</td>
+</tr>
+<tr>
+<td><code>json-h2c</code></td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">2,129,905</td>
+<td style="text-align: right;">1,000 MiB</td>
+</tr>
+<tr>
+<td><code>unary-grpc</code></td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">6,447,350</td>
+<td style="text-align: right;">822 MiB</td>
+</tr>
+<tr>
+<td><code>unary-grpc-tls</code></td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">6,342,047</td>
+<td style="text-align: right;">884 MiB</td>
+</tr>
+<tr>
+<td><code>echo-ws</code></td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">4,260,000</td>
+<td style="text-align: right;">700 MiB</td>
+</tr>
+<tr>
+<td><code>echo-ws-pipeline</code></td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">60,723,097</td>
+<td style="text-align: right;">673 MiB</td>
+</tr>
+<tr>
+<td><code>connections-1m</code></td>
+<td style="text-align: right;">1,000,000</td>
+<td style="text-align: right;">249,956</td>
+<td style="text-align: right;">5.8 GiB</td>
 </tr>
 </tbody>
 </table>
-<p>The second and third columns are requests or messages a second, as the range of the 2 rounds.</p>
+<p>For WebSocket, the number is messages a second. <code>connections-1m</code> holds one million open connections at a fixed rate of 250,000 requests a second. Its p99 is 0.67 ms.</p>
+<h3 id="rank-in-each-family">Rank in each family</h3>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th style="text-align: right;">Score</th>
+<th>Rank</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP/1.1</td>
+<td style="text-align: right;">4,688.4</td>
+<td>13 of 38</td>
+</tr>
+<tr>
+<td>HTTP/2</td>
+<td style="text-align: right;">2,192.2</td>
+<td>12 of 22</td>
+</tr>
+<tr>
+<td>gRPC</td>
+<td style="text-align: right;">1,771.5</td>
+<td>6 of 14</td>
+</tr>
+<tr>
+<td>WebSocket</td>
+<td style="text-align: right;">2,657.7</td>
+<td>10 of 26</td>
+</tr>
+<tr>
+<td>Database</td>
+<td style="text-align: right;">915.3</td>
+<td>4 of 13</td>
+</tr>
+</tbody>
+</table>
+<p>The ranks are from the default view of the HttpArena board at the time of the run.</p>
+<h3 id="protocol-tests">Protocol tests</h3>
+<table>
+<thead>
+<tr>
+<th>Suite</th>
+<th>Tool</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP/1.1</td>
+<td>http11probe</td>
+<td>159 of 159</td>
+</tr>
+<tr>
+<td>HTTP/2</td>
+<td>h2spec 2.6.0</td>
+<td>146 of 146 with TLS, 146 of 146 on h2c</td>
+</tr>
+<tr>
+<td>WebSocket</td>
+<td>Autobahn test suite</td>
+<td>244 of 244</td>
+</tr>
+</tbody>
+</table>
 <h3 id="what-the-numbers-do-not-show">What the numbers do not show</h3>
 <ul>
-<li><strong>There is no clear difference.</strong> In each case, the result of one round is in the range of the other version, or the two rounds do not agree. The rig had other load during the test.</li>
-<li><strong>The memory is the same.</strong> One round of <code>baseline</code> had 50 MiB. The other round had 34 MiB.</li>
+<li><strong>This is not a before and after.</strong> The table shows this release only. Our own A/B test on a laptop found no clear difference between this release and the previous packages. This release does not change the speed of plain HTTP.</li>
+<li><strong>The pull request is a draft.</strong> The results are not on the public board of HttpArena yet.</li>
 <li><strong>This is one machine.</strong> Your numbers will be different.</li>
 </ul>
 <h2 id="security">Security</h2>
