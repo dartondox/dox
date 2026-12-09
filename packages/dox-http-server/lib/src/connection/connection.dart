@@ -80,7 +80,7 @@ const int wsStallMs = 30 * 1000;
 ///
 /// Requests on one connection run one at a time, like dart:io: the next
 /// pipelined request is parsed when the answer of the one before is done.
-class Connection with OutBuffer, _BodyReader implements Exchange {
+class Connection with OutBuffer, BodyReader implements Exchange {
   Connection(this.server, this.fd, Uint8List address, this.lastActive)
     : _address = address,
       // the first head (after a TLS handshake, or the first HTTP/2

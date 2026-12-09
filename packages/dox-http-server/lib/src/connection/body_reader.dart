@@ -6,7 +6,7 @@ part of 'connection.dart';
 /// the budget of the server.
 ///
 /// A mixin: its fields stay in the connection object (see [OutBuffer]).
-mixin _BodyReader {
+mixin BodyReader {
   // what the body reader uses of the connection
   DoxHttpServer get server;
   DoxHttpRequest? get _req;
