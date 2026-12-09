@@ -319,14 +319,25 @@ await user.hasPermissionTo('delete posts'); // true
 
 ### With the JWT user cache
 
-With [`userCacheTtl`](../security/authentication.md#caching-the-user) on the JWT driver, requests share one user model for that time. A change on a user model drops that user from the cache for you. A change to a role does not.
+With [`userCacheTtl`](../security/authentication.md#caching-the-user) on the JWT driver, requests share one user model for that time. Each change that you make with this package drops the users that it changes from that cache.
 
 !!! warning
-    After you change the permissions of a role, its users keep the old permissions until `userCacheTtl` ends. To end them at once, call `Auth.forgetCachedUser` for each user of the role. Turn on `revocation` on the JWT driver, or the call reaches only the isolate that runs it.
+    Turn on `revocation` on the JWT driver. With it off, only the isolate that makes the change drops the users. The other isolates and servers keep the old roles and permissions until `userCacheTtl` ends.
 
 ```dart
-await editor.revokePermissionTo('delete posts');
-await Auth.forgetCachedUser(user);
+JwtAuthDriver(
+  secret: SecretKey(env.appKey),
+  revocation: true,
+  userCacheTtl: const Duration(minutes: 1),
+);
+```
+
+### After a change to the tables by hand
+
+`forgetCachedUsers` drops every user of the role from that cache. Call it after you change the tables with your own queries:
+
+```dart
+await editor.forgetCachedUsers();
 ```
 
 ## Deleting users
