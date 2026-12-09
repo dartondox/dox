@@ -412,13 +412,17 @@ class DoxHttpServer extends Stream<HttpRequest>
 
   /// The memory, in bytes, for HTTP/2 answers that wait for their clients.
   /// An answer waits when its client gives no flow-control window, or
-  /// reads slowly. Each stream that waits counts its answer bytes and 2 KiB
-  /// for itself. Past the budget, the server resets the answer whose client
-  /// took a byte the longest ago (`ENHANCE_YOUR_CALM`), until 3/4 of the
-  /// budget is in use. So a client that opens many streams and never takes
-  /// the answers (CVE-2019-9517) cannot fill the memory, and its answers go
-  /// before an answer that a slow client still reads. One answer bigger
-  /// than the budget still goes out when no other answer waits.
+  /// reads slowly. Each stream that waits counts the memory of its answer
+  /// and 2 KiB for itself.
+  ///
+  /// Past the budget, the server resets answers with `ENHANCE_YOUR_CALM`,
+  /// until 3/4 of the budget is in use. First the answers whose client
+  /// never took 16 KiB, the oldest first. Then the answers that move, the
+  /// one that moved the longest ago first. So a client that opens many
+  /// streams and never takes the answers (CVE-2019-9517) cannot fill the
+  /// memory, and its answers go before an answer that a slow client still
+  /// reads. One answer bigger than the budget still goes out when no other
+  /// answer waits.
   ///
   /// The budget is for this server only: with one server in each isolate,
   /// the process can hold the budget times the number of isolates. The
