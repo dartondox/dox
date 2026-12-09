@@ -5,19 +5,14 @@ part of 'connection.dart';
 /// TLS, and on Windows, they are read and sent).
 ///
 /// A mixin: its fields stay in the connection object (see [OutBuffer]).
-mixin FileAnswer on OutBuffer {
-  // what the file answer uses of the connection
-  int get fd;
-  Pointer<Void> get ssl;
+mixin FileAnswer on OutBuffer, TlsChannel {
+  // what the file answer uses of the connection (more comes with
+  // [TlsChannel]: the socket, `destroy`, and the TLS write)
   DoxHttpRequest? get _req;
   set _closeAfter(bool value);
-  set _blocked(bool value);
-  set lastActive(int value);
   set _wroteAt(int value);
-  void destroy();
   bool _owns(DoxHttpResponse res);
   void _writeHead(DoxHttpResponse res, int length);
-  bool _tlsWrite(Uint8List bytes);
   void _answered();
 
   /// the connection has bytes to send (or a file): the server flushes it
