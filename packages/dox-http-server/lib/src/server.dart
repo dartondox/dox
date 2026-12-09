@@ -430,17 +430,21 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// default is 128 MiB. 0 or less stops the limit.
   int http2AnswerBudget = 128 * 1024 * 1024;
 
-  /// The memory, in bytes, for HTTP/1.1 request bodies that the server
-  /// reads whole before the handler runs (a body of 1 MiB or less). A body
-  /// counts from its first byte until its request has its answer. Each
-  /// connection holds one such body at most, but many connections together
-  /// had no limit: 32,000 clients that each send a body of 100 KB again
-  /// and again filled the memory.
+  /// The memory, in bytes, for what clients send and the server keeps
+  /// whole before the app gets it: an HTTP/1.1 request body of 1 MiB or
+  /// less (it is read before the handler runs), and the parts of a
+  /// WebSocket message that is not whole yet. A body counts from its first
+  /// byte until its request has its answer. Each connection holds one such
+  /// body or message at most, but many connections together had no limit:
+  /// 32,000 clients that each send a body of 100 KB again and again
+  /// filled the memory.
   ///
   /// While the budget is full, a new request with such a body gets `503
   /// Service Unavailable`, and its connection closes: the server does not
-  /// read the body. A request with no body, and a bigger body (it streams
-  /// to the handler), are served as before. The budget is for this server
+  /// read the body. A WebSocket whose message parts pass the budget closes
+  /// with 1013 (try again later). A request with no body, a bigger body
+  /// (it streams to the handler) and a WebSocket message in one frame are
+  /// served as before. The budget is for this server
   /// only: with one server in each isolate, the process can hold the
   /// budget times the number of isolates. The default is 256 MiB. 0 or
   /// less stops the limit.

@@ -217,6 +217,32 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   int _fragOp = 0;
   BytesBuilder? _frags;
 
+  /// bytes of [_frags] in `DoxHttpServer.bodiesHeld`: the parts of a
+  /// message count in `requestBodyBudget` until the message is whole
+  int _fragHeld = 0;
+
+  /// [n] more bytes of a message in parts are kept. False when the budget
+  /// of the server is full: the parts are dropped and the socket closes
+  /// with 1013 (try again later). Each socket may keep `maxMessageSize`,
+  /// but many sockets together could fill the memory.
+  bool _holdFrag(int n) {
+    _fragHeld += n;
+    int held = _conn.server.bodiesHeld += n;
+    int budget = _conn.server.requestBodyBudget;
+    if (budget <= 0 || held <= budget) return true;
+    _dropFrags();
+    _closeWith(1013, '');
+    return false;
+  }
+
+  /// The parts are a message now, or they are dropped.
+  void _dropFrags() {
+    _conn.server.bodiesHeld -= _fragHeld;
+    _fragHeld = 0;
+    _fragOp = 0;
+    _frags = null;
+  }
+
   @override
   final String? protocol;
 
@@ -511,9 +537,10 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
         frags.add(data);
         if (fin) {
           int op = _fragOp;
-          _fragOp = 0;
-          _frags = null;
+          _dropFrags();
           _message(op, frags.takeBytes(), owned: true);
+        } else if (!_holdFrag(data.length)) {
+          return;
         }
       case _text || _binary:
         if (_fragOp != 0) {
@@ -523,6 +550,7 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
         _fragOp = opcode;
         // copy: true, the view is not good after parse returns
         _frags = BytesBuilder()..add(data);
+        _holdFrag(data.length);
       case _close:
         _peerClose(data);
       case _ping:
@@ -654,6 +682,7 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     _closeReason ??= '';
     _pinger?.cancel();
     _pinger = null;
+    if (_fragHeld != 0) _dropFrags();
     // the listener closed it while it took a message (eg. an echo over
     // the backlog limit): no more messages, like before
     if (_delivering) _inbox.clear();
