@@ -1,8 +1,8 @@
-## Unreleased
+## 3.2.15
 
 - New: `AppConfig.maxFormFields` (default 1000). It is the maximum number of fields in a urlencoded body, and the maximum number of parts in a multipart body. A body with more gets `413`, and Dox closes the connection. A body of many very small fields is slow to read: a urlencoded body of 100,000 fields (0.9 MB) used 16 ms of one core, and a multipart body of 50,000 parts stopped the server (HttpArena attacks `hashdos` and `multipart-flood`). To read larger forms, set a higher value.
 
-- Behavior change: `GET /users/new` now runs the `/users/new` handler even if `/users/{id}` was added first. For the same method and host, `/users/{id}` with a matching `where` rule wins over `/users/{name}`, and `/users/{name}` wins over `/users/{rest*}`. Registration order breaks ties.
+- Behavior change: `GET /users/new` now runs the `/users/new` handler even if `/users/{id}` was added first. For the same method and host, `/users/{id}` with a matching `where` rule wins over `/users/{name}`, and `/users/{name}` wins over `/users/{rest*}`. Registration order breaks ties. Before, the route that was added first ran. If `/users/new` was added after `/users/{id}`, it did not run before and it runs now. It has only its own middleware, not the middleware of `/users/{id}`. Make sure that such a route has the middleware it needs.
 - Faster: Dox looks up parameter routes by path segment. A request for `/api/posts/42` skips sibling routes such as `/api/users/{id}` that share only the `/api` prefix.
 
 ## 3.2.14

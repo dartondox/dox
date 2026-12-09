@@ -1,4 +1,4 @@
-## Unreleased
+## 0.0.5
 
 - Fixed: many WebSocket clients that send the parts of a message and never send the last part could fill the memory and stop the server. Each socket can keep `maxMessageSize` bytes of parts (16 MiB by default), but there was no limit for all the sockets together. Now the parts of a message count in `DoxHttpServer.requestBodyBudget` (default 256 MiB) until the message is complete. When the parts are more than the budget, the server drops the parts of that socket and closes it with the code 1013 (try again later). A message in one frame does not use the budget. In a test with a memory limit of 4 GiB and 32,768 connections, the HttpArena attack `ws-fragment-bomb` stopped the server after 4 seconds before this change. Now the server continues to operate and uses a maximum of 1.4 GiB.
 
