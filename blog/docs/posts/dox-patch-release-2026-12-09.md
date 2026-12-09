@@ -23,7 +23,7 @@ This release is patch versions only. The Dart server gets memory limits for one 
 > - **Route matching changed.** `/users/new` now wins over `/users/{id}`, also when you added `/users/{id}` first. See [Read before you update](#read-before-you-update).
 > - **Memory limits for one server.** The Dart server has budgets for request bodies, WebSocket message parts and HTTP/2 answers. They are on by default. See [Memory limits](#memory-limits-in-the-dart-server).
 > - **A limit for form fields.** `AppConfig.maxFormFields` stops a form of many very small fields. See [New](#new).
-> - **Speed is the same.** Our A/B test found no clear difference. See [Benchmark](#benchmark).
+> - **Results from HttpArena.** This release ran on the HttpArena machine: the benchmark, the protocol tests and 41 attacks. See [Benchmark](#benchmark).
 > - **Easy to update.** Run `dart pub upgrade`.
 
 ## Versions
@@ -121,14 +121,23 @@ After a `431`, `413` or `400` answer, the server reads and drops the data that t
 
 ### How we tested
 
-We ran the resilience attacks of HttpArena against the server in a container with a memory limit of 1 GiB or 4 GiB, with approximately 30,000 connections. Before this release, these attacks stopped the server in a few seconds. Now the server continues to operate.
+[HttpArena](https://http-arena.com) has a resilience test. It runs 41 attacks against the server in a container with 4 GiB of memory and 2 CPUs, each with approximately 32,000 connections. It ran this release in [the pull request of the Dox entry](https://github.com/http-arena/HttpArena/pull/1938).
 
-| Attack | Memory limit | Before | This release |
-| --- | --- | --- | --- |
-| `ws-fragment-bomb` | 4 GiB | Stopped after 4 seconds | Maximum 1.4 GiB |
-| `json-bignum`, `json-nesting-bomb`, `hashdos`, `decompression-bomb`, `decomp-codec-bypass` | 4 GiB | Stopped in less than 6 seconds | Maximum 2 GiB |
-| `window-stall` | 4 GiB | Stopped after 6 seconds | Approximately 600 MiB |
-| `header-count-flood`, `header-bomb`, `large-upload` | 1 GiB | Stopped | Continues to operate |
+| Run | Dox | Score | Survived | Degraded | Hung | Out of memory |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 8 December | `dox_http_server` 0.0.4 | 23.5 of 41 | 22 | 3 | 1 | 15 |
+| 9 December | this release | 36 of 41 | 33 | 6 | 0 | 2 |
+
+"Degraded" means that the server did not answer some health checks during the attack, and then recovered. See [the full report](https://github.com/http-arena/HttpArena/pull/1938#issuecomment-7545000823).
+
+These attacks stopped the server before, and the server survives them now: `large-upload`, `header-bomb`, `header-count-flood`, `decompression-bomb`, `decomp-codec-bypass`, `hashdos`, `continuation-flood`, `hpack-bomb`, `window-stall`, `ws-fragment-bomb` and `ws-deflate-bomb`.
+
+### What is still open
+
+- **`slow-read`.** The server still runs out of memory. Many clients ask for a large answer and read it very slowly. Use a rate limit in front of the app.
+- **`json-bignum`.** The result is not stable. The server recovered in one run and ran out of memory in the next run with the same code. We continue to work on it.
+- **`hpack-bomb`.** The server survived in the last run. It ran out of memory one time in a run before, with the same code.
+- **6 attacks degrade the server.** They are `tiny-chunk-flood`, `pipelining-flood`, `json-nesting-bomb`, `multipart-flood`, `percent-decode-quadratic` and `ws-pong-flood`. The server recovers in 0 to 31 seconds.
 
 ## New
 
@@ -150,22 +159,54 @@ A body of many very small fields is slow to read. A urlencoded body of 100,000 f
 
 ## Benchmark
 
-We ran the same app on the previous packages from pub.dev and on this release. The previous packages are `dox_core` 3.2.14 and `dox_http_server` 0.0.4. The rig is Linux in Docker on an Apple M2 laptop, with 2 server cores. The load tool has 6 cores. There are 2 rounds.
+HttpArena ran this release on its 64-core benchmark machine, in [the pull request of the Dox entry](https://github.com/http-arena/HttpArena/pull/1938). The entry uses `dox_core` 3.2.15 and `dox_http_server` 0.0.5 from pub.dev. See [the full result](https://github.com/http-arena/HttpArena/pull/1938#issuecomment-7544620948).
 
-| Case | Before | This release | Memory |
+| Test | Connections | Requests a second | Memory |
 | --- | ---: | ---: | ---: |
-| `baseline`, HTTP/1.1, 512 connections | 430K to 479K | 379K to 469K | 34 → 34-50 MiB |
-| Pipelined, 512 connections | 2.91M to 3.21M | 3.04M to 3.54M | 33 → 33 MiB |
-| `json-comp`, 512 connections | 49K to 64K | 62K to 71K | 36-37 → 37-38 MiB |
-| `baseline-h2c`, 256 connections | 1.89M to 2.54M | 2.16M to 2.48M | 37-41 → 39-40 MiB |
-| WebSocket echo, 512 connections | 835K to 839K | 696K to 818K | 34 → 34 MiB |
+| `baseline`, HTTP/1.1 | 4,096 | 2,899,735 | 667 MiB |
+| `pipelined` | 4,096 | 18,566,694 | 654 MiB |
+| `limited-conn` | 4,096 | 2,324,591 | 850 MiB |
+| `json-comp` | 4,096 | 756,972 | 791 MiB |
+| `json-tls` | 4,096 | 1,384,192 | 743 MiB |
+| `async` | 32,000 | 1,704,278 | 1.6 GiB |
+| `async-db` | 1,024 | 280,764 | 906 MiB |
+| `fortunes` | 1,024 | 56,780 | 1,017 MiB |
+| `baseline-h2` | 1,024 | 11,689,249 | 653 MiB |
+| `baseline-h2c` | 1,024 | 12,218,079 | 662 MiB |
+| `static-h2` | 256 | 600,993 | 1.9 GiB |
+| `json-h2c` | 1,024 | 2,129,905 | 1,000 MiB |
+| `unary-grpc` | 256 | 6,447,350 | 822 MiB |
+| `unary-grpc-tls` | 256 | 6,342,047 | 884 MiB |
+| `echo-ws` | 4,096 | 4,260,000 | 700 MiB |
+| `echo-ws-pipeline` | 4,096 | 60,723,097 | 673 MiB |
+| `connections-1m` | 1,000,000 | 249,956 | 5.8 GiB |
 
-The second and third columns are requests or messages a second, as the range of the 2 rounds.
+For WebSocket, the number is messages a second. `connections-1m` holds one million open connections at a fixed rate of 250,000 requests a second. Its p99 is 0.67 ms.
+
+### Rank in each family
+
+| Family | Score | Rank |
+| --- | ---: | --- |
+| HTTP/1.1 | 4,688.4 | 13 of 38 |
+| HTTP/2 | 2,192.2 | 12 of 22 |
+| gRPC | 1,771.5 | 6 of 14 |
+| WebSocket | 2,657.7 | 10 of 26 |
+| Database | 915.3 | 4 of 13 |
+
+The ranks are from the default view of the HttpArena board at the time of the run.
+
+### Protocol tests
+
+| Suite | Tool | Result |
+| --- | --- | --- |
+| HTTP/1.1 | http11probe | 159 of 159 |
+| HTTP/2 | h2spec 2.6.0 | 146 of 146 with TLS, 146 of 146 on h2c |
+| WebSocket | Autobahn test suite | 244 of 244 |
 
 ### What the numbers do not show
 
-- **There is no clear difference.** In each case, the result of one round is in the range of the other version, or the two rounds do not agree. The rig had other load during the test.
-- **The memory is the same.** One round of `baseline` had 50 MiB. The other round had 34 MiB.
+- **This is not a before and after.** The table shows this release only. Our own A/B test on a laptop found no clear difference between this release and the previous packages. This release does not change the speed of plain HTTP.
+- **The pull request is a draft.** The results are not on the public board of HttpArena yet.
 - **This is one machine.** Your numbers will be different.
 
 ## Security
