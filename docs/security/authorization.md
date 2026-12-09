@@ -81,7 +81,7 @@ await Gate.any(user, <String>['update-post', 'delete-post'], post);
 await Gate.all(user, <String>['update-post', 'delete-post'], post);
 ```
 
-An ability with no gate and no policy is denied, unless a [fallback check](#fallback-checks) allows it.
+An ability with no gate and no policy is always denied.
 
 ### Giving a reason
 
@@ -278,19 +278,6 @@ Gate.after((User user, String ability, GateResponse response) {
 });
 ```
 
-### Fallback checks
-
-`Gate.fallback` answers for an ability that no gate and no policy has, for example to read the abilities from your own table. Return true to allow:
-
-```dart
-Gate.fallback((User user, String ability) =>
-    user.abilities.contains(ability));
-```
-
-It runs only when every `Gate.before` hook gave null, and never for a guest. [`dox_permission`](roles-and-permissions.md) uses it to check the permissions in the database.
-
-### Policy hooks
-
 A policy can have its own `before`. It runs before the methods of that policy:
 
 ```dart
@@ -328,10 +315,10 @@ AuthConfig(defaultGuard: 'web', guards: guards,
 
 ## Testing
 
-`Gate.flush()` removes all gates, policies, hooks and fallback checks. Call it in `setUp` when each test adds its own rules. Policy methods are normal Dart methods, so a test can also call them directly.
+`Gate.flush()` removes all gates, policies and hooks. Call it in `setUp` when each test adds its own rules. Policy methods are normal Dart methods, so a test can also call them directly.
 
 ## Next steps
 
-- [Roles and permissions](roles-and-permissions.md): roles and permissions in the database.
+- [Permission](../packages/permission.md): roles and permissions in the database.
 - [Authentication](authentication.md): find out who the user is.
 - [Middleware](../the-basic/middleware.md): run a check before a route.

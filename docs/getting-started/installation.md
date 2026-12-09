@@ -109,7 +109,7 @@ Dox has many packages, so you add only what you need:
 | `dox_orm` | query builder and models |
 | `dox_migration` | database migrations |
 | `dox_auth` | Login with access tokens, JWT or sessions |
-| `dox_permission` | [roles and permissions in the database](../security/roles-and-permissions.md) |
+| `dox_permission` | [roles and permissions in the database](../packages/permission.md) |
 | `dox_builder`, `dox_annotation` | code generation for models, DTOs and the container |
 | `dox_validation` | [typed validation schemas](../packages/validation.md) |
 | `dox_openapi` | [OpenAPI docs](../packages/openapi.md) |

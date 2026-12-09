@@ -561,12 +561,6 @@ JwtAuthDriver(
 await Auth().forgetUser(user.id);
 ```
 
-`Auth.forgetCachedUser` takes the user model, and drops it from every guard that uses the same users table. It works with revocation off too, but then it reaches only the isolate that calls it:
-
-```dart
-await Auth.forgetCachedUser(user);
-```
-
 ### Changing the secret {#change-the-jwt-secret}
 
 New tokens are signed with `secret`, and old tokens are also checked with the old secrets. If the secret is `APP_KEY`, follow [Rotating the key](encryption.md#change-the-key-key-rotation). For a separate JWT secret, give the old one to the driver:
@@ -1245,6 +1239,5 @@ The status codes: 401 means the user is not logged in. 403 means the user may no
 ## Next steps
 
 - [Authorization](authorization.md): decide what a user can do.
-- [Roles and permissions](roles-and-permissions.md): roles and permissions in the database.
 - [JWT authentication](../guides/jwt-auth.md): register, login and logout, step by step.
 - [Step 5: Authentication](../tutorial/05-auth.md): auth in the tutorial app.

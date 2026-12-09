@@ -504,7 +504,7 @@ Flags of `permission:table`:
 | `--users-table=<table>` | Add a foreign key from `user_id` to this table, with cascade delete. |
 | `--users-key=<column>` | The column of `--users-table` for the foreign key. Default: `id`. It does nothing without `--users-table`. |
 
-See [Roles and permissions](../security/roles-and-permissions.md).
+See [Permission](../packages/permission.md).
 
 ## Command list
 

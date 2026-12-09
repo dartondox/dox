@@ -211,7 +211,6 @@ nav:
   - Security:
     - security/authentication.md
     - security/authorization.md
-    - security/roles-and-permissions.md
     - security/cors.md
     - security/csrf.md
     - security/encryption.md
@@ -227,6 +226,7 @@ nav:
     - packages/pdfme.md
     - packages/mcp.md
     - packages/graphql.md
+    - packages/permission.md
   - Guides:
     - guides/index.md
     - guides/file-upload.md

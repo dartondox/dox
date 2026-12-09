@@ -2,15 +2,15 @@
 icon: lucide/key-round
 ---
 
-# Roles and permissions
+# Permission
 
 `dox_permission` keeps roles and permissions in the database, and the gates of `dox_auth` check them.
 
-A **permission**, like edit posts, is one thing that a user may do. A **role**, like editor, is a list of permissions. A user gets roles, and can also get permissions directly. Use it when an admin must change at run time who may do what. For rules in code, use [gates and policies](authorization.md).
+A **permission**, like edit posts, is one thing that a user may do. A **role**, like editor, is a list of permissions. A user gets roles, and can also get permissions directly. Use it when an admin must change at run time who may do what. For rules in code, use [gates and policies](../security/authorization.md).
 
 ## Setup
 
-Add the package. It needs [`dox_auth`](authentication.md) and the [ORM](../database/index.md):
+Add the package. It needs [`dox_auth`](../security/authentication.md) and the [ORM](../database/index.md):
 
 ```bash
 dart pub add dox_permission
@@ -224,7 +224,7 @@ List<String> names = await user.permissionNames();
 
 ## Checking a permission on a route
 
-Use the [`Can`](authorization.md#authorizing-on-a-route) middleware with the permission name. Put it after `AuthMiddleware`:
+Use the [`Can`](../security/authorization.md#authorizing-on-a-route) middleware with the permission name. Put it after `AuthMiddleware`:
 
 ```dart
 Route.put('/posts/{id}', <dynamic>[
@@ -293,7 +293,7 @@ Route.get('/staff', <dynamic>[
 ]);
 ```
 
-A guest gets 401, or 403 with the [`forbidGuest`](authorization.md#auth-flags) flag. A user without the role gets 403.
+A guest gets 401, or 403 with the [`forbidGuest`](../security/authorization.md#auth-flags) flag. A user without the role gets 403.
 
 ## Checking a role in a controller
 
@@ -319,7 +319,7 @@ await user.hasPermissionTo('delete posts'); // true
 
 ### With the JWT user cache
 
-With [`userCacheTtl`](authentication.md#caching-the-user) on the JWT driver, requests share one user model for that time. A change on a user model drops that user from the cache for you. A change to a role does not.
+With [`userCacheTtl`](../security/authentication.md#caching-the-user) on the JWT driver, requests share one user model for that time. A change on a user model drops that user from the cache for you. A change to a role does not.
 
 !!! warning
     After you change the permissions of a role, its users keep the old permissions until `userCacheTtl` ends. To end them at once, call `Auth.forgetCachedUser` for each user of the role. Turn on `revocation` on the JWT driver, or the call reaches only the isolate that runs it.
@@ -376,6 +376,6 @@ setUp(() {
 
 ## Next steps
 
-- [Authorization](authorization.md): gates and policies, for rules in code.
-- [Authentication](authentication.md): log the user in.
+- [Authorization](../security/authorization.md): gates and policies, for rules in code.
+- [Authentication](../security/authentication.md): log the user in.
 - [Seeders](../database/seeders.md): create the roles and permissions.
