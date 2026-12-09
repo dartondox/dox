@@ -5,7 +5,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
-import 'package:dox_http_server/src/connection.dart' show Connection;
+import 'package:dox_http_server/src/connection/connection.dart' show Connection;
 
 /// What the client does after it sent the input.
 enum ClientEnd {

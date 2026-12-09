@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:dox_http_server/src/connection/out_buffer.dart';
 import 'package:dox_http_server/src/detached.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/gzip.dart';
@@ -21,7 +22,7 @@ import 'package:dox_http_server/src/tls.dart';
 import 'package:dox_http_server/src/utf8.dart';
 import 'package:dox_http_server/src/websocket.dart';
 
-part 'h2/session.dart';
+part '../h2/session.dart';
 
 /// Max size of the request line plus headers. Bigger gets 431.
 const int maxHead = 16 * 1024;
@@ -78,7 +79,7 @@ const int wsStallMs = 30 * 1000;
 ///
 /// Requests on one connection run one at a time, like dart:io: the next
 /// pipelined request is parsed when the answer of the one before is done.
-class Connection implements Exchange {
+class Connection with OutBuffer implements Exchange {
   Connection(this.server, this.fd, Uint8List address, this.lastActive)
     : _address = address,
       // the first head (after a TLS handshake, or the first HTTP/2
@@ -180,9 +181,6 @@ class Connection implements Exchange {
   bool _outChunked = false;
   bool _headOnly = false;
 
-  Uint8List _out = _none;
-  int _outStart = 0;
-  int _outEnd = 0;
   Completer<void>? _room;
 
   int _interest = c.epollIn;
@@ -248,7 +246,7 @@ class Connection implements Exchange {
 
   /// bytes of the answer not sent yet
   @override
-  int get unsent => _outEnd - _outStart + _cipherEnd - _cipherStart;
+  int get unsent => outEnd - outStart + _cipherEnd - _cipherStart;
 
   // ---- events ----
 
@@ -1131,7 +1129,7 @@ class Connection implements Exchange {
     _rateMs = 0;
     _rateAt = server.now;
     _waitsContinue = false;
-    _addAscii('HTTP/1.1 100 Continue\r\n\r\n');
+    addAscii('HTTP/1.1 100 Continue\r\n\r\n');
     server.markDirty(this);
   }
 
@@ -1141,7 +1139,7 @@ class Connection implements Exchange {
   void _fail(int status) {
     _stopReading();
     if (_req != null) return; // an answer is in flight: just close after
-    _addAscii(
+    addAscii(
       'HTTP/1.1 $status ${_reason(status)}\r\n'
       'content-length: 0\r\nconnection: close\r\n'
       'date: ${server.dateHeader}\r\n\r\n',
@@ -1226,7 +1224,7 @@ class Connection implements Exchange {
       length = res.headers.contentLength;
     }
     _writeHead(res, noBody ? -2 : length);
-    if (!head && !noBody) _add(body);
+    if (!head && !noBody) addOut(body);
     _answered();
   }
 
@@ -1261,11 +1259,11 @@ class Connection implements Exchange {
     // Uint8List is a memmove
     Uint8List data = part is Uint8List ? part : Uint8List.fromList(part);
     if (_outChunked) {
-      _addAscii('${data.length.toRadixString(16)}\r\n');
-      _add(data);
-      _addAscii('\r\n');
+      addAscii('${data.length.toRadixString(16)}\r\n');
+      addOut(data);
+      addAscii('\r\n');
     } else {
-      _add(data);
+      addOut(data);
     }
     // Parts of one turn go out together; a full buffer goes out at once,
     // else many streams pile up tens of MB and the server idles. Cost: a
@@ -1284,7 +1282,7 @@ class Connection implements Exchange {
       // the client must see that the body is not whole: close
       _closeAfter = true;
     } else if (_outChunked && !_headOnly) {
-      _addAscii('0\r\n\r\n');
+      addAscii('0\r\n\r\n');
     }
     _outChunked = false;
     _headOnly = false;
@@ -1305,7 +1303,7 @@ class Connection implements Exchange {
     String? protocol,
   ) {
     if (destroyed || !identical(_req, req)) return socket.gone();
-    _addAscii(
+    addAscii(
       'HTTP/1.1 101 Switching Protocols\r\n'
       'upgrade: websocket\r\n'
       'connection: Upgrade\r\n'
@@ -1340,11 +1338,11 @@ class Connection implements Exchange {
       _writeLines(res, raw: true);
       int length = res.headers.contentLength;
       if (length >= 0) {
-        _add(_lengthName);
-        _addDecimal(length);
-        _add(_crlf);
+        addOut(_lengthName);
+        addDecimal(length);
+        addOut(_crlf);
       }
-      _add(_crlf);
+      addOut(_crlf);
       res.headers.sent = true;
     }
     if (_inBody) {
@@ -1375,17 +1373,17 @@ class Connection implements Exchange {
   /// Raw bytes of a detached socket.
   void writeRaw(Uint8List data) {
     if (destroyed) return;
-    _add(data);
+    addOut(data);
     server.markDirty(this);
   }
 
   /// One unmasked WebSocket frame with fin set.
   void wsFrame(int opcode, List<int> payload) {
     if (destroyed) return;
-    _ensureOut(10);
+    ensureOut(10);
     _wsHead(0x80 | opcode, payload.length);
     if (payload.isNotEmpty) {
-      _add(payload is Uint8List ? payload : Uint8List.fromList(payload));
+      addOut(payload is Uint8List ? payload : Uint8List.fromList(payload));
     }
     server.markDirty(this);
   }
@@ -1401,9 +1399,9 @@ class Connection implements Exchange {
     if (unsent + n > cap) return false;
     if (n < 126) {
       // short ASCII text (most messages): one straight loop, a 2-byte head
-      _ensureOut(2 + n);
-      Uint8List o = _out;
-      int start = _outEnd;
+      ensureOut(2 + n);
+      Uint8List o = outBytes;
+      int start = outEnd;
       int i = 0;
       for (; i < n; i++) {
         int u = text.codeUnitAt(i);
@@ -1413,19 +1411,19 @@ class Connection implements Exchange {
       if (i == n) {
         o[start] = 0x81;
         o[start + 1] = n;
-        _outEnd = start + 2 + n;
+        outEnd = start + 2 + n;
         server.markDirty(this);
         return true;
       }
     }
     // ASCII first: then the byte length is n
     int head = _wsHeadSize(n);
-    _ensureOut(head + n);
-    int at = _outEnd + head;
-    int i = asciiInto(text, _out, at);
+    ensureOut(head + n);
+    int at = outEnd + head;
+    int i = asciiInto(text, outBytes, at);
     if (i < n) return _wsTextUtf8(text, i, cap);
     _wsHead(0x81, n);
-    _outEnd += n;
+    outEnd += n;
     server.markDirty(this);
     return true;
   }
@@ -1439,28 +1437,28 @@ class Connection implements Exchange {
       // room for 3 bytes a unit after the ASCII part (at most ~192 KiB)
       int bound = i + 3 * (n - i);
       int head = _wsHeadSize(bound);
-      _ensureOut(head + bound);
-      int start = _outEnd;
+      ensureOut(head + bound);
+      int start = outEnd;
       int at = start + head;
-      // again: a buffer that grew kept only the bytes before [_outEnd]
-      asciiInto(text, _out, at);
-      length = utf8Into(text, i, n, _out, at + i) - at;
+      // again: a buffer that grew kept only the bytes before [outEnd]
+      asciiInto(text, outBytes, at);
+      length = utf8Into(text, i, n, outBytes, at + i) - at;
       if (unsent + length > cap) return false;
       int real = _wsHeadSize(length);
       if (real != head) {
         // fewer bytes than room for: a smaller head, the bytes move back
-        _out.setRange(start + real, start + real + length, _out, at);
+        outBytes.setRange(start + real, start + real + length, outBytes, at);
       }
       _wsHead(0x81, length);
-      _outEnd += length;
+      outEnd += length;
     } else {
       // 65536 units or more are 65536 bytes or more: the head has 10
       // bytes. The bytes go out in parts that grow the buffer as they
       // come, so a big text never takes 3 times its size.
-      _ensureOut(10 + i);
-      _outEnd += 10;
-      asciiInto(text, _out, _outEnd);
-      _outEnd += i;
+      ensureOut(10 + i);
+      outEnd += 10;
+      asciiInto(text, outBytes, outEnd);
+      outEnd += i;
       length = i;
       for (int from = i; from < n;) {
         int to = from + 16384 < n ? from + 16384 : n;
@@ -1471,17 +1469,17 @@ class Connection implements Exchange {
             text.codeUnitAt(to) & 0xfc00 == 0xdc00) {
           to++;
         }
-        _ensureOut(3 * (to - from));
-        int end = utf8Into(text, from, to, _out, _outEnd);
-        length += end - _outEnd;
-        _outEnd = end;
+        ensureOut(3 * (to - from));
+        int end = utf8Into(text, from, to, outBytes, outEnd);
+        length += end - outEnd;
+        outEnd = end;
         from = to;
       }
       // a buffer that grew or moved its bytes changed the offsets: the
       // frame starts [length] + 10 bytes before the end
-      int start = _outEnd - length - 10;
+      int start = outEnd - length - 10;
       if (unsent - 10 > cap) {
-        _outEnd = start;
+        outEnd = start;
         return false;
       }
       _wsHeadAt(start, 0x81, length);
@@ -1492,15 +1490,15 @@ class Connection implements Exchange {
 
   static int _wsHeadSize(int n) => n < 126 ? 2 : (n < 65536 ? 4 : 10);
 
-  /// The head of a frame with fin set and [n] payload bytes, at [_outEnd]
+  /// The head of a frame with fin set and [n] payload bytes, at [outEnd]
   /// (room is there: [_ensureOut] came first).
   void _wsHead(int b0, int n) {
-    _outEnd = _wsHeadAt(_outEnd, b0, n);
+    outEnd = _wsHeadAt(outEnd, b0, n);
   }
 
   /// The head of a frame at [at]. Returns where it ends.
   int _wsHeadAt(int at, int b0, int n) {
-    Uint8List o = _out;
+    Uint8List o = outBytes;
     o[at++] = b0;
     if (n < 126) {
       o[at++] = n;
@@ -1609,7 +1607,7 @@ class Connection implements Exchange {
           return false;
         }
         _blocked = true;
-        _add(Uint8List.sublistView(part, at));
+        addOut(Uint8List.sublistView(part, at));
         return false;
       }
       at += n;
@@ -1694,17 +1692,17 @@ class Connection implements Exchange {
     if (!keep) _closeAfter = true;
     _writeLines(res);
     if (length >= 0) {
-      _add(_lengthName);
-      _addDecimal(length);
-      _add(_crlf);
+      addOut(_lengthName);
+      addDecimal(length);
+      addOut(_crlf);
     }
-    if (chunked) _add(_chunkedLine);
+    if (chunked) addOut(_chunkedLine);
     if (!keep) {
-      _add(_closeLine);
+      addOut(_closeLine);
     } else if (req.protocolVersion == '1.0') {
-      _add(_keepAliveLine);
+      addOut(_keepAliveLine);
     }
-    _add(_crlf);
+    addOut(_crlf);
     res.headers.sent = true;
   }
 
@@ -1716,20 +1714,20 @@ class Connection implements Exchange {
     String? type = headers.type;
     if (headers.shared) {
       // status, type, default lines and date: one cached copy
-      _add(server.headPrefix(_statusLine(res), type, headers.lines));
+      addOut(server.headPrefix(_statusLine(res), type, headers.lines));
     } else {
-      _add(_statusLine(res));
-      if (type != null) _add(_typeLine(type));
+      addOut(_statusLine(res));
+      if (type != null) addOut(_typeLine(type));
       _addLines(headers, raw: raw);
       if (headers.lines[HttpHeaders.dateHeader] == null) {
-        _add(server.dateLine);
+        addOut(server.dateLine);
       }
     }
     String? serverHeader = server.serverHeader;
-    if (serverHeader != null) _addAscii('server: $serverHeader\r\n');
+    if (serverHeader != null) addAscii('server: $serverHeader\r\n');
     if (res.hasCookies) {
       for (Cookie cookie in res.cookies) {
-        _addAscii('set-cookie: $cookie\r\n');
+        addAscii('set-cookie: $cookie\r\n');
       }
     }
   }
@@ -1808,34 +1806,6 @@ class Connection implements Exchange {
 
   // ---- the out buffer ----
 
-  /// Room for [extra] more bytes in the out buffer. Called for each
-  /// write, so the check is inlined and the rare growth is not.
-  @pragma('vm:prefer-inline')
-  void _ensureOut(int extra) {
-    if (_outEnd + extra <= _out.length) return;
-    _growOut(extra);
-  }
-
-  @pragma('vm:never-inline')
-  void _growOut(int extra) {
-    // an idle connection holds no buffer: take one from the server pool
-    if (_out.isEmpty) {
-      _out = server.takeBuffer();
-      if (extra <= _out.length) return;
-    }
-    int live = _outEnd - _outStart;
-    if (live + extra <= _out.length && _outStart > 0) {
-      _out.setRange(0, live, _out, _outStart);
-    } else {
-      Uint8List grown = server.grownBuffer(_out.length, live + extra)
-        ..setRange(0, live, _out, _outStart);
-      server.giveBuffer(_out);
-      _out = grown;
-    }
-    _outStart = 0;
-    _outEnd = live;
-  }
-
   static final Uint8List _colon = Uint8List.fromList(': '.codeUnits);
   static final Uint8List _crlf = Uint8List.fromList('\r\n'.codeUnits);
   static final Uint8List _lengthName = Uint8List.fromList(
@@ -1867,10 +1837,10 @@ class Connection implements Exchange {
           value = _otherTokens(value);
           if (value.isEmpty) continue;
         }
-        _addAscii(name);
-        _add(_colon);
-        _addAscii(value);
-        _add(_crlf);
+        addAscii(name);
+        addOut(_colon);
+        addAscii(value);
+        addOut(_crlf);
       }
     }
   }
@@ -1924,53 +1894,6 @@ class Connection implements Exchange {
     return Uint8List.fromList('HTTP/1.1 $code $reason\r\n'.codeUnits);
   }
 
-  void _addDecimal(int n) {
-    _ensureOut(20);
-    Uint8List out = _out;
-    int at = _outEnd;
-    if (n == 0) {
-      out[at] = 0x30;
-      _outEnd = at + 1;
-      return;
-    }
-    int digits = 0;
-    for (int v = n; v > 0; v ~/= 10) {
-      digits++;
-    }
-    for (int i = at + digits - 1; i >= at; i--) {
-      out[i] = 0x30 + n % 10;
-      n ~/= 10;
-    }
-    _outEnd = at + digits;
-  }
-
-  @pragma('vm:prefer-inline')
-  void _add(Uint8List data) {
-    int n = data.length;
-    _ensureOut(n);
-    Uint8List out = _out;
-    int at = _outEnd;
-    if (n <= 16) {
-      // a byte loop: setRange costs more for a few bytes
-      for (int i = 0; i < n; i++) {
-        out[at + i] = data[i];
-      }
-    } else {
-      out.setRange(at, at + n, data);
-    }
-    _outEnd = at + n;
-  }
-
-  void _addAscii(String s) {
-    _ensureOut(s.length);
-    Uint8List out = _out;
-    int at = _outEnd;
-    for (int i = 0; i < s.length; i++) {
-      out[at + i] = s.codeUnitAt(i);
-    }
-    _outEnd += s.length;
-  }
-
   /// For the server's flush microtask: go on with pipelined requests, then
   /// write. While an answer that this flush started runs (a few microtask
   /// hops for an async handler), the write waits, so pipelined answers
@@ -1989,7 +1912,7 @@ class Connection implements Exchange {
       _parseAndKeep(_pending, _pendingLen);
       if (destroyed) return;
     }
-    if (_req != null && _outEnd > _outStart && _hops < 8 && !_streaming) {
+    if (_req != null && outEnd > outStart && _hops < 8 && !_streaming) {
       _hops++;
       server.markDirty(this);
       return;
@@ -2024,18 +1947,16 @@ class Connection implements Exchange {
       // the records that wait first, then new ones (256 KiB at a time, so
       // a full socket stops the encrypting early)
       if (!_sendCipher()) return _wakeRoom();
-      while (_outEnd > _outStart) {
-        int end = _outEnd - _outStart > 1 << 18
-            ? _outStart + (1 << 18)
-            : _outEnd;
-        Uint8List part = Uint8List.sublistView(_out, _outStart, end);
-        _outStart = end;
+      while (outEnd > outStart) {
+        int end = outEnd - outStart > 1 << 18 ? outStart + (1 << 18) : outEnd;
+        Uint8List part = Uint8List.sublistView(outBytes, outStart, end);
+        outStart = end;
         if (!_tlsWrite(part)) break;
       }
       if (destroyed) return;
     }
-    while (_outEnd > _outStart && ssl == nullptr) {
-      int n = c.send(fd, Uint8List.sublistView(_out, _outStart, _outEnd));
+    while (outEnd > outStart && ssl == nullptr) {
+      int n = c.send(fd, Uint8List.sublistView(outBytes, outStart, outEnd));
       if (n < 0) {
         int err = c.errno();
         if (err == c.eIntr) continue;
@@ -2045,12 +1966,12 @@ class Connection implements Exchange {
         }
         return destroy();
       }
-      _outStart += n;
+      outStart += n;
       lastActive = server.now;
     }
-    if (_outEnd == _outStart && _cipherEnd == _cipherStart) {
-      _outStart = _outEnd = 0;
-      _releaseOut();
+    if (outEnd == outStart && _cipherEnd == _cipherStart) {
+      outStart = outEnd = 0;
+      releaseOut();
       if (_fileFd < 0 || _pumpFile()) {
         _blocked = false;
         if (destroyed) return;
@@ -2242,13 +2163,6 @@ class Connection implements Exchange {
     _pendingLen = 0;
   }
 
-  /// all is sent: the buffer goes back to the pool
-  void _releaseOut() {
-    if (_out.isEmpty) return;
-    server.giveBuffer(_out);
-    _out = _none;
-  }
-
   void destroy() {
     if (destroyed) return;
     destroyed = true;
@@ -2258,8 +2172,8 @@ class Connection implements Exchange {
       ssl = nullptr;
     }
     c.closeSocket(fd);
-    _outStart = _outEnd = 0;
-    _releaseOut();
+    outStart = outEnd = 0;
+    releaseOut();
     _releasePending();
     _cipherStart = _cipherEnd = 0;
     if (_cipher.isNotEmpty) {

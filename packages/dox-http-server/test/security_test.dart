@@ -12,7 +12,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
-import 'package:dox_http_server/src/connection.dart'
+import 'package:dox_http_server/src/connection/connection.dart'
     show Connection, lingerSlots;
 import 'package:test/test.dart';
 
