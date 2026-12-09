@@ -430,6 +430,30 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// default is 128 MiB. 0 or less stops the limit.
   int http2AnswerBudget = 128 * 1024 * 1024;
 
+  /// The memory, in bytes, for HTTP/1.1 request bodies that the server
+  /// reads whole before the handler runs (a body of 1 MiB or less). A body
+  /// counts from its first byte until its request has its answer. Each
+  /// connection holds one such body at most, but many connections together
+  /// had no limit: 32,000 clients that each send a body of 100 KB again
+  /// and again filled the memory.
+  ///
+  /// While the budget is full, a new request with such a body gets `503
+  /// Service Unavailable`, and its connection closes: the server does not
+  /// read the body. A request with no body, and a bigger body (it streams
+  /// to the handler), are served as before. The budget is for this server
+  /// only: with one server in each isolate, the process can hold the
+  /// budget times the number of isolates. The default is 256 MiB. 0 or
+  /// less stops the limit.
+  int requestBodyBudget = 256 * 1024 * 1024;
+
+  /// For a connection: the bytes of the request bodies it holds whole now
+  /// (see [requestBodyBudget]).
+  int bodiesHeld = 0;
+
+  /// For a connection: [requestBodyBudget] is full.
+  bool get bodiesFull =>
+      requestBodyBudget > 0 && bodiesHeld >= requestBodyBudget;
+
   /// For a connection: the HTTP/2 answers that wait (see
   /// [http2AnswerBudget]).
   late final H2Held h2Held = H2Held(this);

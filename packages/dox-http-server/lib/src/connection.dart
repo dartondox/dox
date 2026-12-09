@@ -769,6 +769,15 @@ class Connection implements Exchange {
       _bodyLeft = contentLength;
       return _bad(HttpStatus.requestEntityTooLarge);
     }
+    // a body the server would read whole, and the budget for such bodies
+    // is full: 503 now, the body is not read
+    if ((chunked || contentLength > 0) &&
+        contentLength <= bufferBody &&
+        !expect &&
+        server.bodiesFull) {
+      _bodyLeft = contentLength > 0 ? contentLength : 0;
+      return _bad(HttpStatus.serviceUnavailable);
+    }
     Uint8List packed = _packHead(b, at, headEnd, offs, count);
     bool persistent = sawConnection
         ? !sawClose && (!http10 || sawKeepAlive)
@@ -1009,6 +1018,18 @@ class Connection implements Exchange {
     if (_bodyTotal > _bodyLimit) {
       return _bodyFailed(HttpStatus.requestEntityTooLarge, 'body too big');
     }
+    if (_collecting != null) {
+      // a body read whole counts in the budget of the server
+      _held += view.length;
+      server.bodiesHeld += view.length;
+      int budget = server.requestBodyBudget;
+      if (budget > 0 && server.bodiesHeld > budget) {
+        return _bodyFailed(
+          HttpStatus.serviceUnavailable,
+          'too many request bodies',
+        );
+      }
+    }
     Uint8List? fixed = _fixed;
     if (fixed != null) {
       // the length is known and fits (_bodyLeft stops at its end)
@@ -1037,6 +1058,8 @@ class Connection implements Exchange {
         DoxHttpRequest req = _collecting!;
         _collecting = null;
         _collected = null;
+        // a body that streams is not held: the handler takes it
+        _releaseBody();
         req.bodyPart(collected.takeBytes());
         _dispatch(req);
       }
@@ -1067,6 +1090,7 @@ class Connection implements Exchange {
       _collecting = null;
       _collected = null;
       _fixed = null;
+      _releaseBody();
       return _fail(status);
     }
     DoxHttpRequest? req = _req;
@@ -1081,6 +1105,15 @@ class Connection implements Exchange {
       _fail(status);
     }
     req.bodyEnd(HttpException(why, uri: uriOf(req)));
+  }
+
+  /// bytes of the body of this request in [DoxHttpServer.bodiesHeld]
+  int _held = 0;
+
+  /// The request of the held body is over (or the body streams now).
+  void _releaseBody() {
+    server.bodiesHeld -= _held;
+    _held = 0;
   }
 
   /// The listener took body bytes (or left): read again.
@@ -1288,6 +1321,7 @@ class Connection implements Exchange {
       req.bodyEnd();
     }
     _req = null;
+    if (_held != 0) _releaseBody();
     ws = socket;
     server.markDirty(this);
   }
@@ -1320,6 +1354,7 @@ class Connection implements Exchange {
       req.bodyEnd();
     }
     _req = null;
+    if (_held != 0) _releaseBody();
     detached = socket;
     if (_readClosed) {
       // a half close of the client that came before ends only the input
@@ -1634,6 +1669,7 @@ class Connection implements Exchange {
   void _answered() {
     DoxHttpRequest req = _req!;
     _req = null;
+    if (_held != 0) _releaseBody();
     if (_inBody || !req.bodyEnded && req.isStreamed) {
       // the rest of the body is not read: drop it with the connection
       _inBody = false;
@@ -2244,6 +2280,7 @@ class Connection implements Exchange {
     _collecting = null;
     _collected = null;
     _fixed = null;
+    if (_held != 0) _releaseBody();
     if (req != null) {
       req.bodyEnd(HttpException('connection closed', uri: uriOf(req)));
       req.response.markGone();

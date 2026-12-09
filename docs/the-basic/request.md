@@ -240,8 +240,11 @@ A body that is too big gets 413. Change the limits in `AppConfig`:
 AppConfig(
   maxBodySize: 10 * 1024 * 1024,       // JSON and urlencoded, default 10 MB
   maxMultipartSize: 100 * 1024 * 1024, // uploads, default 100 MB
+  maxFormFields: 1000,                 // fields or parts of one form
 );
 ```
+
+A form with more than `maxFormFields` fields also gets 413, and Dox closes the connection. A body of many very small fields is slow to read: 50,000 parts of one byte keep a core busy for seconds.
 
 Set the same limit in your proxy, like `client_max_body_size` in nginx.
 
