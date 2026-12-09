@@ -22,6 +22,7 @@ This release is patch versions only. The Dart server gets memory limits for one 
 >
 > - **Route matching changed.** `/users/new` now wins over `/users/{id}`, also when you added `/users/{id}` first. See [Read before you update](#read-before-you-update).
 > - **Memory limits for one server.** The Dart server has budgets for request bodies, WebSocket message parts and HTTP/2 answers. They are on by default. See [Memory limits](#memory-limits-in-the-dart-server).
+> - **Faster parameter routes.** With 128 parameter routes below one prefix, a request for the last route is 48% to 78% faster. See [Faster](#faster).
 > - **A limit for form fields.** `AppConfig.maxFormFields` stops a form of many very small fields. See [New](#new).
 > - **Results from HttpArena.** This release ran on the HttpArena machine: the benchmark, the protocol tests and 41 attacks. See [Benchmark](#benchmark).
 > - **Easy to update.** Run `dart pub upgrade`.
@@ -155,7 +156,22 @@ A body of many very small fields is slow to read. A urlencoded body of 100,000 f
 
 ## Faster
 
-- **Parameter routes.** Dox looks up parameter routes by path segment. A request for `/api/posts/42` skips routes such as `/api/users/{id}` that share only the `/api` prefix. An app with many parameter routes below one prefix gets the most from this.
+### Parameter routes
+
+Dox looks up parameter routes by path segment. A request for `/api/posts/42` skips routes such as `/api/users/{id}` that share only the `/api` prefix. Before, Dox tried these routes one after the other, so a route that you added late was slower than a route that you added early.
+
+We made an app with 128 parameter routes below one prefix, from `/api/r0/{id}` to `/api/r127/{id}`. Each request has a new `id`. The rig is Linux in Docker on an Apple M2 laptop, with 2 server cores and 256 connections (wrk). There are 2 rounds.
+
+| Request | Before (3.2.14) | This release | Change |
+| --- | ---: | ---: | ---: |
+| The last route, `/api/r127/{id}` | 207K to 285K | 369K to 424K | +48% to +78% |
+| The first route, `/api/r0/{id}` | 332K to 364K | 354K to 444K | +7% to +22% |
+
+The numbers are requests a second, as the range of the 2 rounds. The memory of the server is the same, approximately 30 MiB.
+
+- **The position of a route does not change its speed now.** In this release, the last route is as fast as the first route. Before, the last route was 22% to 38% slower.
+- **The gain is for apps with many parameter routes below one prefix.** An app with a small number of routes gets no clear change.
+- **The gain for the first route is not clear.** The two rounds do not agree (+7% and +22%).
 
 ## Benchmark
 
