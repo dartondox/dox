@@ -102,9 +102,8 @@ final class H2Held {
   int _bytes = 0;
 
   /// The streams that wait, as a list through [H2Stream._heldNext]: the
-  /// one whose client took a byte last is last. A list in the streams, not
-  /// a hash set: under load most answers wait a moment for the out buffer,
-  /// and the set cost 4% of the requests a second.
+  /// one whose client took a byte last is last. A list in the streams: no
+  /// hash, no memory of its own.
   H2Stream? _first;
   H2Stream? _last;
 
@@ -970,7 +969,9 @@ final class H2Session {
     _unread -= s._held;
     s._held = 0;
     _streams.remove(s.id);
-    if (s._counted != 0) s._recount(false);
+    // no answer bytes are left, so [H2Held] let the stream go already (a
+    // check here cost 4% of the requests a second on HTTP/2)
+    assert(s._counted == 0);
     if (_goingAway && _streams.isEmpty) conn.closeAfterSend();
     _giveConnWindow();
   }
@@ -1783,9 +1784,9 @@ final class H2Stream implements Exchange {
       copy.setRange(0, rest, body, _partAt);
       _part = Uint8List.sublistView(copy, 0, rest);
       _partAt = 0;
+      // what did not go out waits: it counts
+      _recount(false);
     }
-    // what did not go out waits: it counts (most answers went out whole)
-    if (!_closed) _recount(false);
   }
 
   @override
