@@ -83,8 +83,8 @@ const int _resets = 64;
 /// its answer bytes: the stream, its request and its response
 const int _streamCost = 2048;
 
-/// answer bytes a client must take before its answer counts as one that
-/// moves (see [H2Held]): a window of one byte now and then is no progress
+/// answer bytes that must go out before an answer counts as moved (see
+/// [H2Held]): a window of one byte now and then is no progress
 const int _progress = 16 * 1024;
 
 /// The HTTP/2 answers of one server that wait in memory for their client:
@@ -92,12 +92,12 @@ const int _progress = 16 * 1024;
 /// connection has its own limits, but many connections together had none:
 /// 250 streams on each of thousands of connections filled the memory.
 ///
-/// Past [DoxHttpServer.http2AnswerBudget] answers are reset with
-/// ENHANCE_YOUR_CALM, down to 3/4 of the budget. First the answers whose
-/// client never took [_progress] bytes, the oldest first: a new answer of
-/// an attacker never outlives a download that moves. Then the answers that
-/// move, the one that moved the longest ago first. No clock: only the
-/// order.
+/// Past [DoxHttpServer.http2AnswerBudget] the answer that waits the
+/// longest with no [_progress] bytes out is reset with ENHANCE_YOUR_CALM,
+/// then the next, down to 3/4 of the budget. One rule, no clock and no
+/// guess about the client: an answer that moves stays, one that does not
+/// move goes. Its limit: under an attack that fills the budget again and
+/// again, a download that moves slower than the attack fills is reset too.
 final class H2Held {
   H2Held(this.server);
 
@@ -108,48 +108,41 @@ final class H2Held {
   int _bytes = 0;
   int _count = 0;
 
-  /// answers whose client never took [_progress] bytes, the oldest first
-  final _WaitList _stalled = _WaitList();
+  /// the answers that wait: the one that came or moved last is last
+  final _WaitList _list = _WaitList();
 
-  /// answers that move: the one that moved last is last
-  final _WaitList _moving = _WaitList();
-
-  /// [s] now counts [now], and its client took [sent] more answer bytes.
-  void _update(H2Stream s, int now, int sent) {
+  /// [s] now counts [now], and [sent] more of its answer bytes went out.
+  /// With [shed] the budget is checked: never from [H2Session._pump], a
+  /// reset there runs app code in the middle of a send.
+  void _update(H2Stream s, int now, int sent, bool shed) {
     _Waiting? w = s._waiting;
     if (now == 0) {
       if (w != null) _drop(w);
       return;
     }
-    bool grew;
     if (w == null) {
       w = s._waiting = _Waiting(s, now);
       _bytes += now;
       _count++;
-      grew = true;
-      if (sent >= _progress) {
-        _moving.add(w);
-      } else {
-        w.sent = sent;
-        _stalled.add(w);
-      }
+      _list.add(w);
     } else {
-      grew = now > w.counted;
       _bytes += now - w.counted;
       w.counted = now;
       w.sent += sent;
       if (w.sent >= _progress) {
         w.sent = 0;
-        w.list!.remove(w);
-        _moving.add(w);
+        if (!identical(_list.last, w)) {
+          _list.remove(w);
+          _list.add(w);
+        }
       }
     }
     int budget = server.http2AnswerBudget;
-    if (grew && budget > 0 && _bytes > budget) _shed(budget - budget ~/ 4);
+    if (shed && budget > 0 && _bytes > budget) _shed(budget - budget ~/ 4);
   }
 
   void _drop(_Waiting w) {
-    w.list!.remove(w);
+    _list.remove(w);
     _bytes -= w.counted;
     _count--;
     w.stream._waiting = null;
@@ -159,7 +152,7 @@ final class H2Held {
   /// still goes out when no other answer waits.
   void _shed(int low) {
     while (_bytes > low && _count > 1) {
-      _Waiting w = _stalled.first ?? _moving.first!;
+      _Waiting w = _list.first!;
       // out of the list first: the reset can run code of the app
       _drop(w);
       w.stream._overBudget();
@@ -177,10 +170,9 @@ final class _Waiting {
   /// what the stream counts in [H2Held.bytes]
   int counted;
 
-  /// answer bytes the client took since the place in the list was set
+  /// answer bytes that went out since the place in the list was set
   int sent = 0;
 
-  _WaitList? list;
   _Waiting? prev;
   _Waiting? next;
 }
@@ -191,7 +183,6 @@ final class _WaitList {
 
   void add(_Waiting w) {
     _Waiting? tail = last;
-    w.list = this;
     w.prev = tail;
     if (tail == null) {
       first = w;
@@ -216,7 +207,6 @@ final class _WaitList {
     }
     w.prev = null;
     w.next = null;
-    w.list = null;
   }
 }
 
@@ -1580,13 +1570,15 @@ final class H2Stream implements Exchange {
   _Waiting? _waiting;
 
   /// Counts the answer that waits in this stream: its bytes, or the pool
-  /// buffer that holds them (up to 2 times the bytes). The client took
-  /// [sent] more answer bytes.
-  void _recount(int sent) {
+  /// buffer that holds them (up to 2 times the bytes). [sent] more answer
+  /// bytes went out. With [shed] the budget of the server is checked.
+  void _recount(int sent, {bool shed = true}) {
     int now = _closed || _unsentBody <= 0
         ? 0
         : (_pooled?.length ?? _queued) + _streamCost;
-    if (now != 0 || _waiting != null) server.h2Held._update(this, now, sent);
+    if (now != 0 || _waiting != null) {
+      server.h2Held._update(this, now, sent, shed);
+    }
   }
 
   // a file answer
@@ -1839,7 +1831,7 @@ final class H2Stream implements Exchange {
       _part = Uint8List.sublistView(copy, 0, rest);
       _partAt = 0;
       // what did not go out waits: it counts
-      _recount(body.length - rest);
+      _recount(0);
     }
   }
 
@@ -1856,12 +1848,16 @@ final class H2Stream implements Exchange {
   @override
   void streamPart(DoxHttpResponse res, List<int> data) {
     if (!_owns(res) || data.isEmpty || _endQueued) return;
-    // an answer that waits already counts what goes out in [_writeBody]
-    int before = _waiting == null ? _queued + data.length : -1;
     _queue(Uint8List.fromList(data));
+    // an answer that waits already: the new bytes count before the pump,
+    // so the budget is checked here and not in the middle of a send
+    if (_waiting != null) {
+      _recount(0);
+      if (_closed) return;
+    }
     session._wake(this);
     session._pump(later: true);
-    if (!_closed) _recount(before < 0 ? 0 : before - _queued);
+    if (!_closed) _recount(0);
   }
 
   @override
@@ -1915,7 +1911,7 @@ final class H2Stream implements Exchange {
       conn._outEnd += n;
       _filePos += n;
       _fileLeft -= n;
-      if (_waiting != null) _recount(n);
+      if (_waiting != null) _recount(n, shed: false);
       return;
     }
     int all = n;
@@ -1935,7 +1931,7 @@ final class H2Stream implements Exchange {
         _partAt = 0;
       }
     }
-    if (_waiting != null) _recount(all);
+    if (_waiting != null) _recount(all, shed: false);
     _wakeRoom();
   }
 
@@ -2014,7 +2010,7 @@ final class H2Stream implements Exchange {
     _endQueued = true;
     session._wake(this);
     session._pump();
-    if (!_closed) _recount(_filePos - start);
+    if (!_closed) _recount(0);
   }
 
   void _fileDone(Object? error) {

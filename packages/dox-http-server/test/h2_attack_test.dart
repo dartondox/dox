@@ -1205,51 +1205,64 @@ void main() {
         };
       });
 
-      test('past the budget the answers that never moved are reset, the '
-          'oldest first; a download that moves is not, also when new '
-          'answers of the attacker keep coming', () async {
+      test('past the budget the answers that wait the longest with no '
+          'progress are reset; a download that moves is not, and a window '
+          'of one byte is no progress', () async {
         server.http2AnswerBudget = 8 * mib;
-        // a client that reads its 4 MiB answer window by window: the first
-        // window (64 KiB) is out, so its answer moves
+        // a client that reads its 4 MiB answer part by part
         Client slow = await Client.connect();
         slow.get(1, fields: path('/mib/4'));
         await held(3 * mib);
-        // the attacker: no window, 1 MiB answers. The fourth passes 8 MiB,
-        // so the server sheds to 6 MiB: the three oldest of the attacker
+
+        /// the slow client takes 16 KiB more: its answer moved
+        Future<void> slowMoves() async {
+          int got = slow.frames.where((Frame f) => f.type == data).length;
+          slow.send(give(0, 16384));
+          slow.send(give(1, 16384));
+          await slow.next(
+            (Frame f) =>
+                slow.frames.where((Frame f) => f.type == data).length > got,
+          );
+        }
+
+        // the attacker: no window, 1 MiB answers
         Client c = await Client.connect();
         c.send(noWindow);
-        for (int id = 1; id <= 7; id += 2) {
+        for (int id = 1; id <= 5; id += 2) {
           c.get(id, fields: path('/mib/1'));
         }
+        await held(7 * mib);
+        await slowMoves();
+        // one more passes 8 MiB, so the server sheds to 6 MiB: the three
+        // answers that wait the longest, not the download
+        c.get(7, fields: path('/mib/1'));
         // well before the 2 s stall reset (CANCEL)
         for (int id in <int>[1, 3, 5]) {
           Frame f = await c.rstOf(id).timeout(const Duration(seconds: 1));
           expect(f.code, enhanceYourCalm);
         }
-        // New answers that never moved do not outlive the download: the
-        // attacker keeps opening streams, and only its own are reset
-        for (int id = 9; id <= 39; id += 2) {
-          c.get(id, fields: path('/mib/1'));
-        }
-        await c.rstOf(25).timeout(const Duration(seconds: 2));
-        expect(server.h2Held.bytes, lessThanOrEqualTo(8 * mib));
-        expect(slow.frames.any((Frame f) => f.type == rst), isFalse);
-        // a window of one byte now and then is no progress: stream 39 still
-        // goes before the download
+        expect(server.h2Held.bytes, lessThanOrEqualTo(6 * mib));
+        // a window of one byte is no progress: stream 7 keeps its place
         c.send(give(0, 1));
-        c.send(give(39, 1));
-        await c.next((Frame f) => f.type == data && f.id == 39);
-        for (int id = 41; id <= 51; id += 2) {
-          c.get(id, fields: path('/mib/1'));
+        c.send(give(7, 1));
+        await c.next((Frame f) => f.type == data && f.id == 7);
+        c.get(9, fields: path('/mib/1'));
+        c.get(11, fields: path('/mib/1'));
+        await held(7 * mib);
+        await slowMoves();
+        c.get(13, fields: path('/mib/1'));
+        for (int id in <int>[7, 9, 11]) {
+          Frame f = await c.rstOf(id).timeout(const Duration(seconds: 1));
+          expect(f.code, enhanceYourCalm);
         }
-        await c.rstOf(39).timeout(const Duration(seconds: 2));
         expect(slow.frames.any((Frame f) => f.type == rst), isFalse);
+        expect(c.frames.where((Frame f) => f.type == rst).length, 6);
         // the connection of the attacker lives: a stream with a window
         // gets its answer
-        c.get(53);
-        c.send(give(53, 100));
+        c.get(15);
+        c.send(give(15, 100));
         c.send(give(0, 100));
-        await c.next((Frame f) => f.type == data && f.id == 53);
+        await c.next((Frame f) => f.type == data && f.id == 15);
         // and the slow client gets its whole answer
         slow.send(give(0, 8 * mib));
         slow.send(give(1, 8 * mib));
