@@ -7,7 +7,7 @@ dependency_overrides:
   dox_annotation:
     path: ../../packages/dox-annotation
   dox_auth:
-    path: ../../../dox-auth
+    path: ../../../dox-auth/packages/dox-auth
   dox_builder:
     path: ../../packages/dox-builder
   dox_cache:

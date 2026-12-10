@@ -281,3 +281,30 @@ String safeLocal(String name, Set<String> taken) {
   taken.add(result);
   return result;
 }
+
+/// `true` when [element], or a class or mixin above it, declares the
+/// method or getter [name], not counting [base] and the classes and
+/// mixins above [base]. A generated model uses it with `Model` as [base]:
+/// a mixin `on Model` brings `Model` into the supertypes, and the members
+/// of `Model` are not a change.
+///
+/// A supertype that the analyzer can not resolve is not in
+/// `allSupertypes`, like the generated class of the model before it is
+/// made. Its members can not be seen here.
+bool declaresAboveBase(
+  InterfaceElement element,
+  String name,
+  InterfaceElement base,
+) {
+  Set<InterfaceElement> skip = <InterfaceElement>{
+    base,
+    for (InterfaceType above in base.allSupertypes) above.element,
+  };
+  bool declares(InterfaceElement e) =>
+      e.getMethod(name) != null || e.getGetter(name) != null;
+  if (declares(element)) return true;
+  for (InterfaceType above in element.allSupertypes) {
+    if (!skip.contains(above.element) && declares(above.element)) return true;
+  }
+  return false;
+}

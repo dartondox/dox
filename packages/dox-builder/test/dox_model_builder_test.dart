@@ -1127,6 +1127,109 @@ class Tag with Loud {
         expect(out, isNot(contains('writeJson')));
       });
 
+      /// a Model with the JSON members, like the one of dox_orm. A mixin
+      /// `on Model` brings these into the supertypes of the model.
+      const String fullModel = r'''
+class Model<T> {
+  List<String>? get $jsonHidden => null;
+  Map<String, dynamic> toJson() => <String, dynamic>{};
+  Map<String, dynamic> toMap() => <String, dynamic>{};
+  Map<String, dynamic> columnsToMap() => <String, dynamic>{};
+  Map<String, dynamic> convertToMap(dynamic i) => <String, dynamic>{};
+  void setComputedValues(Map<String, dynamic> map) {}
+  Future<int> delete() async => 0;
+}
+''';
+
+      /// a mixin `on Model` in another library, like HasRoles of
+      /// dox_permission: methods and private state only
+      const Map<String, String> rolesFile = <String, String>{
+        'a|lib/roles.dart': '''
+import 'annotations.dart';
+
+mixin Base<T> on Model<T> {
+  bool _seen = false;
+  bool get seen => _seen;
+}
+
+mixin HasRoles<T> on Base<T> {
+  Future<bool> hasRole(String name) async => seen;
+
+  @override
+  Future<int> delete() async => 0;
+}
+''',
+      };
+
+      test('a method-only mixin on Model (and on a mixin): made', () async {
+        String out = await _generate(
+          '''
+@DoxModel()
+class Tag extends TagGenerator with Base<Tag>, HasRoles<Tag> {
+  @Column()
+  String? name;
+}
+''',
+          imports: "import 'roles.dart';",
+          files: rolesFile,
+          modelClass: fullModel,
+          jsonWriter: true,
+        );
+        expect(out, contains('void writeJson'));
+        expect(out, contains('implements JsonWritable, JsonReadable'));
+      });
+
+      test('a mixin on Model with a JSON member: not made', () async {
+        for (String member in <String>[
+          'Map<String, dynamic> toJson() => <String, dynamic>{};',
+          'Map<String, dynamic> toMap() => <String, dynamic>{};',
+          'Map<String, dynamic> columnsToMap() => <String, dynamic>{};',
+          'Map<String, dynamic> convertToMap(dynamic i) => <String, dynamic>{};',
+          'void setComputedValues(Map<String, dynamic> map) {}',
+          'void writeJson(Object w) {}',
+          r'List<String>? get $jsonHidden => const <String>[];',
+        ]) {
+          for (String using in <String>['Loud<Tag>', 'Quiet<Tag>']) {
+            String out = await _generate(
+              '''
+@DoxModel()
+class Tag extends TagGenerator with $using {
+  @Column()
+  String? name;
+}
+''',
+              imports: "import 'loud.dart';",
+              files: <String, String>{
+                'a|lib/loud.dart':
+                    '''
+import 'annotations.dart';
+
+mixin Loud<T> on Model<T> {
+  @override
+  $member
+}
+
+// the member comes from a mixin of a mixin
+mixin Quiet<T> on Loud<T> {}
+''',
+              },
+              modelClass: fullModel,
+              jsonWriter: true,
+            );
+            expect(
+              out,
+              isNot(contains('void writeJson')),
+              reason: '$member $using',
+            );
+            expect(
+              out,
+              isNot(contains('JsonWritable')),
+              reason: '$member $using',
+            );
+          }
+        }
+      });
+
       test('a column with beforeSave: not made', () async {
         String out = await _generate(
           '''
