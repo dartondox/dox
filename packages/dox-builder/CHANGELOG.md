@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fix: a model with a mixin `on Model` (like `HasRoles` of dox_permission) lost `writeJson()` and `readJson()`, so its JSON took the slower `toJson()` path. The mixin brought `Model` into the supertypes of the model, and the check saw the JSON methods of `Model` itself. Now the members of `Model` (and of the classes above it) do not count. A model still gets no `writeJson()` when the model, a class above it or a mixin (also a mixin of a mixin, from any package) declares `toJson`, `toMap`, `columnsToMap`, `convertToMap`, `setComputedValues` or `writeJson`. The getter `$jsonHidden` is now on that list too. Run build_runner again to get the fast writer back. The JSON does not change.
+
 ## 3.2.4
 
 - New: a model gets `readJson()` (`JsonReadable` of dox_annotation) next to `writeJson()`, with the same checks. A `switch` on the key gives the value that `toJson()` has for a column. A relation, a computed value, a hidden key, an unknown key, and a row that needs the full `toJson()` give `missing`. Then the template engine reads the key from the `toJson()` map that it keeps for the render. Thus a relation map is made, and a computed getter runs, one time for each render, as before. Run build_runner again to get it. An older dox_annotation gets no `readJson()`.

@@ -25,7 +25,7 @@ overrides() {
   echo "# the Dox packages of this commit, not the ones on pub.dev"
   echo "dependency_overrides:"
   for dir in "$root"/packages/*/ "$root"/../dox-orm/packages/*/ \
-    "$root"/../dox-auth/ "$root"/../dox-openapi/ "$root"/../dox-validation/ \
+    "$root"/../dox-auth/packages/*/ "$root"/../dox-openapi/ "$root"/../dox-validation/ \
     "$root"/../dox-socketio/ "$root"/../dox-storage/ \
     "$root"/../dox-queue/packages/*/ "$root"/../dox-mailer/ "$root"/../dox-view/ \
     "$root"/../dox-scheduler/ "$root"/../ioredis/ \
