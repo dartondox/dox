@@ -565,8 +565,11 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
     """;
   }
 
-  /// methods of `Model` that change what toJson() gives. A model with its
-  /// own one gets no writeJson(), so its method is still used.
+  /// members of `Model` that change what toJson() or writeJson() gives.
+  /// A model with its own one, or one from a class or mixin above it that
+  /// is not `Model`, gets no writeJson(), so that member is still used.
+  /// `$jsonHidden` is the getter that writeJson() asks for the hidden
+  /// fields; toJson() does not read it.
   static const List<String> _jsonMethods = <String>[
     'toJson',
     'toMap',
@@ -574,6 +577,7 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
     'convertToMap',
     'setComputedValues',
     'writeJson',
+    r'$jsonHidden',
   ];
 
   /// `true` when the generator can write a `writeJson()` that gives the
@@ -593,9 +597,12 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
       return false;
     }
 
-    /// its own method, or one from a class or a mixin above it
+    /// its own member, or one from a class or a mixin above it. The
+    /// members of `Model` itself (and of the classes above `Model`) are
+    /// what writeJson() copies, so they do not count: a mixin `on Model`
+    /// that adds only other members (like `HasRoles`) keeps writeJson().
     for (String name in _jsonMethods) {
-      if (hasMethod(element, name)) return false;
+      if (declaresAboveBase(element, name, model)) return false;
     }
 
     /// the value of a column with beforeSave needs the whole map
