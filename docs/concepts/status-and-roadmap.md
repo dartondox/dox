@@ -22,7 +22,7 @@ Each package has its own version, and some packages are in their own repos. See 
 | `dox` (CLI) | `dox create`, `dox serve`, `dox build`, `make:*`, `migration:*`, `db:seed`, `queue:*`, `schedule:*`, package commands | Stable | 132 tests in 12 files |
 | `dox_migration` | Migrations for Postgres, MySQL, MariaDB and SQLite | Stable | 36 tests in 5 files. CI runs them on each database. |
 | `dox_auth` | JWT and session auth guards and middleware, access tokens you can revoke, gates and policies | Stable | 287 tests in 11 files |
-| [`dox_permission`](../packages/permission.md) | Roles and permissions in the database, for the gates of `dox_auth` | New | 52 tests in 3 files, with SQLite, Postgres and MySQL in CI |
+| [`dox_permission`](../packages/permission.md) | Roles and permissions in the database, for the gates of `dox_auth` | New | 73 tests in 4 files, with SQLite, Postgres and MySQL in CI |
 | `dox_cache` | Memory, file and Redis cache, tags, locks, encryption | Stable | 126 tests in 7 files, with Redis in CI |
 | `dox_cache_database` | The database cache store, for `dox_cache` | New | 78 tests in 4 files, with SQLite, Postgres, MariaDB and MySQL in CI |
 | `dox_storage` | Local disk, S3 (and S3-compatible) and Azure Blob storage | Stable | 456 tests in 14 files, with MinIO and Azurite in CI |

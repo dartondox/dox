@@ -83,7 +83,7 @@ await Permission.findOrCreate('edit posts');
 Role editor = await Role.findOrCreate('editor');
 ```
 
-A name has 1 to 255 characters, with no space at the start or end. `Admin` and `admin` are two names.
+A name has 1 to 255 characters, with no space at the start or end. Another name throws `InvalidNameException`. `Admin` and `admin` are two names.
 
 !!! warning
     All user models share the roles and the permissions. If `User` and `Admin` both use the role `editor`, a change to its permissions changes both.
@@ -95,6 +95,14 @@ A name has 1 to 255 characters, with no space at the start or end. `Admin` and `
 ```dart
 Role editor = await Role.findByName('editor');
 Permission edit = await Permission.findByName('edit posts');
+```
+
+### Renaming a role or a permission
+
+`rename` gives the role or the permission a new name. The users and roles that have it keep it. A name that another row has throws `NameTakenException`:
+
+```dart
+await editor.rename('writer');
 ```
 
 ### Deleting a role or a permission
@@ -360,6 +368,76 @@ if (await req.hasRole('admin')) {
 await req.hasAnyRole(<String>['admin', 'editor']);
 await req.hasAllRoles(<String>['admin', 'editor']);
 ```
+
+## Building a roles API
+
+A controller for an admin page lists, creates, changes and deletes roles. It does not catch the errors of the package, because Dox answers for them (see [Errors](#errors)):
+
+```dart title="lib/app/http/controllers/role.controller.dart"
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_permission/dox_permission.dart';
+
+@Inject()
+class RoleController {
+  Future<List<Role>> index(DoxRequest req) {
+    return Role().preload('permissions').orderBy('name').get();
+  }
+
+  Future<Role> store(DoxRequest req) async {
+    Role role = await Role.findOrCreate('${req.input('name')}');
+    await role.syncPermissions(_permissions(req));
+    return role;
+  }
+
+  Future<Role> update(DoxRequest req, String name) async {
+    Role role = await Role.findByName(name);
+    Object? newName = req.input('name');
+    if (newName is String) await role.rename(newName);
+    await role.syncPermissions(_permissions(req));
+    return role;
+  }
+
+  Future<Map<String, bool>> destroy(DoxRequest req, String name) async {
+    await (await Role.findByName(name)).delete();
+    return <String, bool>{'deleted': true};
+  }
+
+  List<String> _permissions(DoxRequest req) {
+    Object? names = req.input('permissions');
+    return names is List ? names.cast<String>() : <String>[];
+  }
+}
+```
+
+Put the routes after `AuthMiddleware` and `HasRole`, so that only an admin can change roles:
+
+```dart title="lib/routes/api.dart"
+List<dynamic> admin = <dynamic>[AuthMiddleware(), HasRole('admin')];
+
+Route.get('/roles', <dynamic>[...admin, (RoleController c) => c.index]);
+Route.post('/roles', <dynamic>[...admin, (RoleController c) => c.store]);
+Route.put('/roles/{name}', <dynamic>[
+  ...admin,
+  (RoleController c) => c.update,
+]);
+Route.delete('/roles/{name}', <dynamic>[
+  ...admin,
+  (RoleController c) => c.destroy,
+]);
+```
+
+## Errors
+
+When your code does not catch an error of the package, the client gets this answer:
+
+| Error | Status | When |
+| --- | --- | --- |
+| `RoleNotFoundException` | 404 | No role has the name. |
+| `PermissionNotFoundException` | 404 | No permission has the name. |
+| `InvalidNameException` | 422 | The name is empty, has a space at the start or end, or has more than 255 characters. |
+| `NameTakenException` | 409 | A rename to a name that another role or permission has. |
+
+The JSON has a `code` and a `message`, like `{"code": "role_not_found", "message": "No role named nope."}`.
 
 ## Seeing a change
 
