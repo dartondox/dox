@@ -21,7 +21,7 @@ dart pub add dox_permission
 `dox permission:table` writes a migration for the `roles`, `permissions`, `role_permissions`, `user_roles` and `user_permissions` tables:
 
 ```bash
-dox permission:table --users-table=users
+dox permission:table
 dox migrate
 ```
 
@@ -29,10 +29,19 @@ dox migrate
 | --- | --- |
 | `--uuid` | The users have uuid ids. |
 | `--string-ids` | The users have text ids. |
-| `--users-table=users` | Adds a foreign key to this table, so the roles of a deleted user are deleted too. |
-| `--users-key=uid` | The key column of the users table, when it is not `id`. |
 
-Use `--users-table` only when all users are in that one table.
+### Linking the tables to the users table
+
+With `--users-table`, the database removes the roles and permissions of a user when the user row is deleted, also by a query delete. Use it only when all users are in that one table:
+
+```bash
+dox permission:table --users-table=users
+```
+
+`--users-key=uid` gives the key column of the users table, when it is not `id`.
+
+!!! warning
+    Do not use `--users-table` with [more than one user model](#more-than-one-user-model). A role for an admin fails when no user has the same id, and a delete of a user also removes the roles of the admin with the same id.
 
 ### Adding the provider
 
@@ -94,6 +103,53 @@ Permission edit = await Permission.findByName('edit posts');
 
 ```dart
 await editor.delete();
+```
+
+## Listing roles and permissions
+
+`Role` and `Permission` are models, so the [model queries](../database/model/index.md) work on them.
+
+### Listing roles with their permissions
+
+`preload('permissions')` fills `role.permissions`, for example for an admin page:
+
+```dart
+List<Role> roles = await Role().preload('permissions').get();
+```
+
+### Listing permissions with their roles
+
+`preload('roles')` fills `permission.roles`:
+
+```dart
+List<Permission> all = await Permission().preload('roles').get();
+```
+
+### Querying roles
+
+Filter, count or paginate the roles like any other model:
+
+```dart
+List<Role> found = await Role().where('name', 'editor').get();
+int total = await Role().count();
+Pagination<Role> page = await Role()
+    .orderBy('name')
+    .paginate(currentPage: 1, perPage: 20);
+```
+
+When the tables are on a named connection, start with `Role().withConnection('mysql')`.
+
+### Returning a role as JSON
+
+Return a role from a controller. The JSON has `id`, `name`, `created_at` and `updated_at`, and `permissions` when you preload them:
+
+```dart
+Future<Role?> show(DoxRequest req, String name) {
+  return Role()
+      .preload('permissions')
+      .where('name', name)
+      .getFirst();
+}
 ```
 
 ## Permissions of a role
@@ -334,10 +390,16 @@ JwtAuthDriver(
 
 ### After a change to the tables by hand
 
-`forgetCachedUsers` drops every user of the role from that cache. Call it after you change the tables with your own queries:
+`forgetCachedUsers` drops the users that have the role at that time. Call it after you change the permissions of a role with your own queries:
 
 ```dart
 await editor.forgetCachedUsers();
+```
+
+For a user whose role you removed with your own query, call `Auth.forgetCachedUser` with that user:
+
+```dart
+await Auth.forgetCachedUser(user);
 ```
 
 ## Deleting users
@@ -345,7 +407,7 @@ await editor.forgetCachedUsers();
 `user.delete()` and `user.forceDelete()` also remove the roles and direct permissions of the user. A soft delete keeps them.
 
 !!! warning
-    A query delete, like `User().where('id', 1).delete()`, does not remove them. A new user with the same id then gets the old roles. Make the tables with `--users-table`, or delete the user through its model.
+    A query delete, like `User().where('id', 1).delete()`, does not remove them. A new user with the same id then gets the old roles. Delete the user through its model, or make the tables with [`--users-table`](#linking-the-tables-to-the-users-table).
 
 ## More than one user model
 
@@ -364,7 +426,7 @@ class Admin extends AdminGenerator with HasRoles<Admin> {}
 class CreatePermissionTables extends Migration {
   @override
   Future<void> up(Schema schema) async {
-    await PermissionTables.up(schema, usersTable: 'users');
+    await PermissionTables.up(schema);
   }
 
   @override
