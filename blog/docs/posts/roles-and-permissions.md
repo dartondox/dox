@@ -172,7 +172,7 @@ Tell us in a [GitHub issue](https://github.com/dartondox/dox-auth/issues) if you
 
 | Package | New version |
 | --- | --- |
-| `dox_permission` | 3.2.3 (first version) |
+| `dox_permission` | 0.0.1 (first version) |
 | `dox_auth` | 3.2.3 |
 | `dox_builder` | 3.2.5 |
 
