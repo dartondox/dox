@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
 
+/// a function that gets each reported error, see [ExceptionHandler.listen]
+typedef ErrorListener = void Function(Object error, StackTrace stackTrace);
+
 /// The one place that turns a thrown error into a response.
 ///
 /// Extend it and set it in `AppConfig(exceptionHandler: ...)`.
@@ -23,6 +26,35 @@ import 'package:dox_core/dox_core.dart';
 /// ```
 class ExceptionHandler {
   const ExceptionHandler();
+
+  static final List<ErrorListener> _listeners = <ErrorListener>[];
+
+  /// Run [listener] for every error of a request that is reported (the
+  /// same errors as [report]: not a 4xx `IHttpException`), eg. for a
+  /// debug tool. It runs in the zone of the request, before [report]. An
+  /// error in [listener] is dropped: it never changes the answer.
+  /// ```
+  /// ExceptionHandler.listen(onError);
+  /// void onError(Object error, StackTrace stack) => print(error);
+  /// ```
+  static void listen(ErrorListener listener) => _listeners.add(listener);
+
+  /// stop calling [listener]. False when it was not listening.
+  static bool removeListener(ErrorListener listener) =>
+      _listeners.remove(listener);
+
+  /// tell the listeners of [listen]. Not for app code: Dox calls it.
+  static void notifyListeners(Object error, StackTrace stackTrace) {
+    if (_listeners.isEmpty) return;
+    // a copy: a listener may remove itself
+    for (ErrorListener listener in List<ErrorListener>.of(_listeners)) {
+      try {
+        listener(error, stackTrace);
+      } catch (_) {
+        // a listener never changes the answer
+      }
+    }
+  }
 
   /// The `X-Request-Id` of the request whose error is being reported
   /// (see `RequestId`). It is set only while [report] runs for an error

@@ -6,7 +6,39 @@ import 'package:dox_core/interfaces/app_config.dart';
 import 'package:dox_core/utils/json.dart';
 import 'package:dox_core/utils/log_buffer.dart';
 
+/// one log line, see [Logger.listen]
+class LogEvent {
+  const LogEvent(this.level, this.message, this.data, this.tag);
+
+  /// the level in lower case, like `info` or `error`
+  final String level;
+  final dynamic message;
+  final dynamic data;
+
+  /// where the line comes from, like `request`. `app` when none was given.
+  final String tag;
+}
+
+/// a function that gets each log line, see [Logger.listen]
+typedef LogListener = void Function(LogEvent event);
+
 class Logger {
+  static final List<LogListener> _listeners = <LogListener>[];
+
+  /// Run [listener] for every line that [log] gets, also when the logger
+  /// is off or the level hides the line (eg. a debug tool that keeps
+  /// the logs). An error in [listener] is dropped: a log never fails
+  /// the caller.
+  /// ```
+  /// Logger.listen(onLog);
+  /// void onLog(LogEvent e) => print('${e.level} ${e.message}');
+  /// ```
+  static void listen(LogListener listener) => _listeners.add(listener);
+
+  /// stop calling [listener]. False when it was not listening.
+  static bool removeListener(LogListener listener) =>
+      _listeners.remove(listener);
+
   /// rank of each level. a line prints when its rank is at least
   /// the rank of `LoggerConfig.level`.
   static const Map<String, int> _ranks = <String, int>{
@@ -37,6 +69,7 @@ class Logger {
     if (tag == null || tag.isEmpty) tag = 'app';
     // `INFO` from a filter ranks as `info`
     level = level.toLowerCase();
+    if (_listeners.isNotEmpty) _tell(LogEvent(level, message, data, tag));
     LoggerConfig config = Dox().config.logger;
     if (!config.enabled || !shouldLog(level, config.level)) return;
     String line;
@@ -53,6 +86,17 @@ class Logger {
     }
     // a warning or an error is written at once, it must not be lost
     LogBuffer.write(line, now: (_ranks[level] ?? 3) >= 2);
+  }
+
+  static void _tell(LogEvent event) {
+    // a copy: a listener may remove itself
+    for (LogListener listener in List<LogListener>.of(_listeners)) {
+      try {
+        listener(event);
+      } catch (_) {
+        // a log never fails the caller
+      }
+    }
   }
 
   /// log the text using info color (lightblue)

@@ -1,3 +1,8 @@
+## Unreleased
+
+- New: `ExceptionHandler.listen(listener)` runs a function for each error of a request that Dox reports (not a 4xx). It runs in the zone of the request, before `report()`. With no listener, the cost is one check of an empty list.
+- New: `Logger.listen(listener)` runs a function for each line that `Logger.log()` gets, also when the logger is off. With no listener, the cost is one check of an empty list.
+
 ## 3.2.15
 
 - New: `AppConfig.maxFormFields` (default 1000). It is the maximum number of fields in a urlencoded body, and the maximum number of parts in a multipart body. A body with more gets `413`, and Dox closes the connection. A body of many very small fields is slow to read: a urlencoded body of 100,000 fields (0.9 MB) used 16 ms of one core, and a multipart body of 50,000 parts stopped the server (HttpArena attacks `hashdos` and `multipart-flood`). To read larger forms, set a higher value.
