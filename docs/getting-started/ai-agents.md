@@ -24,6 +24,7 @@ These packages ship a skill:
 | `dox_migration` | `dox-migration-guide` | migrations, table changes, seeders |
 | `dox_validation` | `dox-validation-guide` | DTO rules, custom rules and messages, fluent schemas, database rules |
 | `dox_auth` | `dox-auth-guide` | login and logout, JWT, session and access token guards, gates and policies |
+| `dox_permission` | `dox-permission-guide` | roles and permissions in the database, role checks on routes |
 | `dox_openapi` | `dox-openapi-guide` | the API docs at `/docs`, annotations for the OpenAPI document |
 | `dox_cache` | `dox-cache-guide` | cache stores, `remember`, tags, cache locks, the cache in tests |
 | `dox_queue` | `dox-queue-guide` | queue jobs, the worker, the Redis and database drivers, failed jobs, chains and batches |

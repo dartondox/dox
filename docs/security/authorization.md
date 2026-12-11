@@ -319,5 +319,6 @@ AuthConfig(defaultGuard: 'web', guards: guards,
 
 ## Next steps
 
+- [Permission](../packages/permission.md): roles and permissions in the database.
 - [Authentication](authentication.md): find out who the user is.
 - [Middleware](../the-basic/middleware.md): run a check before a route.

@@ -109,7 +109,7 @@ On GitHub, in `dartondox/dox` > Settings > Environments, there must be an enviro
 | --- | --- |
 | `dox` (the CLI) | [dartondox/dox-cli](https://github.com/dartondox/dox-cli) |
 | `dox_orm`, `dox_migration`, `dox_cache_database` | [dartondox/dox-orm](https://github.com/dartondox/dox-orm) |
-| `dox_auth` | [dartondox/dox-auth](https://github.com/dartondox/dox-auth) |
+| `dox_auth`, `dox_permission` | [dartondox/dox-auth](https://github.com/dartondox/dox-auth) |
 | `dox_openapi` | [dartondox/dox-openapi](https://github.com/dartondox/dox-openapi) |
 | `dox_validation` | [dartondox/dox-validation](https://github.com/dartondox/dox-validation) |
 | `dox_socketio` | [dartondox/dox-socketio](https://github.com/dartondox/dox-socketio) |

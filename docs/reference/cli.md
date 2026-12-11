@@ -470,6 +470,7 @@ A package can add commands to the CLI. They show in `dox help` when the package 
 | `dox orm:install` | `dox_orm` | Set up the ORM and migrations. `dox add orm` runs it. |
 | `dox auth:install` | `dox_auth` | Set up access token auth. |
 | `dox auth:tokens-table` | `dox_auth` | Make a migration for the `auth_access_tokens` table. |
+| `dox permission:table` | `dox_permission` | Make a migration for the roles and permissions tables. |
 | `dox cache:install` | `dox_cache` | Set up the cache stores. |
 | `dox cache:table` | `dox_cache_database` | Make a migration for the cache table. |
 | `dox queue:install` | `dox_queue` | Set up the queue and `bin/queue.dart`. |
@@ -493,6 +494,17 @@ Flags of `auth:tokens-table`:
 | `--string-ids` | The users have text ids. Set `stringIds: true` on `AccessTokenAuthDriver` too. Do not use it with `--uuid`. |
 | `--users-table=<table>` | Add a foreign key from `tokenable_id` to this table, with cascade delete. |
 | `--users-key=<column>` | The column of `--users-table` for the foreign key. Default: `id`. It does nothing without `--users-table`. |
+
+Flags of `permission:table`:
+
+| Flag | Meaning |
+| --- | --- |
+| `--uuid` | The users have uuid ids. |
+| `--string-ids` | The users have text ids. Do not use it with `--uuid`. |
+| `--users-table=<table>` | Add a foreign key from `user_id` to this table, with cascade delete. |
+| `--users-key=<column>` | The column of `--users-table` for the foreign key. Default: `id`. It does nothing without `--users-table`. |
+
+See [Permission](../packages/permission.md).
 
 ## Command list
 
