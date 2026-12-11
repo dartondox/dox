@@ -5074,6 +5074,8 @@
       
         
       
+        
+      
     
     
     
@@ -5420,6 +5422,50 @@
     
   
     GraphQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../packages/permission/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Permission
   
 
     
@@ -8563,6 +8609,11 @@
 <td>Make a migration for the <code>auth_access_tokens</code> table.</td>
 </tr>
 <tr>
+<td><code>dox permission:table</code></td>
+<td><code>dox_permission</code></td>
+<td>Make a migration for the roles and permissions tables.</td>
+</tr>
+<tr>
 <td><code>dox cache:install</code></td>
 <td><code>dox_cache</code></td>
 <td>Set up the cache stores.</td>
@@ -8661,6 +8712,34 @@
 </tr>
 </tbody>
 </table>
+<p>Flags of <code>permission:table</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--uuid</code></td>
+<td>The users have uuid ids.</td>
+</tr>
+<tr>
+<td><code>--string-ids</code></td>
+<td>The users have text ids. Do not use it with <code>--uuid</code>.</td>
+</tr>
+<tr>
+<td><code>--users-table=&lt;table&gt;</code></td>
+<td>Add a foreign key from <code>user_id</code> to this table, with cascade delete.</td>
+</tr>
+<tr>
+<td><code>--users-key=&lt;column&gt;</code></td>
+<td>The column of <code>--users-table</code> for the foreign key. Default: <code>id</code>. It does nothing without <code>--users-table</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>See <a href="../../packages/permission/">Permission</a>.</p>
 <h2 id="command-list">Command list</h2>
 <table>
 <thead>
