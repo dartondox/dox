@@ -11,6 +11,7 @@ class HooksRouter extends Router {
     Route.get('missing', (DoxRequest req) => throw NotFoundHttpException());
     Route.get('later', later);
     Route.get('direct', direct);
+    Route.get('const', (DoxRequest req) => throw const ConstError());
     Route.get('stray', stray);
     Route.get('stream', stream);
     Route.get('ends', <dynamic>[BadEnd(), (DoxRequest req) => 'ok']);
@@ -58,6 +59,21 @@ class HooksRouter extends Router {
 /// an error answer that can not be sent: a line break in a header
 DoxResponse badAnswer(Object error, DoxRequest req) =>
     response('x').header('x-bad', 'a\r\nb');
+
+class ConstError implements Exception {
+  const ConstError();
+
+  @override
+  String toString() => 'ConstError';
+}
+
+/// a handler that does not call super.report()
+class SilentHandler extends ExceptionHandler {
+  const SilentHandler();
+
+  @override
+  void report(Object error, StackTrace stackTrace) {}
+}
 
 class BadEnd implements IDoxTerminableMiddleware {
   @override
@@ -185,5 +201,46 @@ void main() {
     expect(events.first.data, <String, int>{'a': 1});
     expect(events.first.tag, 'billing');
     expect(events.last.tag, 'app');
+  });
+
+  test('the same const error in two requests is told twice', () async {
+    ExceptionHandler.listen(onError);
+    addTearDown(() => ExceptionHandler.removeListener(onError));
+    errors.clear();
+    (await client.get('/const')).expectStatus(500);
+    (await client.get('/const')).expectStatus(500);
+    ExceptionHandler.notifyListeners('boom', StackTrace.current);
+    ExceptionHandler.notifyListeners('boom', StackTrace.current);
+    expect(errors, <String>[
+      'ConstError req-1',
+      'ConstError req-1',
+      'boom null',
+      'boom null',
+    ]);
+  });
+
+  // last: it changes the config of the app
+  test('an override of report() with no super is still told', () async {
+    DoxTestClient silent = await DoxTestClient.start(
+      AppConfig(
+        appKey: 'k' * 32,
+        globalMiddleware: <dynamic>[tagZone],
+        routers: <Router>[HooksRouter()],
+        exceptionHandler: const SilentHandler(),
+      ),
+    );
+    addTearDown(silent.close);
+    ExceptionHandler.listen(onError);
+    addTearDown(() => ExceptionHandler.removeListener(onError));
+    errors.clear();
+    (await silent.get('/boom')).expectStatus(500);
+    (await silent.get('/direct')).expectStatus(200);
+    // a Dox report and the reportFor() of other code are told once each
+    expect(errors, <String>[
+      'Bad state: boom req-1',
+      'Bad state: direct for req-1',
+      // the route also calls the report() of a plain ExceptionHandler
+      'Bad state: direct req-1',
+    ]);
   });
 }

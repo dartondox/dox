@@ -17,9 +17,12 @@ void httpErrorHandler(HttpRequest req, Object error, StackTrace stackTrace) {
   } catch (sendError, sendStack) {
     /// the error answer failed too (eg. a bad header). report it and
     /// send a plain 500, so the client never waits for a timeout.
-    ExceptionHandler.notifyListeners(sendError, sendStack);
     try {
-      Dox().config.exceptionHandler.report(sendError, sendStack);
+      ExceptionHandler.reportVia(
+        Dox().config.exceptionHandler,
+        sendError,
+        sendStack,
+      );
     } catch (_) {
       Logger.danger(
         'Sending the error failed: $sendError\n$sendStack',
@@ -93,8 +96,7 @@ dynamic renderError(HttpRequest req, Object error, StackTrace stackTrace) {
   try {
     /// 4xx answers are the client's fault, only 5xx are reported
     if (error is! IHttpException || error.code >= 500) {
-      ExceptionHandler.notifyListeners(error, stackTrace);
-      handler.reportFor(req, error, stackTrace);
+      ExceptionHandler.reportVia(handler, error, stackTrace, req);
     }
 
     /// the head is out (a flush or a stream, eg. server-sent events): the

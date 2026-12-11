@@ -49,13 +49,10 @@ class ExceptionHandler {
   static bool removeListener(ErrorListener listener) =>
       _listeners.remove(listener);
 
-  /// tell the listeners of [listen]. Not for app code: Dox calls it.
+  /// Tell the listeners of [listen] about [error]. Not for app code:
+  /// Dox calls it through [reportVia].
   static void notifyListeners(Object error, StackTrace stackTrace) {
     if (_listeners.isEmpty) return;
-    // the same error is told once: Dox tells it before it calls report(),
-    // and report() tells it too, for code that calls report() itself
-    if (identical(error, _told)) return;
-    _told = error;
     // a copy: a listener may remove itself
     for (ErrorListener listener in List<ErrorListener>.of(_listeners)) {
       try {
@@ -66,6 +63,44 @@ class ExceptionHandler {
     }
   }
 
+  /// Dox reports an error through this: it tells the listeners, then
+  /// calls [report] (or [reportFor] with [req]). The default [report]
+  /// and [reportFor] then do not tell them again. Not for app code.
+  static void reportVia(
+    ExceptionHandler handler,
+    Object error,
+    StackTrace stackTrace, [
+    HttpRequest? req,
+  ]) {
+    if (_listeners.isEmpty) {
+      req == null
+          ? handler.report(error, stackTrace)
+          : handler.reportFor(req, error, stackTrace);
+      return;
+    }
+    notifyListeners(error, stackTrace);
+    Object? before = _told;
+    _told = error;
+    try {
+      req == null
+          ? handler.report(error, stackTrace)
+          : handler.reportFor(req, error, stackTrace);
+    } finally {
+      // one report only: the same error later (a const, a string) is
+      // told again
+      _told = before;
+    }
+  }
+
+  /// the error of the report that runs now, told already
+  static Object? _told;
+
+  /// tell the listeners unless the report that runs now told them
+  static void _tellOnce(Object error, StackTrace stackTrace) {
+    if (_listeners.isEmpty || identical(error, _told)) return;
+    notifyListeners(error, stackTrace);
+  }
+
   /// The `X-Request-Id` of the request whose error is being reported
   /// (see `RequestId`). It is set only while [report] runs for an error
   /// of a request. Read it at the start of [report], before any `await`.
@@ -74,9 +109,6 @@ class ExceptionHandler {
   /// ```
   static String? get requestId => _requestId;
   static String? _requestId;
-
-  /// the error that the listeners got last
-  static Object? _told;
 
   /// Log the error. Dox calls it for every error, except an
   /// `IHttpException` with a 4xx code (those are normal answers like 404
@@ -90,7 +122,7 @@ class ExceptionHandler {
   /// resolver). Dox tells them before it calls [report], so an
   /// override that does not call `super.report` still has them.
   void report(Object error, StackTrace stackTrace) {
-    notifyListeners(error, stackTrace);
+    _tellOnce(error, stackTrace);
     String? id = _requestId;
     Logger.warn(id == null ? error : '[request $id] $error', null, 'error');
     Logger.danger(stackTrace.toString(), null, 'error');
@@ -99,11 +131,16 @@ class ExceptionHandler {
   /// [report] for an error of [req], with [requestId] set while it runs.
   void reportFor(HttpRequest req, Object error, StackTrace stackTrace) {
     _requestId = req.response.headers.value(RequestId.header);
-    notifyListeners(error, stackTrace);
+    // told here once, also when an override of report() does not call
+    // super.report()
+    Object? before = _told;
+    _tellOnce(error, stackTrace);
+    if (_listeners.isNotEmpty) _told = error;
     try {
       report(error, stackTrace);
     } finally {
       _requestId = null;
+      _told = before;
     }
   }
 
