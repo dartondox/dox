@@ -9,6 +9,28 @@ import 'cache_driver.dart';
 import 'cache_lock.dart';
 import 'constants/cache_constants.dart';
 
+/// What a cache call did, see [CacheStore.listen].
+enum CacheAction { hit, missed, set, forget }
+
+/// One cache call, see [CacheStore.listen].
+class CacheEvent {
+  const CacheEvent(this.action, this.key, [this.value, this.ttl]);
+
+  final CacheAction action;
+
+  /// the key as the app gave it, with no prefix
+  final String key;
+
+  /// the value of a hit or a set
+  final Object? value;
+
+  /// the ttl of a set
+  final Duration? ttl;
+}
+
+/// a function that gets each cache call, see [CacheStore.listen]
+typedef CacheListener = void Function(CacheEvent event);
+
 /// The main cache API for one store. Wraps a [CacheDriver].
 ///
 /// Values must be JSON-encodable: Map, List, String, num, bool or null.
@@ -37,10 +59,33 @@ class CacheStore {
   static final Expando<Map<String, Future<Object?>>> _inFlight =
       Expando<Map<String, Future<Object?>>>();
 
+  static final List<CacheListener> _listeners = <CacheListener>[];
+
+  /// Run [listener] after each [get], [put] and [forget] of every store,
+  /// eg. for a debug tool. It runs in the zone of the caller. An error in
+  /// [listener] is dropped. With no listener, the cost is one check of an
+  /// empty list.
+  static void listen(CacheListener listener) => _listeners.add(listener);
+
+  /// stop calling [listener]. False when it was not listening.
+  static bool removeListener(CacheListener listener) =>
+      _listeners.remove(listener);
+
+  static void _tell(CacheEvent event) {
+    for (CacheListener listener in List<CacheListener>.of(_listeners)) {
+      try {
+        listener(event);
+      } catch (_) {
+        // a listener never fails the cache call
+      }
+    }
+  }
+
   /// The value, or [defaultValue] when missing or expired.
   /// [defaultValue] can be a function. It runs only on a miss:
   /// `get('a', loadA)`.
   Future<dynamic> get(String key, [Object? defaultValue]) {
+    if (_listeners.isNotEmpty) return _getTold(key, defaultValue);
     FutureOr<String> fullKey = itemKey(key);
     // Fast path: no extra async step when the key is ready.
     if (fullKey is String && defaultValue == null) {
@@ -65,9 +110,22 @@ class CacheStore {
     return await driver.has(await itemKey(key));
   }
 
+  Future<dynamic> _getTold(String key, Object? defaultValue) async {
+    dynamic value = await driver.get(await itemKey(key));
+    _tell(
+      value == null
+          ? CacheEvent(CacheAction.missed, key)
+          : CacheEvent(CacheAction.hit, key, value),
+    );
+    return value ?? await _resolve(defaultValue);
+  }
+
   /// Store a value. Null [ttl] means forever.
   Future<void> put(String key, Object? value, [Duration? ttl]) async {
     await _put(await itemKey(key), value, ttl);
+    if (_listeners.isNotEmpty) {
+      _tell(CacheEvent(CacheAction.set, key, value, ttl));
+    }
   }
 
   /// Store a value that never expires.
@@ -123,7 +181,9 @@ class CacheStore {
 
   /// Remove a key. True when it existed.
   Future<bool> forget(String key) async {
-    return await driver.forget(await itemKey(key));
+    bool removed = await driver.forget(await itemKey(key));
+    if (_listeners.isNotEmpty) _tell(CacheEvent(CacheAction.forget, key));
+    return removed;
   }
 
   /// Remove every item of this store.
