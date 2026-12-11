@@ -53,6 +53,13 @@ void main() {
     ]);
   });
 
+  test('a flush of a tagged view is told, with its tags', () async {
+    CacheStore store = CacheStore(MemoryDriver());
+    CacheStore.listen(onCache);
+    await store.tags(<String>['a', 'b']).flush();
+    expect(seen, <String>['flush tags:a,b null null']);
+  });
+
   test('a throwing listener does not fail the call', () async {
     void bad(CacheEvent e) => throw StateError('x');
     CacheStore.listen(bad);

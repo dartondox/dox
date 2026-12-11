@@ -13,6 +13,16 @@ class HooksRouter extends Router {
     Route.get('stray', stray);
     Route.get('stream', stream);
     Route.get('ends', <dynamic>[BadEnd(), (DoxRequest req) => 'ok']);
+    Route.health(
+      'health',
+      checks: <String, HealthCheckFunction>{
+        'db': () => throw StateError('db down'),
+      },
+    );
+    Route.get(
+      'bad-answer',
+      (DoxRequest req) => throw StateError('first'),
+    ).renderErrorsWith(badAnswer);
   }
 
   String later(DoxRequest req) {
@@ -32,6 +42,10 @@ class HooksRouter extends Router {
     );
   }
 }
+
+/// an error answer that can not be sent: a line break in a header
+DoxResponse badAnswer(Object error, DoxRequest req) =>
+    response('x').header('x-bad', 'a\r\nb');
 
 class BadEnd implements IDoxTerminableMiddleware {
   @override
@@ -93,14 +107,31 @@ void main() {
     for (int i = 0; i < 50 && errors.length < 4; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
+    // the stray error, the terminate step and the stream end outside
+    // the zone of the request; AfterResponse work runs in it
     expect(
-      errors.map((String e) => e.split(' ').sublist(0, 3).join(' ')),
-      containsAll(<String>[
-        'Bad state: after',
-        'Bad state: stray',
-        'Bad state: end',
-        'Bad state: stream',
+      errors,
+      unorderedEquals(<String>[
+        'Bad state: after req-1',
+        'Bad state: stray null',
+        'Bad state: end null',
+        'Bad state: stream null',
       ]),
+    );
+  });
+
+  test('a failed health check and a failed error answer are told', () async {
+    ExceptionHandler.listen(onError);
+    addTearDown(() => ExceptionHandler.removeListener(onError));
+    errors.clear();
+    (await client.get('/health')).expectStatus(503);
+    (await client.get('/bad-answer')).expectStatus(500);
+    expect(errors, contains('Bad state: db down req-1'));
+    expect(errors, contains('Bad state: first req-1'));
+    // the error answer itself failed: that error is told too
+    expect(
+      errors,
+      contains(startsWith('FormatException: Invalid HTTP header field')),
     );
   });
 

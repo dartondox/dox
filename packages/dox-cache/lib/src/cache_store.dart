@@ -536,6 +536,11 @@ class TaggedCache extends CacheStore {
     await Future.wait(<Future<int>>[
       for (String name in names) driver.increment(_tagKey(name), 1),
     ]);
+    if (CacheStore._listeners.isNotEmpty) {
+      CacheStore._tell(
+        CacheEvent(CacheAction.flush, 'tags:${names.join(',')}'),
+      );
+    }
   }
 
   @override

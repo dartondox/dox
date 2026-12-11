@@ -33,9 +33,12 @@ class ExceptionHandler {
   /// requests (the same errors as [report]: not a 4xx `IHttpException`),
   /// eg. for a debug tool: errors of a controller or a middleware, of a
   /// streamed body, of a `terminate` step, of `AfterResponse` work and
-  /// async errors that nobody caught. It runs before [report], in the
-  /// zone of the request when there is one. An error in [listener] is
-  /// dropped: it never changes the answer.
+  /// async errors that nobody caught. It runs before [report]. For an
+  /// error of a controller, a middleware, a health check or
+  /// `AfterResponse` work it runs in the zone of the request. An error of
+  /// a streamed body, of a `terminate` step or an async error that nobody
+  /// caught comes after the request, outside its zone. An error in
+  /// [listener] is dropped: it never changes the answer.
   /// ```
   /// ExceptionHandler.listen(onError);
   /// void onError(Object error, StackTrace stack) => print(error);
