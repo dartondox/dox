@@ -67,6 +67,17 @@ class ConstError implements Exception {
   String toString() => 'ConstError';
 }
 
+/// a handler that sends the error away first, then calls super.report()
+class AsyncHandler extends ExceptionHandler {
+  const AsyncHandler();
+
+  @override
+  void report(Object error, StackTrace stackTrace) async {
+    await Future<void>.delayed(Duration.zero);
+    super.report(error, stackTrace);
+  }
+}
+
 /// a handler that does not call super.report()
 class SilentHandler extends ExceptionHandler {
   const SilentHandler();
@@ -202,6 +213,22 @@ void main() {
     expect(events.first.tag, 'billing');
     expect(events.last.tag, 'app');
   });
+
+  test(
+    'an async report() that calls super after an await: told once',
+    () async {
+      ExceptionHandler.listen(onError);
+      addTearDown(() => ExceptionHandler.removeListener(onError));
+      errors.clear();
+      ExceptionHandler.reportVia(
+        const AsyncHandler(),
+        StateError('later'),
+        StackTrace.current,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(errors, <String>['Bad state: later null']);
+    },
+  );
 
   test('the same const error in two requests is told twice', () async {
     ExceptionHandler.listen(onError);

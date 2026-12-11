@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
@@ -79,25 +80,22 @@ class ExceptionHandler {
       return;
     }
     notifyListeners(error, stackTrace);
-    Object? before = _told;
-    _told = error;
-    try {
-      req == null
+    // the mark rides in a zone, so it also holds after an await in an
+    // async override of report(). The zone is made only with listeners.
+    runZoned(
+      () => req == null
           ? handler.report(error, stackTrace)
-          : handler.reportFor(req, error, stackTrace);
-    } finally {
-      // one report only: the same error later (a const, a string) is
-      // told again
-      _told = before;
-    }
+          : handler.reportFor(req, error, stackTrace),
+      zoneValues: <Object, Object>{_toldKey: error},
+    );
   }
 
-  /// the error of the report that runs now, told already
-  static Object? _told;
+  /// zone key of the error that the report of this zone told already
+  static final Object _toldKey = Object();
 
-  /// tell the listeners unless the report that runs now told them
+  /// tell the listeners unless the report of this zone told them
   static void _tellOnce(Object error, StackTrace stackTrace) {
-    if (_listeners.isEmpty || identical(error, _told)) return;
+    if (_listeners.isEmpty || identical(error, Zone.current[_toldKey])) return;
     notifyListeners(error, stackTrace);
   }
 
@@ -131,16 +129,24 @@ class ExceptionHandler {
   /// [report] for an error of [req], with [requestId] set while it runs.
   void reportFor(HttpRequest req, Object error, StackTrace stackTrace) {
     _requestId = req.response.headers.value(RequestId.header);
+    if (_listeners.isEmpty || identical(error, Zone.current[_toldKey])) {
+      try {
+        report(error, stackTrace);
+      } finally {
+        _requestId = null;
+      }
+      return;
+    }
     // told here once, also when an override of report() does not call
     // super.report()
-    Object? before = _told;
-    _tellOnce(error, stackTrace);
-    if (_listeners.isNotEmpty) _told = error;
+    notifyListeners(error, stackTrace);
     try {
-      report(error, stackTrace);
+      runZoned(
+        () => report(error, stackTrace),
+        zoneValues: <Object, Object>{_toldKey: error},
+      );
     } finally {
       _requestId = null;
-      _told = before;
     }
   }
 

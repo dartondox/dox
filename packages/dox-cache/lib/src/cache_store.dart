@@ -279,15 +279,12 @@ class CacheStore {
     T value = lock
         ? await _once<T>(
             fullKey,
-            () => _computeLocked<T>(fullKey, ttl, compute, decode),
+            () => _computeLocked<T>(fullKey, ttl, compute, decode, key),
           )
         : await _once<T>(
             fullKey,
-            () => _computeAndPut<T>(fullKey, ttl, compute),
+            () => _computeAndPut<T>(fullKey, ttl, compute, key),
           );
-    if (_listeners.isNotEmpty) {
-      _tell(CacheEvent(CacheAction.set, key, value, ttl));
-    }
     return value;
   }
 
@@ -430,13 +427,19 @@ class CacheStore {
     await driver.put(fullKey, value, ttl);
   }
 
+  /// [key] is the key of the app, for the `set` event of the listeners:
+  /// told once, by the caller that wrote
   Future<T> _computeAndPut<T>(
     String fullKey,
     Duration? ttl,
-    FutureOr<T> Function() compute,
-  ) async {
+    FutureOr<T> Function() compute, [
+    String? key,
+  ]) async {
     T value = await compute();
     await _put(fullKey, value, ttl);
+    if (key != null && _listeners.isNotEmpty) {
+      _tell(CacheEvent(CacheAction.set, key, value, ttl));
+    }
     return value;
   }
 
@@ -446,8 +449,9 @@ class CacheStore {
     String fullKey,
     Duration? ttl,
     FutureOr<T> Function() compute,
-    T Function(Object? json)? decode,
-  ) async {
+    T Function(Object? json)? decode, [
+    String? key,
+  ]) async {
     CacheLock computeLock = driver.lock(
       '${CacheConstants.rememberLockPart}$fullKey',
       CacheConstants.computeLockTtl,
@@ -460,7 +464,7 @@ class CacheStore {
           return _decode<T>(cached, decode);
         }
       }
-      return await _computeAndPut<T>(fullKey, ttl, compute);
+      return await _computeAndPut<T>(fullKey, ttl, compute, key);
     } finally {
       if (taken) {
         await computeLock.release();

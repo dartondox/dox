@@ -60,6 +60,22 @@ void main() {
     expect(seen, <String>['flush tags:a,b null null']);
   });
 
+  test('many callers of remember: one set', () async {
+    CacheStore store = CacheStore(MemoryDriver());
+    CacheStore.listen(onCache);
+    List<int> got = await Future.wait(<Future<int>>[
+      for (int i = 0; i < 5; i++)
+        store.remember<int>('r', null, () async {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          return 7;
+        }),
+    ]);
+    expect(got, everyElement(7));
+    expect(seen.where((String s) => s.startsWith('set')), <String>[
+      'set r 7 null',
+    ]);
+  });
+
   test('a throwing listener does not fail the call', () async {
     void bad(CacheEvent e) => throw StateError('x');
     CacheStore.listen(bad);
