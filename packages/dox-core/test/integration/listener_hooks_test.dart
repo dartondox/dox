@@ -9,7 +9,33 @@ class HooksRouter extends Router {
   void register() {
     Route.get('boom', (DoxRequest req) => throw StateError('boom'));
     Route.get('missing', (DoxRequest req) => throw NotFoundHttpException());
+    Route.get('later', later);
+    Route.get('stray', stray);
+    Route.get('stream', stream);
+    Route.get('ends', <dynamic>[BadEnd(), (DoxRequest req) => 'ok']);
   }
+
+  String later(DoxRequest req) {
+    AfterResponse.run(() => throw StateError('after'));
+    return 'ok';
+  }
+
+  String stray(DoxRequest req) {
+    // nobody awaits it: the server zone catches it
+    Future<void>.delayed(Duration.zero, () => throw StateError('stray'));
+    return 'ok';
+  }
+
+  DoxResponse stream(DoxRequest req) {
+    return response().stream(
+      Stream<List<int>>.error(StateError('stream'), StackTrace.current),
+    );
+  }
+}
+
+class BadEnd implements IDoxTerminableMiddleware {
+  @override
+  void terminate(DoxRequest req, DoxResponse res) => throw StateError('end');
 }
 
 /// the zone value that the error listener reads
@@ -48,6 +74,34 @@ void main() {
     expect(ExceptionHandler.removeListener(onError), isTrue);
     (await client.get('/boom')).expectStatus(500);
     expect(errors, hasLength(1));
+  });
+
+  test('the other reported errors reach the listeners too', () async {
+    ExceptionHandler.listen(onError);
+    addTearDown(() => ExceptionHandler.removeListener(onError));
+    errors.clear();
+    AfterResponse.enable();
+    addTearDown(AfterResponse.disable);
+    for (String path in <String>['/later', '/stray', '/ends']) {
+      (await client.get(path)).expectStatus(200);
+    }
+    try {
+      await client.get('/stream');
+    } catch (_) {
+      // the connection may close early
+    }
+    for (int i = 0; i < 50 && errors.length < 4; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(
+      errors.map((String e) => e.split(' ').sublist(0, 3).join(' ')),
+      containsAll(<String>[
+        'Bad state: after',
+        'Bad state: stray',
+        'Bad state: end',
+        'Bad state: stream',
+      ]),
+    );
   });
 
   test('a throwing error listener does not change the answer', () async {

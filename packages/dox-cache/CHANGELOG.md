@@ -1,6 +1,6 @@
 ## Unreleased
 
-- New: `CacheStore.listen(listener)` runs a function after each `get`, `put` and `forget` of every store, with the key, the result (`hit`, `missed`, `set` or `forget`) and the value. With no listener, the cost is one check of an empty list.
+- New: `CacheStore.listen(listener)` runs a function after each `get`, `put`, `forget`, `add`, `many`, `increment`, `decrement`, `pull`, `remember` and `flush` of every store, with the key, the action (`hit`, `missed`, `set`, `forget` or `flush`) and the value. A `put` with a zero or negative ttl is a `forget`. With no listener, the cost is one check of an empty list.
 
 ## 3.2.2
 

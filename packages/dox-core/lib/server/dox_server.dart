@@ -229,6 +229,7 @@ class DoxServer {
         );
       },
       (Object error, StackTrace stackTrace) {
+        ExceptionHandler.notifyListeners(error, stackTrace);
         try {
           Dox().config.exceptionHandler.report(error, stackTrace);
         } finally {

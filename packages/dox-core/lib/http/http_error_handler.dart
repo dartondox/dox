@@ -17,6 +17,7 @@ void httpErrorHandler(HttpRequest req, Object error, StackTrace stackTrace) {
   } catch (sendError, sendStack) {
     /// the error answer failed too (eg. a bad header). report it and
     /// send a plain 500, so the client never waits for a timeout.
+    ExceptionHandler.notifyListeners(sendError, sendStack);
     try {
       Dox().config.exceptionHandler.report(sendError, sendStack);
     } catch (_) {

@@ -88,6 +88,7 @@ class AfterResponse {
     try {
       await work();
     } catch (error, stackTrace) {
+      ExceptionHandler.notifyListeners(error, stackTrace);
       try {
         Dox().config.exceptionHandler.report(error, stackTrace);
       } catch (_) {

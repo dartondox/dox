@@ -1,6 +1,6 @@
 ## Unreleased
 
-- New: `ExceptionHandler.listen(listener)` runs a function for each error of a request that Dox reports (not a 4xx). It runs in the zone of the request, before `report()`. With no listener, the cost is one check of an empty list.
+- New: `ExceptionHandler.listen(listener)` runs a function for each error that Dox reports while it serves requests (not a 4xx): errors of a controller or a middleware, a streamed body, a `terminate` step, `AfterResponse` work and uncaught async errors. It runs before `report()`, in the zone of the request when there is one. With no listener, the cost is one check of an empty list.
 - New: `Logger.listen(listener)` runs a function for each line that `Logger.log()` gets, also when the logger is off. With no listener, the cost is one check of an empty list.
 
 ## 3.2.15

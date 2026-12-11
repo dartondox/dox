@@ -25,6 +25,34 @@ void main() {
     ]);
   });
 
+  test('the other calls, and a put with no ttl left', () async {
+    CacheStore store = CacheStore(MemoryDriver());
+    CacheStore.listen(onCache);
+    await store.put('gone', 1, Duration.zero);
+    expect(await store.add('a', 1), isTrue);
+    await store.many(<String>['a', 'b']);
+    await store.increment('n', 2);
+    await store.decrement('n');
+    expect(await store.remember<int>('r', null, () => 5), 5);
+    expect(await store.remember<int>('r', null, () => 6), 5);
+    expect(await store.pull('a'), 1);
+    await store.flush();
+    expect(seen, <String>[
+      'forget gone null null',
+      'set a 1 null',
+      'hit a 1 null',
+      'missed b null null',
+      'set n 2 null',
+      'set n 1 null',
+      'missed r null null',
+      'set r 5 null',
+      'hit r 5 null',
+      'hit a 1 null',
+      'forget a null null',
+      'flush * null null',
+    ]);
+  });
+
   test('a throwing listener does not fail the call', () async {
     void bad(CacheEvent e) => throw StateError('x');
     CacheStore.listen(bad);

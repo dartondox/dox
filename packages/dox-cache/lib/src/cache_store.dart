@@ -10,7 +10,7 @@ import 'cache_lock.dart';
 import 'constants/cache_constants.dart';
 
 /// What a cache call did, see [CacheStore.listen].
-enum CacheAction { hit, missed, set, forget }
+enum CacheAction { hit, missed, set, forget, flush }
 
 /// One cache call, see [CacheStore.listen].
 class CacheEvent {
@@ -61,7 +61,9 @@ class CacheStore {
 
   static final List<CacheListener> _listeners = <CacheListener>[];
 
-  /// Run [listener] after each [get], [put] and [forget] of every store,
+  /// Run [listener] after each [get], [put], [forget], [add], [many],
+  /// [increment], [decrement], [pull], [remember] and [flush] of every
+  /// store,
   /// eg. for a debug tool. It runs in the zone of the caller. An error in
   /// [listener] is dropped. With no listener, the cost is one check of an
   /// empty list.
@@ -124,7 +126,12 @@ class CacheStore {
   Future<void> put(String key, Object? value, [Duration? ttl]) async {
     await _put(await itemKey(key), value, ttl);
     if (_listeners.isNotEmpty) {
-      _tell(CacheEvent(CacheAction.set, key, value, ttl));
+      // a zero or negative ttl removes the key
+      _tell(
+        _isGone(ttl)
+            ? CacheEvent(CacheAction.forget, key)
+            : CacheEvent(CacheAction.set, key, value, ttl),
+      );
     }
   }
 
@@ -138,7 +145,11 @@ class CacheStore {
     if (_isGone(ttl)) {
       return false;
     }
-    return await driver.add(await itemKey(key), value, ttl);
+    bool added = await driver.add(await itemKey(key), value, ttl);
+    if (added && _listeners.isNotEmpty) {
+      _tell(CacheEvent(CacheAction.set, key, value, ttl));
+    }
+    return added;
   }
 
   /// Many values at once. Missing keys map to null.
@@ -148,6 +159,15 @@ class CacheStore {
     Map<String, dynamic> result = <String, dynamic>{};
     for (int i = 0; i < keys.length; i++) {
       result[keys[i]] = found[fullKeys[i]];
+    }
+    if (_listeners.isNotEmpty) {
+      for (MapEntry<String, dynamic> e in result.entries) {
+        _tell(
+          e.value == null
+              ? CacheEvent(CacheAction.missed, e.key)
+              : CacheEvent(CacheAction.hit, e.key, e.value),
+        );
+      }
     }
     return result;
   }
@@ -171,13 +191,13 @@ class CacheStore {
 
   /// Add [by] to an integer value. A missing key starts at 0.
   Future<int> increment(String key, [int by = 1]) async {
-    return await driver.increment(await itemKey(key), by);
+    int value = await driver.increment(await itemKey(key), by);
+    if (_listeners.isNotEmpty) _tell(CacheEvent(CacheAction.set, key, value));
+    return value;
   }
 
   /// Subtract [by] from an integer value. A missing key starts at 0.
-  Future<int> decrement(String key, [int by = 1]) async {
-    return await driver.increment(await itemKey(key), -by);
-  }
+  Future<int> decrement(String key, [int by = 1]) => increment(key, -by);
 
   /// Remove a key. True when it existed.
   Future<bool> forget(String key) async {
@@ -189,12 +209,21 @@ class CacheStore {
   /// Remove every item of this store.
   Future<void> flush() async {
     await driver.flush();
+    if (_listeners.isNotEmpty) _tell(const CacheEvent(CacheAction.flush, '*'));
   }
 
   /// Get the value and remove it. The built-in drivers do this in one
   /// atomic step. [defaultValue] can be a function, like in [get].
   Future<dynamic> pull(String key, [Object? defaultValue]) async {
     Object? value = await driver.pull(await itemKey(key));
+    if (_listeners.isNotEmpty) {
+      _tell(
+        value == null
+            ? CacheEvent(CacheAction.missed, key)
+            : CacheEvent(CacheAction.hit, key, value),
+      );
+      if (value != null) _tell(CacheEvent(CacheAction.forget, key));
+    }
     return value ?? await _resolve(defaultValue);
   }
 
@@ -237,19 +266,29 @@ class CacheStore {
   }) async {
     String fullKey = await itemKey(key);
     Object? cached = await driver.get(fullKey);
+    if (_listeners.isNotEmpty) {
+      _tell(
+        cached == null
+            ? CacheEvent(CacheAction.missed, key)
+            : CacheEvent(CacheAction.hit, key, cached),
+      );
+    }
     if (cached != null) {
       return _decode<T>(cached, decode);
     }
-    if (lock) {
-      return await _once<T>(
-        fullKey,
-        () => _computeLocked<T>(fullKey, ttl, compute, decode),
-      );
+    T value = lock
+        ? await _once<T>(
+            fullKey,
+            () => _computeLocked<T>(fullKey, ttl, compute, decode),
+          )
+        : await _once<T>(
+            fullKey,
+            () => _computeAndPut<T>(fullKey, ttl, compute),
+          );
+    if (_listeners.isNotEmpty) {
+      _tell(CacheEvent(CacheAction.set, key, value, ttl));
     }
-    return await _once<T>(
-      fullKey,
-      () => _computeAndPut<T>(fullKey, ttl, compute),
-    );
+    return value;
   }
 
   /// Like [remember], but the value never expires.

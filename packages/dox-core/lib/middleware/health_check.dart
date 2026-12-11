@@ -78,6 +78,7 @@ class HealthCheck {
       Object? result = await Future<Object?>.sync(check).timeout(timeout);
       return result == false ? 'returned false' : null;
     } catch (error, stackTrace) {
+      ExceptionHandler.notifyListeners(error, stackTrace);
       Dox().config.exceptionHandler.report(error, stackTrace);
       return error;
     }

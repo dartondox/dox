@@ -405,6 +405,7 @@ Future<void> _terminate(
     try {
       await end.terminate(doxReq, sent);
     } catch (error, stackTrace) {
+      ExceptionHandler.notifyListeners(error, stackTrace);
       try {
         handler.report(error, stackTrace);
       } catch (_) {

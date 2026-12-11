@@ -29,10 +29,13 @@ class ExceptionHandler {
 
   static final List<ErrorListener> _listeners = <ErrorListener>[];
 
-  /// Run [listener] for every error of a request that is reported (the
-  /// same errors as [report]: not a 4xx `IHttpException`), eg. for a
-  /// debug tool. It runs in the zone of the request, before [report]. An
-  /// error in [listener] is dropped: it never changes the answer.
+  /// Run [listener] for every error that Dox reports while it serves
+  /// requests (the same errors as [report]: not a 4xx `IHttpException`),
+  /// eg. for a debug tool: errors of a controller or a middleware, of a
+  /// streamed body, of a `terminate` step, of `AfterResponse` work and
+  /// async errors that nobody caught. It runs before [report], in the
+  /// zone of the request when there is one. An error in [listener] is
+  /// dropped: it never changes the answer.
   /// ```
   /// ExceptionHandler.listen(onError);
   /// void onError(Object error, StackTrace stack) => print(error);
