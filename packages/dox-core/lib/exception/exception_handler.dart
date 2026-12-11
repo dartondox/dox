@@ -52,6 +52,10 @@ class ExceptionHandler {
   /// tell the listeners of [listen]. Not for app code: Dox calls it.
   static void notifyListeners(Object error, StackTrace stackTrace) {
     if (_listeners.isEmpty) return;
+    // the same error is told once: Dox tells it before it calls report(),
+    // and report() tells it too, for code that calls report() itself
+    if (identical(error, _told)) return;
+    _told = error;
     // a copy: a listener may remove itself
     for (ErrorListener listener in List<ErrorListener>.of(_listeners)) {
       try {
@@ -71,13 +75,22 @@ class ExceptionHandler {
   static String? get requestId => _requestId;
   static String? _requestId;
 
+  /// the error that the listeners got last
+  static Object? _told;
+
   /// Log the error. Dox calls it for every error, except an
   /// `IHttpException` with a 4xx code (those are normal answers like 404
   /// or 422). It is also called for errors outside a request, like a
   /// future that nobody awaited.
   /// The default prints the error and the stack with the logger, and the
   /// [requestId] when there is one.
+  ///
+  /// The default also tells the listeners of [listen], for code that
+  /// calls [report] or [reportFor] itself (a package, a GraphQL
+  /// resolver). Dox tells them before it calls [report], so an
+  /// override that does not call `super.report` still has them.
   void report(Object error, StackTrace stackTrace) {
+    notifyListeners(error, stackTrace);
     String? id = _requestId;
     Logger.warn(id == null ? error : '[request $id] $error', null, 'error');
     Logger.danger(stackTrace.toString(), null, 'error');
@@ -86,6 +99,7 @@ class ExceptionHandler {
   /// [report] for an error of [req], with [requestId] set while it runs.
   void reportFor(HttpRequest req, Object error, StackTrace stackTrace) {
     _requestId = req.response.headers.value(RequestId.header);
+    notifyListeners(error, stackTrace);
     try {
       report(error, stackTrace);
     } finally {

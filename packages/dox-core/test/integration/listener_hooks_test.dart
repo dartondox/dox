@@ -10,6 +10,7 @@ class HooksRouter extends Router {
     Route.get('boom', (DoxRequest req) => throw StateError('boom'));
     Route.get('missing', (DoxRequest req) => throw NotFoundHttpException());
     Route.get('later', later);
+    Route.get('direct', direct);
     Route.get('stray', stray);
     Route.get('stream', stream);
     Route.get('ends', <dynamic>[BadEnd(), (DoxRequest req) => 'ok']);
@@ -23,6 +24,17 @@ class HooksRouter extends Router {
       'bad-answer',
       (DoxRequest req) => throw StateError('first'),
     ).renderErrorsWith(badAnswer);
+  }
+
+  /// like a package that reports an error itself (eg. a GraphQL resolver)
+  String direct(DoxRequest req) {
+    Dox().config.exceptionHandler.reportFor(
+      req.httpRequest,
+      StateError('direct for'),
+      StackTrace.current,
+    );
+    const ExceptionHandler().report(StateError('direct'), StackTrace.current);
+    return 'ok';
   }
 
   String later(DoxRequest req) {
@@ -119,6 +131,22 @@ void main() {
       ]),
     );
   });
+
+  test(
+    'report() and reportFor() of other code tell the listeners, once',
+    () async {
+      ExceptionHandler.listen(onError);
+      addTearDown(() => ExceptionHandler.removeListener(onError));
+      errors.clear();
+      (await client.get('/direct')).expectStatus(200);
+      (await client.get('/boom')).expectStatus(500);
+      expect(errors, <String>[
+        'Bad state: direct for req-1',
+        'Bad state: direct req-1',
+        'Bad state: boom req-1',
+      ]);
+    },
+  );
 
   test('a failed health check and a failed error answer are told', () async {
     ExceptionHandler.listen(onError);
