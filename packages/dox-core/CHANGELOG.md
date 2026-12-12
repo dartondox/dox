@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `DoxRequest.around`, a function that wraps the handling of each request with a route: it gets the request and a function that runs the middleware and the controller and sends the answer. When that function completes, `req.httpRequest.response.statusCode` is the final status. A wrapper that only calls the function keeps a sync request sync. Null by default: then the cost is one null check.
+
 ## 3.2.16
 
 - New: `Dox().onServerStarted(callback)` runs a function when the web server listens, after the "Server started at ..." line. The function gets the address of that line. It runs one time, in the isolate that starts the server. A package can use it to show its own address, for example a dashboard. With no function, the cost is one check of an empty list.

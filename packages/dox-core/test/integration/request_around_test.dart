@@ -1,0 +1,127 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/testing.dart';
+import 'package:test/test.dart';
+
+import '../utils/test_app_key.dart';
+
+final Object zoneKey = Object();
+
+/// what the wrapper saw for each request
+List<String> seen = <String>[];
+
+class TestRouter extends Router {
+  @override
+  void register() {
+    Route.get('/sync/{id}', (DoxRequest req, String id) => 'sync $id');
+    Route.get('/async', (DoxRequest req) async {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      return 'async ${Zone.current[zoneKey]}';
+    });
+    Route.get('/throws', (DoxRequest req) => throw StateError('boom'));
+    Route.get('/throws-async', (DoxRequest req) async {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+      throw StateError('boom');
+    });
+    Route.get('/missing', (DoxRequest req) => throw NotFoundHttpException());
+    Route.get('/zone', (DoxRequest req) => '${Zone.current[zoneKey]}');
+  }
+}
+
+/// runs the request in a zone, then reads the final status and route
+FutureOr<void> inZone(DoxRequest req, RequestHandling handle) {
+  FutureOr<void> result = runZoned(
+    () => handle(req),
+    zoneValues: <Object, Object>{zoneKey: 'in-zone'},
+  );
+  if (result is Future<void>) {
+    return result.then((void _) => _record(req, 'future'));
+  }
+  _record(req, 'sync');
+  return null;
+}
+
+void _record(DoxRequest req, String kind) {
+  seen.add('$kind ${req.route.path} ${req.httpRequest.response.statusCode}');
+}
+
+/// does nothing: the handling must stay sync for a sync route
+FutureOr<void> passThrough(DoxRequest req, RequestHandling handle) {
+  FutureOr<void> result = handle(req);
+  seen.add('pass ${result is Future ? 'future' : 'sync'}');
+  return result;
+}
+
+void main() {
+  late DoxTestClient client;
+
+  setUpAll(() async {
+    client = await DoxTestClient.start(
+      AppConfig(appKey: testAppKey, routers: <Router>[TestRouter()]),
+    );
+  });
+
+  tearDownAll(() async {
+    DoxRequest.around = null;
+    await client.close();
+  });
+
+  setUp(seen.clear);
+  tearDown(() => DoxRequest.around = null);
+
+  test('unset: requests work as before', () async {
+    expect((await client.get('/sync/1')).body, 'sync 1');
+    expect((await client.get('/throws')).status, 500);
+    expect(seen, isEmpty);
+  });
+
+  test('the wrapper sees the route pattern and the final status', () async {
+    DoxRequest.around = inZone;
+    expect((await client.get('/sync/7')).body, 'sync 7');
+    expect((await client.get('/async')).body, 'async in-zone');
+    expect((await client.get('/zone')).body, 'in-zone');
+    expect((await client.get('/throws')).status, 500);
+    expect((await client.get('/throws-async')).status, 500);
+    expect((await client.get('/missing')).status, 404);
+    expect(seen, <String>[
+      'sync /sync/{id} 200',
+      'future /async 200',
+      'sync /zone 200',
+      'sync /throws 500',
+      'future /throws-async 500',
+      'sync /missing 404',
+    ]);
+  });
+
+  test('an error is reported in the zone of the wrapper', () async {
+    List<Object?> zones = <Object?>[];
+    void onError(Object error, StackTrace stack) =>
+        zones.add(Zone.current[zoneKey]);
+    ExceptionHandler.listen(onError);
+    addTearDown(() => ExceptionHandler.removeListener(onError));
+    DoxRequest.around = inZone;
+    await client.get('/throws');
+    await client.get('/throws-async');
+    expect(zones, <Object?>['in-zone', 'in-zone']);
+  });
+
+  test('a pass-through wrapper keeps a sync request sync', () async {
+    DoxRequest.around = passThrough;
+    expect((await client.get('/sync/2')).body, 'sync 2');
+    expect((await client.get('/async')).body, 'async null');
+    expect(seen, <String>['pass sync', 'pass future']);
+  });
+
+  test('a wrapper that keeps and calls the one before it', () async {
+    RequestAround first = inZone;
+    DoxRequest.around = (DoxRequest req, RequestHandling handle) {
+      seen.add('outer');
+      return first(req, handle);
+    };
+    expect((await client.get('/zone')).body, 'in-zone');
+    expect(seen, <String>['outer', 'sync /zone 200']);
+    expect(HttpStatus.ok, 200);
+  });
+}

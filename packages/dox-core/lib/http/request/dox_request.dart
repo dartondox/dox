@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,7 +11,35 @@ import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/utils.dart';
 
+/// The normal handling of one request: its middleware, its controller
+/// and the answer. It gives a `Future` only when the request waits for
+/// something; it completes when the answer is sent.
+typedef RequestHandling = FutureOr<void> Function(DoxRequest req);
+
+/// Wraps the handling of each request with a route, see
+/// [DoxRequest.around].
+typedef RequestAround = FutureOr<void> Function(
+  DoxRequest req,
+  RequestHandling handle,
+);
+
 class DoxRequest implements IDoxRequest {
+  /// Wraps the handling of each request that matched a route, eg. for a
+  /// tool that runs each request in a zone of its own. It gets the
+  /// request and [RequestHandling], which runs the middleware and the
+  /// controller and sends the answer, and it must call it once and give
+  /// back what it gives. When it completes, the answer is sent:
+  /// `req.httpRequest.response.statusCode` is the final status (also of
+  /// an error answer) and `req.route.path` the route pattern. An error of
+  /// the handling goes to the normal error handling inside it, so it
+  /// never reaches the wrapper.
+  ///
+  /// A wrapper that only calls `handle(req)` and gives back its result
+  /// keeps a sync request sync: no `Future`, no `await`. One slot: keep
+  /// the wrapper that was there and call it. Null by default: then the
+  /// cost is one null check.
+  static RequestAround? around;
+
   final RouteData route;
 
   final HttpHeaders httpHeaders;

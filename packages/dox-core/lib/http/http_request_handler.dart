@@ -311,39 +311,49 @@ RouteData _mountRoute(
   );
 }
 
-/// run middleware and controller, then send the result.
-/// a plain value is sent at once. only a Future waits.
+/// run middleware and controller, then send the result, through
+/// [DoxRequest.around] when it is set
 void _run(HttpRequest req, DoxRequest doxReq) {
-  /// read once per route: most routes have no terminate step
-  List<IDoxTerminableMiddleware> ends = doxReq.route.terminable;
-  if (ends.isNotEmpty) {
-    _runThenTerminate(req, doxReq, ends);
+  RequestAround? around = DoxRequest.around;
+  if (around == null) {
+    _handleRoute(doxReq);
     return;
   }
+  around(doxReq, _handleRoute);
+}
+
+/// Run middleware and controller, then send the result. A plain value is
+/// sent at once and gives null; only a Future waits, and the Future that
+/// it gives completes when the answer is sent. An error is answered here.
+FutureOr<void> _handleRoute(DoxRequest doxReq) {
+  HttpRequest req = doxReq.httpRequest;
+
+  /// read once per route: most routes have no terminate step
+  List<IDoxTerminableMiddleware> ends = doxReq.route.terminable;
+  if (ends.isNotEmpty) return _runThenTerminate(req, doxReq, ends);
   FutureOr<dynamic> result;
   try {
     result = runMiddlewareAndController(doxReq);
-  } catch (_) {
-    /// a sync throw: the caller sends the error
+  } catch (error, stackTrace) {
+    /// a sync throw: the error answer
     _handled(req);
-    rethrow;
+    httpErrorHandler(req, error, stackTrace);
+    return null;
   }
-  if (result is Future<dynamic>) {
-    _sendWhenDone(req, result);
-  } else {
-    try {
-      httpResponseHandler(result, req);
-    } finally {
-      _handled(req);
-    }
+  if (result is Future<dynamic>) return _sendWhenDone(req, result);
+  try {
+    httpResponseHandler(result, req);
+  } finally {
+    _handled(req);
   }
+  return null;
 }
 
 /// send the value of [result] when it completes. Its own function: the
 /// closures here would make a context on every [_run] call.
-void _sendWhenDone(HttpRequest req, Future<dynamic> result) {
+Future<void> _sendWhenDone(HttpRequest req, Future<dynamic> result) {
   /// one Future: `then` with `onError`, not `then().onError()`
-  result.then(
+  return result.then(
     (dynamic value) {
       _send(req, value);
       _handled(req);
@@ -356,12 +366,12 @@ void _sendWhenDone(HttpRequest req, Future<dynamic> result) {
 }
 
 /// like [_run], then call `terminate` of [ends] once the answer is sent
-void _runThenTerminate(
+Future<void> _runThenTerminate(
   HttpRequest req,
   DoxRequest doxReq,
   List<IDoxTerminableMiddleware> ends,
 ) {
-  Future<dynamic>.sync(() => runMiddlewareAndController(doxReq)).then(
+  return Future<dynamic>.sync(() => runMiddlewareAndController(doxReq)).then(
     (dynamic value) {
       _send(req, value);
       _handled(req);
