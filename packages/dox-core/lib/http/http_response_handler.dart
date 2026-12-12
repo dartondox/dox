@@ -324,7 +324,11 @@ Future<void> _pipe(HttpRequest request, Future<dynamic> body) async {
   try {
     await body;
   } catch (error, stackTrace) {
-    Dox().config.exceptionHandler.report(error, stackTrace);
+    ExceptionHandler.reportVia(
+      Dox().config.exceptionHandler,
+      error,
+      stackTrace,
+    );
   }
   try {
     await res.close();

@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `CacheStore.listen(listener)` runs a function after each `get`, `put`, `forget`, `add`, `many`, `increment`, `decrement`, `pull`, `remember` and `flush` of every store, with the key, the action (`hit`, `missed`, `set`, `forget` or `flush`) and the value. A `put` with a zero or negative ttl is a `forget`. With no listener, the cost is one check of an empty list.
+
 ## 3.2.2
 
 - Fix: a user key could hit an internal key of the cache. `forget('lock:report')` freed the lock held by `lock('report')` on Redis and database stores. `put('tag:dart', {...})` broke `tags(['dart']).flush()`. `lock('remember:x')` blocked `remember('x', lock: true)`. Now a key, lock name or tag name that starts like an internal one gets a `#` in front before it goes to the driver. Internal keys do not change.

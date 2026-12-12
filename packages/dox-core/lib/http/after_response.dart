@@ -89,7 +89,11 @@ class AfterResponse {
       await work();
     } catch (error, stackTrace) {
       try {
-        Dox().config.exceptionHandler.report(error, stackTrace);
+        ExceptionHandler.reportVia(
+          Dox().config.exceptionHandler,
+          error,
+          stackTrace,
+        );
       } catch (_) {
         Logger.danger(
           'after response work failed: $error\n$stackTrace',
