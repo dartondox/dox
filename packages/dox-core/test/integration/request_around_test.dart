@@ -27,6 +27,11 @@ class TestRouter extends Router {
     });
     Route.get('/missing', (DoxRequest req) => throw NotFoundHttpException());
     Route.get('/zone', (DoxRequest req) => '${Zone.current[zoneKey]}');
+    Route.get('/not-json', (DoxRequest req) => <String, Object>{'a': Object()});
+    Route.get('/not-json-async', (DoxRequest req) async {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+      return <String, Object>{'a': Object()};
+    });
   }
 }
 
@@ -123,5 +128,32 @@ void main() {
     expect((await client.get('/zone')).body, 'in-zone');
     expect(seen, <String>['outer', 'sync /zone 200']);
     expect(HttpStatus.ok, 200);
+  });
+
+  test('an error while sending is answered inside the handling', () async {
+    List<Object?> zones = <Object?>[];
+    void onError(Object error, StackTrace stack) =>
+        zones.add(Zone.current[zoneKey]);
+    ExceptionHandler.listen(onError);
+    addTearDown(() => ExceptionHandler.removeListener(onError));
+    List<Object> thrown = <Object>[];
+    DoxRequest.around = (DoxRequest req, RequestHandling handle) {
+      try {
+        return inZone(req, handle);
+      } catch (error) {
+        thrown.add(error);
+        rethrow;
+      }
+    };
+    expect((await client.get('/not-json')).status, 500);
+    expect((await client.get('/not-json-async')).status, 500);
+    expect(thrown, isEmpty);
+    expect(seen, <String>['sync /not-json 500', 'future /not-json-async 500']);
+    // reported once each, in the zone of the wrapper
+    expect(zones, <Object?>['in-zone', 'in-zone']);
+  });
+
+  test('unset: an error while sending gives 500 as before', () async {
+    expect((await client.get('/not-json')).status, 500);
   });
 }

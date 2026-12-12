@@ -343,9 +343,14 @@ FutureOr<void> _handleRoute(DoxRequest doxReq) {
   if (result is Future<dynamic>) return _sendWhenDone(req, result);
   try {
     httpResponseHandler(result, req);
-  } finally {
+  } catch (error, stackTrace) {
+    /// an error while sending (eg. a value that is not JSON): the error
+    /// answer, here, so it never leaves the handling
     _handled(req);
+    httpErrorHandler(req, error, stackTrace);
+    return null;
   }
+  _handled(req);
   return null;
 }
 
