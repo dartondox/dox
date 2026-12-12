@@ -119,6 +119,7 @@ On GitHub, in `dartondox/dox` > Settings > Environments, there must be an enviro
 | `dox_inertia` | [dartondox/dox-inertia](https://github.com/dartondox/dox-inertia) |
 | `dox_view` | [dartondox/dox-view](https://github.com/dartondox/dox-view) |
 | `dox_mailer` | [dartondox/dox-mailer](https://github.com/dartondox/dox-mailer) |
+| `dox_telescope` | [dartondox/dox-telescope](https://github.com/dartondox/dox-telescope) |
 
 The packages in this repo use them from pub.dev. `dox_core` uses `dox_openapi` and `dox_validation`. The database tests run in dox-orm. CI in this repo tests with their newest code: it runs `ci/clone-siblings.sh`, then `ci/use-siblings.sh`.
 
