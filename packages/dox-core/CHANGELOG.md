@@ -1,5 +1,6 @@
 ## Unreleased
 
+- New: `Dox().onServerStarted(callback)` runs a function when the web server listens, after the "Server started at ..." line. The function gets the address of that line. It runs one time, in the isolate that starts the server. A package can use it to show its own address, for example a dashboard. With no function, the cost is one check of an empty list.
 - New: `ExceptionHandler.listen(listener)` runs a function for each error that is reported: through `report()` or `reportFor()` (also when a package calls them), and each error that Dox reports while it serves requests (not a 4xx): errors of a controller or a middleware, a streamed body, a `terminate` step, `AfterResponse` work and uncaught async errors. It runs before `report()`. For an error of a controller, a middleware, a health check or `AfterResponse` work, it runs in the zone of the request. An error of a streamed body, a `terminate` step or an uncaught async error comes outside the zone of the request. Each error is told once. With no listener, the cost is one check of an empty list.
 - New: `Logger.listen(listener)` runs a function for each line that `Logger.log()` gets, also when the logger is off. With no listener, the cost is one check of an empty list.
 

@@ -55,6 +55,21 @@ class Dox {
   /// get dox http server
   DoxServer get server => DoxServer();
 
+  final List<void Function(Uri url)> _serverStarted =
+      <void Function(Uri url)>[];
+
+  /// Run [callback] when the web server listens, after the "Server
+  /// started at ..." line. [callback] gets the address of that line (the
+  /// main port). It runs once, in the isolate that starts the server; a
+  /// provider can add it in `setup()`. An error in [callback] is dropped:
+  /// it never stops the server. Not in `DoxTestClient`, the queue worker
+  /// or the scheduler: they do not start the server.
+  /// ```
+  /// Dox().onServerStarted((Uri url) => print('Docs at ${url}docs'));
+  /// ```
+  void onServerStarted(void Function(Uri url) callback) =>
+      _serverStarted.add(callback);
+
   /// get app config
   late AppConfig config;
 
@@ -322,6 +337,18 @@ class Dox {
       null,
       'server',
     );
+    if (_serverStarted.isNotEmpty) {
+      Uri url = Uri.parse(serverUrl(httpServer));
+      for (void Function(Uri url) callback in List<void Function(Uri url)>.of(
+        _serverStarted,
+      )) {
+        try {
+          callback(url);
+        } catch (_) {
+          // a callback never stops the server
+        }
+      }
+    }
     _watchSignals();
   }
 
