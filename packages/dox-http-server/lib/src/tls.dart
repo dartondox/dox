@@ -94,25 +94,7 @@ abstract final class Tls {
   /// true when the hook bundled the library, else a [TlsException]
   static void _ensureLoaded() {
     if (_loaded) return;
-    try {
-      // with no asset the SSL names resolve to the BoringSSL of the Dart
-      // VM (other structs: a crash). Same address as the process's: no asset.
-      // Not on Windows: there DynamicLibrary.process() searches every loaded
-      // module, also dox_tls.dll, so the address is always the same. The VM
-      // exports no SSL names there, so with no asset the lookup throws.
-      Pointer<Void> ours =
-          Native.addressOf<NativeFunction<SslPtr Function(SslPtr)>>(_ctxNew)
-              .cast<Void>();
-      if (!c.isWindows) {
-        DynamicLibrary vm = DynamicLibrary.process();
-        if (vm.providesSymbol('SSL_CTX_new') &&
-            vm.lookup<Void>('SSL_CTX_new') == ours) {
-          throw ArgumentError('no libdox_tls');
-        }
-      }
-      _clearError();
-      _loaded = true;
-    } on ArgumentError {
+    if (!bundled()) {
       String lib = c.isWindows
           ? 'dox_tls.dll'
           : (c.isMac ? 'libdox_tls.dylib' : 'libdox_tls.so');
@@ -123,9 +105,52 @@ abstract final class Tls {
         'pubspec.yaml.',
       );
     }
+    _clearError();
+    _loaded = true;
   }
 
   static bool _loaded = false;
+
+  /// True when the SSL names come from the libdox_tls code asset.
+  ///
+  /// With no asset the SSL names resolve to the BoringSSL of the Dart VM
+  /// (other structs: a crash), or to nothing. So SSL_CTX_new must be in
+  /// the image that also has libdeflate of the asset: libdox_tls has both,
+  /// the VM has BoringSSL and no libdeflate, a system libdeflate has no
+  /// BoringSSL. (The address of SSL_CTX_new in DynamicLibrary.process()
+  /// tells nothing: on macOS that lookup searches every loaded image, also
+  /// libdox_tls, so the address is the same with the asset. Issue 661.)
+  ///
+  /// Windows: the VM exports no SSL names, so with no asset the lookup
+  /// throws, and there is no dladdr.
+  static bool bundled() {
+    Pointer<Void> ssl;
+    try {
+      ssl = Native.addressOf<NativeFunction<SslPtr Function(SslPtr)>>(_ctxNew)
+          .cast<Void>();
+    } on ArgumentError {
+      return false;
+    }
+    if (c.isWindows) return true;
+    Pointer<Void>? marker;
+    try {
+      marker = Native.addressOf<NativeFunction<SslPtr Function(Int)>>(
+        _deflateMarker,
+      ).cast<Void>();
+    } on ArgumentError {
+      marker = null;
+    }
+    return sameImage(ssl, marker);
+  }
+
+  /// True when [ssl] and [marker] are in one loaded image (the executable
+  /// or one shared library). False when [marker] is null (not found) or
+  /// [ssl] is in no image. Linux and macOS.
+  static bool sameImage(Pointer<Void> ssl, Pointer<Void>? marker) {
+    if (marker == null) return false;
+    int image = c.imageOf(ssl);
+    return image != 0 && image == c.imageOf(marker);
+  }
 
   /// The ALPN choice of all servers of the isolate: `h2` when the flag of
   /// the context ([arg], one byte) is 1 and the client offers it, else
@@ -441,6 +466,11 @@ external SslPtr _method();
 
 @Native<SslPtr Function(SslPtr)>(symbol: 'SSL_CTX_new')
 external SslPtr _ctxNew(SslPtr method);
+
+/// a libdeflate name of libdox_tls, only for its address (see Tls.bundled):
+/// the Dart VM has no libdeflate
+@Native<SslPtr Function(Int)>(symbol: 'libdeflate_alloc_compressor')
+external SslPtr _deflateMarker(int level);
 
 @Native<Void Function(SslPtr)>(symbol: 'SSL_CTX_free')
 external void _ctxFree(SslPtr ctx);

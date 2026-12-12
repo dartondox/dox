@@ -110,6 +110,22 @@ void setEvent(Uint8List buf, int events, int fd) {
   d.setUint32(eventDataAt + 4, 0, Endian.host);
 }
 
+/// dladdr (Linux and macOS): `Dl_info` is 4 pointers, the base address of
+/// the image is the 2nd
+@Native<Int32 Function(Pointer<Void>, Pointer<Uint8>)>(
+  symbol: 'dladdr',
+  isLeaf: true,
+)
+external int _dladdr(Pointer<Void> address, Pointer<Uint8> info);
+
+/// The base address of the loaded image (the executable or a shared
+/// library) that has [address], 0 when it is in none. Linux and macOS.
+int imageOf(Pointer<Void> address) {
+  Uint8List info = Uint8List(4 * sizeOf<IntPtr>());
+  if (_dladdr(address, info.address) == 0) return 0;
+  return ByteData.sublistView(info).getUint64(sizeOf<IntPtr>(), Endian.host);
+}
+
 @Native<Int32 Function(Int32, Int32, Int32)>(symbol: 'socket', isLeaf: true)
 external int _socket(int domain, int type, int protocol);
 
