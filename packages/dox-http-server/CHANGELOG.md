@@ -1,3 +1,7 @@
+## 0.0.6
+
+- Fixed: on macOS, a server with TLS could stop at bind with `TlsException: no TLS library (libdox_tls.dylib)`, although the build hook supplied the library. This occurred when the Dart runtime does not export its own BoringSSL names, for example in a program that dartc compiled. A program from the official Dart SDK did not show this error. Now the server examines the library that has the SSL names. This library must also have libdeflate, and only libdox_tls has the two. When libdox_tls is not there, the server gives the same error as before.
+
 ## 0.0.5
 
 - Fixed: many WebSocket clients that send the parts of a message and never send the last part could fill the memory and stop the server. Each socket can keep `maxMessageSize` bytes of parts (16 MiB by default), but there was no limit for all the sockets together. Now the parts of a message count in `DoxHttpServer.requestBodyBudget` (default 256 MiB) until the message is complete. When the parts are more than the budget, the server drops the parts of that socket and closes it with the code 1013 (try again later). A message in one frame does not use the budget. In a test with a memory limit of 4 GiB and 32,768 connections, the HttpArena attack `ws-fragment-bomb` stopped the server after 4 seconds before this change. Now the server continues to operate and uses a maximum of 1.4 GiB.
