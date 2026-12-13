@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.17
 
 - New: `DoxRequest.around`, a function that wraps the handling of each request with a route: it gets the request and a function that runs the middleware and the controller and sends the answer. When that function completes, `req.httpRequest.response.statusCode` is the final status. A wrapper that only calls the function keeps a sync request sync. Null by default: then the cost is one null check.
 
