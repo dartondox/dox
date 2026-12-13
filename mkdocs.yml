@@ -227,6 +227,7 @@ nav:
     - packages/mcp.md
     - packages/graphql.md
     - packages/permission.md
+    - packages/telescope.md
   - Guides:
     - guides/index.md
     - guides/file-upload.md
