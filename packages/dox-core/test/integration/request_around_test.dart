@@ -156,4 +156,38 @@ void main() {
   test('unset: an error while sending gives 500 as before', () async {
     expect((await client.get('/not-json')).status, 500);
   });
+
+  test('a wrapper that fails gets the normal error answer', () async {
+    List<Object> reported = <Object>[];
+    void onError(Object error, StackTrace stack) => reported.add(error);
+    ExceptionHandler.listen(onError);
+    addTearDown(() => ExceptionHandler.removeListener(onError));
+    // sync, before handle
+    DoxRequest.around = (DoxRequest req, RequestHandling handle) =>
+        throw StateError('sync');
+    expect((await client.get('/sync/1')).status, 500);
+    // async, before handle
+    DoxRequest.around = (DoxRequest req, RequestHandling handle) async {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+      throw StateError('async');
+    };
+    expect(
+      (await client.get('/sync/1').timeout(const Duration(seconds: 5))).status,
+      500,
+    );
+    // async, after handle answered: the answer stays, the error is told
+    DoxRequest.around = (DoxRequest req, RequestHandling handle) async {
+      await handle(req);
+      throw StateError('after');
+    };
+    TestResponse res = await client.get('/sync/3');
+    expect(res.status, 200);
+    expect(res.body, 'sync 3');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(reported.map((Object e) => '$e'), <String>[
+      'Bad state: sync',
+      'Bad state: async',
+      'Bad state: after',
+    ]);
+  });
 }

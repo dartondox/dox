@@ -319,7 +319,41 @@ void _run(HttpRequest req, DoxRequest doxReq) {
     _handleRoute(doxReq);
     return;
   }
-  around(doxReq, _handleRoute);
+  FutureOr<void> result;
+  try {
+    result = around(doxReq, _handleRoute);
+  } catch (error, stackTrace) {
+    _aroundFailed(req, error, stackTrace);
+    return;
+  }
+  // only a Future gets a handler: a sync wrapper costs nothing more
+  if (result is Future<void>) {
+    result.then(
+      _ignore,
+      onError: (Object error, StackTrace stackTrace) =>
+          _aroundFailed(req, error, stackTrace),
+    );
+  }
+}
+
+void _ignore(void _) {}
+
+/// The wrapper of [DoxRequest.around] failed. Before the handling sent
+/// anything, the request ends here with the error answer; after it, the
+/// error is only reported.
+void _aroundFailed(HttpRequest req, Object error, StackTrace stackTrace) {
+  if (answerStarted(req.response)) {
+    // the answer is out: only report the error
+    ExceptionHandler.reportVia(
+      Dox().config.exceptionHandler,
+      error,
+      stackTrace,
+      req,
+    );
+    return;
+  }
+  _handled(req);
+  httpErrorHandler(req, error, stackTrace);
 }
 
 /// Run middleware and controller, then send the result. A plain value is
