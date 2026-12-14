@@ -101,6 +101,8 @@ The full docs as one file: https://dartondox.dev/latest/llms-full.txt
 - [GraphQL](https://dartondox.dev/latest/packages/graphql/)
 - [Permission](https://dartondox.dev/latest/packages/permission/)
 - [Telescope](https://dartondox.dev/latest/packages/telescope/)
+- [OpenTelemetry](https://dartondox.dev/latest/packages/opentelemetry/)
+- [Sentry](https://dartondox.dev/latest/packages/sentry/)
 - [Guides](https://dartondox.dev/latest/guides/)
 - [File upload](https://dartondox.dev/latest/guides/file-upload/)
 - [Pagination](https://dartondox.dev/latest/guides/pagination/)
