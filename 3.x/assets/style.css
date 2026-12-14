@@ -1068,3 +1068,10 @@ svg.lucide {
   background: var(--dox-ink);
   padding: 3px;
 }
+
+/* The brand logos (simple/*) fill their whole 24px box; the other icons
+   leave a margin. Scale them to the same visual size. */
+.md-nav__link[href$="sentry/"] > svg,
+.md-nav__link[href$="opentelemetry/"] > svg {
+  transform: scale(0.8);
+}
