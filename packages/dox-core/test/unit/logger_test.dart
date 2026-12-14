@@ -257,6 +257,69 @@ void main() {
       expect(jsonDecode(writes[1])['message'], 'four');
     });
   });
+
+  group('Logger.addContext |', () {
+    Map<String, Object?>? fields;
+    Map<String, Object?>? provider() => fields;
+    Map<String, Object?>? broken() => throw StateError('x');
+
+    setUp(() {
+      fields = null;
+      Logger.addContext(provider);
+      Logger.addContext(broken);
+    });
+
+    tearDown(() {
+      expect(Logger.removeContext(provider), isTrue);
+      expect(Logger.removeContext(broken), isTrue);
+    });
+
+    test('fields go at the top level of the JSON line', () {
+      config();
+      fields = <String, Object?>{'trace_id': 'a' * 32, 'span_id': 'b' * 16};
+      Logger.info('hi', <String, dynamic>{'trace_id': 'mine', 'x': 1});
+      LogBuffer.flush();
+      Map<String, dynamic> line = jsonDecode(lines.single);
+      expect(line['trace_id'], 'a' * 32);
+      expect(line['span_id'], 'b' * 16);
+      expect(line['x'], 1);
+      expect(line['message'], 'hi');
+    });
+
+    test('null adds nothing, and the line stays the same', () {
+      config();
+      Logger.info('hi');
+      LogBuffer.flush();
+      expect(
+        (jsonDecode(lines.single) as Map<String, dynamic>).keys,
+        unorderedEquals(<String>[
+          'timestamp',
+          'status',
+          'message',
+          'logger',
+          'source',
+        ]),
+      );
+    });
+
+    test('a standard field is not replaced', () {
+      config();
+      fields = <String, Object?>{'message': 'fake', 'status': 'fake'};
+      Logger.info('hi');
+      LogBuffer.flush();
+      Map<String, dynamic> line = jsonDecode(lines.single);
+      expect(line['message'], 'hi');
+      expect(line['status'], 'info');
+    });
+
+    test('pretty output shows a short trace id', () {
+      config(pretty: true);
+      fields = <String, Object?>{'trace_id': '0123456789abcdef' * 2};
+      Logger.info('hi');
+      LogBuffer.flush();
+      expect(lines.single, contains('[app 01234567]'));
+    });
+  });
 }
 
 class _NoJson {

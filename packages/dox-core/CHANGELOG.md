@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `Logger.addContext(provider)` adds the fields of a function to each log line, for example the trace ID of the request. The function runs in the zone of the code that logs. In JSON output, the fields go at the top level, after the standard fields and before the fields of `data`. In pretty output, a `trace_id` field shows as its first 8 characters after the tag. If the function gives null or throws an error, the line does not change. `Logger.removeContext(provider)` stops it. With no function, the cost is one check of an empty list.
+
 ## 3.2.17
 
 - New: `DoxRequest.around`, a function that wraps the handling of each request with a route: it gets the request and a function that runs the middleware and the controller and sends the answer. When that function completes, `req.httpRequest.response.statusCode` is the final status. A wrapper that only calls the function keeps a sync request sync. Null by default: then the cost is one null check.
