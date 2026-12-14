@@ -110,19 +110,27 @@ class Logger {
     LogBuffer.write(line, now: (_ranks[level] ?? 3) >= 2);
   }
 
-  /// the fields of every [addContext] provider; null when none has any
+  /// The fields of every [addContext] provider; null when none has any.
+  /// With one provider that has fields, its map as it is (no copy): the
+  /// line only reads it.
   static Map<String, Object?>? _context() {
-    Map<String, Object?>? out;
-    for (LogContext provider in _contexts) {
+    Map<String, Object?>? first;
+    Map<String, Object?>? merged;
+    // by index: a provider may add or remove a provider while it runs
+    for (int i = 0; i < _contexts.length; i++) {
       try {
-        Map<String, Object?>? fields = provider();
+        Map<String, Object?>? fields = _contexts[i]();
         if (fields == null || fields.isEmpty) continue;
-        (out ??= <String, Object?>{}).addAll(fields);
+        if (first == null) {
+          first = fields;
+        } else {
+          (merged ??= <String, Object?>{...first}).addAll(fields);
+        }
       } catch (_) {
         // a log never fails the caller
       }
     }
-    return out;
+    return merged ?? first;
   }
 
   static void _tell(LogEvent event) {
@@ -241,7 +249,8 @@ class Logger {
     // the standard fields stay; the context wins over `data`
     if (context != null) {
       for (MapEntry<String, Object?> e in context.entries) {
-        text.putIfAbsent(e.key, () => e.value);
+        // no closure per field, as putIfAbsent would make
+        if (!text.containsKey(e.key)) text[e.key] = e.value;
       }
     }
     if (data is Map) {
@@ -250,13 +259,13 @@ class Logger {
         String key = e.key is String ? e.key : '${e.key}';
         // `logger` is always ours: it is left out when the name is empty
         if (key == 'logger') continue;
-        text.putIfAbsent(key, () => e.value);
+        if (!text.containsKey(key)) text[key] = e.value;
       }
     } else if (data != null) {
       text['payload'] = data;
     }
     // added last: a `source` from the data wins, and no old field moves
-    text.putIfAbsent('source', () => tag);
+    if (!text.containsKey('source')) text['source'] = tag;
     return JSON.stringify(text);
   }
 }

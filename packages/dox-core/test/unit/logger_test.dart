@@ -312,6 +312,38 @@ void main() {
       expect(line['status'], 'info');
     });
 
+    test('a provider that removes itself does not break the log', () {
+      config();
+      Map<String, Object?>? once() {
+        Logger.removeContext(once);
+        return <String, Object?>{'once': 1};
+      }
+
+      Logger.addContext(once);
+      Logger.info('a');
+      Logger.info('b');
+      LogBuffer.flush();
+      expect(jsonDecode(lines[0])['once'], 1);
+      expect(
+        (jsonDecode(lines[1]) as Map<String, dynamic>).containsKey('once'),
+        isFalse,
+      );
+    });
+
+    test('two providers merge their fields', () {
+      config();
+      fields = <String, Object?>{'a': 1};
+      Map<String, Object?>? second() => <String, Object?>{'b': 2};
+      Logger.addContext(second);
+      Logger.info('hi');
+      Logger.removeContext(second);
+      LogBuffer.flush();
+      Map<String, dynamic> line = jsonDecode(lines.single);
+      expect(line['a'], 1);
+      expect(line['b'], 2);
+      expect(fields, <String, Object?>{'a': 1});
+    });
+
     test('pretty output shows a short trace id', () {
       config(pretty: true);
       fields = <String, Object?>{'trace_id': '0123456789abcdef' * 2};
