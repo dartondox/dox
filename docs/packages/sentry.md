@@ -1,5 +1,5 @@
 ---
-icon: lucide/triangle-alert
+icon: simple/sentry
 ---
 
 # Sentry

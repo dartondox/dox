@@ -1,5 +1,5 @@
 ---
-icon: lucide/workflow
+icon: simple/opentelemetry
 ---
 
 # OpenTelemetry
