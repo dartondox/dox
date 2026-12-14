@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.18
 
 - New: `Logger.addContext(provider)` adds the fields of a function to each log line, for example the trace ID of the request. The function runs in the zone of the code that logs. In JSON output, the fields go at the top level, after the standard fields and before the fields of `data`. In pretty output, a `trace_id` field shows as its first 8 characters after the tag. If the function gives null or throws an error, the line does not change. `Logger.removeContext(provider)` stops it. With no function, the cost is one check of an empty list.
 
