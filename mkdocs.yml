@@ -228,6 +228,8 @@ nav:
     - packages/graphql.md
     - packages/permission.md
     - packages/telescope.md
+    - packages/opentelemetry.md
+    - packages/sentry.md
   - Guides:
     - guides/index.md
     - guides/file-upload.md
