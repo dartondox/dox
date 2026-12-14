@@ -22,8 +22,29 @@ class LogEvent {
 /// a function that gets each log line, see [Logger.listen]
 typedef LogListener = void Function(LogEvent event);
 
+/// a function that gives fields for each log line, see [Logger.addContext].
+/// It returns null when it has nothing to add.
+typedef LogContext = Map<String, Object?>? Function();
+
 class Logger {
   static final List<LogListener> _listeners = <LogListener>[];
+  static final List<LogContext> _contexts = <LogContext>[];
+
+  /// Add the fields of [provider] to each line that is written, for
+  /// example the trace ID of the running request. It runs in the zone of
+  /// the code that logs. In JSON the fields go at the top level, after the
+  /// standard fields and before the fields of `data`. In pretty output a
+  /// `trace_id` shows as its first 8 characters after the tag. Null or an
+  /// error from [provider] adds nothing. With no provider, the cost is one
+  /// check of an empty list.
+  /// ```
+  /// Logger.addContext(traceFields);
+  /// Map<String, Object?>? traceFields() => <String, Object?>{'trace_id': id};
+  /// ```
+  static void addContext(LogContext provider) => _contexts.add(provider);
+
+  /// stop calling [provider]. False when it was not added.
+  static bool removeContext(LogContext provider) => _contexts.remove(provider);
 
   /// Run [listener] for every line that [log] gets, also when the logger
   /// is off or the level hides the line (eg. a debug tool that keeps
@@ -72,20 +93,44 @@ class Logger {
     if (_listeners.isNotEmpty) _tell(LogEvent(level, message, data, tag));
     LoggerConfig config = Dox().config.logger;
     if (!config.enabled || !shouldLog(level, config.level)) return;
+    Map<String, Object?>? context = _contexts.isEmpty ? null : _context();
     String line;
     try {
-      line = _build(config, level, message, data, tag);
+      line = _build(config, level, message, data, tag, context);
     } catch (_) {
       // data that can not become JSON must not break the caller (eg. a
       // request). Log its text instead.
       try {
-        line = _build(config, level, message, data?.toString(), tag);
+        line = _build(config, level, message, data?.toString(), tag, context);
       } catch (_) {
         return;
       }
     }
     // a warning or an error is written at once, it must not be lost
     LogBuffer.write(line, now: (_ranks[level] ?? 3) >= 2);
+  }
+
+  /// The fields of every [addContext] provider; null when none has any.
+  /// With one provider that has fields, its map as it is (no copy): the
+  /// line only reads it.
+  static Map<String, Object?>? _context() {
+    Map<String, Object?>? first;
+    Map<String, Object?>? merged;
+    // by index: a provider may add or remove a provider while it runs
+    for (int i = 0; i < _contexts.length; i++) {
+      try {
+        Map<String, Object?>? fields = _contexts[i]();
+        if (fields == null || fields.isEmpty) continue;
+        if (first == null) {
+          first = fields;
+        } else {
+          (merged ??= <String, Object?>{...first}).addAll(fields);
+        }
+      } catch (_) {
+        // a log never fails the caller
+      }
+    }
+    return merged ?? first;
   }
 
   static void _tell(LogEvent event) {
@@ -136,11 +181,18 @@ class Logger {
     String level,
     dynamic message,
     dynamic data,
-    String tag,
-  ) {
-    return config.prettyPrint
-        ? _prettyLog(level, message, data, tag)
-        : _log(config, level, message, data, tag);
+    String tag, [
+    Map<String, Object?>? context,
+  ]) {
+    if (!config.prettyPrint) {
+      return _log(config, level, message, data, tag, context);
+    }
+    Object? traceId = context?['trace_id'];
+    // a short trace ID is enough to find the trace by eye
+    if (traceId is String && traceId.length >= 8) {
+      tag = '$tag ${traceId.substring(0, 8)}';
+    }
+    return _prettyLog(level, message, data, tag);
   }
 
   /// the colored text line, after a dim `[tag]`
@@ -184,8 +236,9 @@ class Logger {
     String level,
     dynamic message,
     dynamic data,
-    String tag,
-  ) {
+    String tag, [
+    Map<String, Object?>? context,
+  ]) {
     Map<String, dynamic> text = <String, dynamic>{
       'timestamp': DateTime.now().toIso8601String(),
       'status': level,
@@ -193,19 +246,26 @@ class Logger {
       if (config.name.isNotEmpty)
         'logger': <String, dynamic>{'name': config.name},
     };
+    // the standard fields stay; the context wins over `data`
+    if (context != null) {
+      for (MapEntry<String, Object?> e in context.entries) {
+        // no closure per field, as putIfAbsent would make
+        if (!text.containsKey(e.key)) text[e.key] = e.value;
+      }
+    }
     if (data is Map) {
       for (MapEntry<dynamic, dynamic> e in data.entries) {
         // the standard fields stay: a key with the same name is dropped
         String key = e.key is String ? e.key : '${e.key}';
         // `logger` is always ours: it is left out when the name is empty
         if (key == 'logger') continue;
-        text.putIfAbsent(key, () => e.value);
+        if (!text.containsKey(key)) text[key] = e.value;
       }
     } else if (data != null) {
       text['payload'] = data;
     }
     // added last: a `source` from the data wins, and no old field moves
-    text.putIfAbsent('source', () => tag);
+    if (!text.containsKey('source')) text['source'] = tag;
     return JSON.stringify(text);
   }
 }
