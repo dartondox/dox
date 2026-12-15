@@ -2,11 +2,11 @@
 icon: lucide/bell
 ---
 
-# Notification channels
+# Notifications
 
 `dox_notification` sends the notifications of your app by SMS, Slack, Telegram, Discord, push, a database inbox and webhooks.
 
-It adds channels to the [notifications](../digging-deeper/notifications.md) of `dox_mailer`. `Notification`, `Notifiable` and `MailChannel` are the same types. Thus a notification that you wrote for email works with this package without a change. Read [Notifications](../digging-deeper/notifications.md) first: it shows how to write, send and queue a notification.
+It adds channels to the [mail notifications](../digging-deeper/notifications.md) of `dox_mailer`. `Notification`, `Notifiable` and `MailChannel` are the same types. Thus a notification that you wrote for email works with this package without a change. Read [mail notifications](../digging-deeper/notifications.md) first: it shows how to write, send and queue a notification.
 
 | Channel | Service |
 | --- | --- |
@@ -157,7 +157,7 @@ When a notifiable has no route for SMS, Telegram, push, database or webhook, tha
 
 ## Send a notification
 
-Send it as in [Notifications](../digging-deeper/notifications.md#sending-notifications):
+Send it as in [mail notifications](../digging-deeper/notifications.md#sending-notifications):
 
 ```dart
 await user.notify(InvoicePaid(invoice));
@@ -306,9 +306,48 @@ bool ok = WebhookSignature.verify(
 
 `verify` also refuses a timestamp that is more than 5 minutes from now. This stops replays.
 
-## Your own channel
+## Custom channels
 
-To write a channel, see [Custom channels](../digging-deeper/notifications.md#custom-channels). In a channel, `routeFor(notifiable, 'line')` gives the route of the notifiable. `ApiClient('line').postJson(...)` sends the request, and changes a failure into a `NotificationChannelException`.
+To send a notification another way, like to an audit table, write a channel. A channel implements `NotificationChannel` and gets the data from `toArray()`:
+
+```dart
+import 'dart:convert';
+
+class AuditChannel implements NotificationChannel {
+  @override
+  Future<void> send(Object notifiable, Notification notification) async {
+    // only a user has a row. An Address or an email text has none.
+    if (notifiable is! User) return;
+    AuditLog row = AuditLog()
+      ..userId = notifiable.id
+      ..data = jsonEncode(notification.toArray(notifiable));
+    await row.save();
+  }
+}
+```
+
+Then add the channel to `via()`, and give the data in `toArray()`:
+
+```dart
+class InvoicePaid extends Notification {
+  @override
+  List<NotificationChannel> via(Object notifiable) {
+    return <NotificationChannel>[const MailChannel(), AuditChannel()];
+  }
+
+  @override
+  Map<String, Object?> toArray(Object notifiable) {
+    return <String, Object?>{
+      'type': 'invoice_paid',
+      'invoice_id': invoiceId,
+    };
+  }
+
+  // ...
+}
+```
+
+To send to a service, use `routeFor(notifiable, 'line')` to get the route of the notifiable. `ApiClient('line').postJson(...)` sends the request, and changes a failure into a `NotificationChannelException`.
 
 For SMS or push with a different provider, you do not need a new channel. Implement `SmsDriver` or `PushDriver`, and give it to the config.
 
@@ -327,7 +366,7 @@ expect(sms.sent.single.to, '+66812345678');
 expect(await user.unreadNotificationCount(), 1);
 ```
 
-For mail, use `Mail.fake()`, as in [Notifications](../digging-deeper/notifications.md#testing).
+For mail, use `Mail.fake()`, as in [mail notifications](../digging-deeper/notifications.md#testing).
 
 For Slack, Telegram, Discord, push and webhooks, start a local HTTP server in your test, and set its URL in the config: `SlackConfig(webhookUrl: ...)`, `TelegramConfig(apiUrl: ...)`, `TwilioSmsDriver(baseUrl: ...)`, or `FcmPushDriver(apiUrl: ...)` with `GoogleServiceAccount.fromJson(..., tokenUri: ...)`. For a webhook, use the local URL as the route.
 
@@ -341,7 +380,7 @@ Notifications.configure(notificationConfig);
 
 ## Next steps
 
-- [Notifications](../digging-deeper/notifications.md): write, send and queue a notification.
+- [Mail notifications](../digging-deeper/notifications.md): write, send and queue a notification.
 - [Mail](../digging-deeper/mail.md): mailables, templates and transports.
 - [Providers](../digging-deeper/providers.md): how the app starts a package.
 - [Env](../digging-deeper/env.md): read the `.env` keys in a config file.

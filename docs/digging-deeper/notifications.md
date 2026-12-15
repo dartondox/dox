@@ -8,7 +8,7 @@ A notification tells a user about something, like "your invoice is paid", by ema
 
 Each notification is a class that holds the text and the channels. Notifications are in the `dox_mailer` package, so set up [mail](mail.md) first.
 
-The mail channel is part of `dox_mailer`. For SMS, Slack, Telegram, Discord, push, a database inbox and webhooks, add [Notification channels](../packages/notification.md).
+For SMS, Slack, Telegram, Discord, push, a database inbox, webhooks and your own channels, see [Notifications](../packages/notification.md) under Packages.
 
 ## Creating notifications
 
@@ -112,47 +112,6 @@ The email is rendered at once, and the worker sends it. These getters set the qu
 | `encrypt` | false | encrypt the job data with the app key |
 
 These options change only the mail channel. To queue your own channel, dispatch a job in it.
-
-## Custom channels
-
-To send a notification another way, like to a database table, write a channel. A channel implements `NotificationChannel` and gets the data from `toArray()`:
-
-```dart
-import 'dart:convert';
-
-class DatabaseChannel implements NotificationChannel {
-  @override
-  Future<void> send(Object notifiable, Notification notification) async {
-    // only a user has a row. An Address or an email text has none.
-    if (notifiable is! User) return;
-    AppNotification row = AppNotification()
-      ..userId = notifiable.id
-      ..data = jsonEncode(notification.toArray(notifiable));
-    await row.save();
-  }
-}
-```
-
-Then add the channel to `via()`, and give the data in `toArray()`:
-
-```dart
-class InvoicePaid extends Notification {
-  @override
-  List<NotificationChannel> via(Object notifiable) {
-    return <NotificationChannel>[const MailChannel(), DatabaseChannel()];
-  }
-
-  @override
-  Map<String, Object?> toArray(Object notifiable) {
-    return <String, Object?>{
-      'type': 'invoice_paid',
-      'invoice_id': invoiceId,
-    };
-  }
-
-  // ...
-}
-```
 
 ## Testing
 
