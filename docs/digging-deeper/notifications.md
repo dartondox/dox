@@ -115,7 +115,7 @@ These options change only the mail channel. To queue your own channel, dispatch 
 
 ## Custom channels
 
-To send a notification another way, write a channel. For a database inbox and other common channels, [Notification channels](../packages/notification.md) has ready channels. A channel implements `NotificationChannel` and gets the data from `toArray()`:
+To send a notification another way, like to a database table, write a channel. A channel implements `NotificationChannel` and gets the data from `toArray()`:
 
 ```dart
 import 'dart:convert';
@@ -170,4 +170,3 @@ With `shouldQueue`, the email goes to `mail.queued`. Check it with `mail.assertQ
 
 - [Mail](mail.md): mailables, templates and transports.
 - [Queue](queue.md): run the workers that send queued email.
-- [Notification channels](../packages/notification.md): SMS, Slack, Telegram, Discord, push, database and webhook channels.

@@ -70,8 +70,6 @@ class AppNotificationProvider extends NotificationProvider {
 
 Run `dart run build_runner build` to add the provider to `lib/generated/container.g.dart`.
 
-Outside a Dox app, call `Notifications.configure(notificationConfig)` one time when the program starts.
-
 ### Set up mail
 
 The mail channel uses the mailers of `dox_mailer`. To send email, also set up [mail](../digging-deeper/mail.md).
@@ -100,7 +98,8 @@ class InvoicePaid extends Notification
 
   @override
   Mailable toMail(Object notifiable) {
-    return MailMessage(subject: 'Invoice paid')..line('We got your payment.');
+    return MailMessage(subject: 'Invoice paid')
+      ..line('We got your payment.');
   }
 
   @override
@@ -177,7 +176,7 @@ When one channel fails, the other channels still send. At the end, you get a `No
 
 ## Channels
 
-Each HTTP channel uses one shared `DoxHttpClient`. Each config also has a `timeout` (30 seconds by default) and an optional `client`, for example a `DoxHttpClient` with more trusted certificates.
+Each config has a `timeout` (30 seconds by default) and an optional `client`, for example a `DoxHttpClient` with more trusted certificates.
 
 ### SMS
 
@@ -264,7 +263,8 @@ The table has the columns `id` (UUID), `type`, `notifiable_type`, `notifiable_id
 Add `HasDatabaseNotifications` to the notifiable to read its inbox:
 
 ```dart
-List<DatabaseNotification> unread = await user.unreadNotifications(limit: 20);
+List<DatabaseNotification> unread =
+    await user.unreadNotifications(limit: 20);
 int count = await user.unreadNotificationCount();
 await user.markNotificationsAsRead(<String>[unread.first.id]);
 await user.markNotificationsAsRead(); // all of them
@@ -285,7 +285,12 @@ WebhookConfig(
 The route is the URL. The channel sends a POST with this body:
 
 ```json
-{"id": "<uuid>", "event": "invoice.paid", "timestamp": 1765700000, "data": {"invoice_id": 42}}
+{
+  "id": "<uuid>",
+  "event": "invoice.paid",
+  "timestamp": 1765700000,
+  "data": {"invoice_id": 42}
+}
 ```
 
 The call has the headers `x-dox-webhook-id`, `x-dox-webhook-timestamp` and `x-dox-webhook-signature`. The receiver can use the ID to find a call that came two times. The signature is `sha256=` and the hex HMAC-SHA256 of `<timestamp>.<body>`. To check it, the receiver calls `WebhookSignature.verify`:
@@ -303,7 +308,7 @@ bool ok = WebhookSignature.verify(
 
 ## Your own channel
 
-To write a channel, see [Custom channels](../digging-deeper/notifications.md#custom-channels). In a channel, `routeFor(notifiable, 'line')` gives the route of the notifiable. `ApiClient('line').postJson(...)` sends with the shared `DoxHttpClient`, and changes a failure into a `NotificationChannelException`.
+To write a channel, see [Custom channels](../digging-deeper/notifications.md#custom-channels). In a channel, `routeFor(notifiable, 'line')` gives the route of the notifiable. `ApiClient('line').postJson(...)` sends the request, and changes a failure into a `NotificationChannelException`.
 
 For SMS or push with a different provider, you do not need a new channel. Implement `SmsDriver` or `PushDriver`, and give it to the config.
 
@@ -325,6 +330,14 @@ expect(await user.unreadNotificationCount(), 1);
 For mail, use `Mail.fake()`, as in [Notifications](../digging-deeper/notifications.md#testing).
 
 For Slack, Telegram, Discord, push and webhooks, start a local HTTP server in your test, and set its URL in the config: `SlackConfig(webhookUrl: ...)`, `TelegramConfig(apiUrl: ...)`, `TwilioSmsDriver(baseUrl: ...)`, or `FcmPushDriver(apiUrl: ...)` with `GoogleServiceAccount.fromJson(..., tokenUri: ...)`. For a webhook, use the local URL as the route.
+
+## Without Dox
+
+Outside a Dox app, there is no provider. Call `Notifications.configure` one time when the program starts:
+
+```dart
+Notifications.configure(notificationConfig);
+```
 
 ## Next steps
 
