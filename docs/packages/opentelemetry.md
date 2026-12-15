@@ -241,6 +241,24 @@ OtelConfig.fromEnv(
 )
 ```
 
+### Trace IDs in logs
+
+Each log line of a sampled request, job or task gets the IDs of its trace and its span. Thus you can find the trace of a log line. Your code needs no changes. A line outside a sampled trace does not change.
+
+In JSON logs (`LoggerConfig(prettyPrint: false)`), the IDs are the fields `trace_id` and `span_id`, in W3C hex:
+
+```json
+{"timestamp":"2026-12-15T10:00:00.000","status":"info","message":"order saved","trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","span_id":"00f067aa0ba902b7"}
+```
+
+In pretty logs, the first 8 characters of the trace ID show after the tag, for example `[app 4bf92f35]`.
+
+Datadog links a log to its trace with the fields `dd.trace_id` and `dd.span_id`. To add these fields too, set `datadogLogIds`:
+
+```dart
+OtelConfig.fromEnv(datadogLogIds: true)
+```
+
 ## Hide secrets
 
 `dox_otel` never sends a request body, a cookie, session data or a header value, apart from the user agent. It hides two more parts that can contain a secret.
