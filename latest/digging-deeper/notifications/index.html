@@ -2787,17 +2787,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#custom-channels" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Custom channels
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#testing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5280,6 +5269,8 @@
       
         
       
+        
+      
     
     
     
@@ -5776,6 +5767,50 @@
     
   
     Sentry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../packages/notification/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-bell"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+  <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Notifications
   
 
     
@@ -7368,17 +7403,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#custom-channels" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Custom channels
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#testing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7423,6 +7447,7 @@
 <h1 id="notifications">Notifications</h1>
 <p>A notification tells a user about something, like "your invoice is paid", by email or by a channel you write.</p>
 <p>Each notification is a class that holds the text and the channels. Notifications are in the <code>dox_mailer</code> package, so set up <a href="../mail/">mail</a> first.</p>
+<p>For SMS, Slack, Telegram, Discord, push, a database inbox, webhooks and your own channels, see <a href="../../packages/notification/">Notifications</a> under Packages.</p>
 <h2 id="creating-notifications">Creating notifications</h2>
 <p>A notification extends <code>Notification</code>. The <code>via</code> method gives the channels, and <code>toMail</code> makes the email:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">InvoicePaid</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Notification</span><span class="w"> </span><span class="p">{</span>
@@ -7512,45 +7537,11 @@
 </tbody>
 </table>
 <p>These options change only the mail channel. To queue your own channel, dispatch a job in it.</p>
-<h2 id="custom-channels">Custom channels</h2>
-<p>To send a notification another way, like to a database table, write a channel. A channel implements <code>NotificationChannel</code> and gets the data from <code>toArray()</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:convert'</span><span class="p">;</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="kd">class</span><span class="w"> </span><span class="nc">DatabaseChannel</span><span class="w"> </span><span class="kd">implements</span><span class="w"> </span><span class="n">NotificationChannel</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">send</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">notifiable</span><span class="p">,</span><span class="w"> </span><span class="n">Notification</span><span class="w"> </span><span class="n">notification</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">    </span><span class="c1">// only a user has a row. An Address or an email text has none.</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">notifiable</span><span class="w"> </span><span class="k">is</span><span class="o">!</span><span class="w"> </span><span class="n">User</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="p">;</span>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">    </span><span class="n">AppNotification</span><span class="w"> </span><span class="n">row</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppNotification</span><span class="p">()</span>
-</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">      </span><span class="p">..</span><span class="n">userId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">notifiable</span><span class="p">.</span><span class="n">id</span>
-</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">      </span><span class="p">..</span><span class="n">data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">jsonEncode</span><span class="p">(</span><span class="n">notification</span><span class="p">.</span><span class="n">toArray</span><span class="p">(</span><span class="n">notifiable</span><span class="p">));</span>
-</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="w">    </span><span class="kd">await</span><span class="w"> </span><span class="n">row</span><span class="p">.</span><span class="n">save</span><span class="p">();</span>
-</span><span id="__span-7-12"><a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-7-13"><a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="p">}</span>
-</span></code></pre></div>
-<p>Then add the channel to <code>via()</code>, and give the data in <code>toArray()</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">InvoicePaid</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Notification</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span><span class="n">List</span><span class="o">&lt;</span><span class="n">NotificationChannel</span><span class="o">&gt;</span><span class="w"> </span><span class="n">via</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">notifiable</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="o">&lt;</span><span class="n">NotificationChannel</span><span class="o">&gt;</span><span class="p">[</span><span class="k">const</span><span class="w"> </span><span class="n">MailChannel</span><span class="p">(),</span><span class="w"> </span><span class="n">DatabaseChannel</span><span class="p">()];</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">  </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Object</span><span class="o">?&gt;</span><span class="w"> </span><span class="n">toArray</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">notifiable</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Object</span><span class="o">?&gt;</span><span class="p">{</span>
-</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="w">      </span><span class="s1">'type'</span><span class="o">:</span><span class="w"> </span><span class="s1">'invoice_paid'</span><span class="p">,</span>
-</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="w">      </span><span class="s1">'invoice_id'</span><span class="o">:</span><span class="w"> </span><span class="n">invoiceId</span><span class="p">,</span>
-</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="w">    </span><span class="p">};</span>
-</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>
-</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="w">  </span><span class="c1">// ...</span>
-</span><span id="__span-8-16"><a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="p">}</span>
-</span></code></pre></div>
 <h2 id="testing">Testing</h2>
 <p><code>Mail.fake()</code> also catches the emails of the mail channel:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">ArrayTransport</span><span class="w"> </span><span class="n">mail</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">fake</span><span class="p">();</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">notify</span><span class="p">(</span><span class="n">InvoicePaid</span><span class="p">(</span><span class="m">1</span><span class="p">));</span>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="n">expect</span><span class="p">(</span><span class="n">mail</span><span class="p">.</span><span class="n">messages</span><span class="p">.</span><span class="n">single</span><span class="p">.</span><span class="n">subject</span><span class="p">,</span><span class="w"> </span><span class="s1">'Invoice paid'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">ArrayTransport</span><span class="w"> </span><span class="n">mail</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">fake</span><span class="p">();</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">notify</span><span class="p">(</span><span class="n">InvoicePaid</span><span class="p">(</span><span class="m">1</span><span class="p">));</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">expect</span><span class="p">(</span><span class="n">mail</span><span class="p">.</span><span class="n">messages</span><span class="p">.</span><span class="n">single</span><span class="p">.</span><span class="n">subject</span><span class="p">,</span><span class="w"> </span><span class="s1">'Invoice paid'</span><span class="p">);</span>
 </span></code></pre></div>
 <p>With <code>shouldQueue</code>, the email goes to <code>mail.queued</code>. Check it with <code>mail.assertQueued()</code>. See <a href="../mail/#testing">Mail</a>.</p>
 <h2 id="next-steps">Next steps</h2>

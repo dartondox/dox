@@ -5084,6 +5084,8 @@
       
         
       
+        
+      
     
     
     
@@ -5815,6 +5817,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#trace-ids-in-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trace IDs in logs
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5896,6 +5909,50 @@
     
   
     Sentry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../notification/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-bell"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+  <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Notifications
   
 
     
@@ -7604,6 +7661,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#trace-ids-in-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trace IDs in logs
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -8067,19 +8135,28 @@
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nl">instruments:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">OtelInstruments</span><span class="p">(</span><span class="nl">jobs:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nl">schedule:</span><span class="w"> </span><span class="kc">false</span><span class="p">),</span>
 </span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="p">)</span>
 </span></code></pre></div>
+<h3 id="trace-ids-in-logs">Trace IDs in logs</h3>
+<p>Each log line of a sampled request, job or task gets the IDs of its trace and its span. Thus you can find the trace of a log line. Your code needs no changes. A line outside a sampled trace does not change.</p>
+<p>In JSON logs (<code>LoggerConfig(prettyPrint: false)</code>), the IDs are the fields <code>trace_id</code> and <code>span_id</code>, in W3C hex:</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="p">{</span><span class="nt">"timestamp"</span><span class="p">:</span><span class="s2">"2026-12-15T10:00:00.000"</span><span class="p">,</span><span class="nt">"status"</span><span class="p">:</span><span class="s2">"info"</span><span class="p">,</span><span class="nt">"message"</span><span class="p">:</span><span class="s2">"order saved"</span><span class="p">,</span><span class="nt">"trace_id"</span><span class="p">:</span><span class="s2">"4bf92f3577b34da6a3ce929d0e0e4736"</span><span class="p">,</span><span class="nt">"span_id"</span><span class="p">:</span><span class="s2">"00f067aa0ba902b7"</span><span class="p">}</span>
+</span></code></pre></div>
+<p>In pretty logs, the first 8 characters of the trace ID show after the tag, for example <code>[app 4bf92f35]</code>.</p>
+<p>Datadog links a log to its trace with the fields <code>dd.trace_id</code> and <code>dd.span_id</code>. To add these fields too, set <code>datadogLogIds</code>:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">OtelConfig</span><span class="p">.</span><span class="n">fromEnv</span><span class="p">(</span><span class="nl">datadogLogIds:</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+</span></code></pre></div>
 <h2 id="hide-secrets">Hide secrets</h2>
 <p><code>dox_otel</code> never sends a request body, a cookie, session data or a header value, apart from the user agent. It hides two more parts that can contain a secret.</p>
 <h3 id="hide-query-fields-of-a-url">Hide query fields of a URL</h3>
 <p>The value of a query field such as <code>password</code>, <code>token</code> or <code>api_key</code> is sent as <code>REDACTED</code>. To hide more fields, give your own list. Start it with the default list to keep the default names:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">OtelConfig</span><span class="p">.</span><span class="n">fromEnv</span><span class="p">(</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="nl">hiddenQueryKeys:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[...</span><span class="n">UrlMask</span><span class="p">.</span><span class="n">defaultHiddenKeys</span><span class="p">,</span><span class="w"> </span><span class="s1">'invite'</span><span class="p">],</span>
-</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">OtelConfig</span><span class="p">.</span><span class="n">fromEnv</span><span class="p">(</span>
+</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span><span class="nl">hiddenQueryKeys:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[...</span><span class="n">UrlMask</span><span class="p">.</span><span class="n">defaultHiddenKeys</span><span class="p">,</span><span class="w"> </span><span class="s1">'invite'</span><span class="p">],</span>
+</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="p">)</span>
 </span></code></pre></div>
 <h3 id="hide-cache-keys">Hide cache keys</h3>
 <p>A cache key that starts with <code>session:</code>, <code>rate_limit:</code> or <code>auth:throttle:</code> is sent up to the end of that prefix, then <code>REDACTED</code>. To hide more keys, add your own prefixes:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">OtelConfig</span><span class="p">.</span><span class="n">fromEnv</span><span class="p">(</span>
-</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="nl">hiddenKeyPrefixes:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[...</span><span class="n">KeyMask</span><span class="p">.</span><span class="n">defaultPrefixes</span><span class="p">,</span><span class="w"> </span><span class="s1">'otp:'</span><span class="p">],</span>
-</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">OtelConfig</span><span class="p">.</span><span class="n">fromEnv</span><span class="p">(</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">  </span><span class="nl">hiddenKeyPrefixes:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[...</span><span class="n">KeyMask</span><span class="p">.</span><span class="n">defaultPrefixes</span><span class="p">,</span><span class="w"> </span><span class="s1">'otp:'</span><span class="p">],</span>
+</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="p">)</span>
 </span></code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
