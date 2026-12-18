@@ -357,10 +357,10 @@ packages:
     dependency: transitive
     description:
       name: ioredis
-      sha256: c595dc57196b6910e70753aa9558667ba105643932380ffd56882e3fa288d054
+      sha256: "9076915166f7e765238ff984232712921b9a44d7fdf5404c86ac7ae25c1ae1fb"
       url: "https://pub.dev"
     source: hosted
-    version: "3.2.2"
+    version: "3.2.3"
   json_annotation:
     dependency: transitive
     description:
