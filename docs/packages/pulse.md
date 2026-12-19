@@ -332,16 +332,15 @@ int count = await Pulse.retryAll(queue: 'emails', tag: 'order:5');
 
 ### Clear a queue
 
-**Clear** on the Overview page deletes all the jobs that wait on a queue of the main [queue connection](../digging-deeper/queue.md#queue-connections). `Pulse.clearQueue` does the same from code, and returns the number of deleted jobs:
+**Clear** on the Overview page deletes all the jobs that wait on a queue. Pulse uses the [queue connection](../digging-deeper/queue.md#queue-connections) of the supervisors that work the queue. If no supervisor works it, Pulse uses the main connection. For a queue on more than one connection, the page shows one button for each connection.
+
+`Pulse.clearQueue` does the same from code, and returns the number of deleted jobs:
 
 ```dart
 int count = await Pulse.clearQueue('emails');
 ```
 
-!!! warning
-    Do not use **Clear** for a queue on another connection. It deletes the jobs of the queue with the same name on the main connection.
-
-For a queue on another connection, give the name of the connection:
+When the queue is on more than one connection, `Pulse.clearQueue` uses the main connection if it is one of them. If it is not, the method throws an `ArgumentError`. Give the name of the connection to select one:
 
 ```dart
 int count = await Pulse.clearQueue('emails', connection: 'second');
@@ -352,6 +351,9 @@ The command does the same:
 ```bash
 dox pulse:clear emails --connection=second
 ```
+
+!!! note
+    When two connections have a queue with the same name and you clear one, the Pending page also hides the jobs that wait on the other. Those jobs stay in their queue, and they show again when a worker takes them.
 
 ## Tags
 
@@ -401,7 +403,7 @@ A job keeps a maximum of 32 tags.
 
 ### Monitor a tag
 
-On the Monitoring page, add a tag such as `user:42`. Pulse then keeps the jobs with that tag for 7 days, and the page shows how many of them failed.
+On the Monitoring page, add a tag such as `user:42`. Pulse then keeps the jobs with that tag for a minimum of 7 days, and the page shows how many of them failed.
 
 ## Silence a job
 
@@ -513,14 +515,13 @@ PulseConfig pulseConfig = PulseConfig(schedule: schedule);
 
 ## Remove old data
 
-While `dox pulse` runs, it removes old data every 5 minutes. `trim` sets how long each type of data stays. No job stays longer than `monitored`, so increase it too when you keep failed jobs for more than 7 days:
+While `dox pulse` runs, it removes old data every 5 minutes. `trim` sets how long each type of data stays. For example, keep the completed jobs for 6 hours and the failed jobs for 14 days:
 
 ```dart
 PulseConfig(
   trim: PulseTrim(
     completed: Duration(hours: 6),
     failed: Duration(days: 14),
-    monitored: Duration(days: 14),
   ),
 )
 ```
@@ -531,7 +532,7 @@ PulseConfig(
 | `failed` | 7 days | Failed jobs, and the batches. |
 | `pending` | 7 days | Jobs that did not end. |
 | `recent` | 60 minutes | Jobs that were deleted before they ended, for example from a queue that you cleared. |
-| `monitored` | 7 days | Jobs with a [monitored tag](#monitor-a-tag). This is also the maximum time for all other jobs. |
+| `monitored` | 7 days | Jobs with a [monitored tag](#monitor-a-tag). If the time of their type is longer, Pulse uses that time. |
 | `metrics` | 1 day | The metrics. |
 | `taskRuns` | 1 day | The runs of the scheduled tasks. |
 
