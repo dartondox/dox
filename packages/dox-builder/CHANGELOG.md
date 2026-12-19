@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.6
 
 - Faster: the generated JSON code of a `@Dto`, a `@Serialize()` class and a `@Serialize()` serializer. The code writes the keys 8 bytes at a time and keeps the write position in a local variable. The builder makes this code only when the file of the class imports a dox_core that has `JsonBlockWriter`. With an older dox_core, the builder makes the same code as before. The code of a DTO with a `Maybe` field does not change.
 - Fixed: the generated JSON code did not compile when a file of a `@Dto` or a `@Serialize()` serializer had a type with the import prefix `dto`, `writer`, `serializer` or `items`. Now the generated names do not hide these prefixes.

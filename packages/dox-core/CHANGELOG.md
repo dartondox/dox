@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.19
 
 - Faster: the JSON of a `@Dto` in a response, of a `@Serialize()` class and of a `@Serialize()` serializer. In a test with a list of 50 DTOs, the encoder used approximately half the time. The output does not change. To get the full gain, update dox_builder and run `dart run build_runner build` again. The code from an older dox_builder continues to work.
 - New: `JsonBlockWriter`, the interface that the generated code uses. Do not use it in an app.
