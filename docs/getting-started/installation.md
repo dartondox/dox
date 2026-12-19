@@ -124,6 +124,7 @@ Dox has many packages, so you add only what you need:
 | `dox_view` | [HTML views](../the-basic/views.md) |
 | `dox_inertia` | [Inertia.js pages](../the-basic/inertia.md) |
 | `dox_telescope` | [debug dashboard: requests, queries, jobs, exceptions and more](../packages/telescope.md) |
+| `dox_pulse` | [queue dashboard and supervisor: jobs, retries, metrics and balanced workers](../packages/pulse.md) |
 | `dox_http_native` | [native HTTP server](../digging-deeper/native-server.md) (Rust) |
 | `dox_postgres_native`, `dox_mysql_native` | native drivers for [Postgres](../database/postgres-native.md) and [MySQL/MariaDB](../database/mysql-native.md) |
 

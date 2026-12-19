@@ -228,6 +228,7 @@ nav:
     - packages/graphql.md
     - packages/permission.md
     - packages/telescope.md
+    - packages/pulse.md
     - packages/opentelemetry.md
     - packages/sentry.md
     - packages/notification.md
