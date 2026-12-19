@@ -96,7 +96,8 @@ class DtoFlagsReader implements DtoFlagsSource {
 
   /// `true` when [dto] can be read from the bytes of a JSON body, with no
   /// map. Any body that is not right is read again as a map, so a nested
-  /// DTO must not run code of the app (a custom rule) while it is read.
+  /// DTO must not run a custom rule while it is read. Its constructor can
+  /// run two times for a body that is not right.
   bool readsBytes(DtoClass dto) {
     if (!_readsBytes(dto, nested: false)) return false;
     Set<ClassElement> seen = <ClassElement>{};

@@ -37,6 +37,13 @@ void main() {
       ',"extra":{"a":1,"a":2},"scores":{"b":1,"a":2,"b":3},"meta":null',
       ',"tag":{"name":"a","children":[{"name":"b","children":[]}]}',
       ',"limit":99',
+      ',"extra":"a"',
+      r',"extra":"\n"',
+      ',"extra":1e2',
+      ',"extra":0.5',
+      ',"extra":true',
+      ',"extra":null',
+      ',"extra":[1,"a"]',
       ',"code":"x","level":"low"',
       ',\t\n\r "at" : "2026-01-02" ',
     ]) {

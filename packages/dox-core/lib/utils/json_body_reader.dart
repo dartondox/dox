@@ -305,7 +305,10 @@ final class JsonBodyReader {
 
   /// Any value, as `JSON.parse()` gives it.
   Object? value() {
-    _next();
+    int c = _next();
+    if (c == 0x22) return string();
+    if (c == 0x74 || c == 0x66 || c == 0x6e) return boolean();
+    if (c != 0x7b && c != 0x5b) return number();
     int start = _p;
     skip();
     return _sdk.convert(Uint8List.sublistView(_b, start, _p));
