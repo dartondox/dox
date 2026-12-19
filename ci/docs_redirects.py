@@ -54,6 +54,44 @@ for page in sorted(pages):
     with open(os.path.join(page, 'index.html'), 'w') as f:
         f.write(redirect('/%s/%s/' % (target, page.replace(os.sep, '/'))))
 
+# Google found old links with the version folder inside /latest/, like
+# /latest/3.x/the-basic/routing/, and reports them as 404. Each page in
+# /latest/ gets a redirect page there, to the same page in /latest/.
+# They go inside the latest folder, so they are written again after
+# every mike deploy (mike copies the folder fresh).
+def write_redirect(path, url):
+    if os.path.isfile(os.path.join(path, 'index.html')):
+        return  # a real page, keep it
+    os.makedirs(path, exist_ok=True)
+    with open(os.path.join(path, 'index.html'), 'w') as f:
+        f.write(redirect(url))
+
+if home == 'latest':
+    nested = 0
+    for v in versions:
+        if home not in v['aliases']:
+            continue  # only the version that /latest/ is a copy of
+        prefix = os.path.join(home, v['version'])
+        for root, dirs, files in os.walk(home):
+            rel = os.path.relpath(root, home)
+            if rel.split(os.sep)[0] in names:  # version folders inside latest
+                dirs[:] = []
+                continue
+            if 'index.html' in files:
+                page = '' if rel == '.' else rel.replace(os.sep, '/') + '/'
+                write_redirect(os.path.normpath(os.path.join(prefix, rel)),
+                               '/%s/%s' % (home, page))
+                nested += 1
+    # The old release notes pages are not in /latest/ any more.
+    releases = {
+        'core-release': '/2.x/others/releases/core-release/',
+        'query-builder-release': '/2.x/others/releases/query-builder-release/',
+        'v3-release': '/blog/category/releases/',
+    }
+    for name, url in releases.items():
+        write_redirect(os.path.join(home, 'others', 'releases', name), url)
+    print('redirect pages in /%s/<version>/:' % home, nested)
+
 # X, Facebook and others do not run the script or follow the meta refresh.
 # So the root page gets the link preview tags of the home page.
 home_page = open(os.path.join(home, 'index.html')).read()
