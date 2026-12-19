@@ -10,7 +10,11 @@ Use it in production to see what the [queue](../digging-deeper/queue.md) does, t
 
 ## Setup
 
-Pulse runs the jobs of the [queue](../digging-deeper/queue.md) and keeps its data in the database, so it needs the queue (`dox add queue`), the [ORM](../database/index.md) and `dox_migration`. `dox add orm` adds the ORM and `dox_migration`. Add Pulse with one command:
+Pulse runs the jobs of the [queue](../digging-deeper/queue.md) and keeps its data in the database, so it needs the queue (`dox add queue`), the [ORM](../database/index.md) and `dox_migration`. `dox add orm` adds the ORM and `dox_migration`.
+
+Use the `database` or the `redis` [queue driver](../digging-deeper/queue.md). With the `sync` driver, Pulse records no jobs and the dashboard stays empty.
+
+Add Pulse with one command:
 
 ```bash
 dox add pulse
@@ -102,10 +106,47 @@ PulseConfig(path: '/admin/pulse')
 
 ### Use another database connection
 
-The tables are on the default connection. Set `connection` to keep them away from the data of the app. Run the migration on that connection too:
+The tables are on the default connection. Set `connection` to keep them away from the data of the app:
 
 ```dart
 PulseConfig(connection: 'pulse')
+```
+
+Add a connection with that name to `connections` in `lib/config/database.dart`. `dox migrate` uses only the default connection, so the Pulse migration needs its own folder and its own script.
+
+Move the Pulse migration out of `db/migration` before you run `dox migrate`:
+
+```bash
+mkdir -p db/pulse
+mv db/migration/*_create_pulse_tables.dart \
+    db/pulse/create_pulse_tables.dart
+```
+
+Add a script that runs it on the `pulse` connection:
+
+```dart title="bin/migrate_pulse.dart"
+import 'dart:io';
+
+import 'package:dox_migration/dox_migration.dart';
+import 'package:my_app/config/database.dart';
+
+import '../db/pulse/create_pulse_tables.dart';
+
+Future<void> main(List<String> args) async {
+  exitCode = await Migrator(
+    migrations: <MigrationEntry>[
+      MigrationEntry('create_pulse_tables', CreatePulseTables()),
+    ],
+    directory: Directory('db/pulse'),
+    config: databaseConfig.connections['pulse'],
+  ).run(args);
+}
+```
+
+Run the script to make the tables:
+
+```bash
+dart run bin/migrate_pulse.dart
 ```
 
 ### Turn Pulse off
@@ -291,11 +332,25 @@ int count = await Pulse.retryAll(queue: 'emails', tag: 'order:5');
 
 ### Clear a queue
 
-**Clear** on the Overview page deletes all the jobs that wait on a queue. `Pulse.clearQueue` does the same from code, and returns the number of deleted jobs:
+**Clear** on the Overview page deletes all the jobs that wait on a queue of the main [queue connection](../digging-deeper/queue.md#queue-connections). `Pulse.clearQueue` does the same from code, and returns the number of deleted jobs:
 
 ```dart
 int count = await Pulse.clearQueue('emails');
-int other = await Pulse.clearQueue('emails', connection: 'redis');
+```
+
+!!! warning
+    Do not use **Clear** for a queue on another connection. It deletes the jobs of the queue with the same name on the main connection.
+
+For a queue on another connection, give the name of the connection:
+
+```dart
+int count = await Pulse.clearQueue('emails', connection: 'second');
+```
+
+The command does the same:
+
+```bash
+dox pulse:clear emails --connection=second
 ```
 
 ## Tags
@@ -458,13 +513,14 @@ PulseConfig pulseConfig = PulseConfig(schedule: schedule);
 
 ## Remove old data
 
-While `dox pulse` runs, it removes old data every 5 minutes. `trim` sets how long each type of data stays:
+While `dox pulse` runs, it removes old data every 5 minutes. `trim` sets how long each type of data stays. No job stays longer than `monitored`, so increase it too when you keep failed jobs for more than 7 days:
 
 ```dart
 PulseConfig(
   trim: PulseTrim(
     completed: Duration(hours: 6),
     failed: Duration(days: 14),
+    monitored: Duration(days: 14),
   ),
 )
 ```
@@ -475,7 +531,7 @@ PulseConfig(
 | `failed` | 7 days | Failed jobs, and the batches. |
 | `pending` | 7 days | Jobs that did not end. |
 | `recent` | 60 minutes | Jobs that were deleted before they ended, for example from a queue that you cleared. |
-| `monitored` | 7 days | Jobs with a [monitored tag](#monitor-a-tag). |
+| `monitored` | 7 days | Jobs with a [monitored tag](#monitor-a-tag). This is also the maximum time for all other jobs. |
 | `metrics` | 1 day | The metrics. |
 | `taskRuns` | 1 day | The runs of the scheduled tasks. |
 
