@@ -10,18 +10,18 @@ Use it in production to see what the [queue](../digging-deeper/queue.md) does, t
 
 ## Setup
 
-Pulse runs the jobs of the [queue](../digging-deeper/queue.md) and keeps its data in the database, so it needs the queue (`dox add queue`) and the [ORM](../database/index.md). Add Pulse with one command:
+Pulse runs the jobs of the [queue](../digging-deeper/queue.md) and keeps its data in the database, so it needs the queue (`dox add queue`), the [ORM](../database/index.md) and `dox_migration`. `dox add orm` adds the ORM and `dox_migration`. Add Pulse with one command:
 
 ```bash
 dox add pulse
 dox migrate
 ```
 
-`dox add pulse` writes the config, the provider, the file `bin/pulse.dart` and a [migration](../database/migration.md) for the Pulse tables. It never overwrites a file. `dox migrate` makes the tables.
+`dox add pulse` writes the config, the provider, the file `bin/pulse.dart` and a [migration](../database/migration.md) for the Pulse tables. It never overwrites a file. Without `dox_migration`, it does not write the migration. `dox migrate` makes the tables.
 
 ### Set up by hand
 
-To set up Pulse without `dox add`, add the package and write the migration:
+To set up Pulse without `dox add`, add the package and write the migration. Your app must have the queue, the ORM and `dox_migration`, because the migration imports `dox_migration`:
 
 ```bash
 dart pub add dox_pulse
@@ -65,7 +65,12 @@ Future<void> main(List<String> args) async {
 }
 ```
 
-Run `dart run build_runner build` to add the provider to `lib/generated/container.g.dart`.
+Add the build tools, if your app does not have them. Then run the build to add the provider to `lib/generated/container.g.dart`:
+
+```bash
+dart pub add dev:dox_builder dev:build_runner
+dart run build_runner build
+```
 
 ### Start the supervisors
 
@@ -108,7 +113,7 @@ PulseConfig(connection: 'pulse')
 Pulse is on in all environments. Set `enabled` to false to record no jobs and to add no dashboard:
 
 ```dart
-PulseConfig(enabled: env.pulseEnabled)
+PulseConfig(enabled: false)
 ```
 
 ### All options
@@ -492,7 +497,7 @@ PulseConfig(
 | `dox pulse:table` | Writes the migration of the tables. |
 | `dox pulse:install` | Sets up Pulse in the app. `dox add pulse` runs it. |
 
-`dart run bin/pulse.dart` takes the same commands without the prefix, for example `dart run bin/pulse.dart status`.
+You can run all of these commands except `pulse:table` and `pulse:install` without the `dox` CLI, for example `dart run bin/pulse.dart status`. With no command, `dart run bin/pulse.dart` starts the supervisors, the same as `dox pulse`.
 
 ## Deploy
 
