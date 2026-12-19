@@ -32,8 +32,8 @@ enum BodyKind {
 class RequestBody {
   RequestBody(
     Map<String, dynamic> map, {
-    this.kind = BodyKind.none,
-    this.json,
+    this._kind = BodyKind.none,
+    this._json,
     this.text,
     this.parts,
   }) : _map = map;
@@ -43,21 +43,58 @@ class RequestBody {
   /// map, never a shared one, because apps write into it.
   RequestBody.empty()
     : _map = null,
-      kind = BodyKind.none,
-      json = null,
+      _kind = BodyKind.none,
+      _json = null,
       text = null,
       parts = null;
+
+  /// A JSON body that is not parsed yet. The first read of [kind], [json]
+  /// or [map] parses it. A DTO that reads the bytes needs no map.
+  RequestBody._unread(this._unread)
+    : _map = null,
+      _kind = BodyKind.json,
+      _json = null,
+      text = null,
+      parts = null;
+
+  _UnreadJson? _unread;
+
+  void _parse() {
+    _UnreadJson? unread = _unread;
+    if (unread == null) return;
+    _unread = null;
+    try {
+      Object? data = JSON.parse(unread.bytes);
+      _json = data;
+      if (data is Map<String, dynamic>) _map = data;
+    } catch (err) {
+      _kind = BodyKind.invalidJson;
+    }
+  }
 
   Map<String, dynamic>? _map;
 
   /// The body as a map (`req.body`). A repeated form key keeps the last
   /// value. Bracket keys nest: `tags[]=a&tags[]=b` gives a list.
-  Map<String, dynamic> get map => _map ??= <String, dynamic>{};
+  Map<String, dynamic> get map {
+    _parse();
+    return _map ??= <String, dynamic>{};
+  }
 
-  final BodyKind kind;
+  BodyKind get kind {
+    _parse();
+    return _kind;
+  }
 
-  /// The decoded JSON value, any type (a DTO reads this).
-  final Object? json;
+  BodyKind _kind;
+
+  /// The decoded JSON value, any type.
+  Object? get json {
+    _parse();
+    return _json;
+  }
+
+  Object? _json;
 
   /// The raw text of an urlencoded body.
   final String? text;
@@ -66,9 +103,29 @@ class RequestBody {
   final List<MapEntry<String, Object>>? parts;
 }
 
+/// The bytes of a JSON body that is not parsed yet.
+class _UnreadJson {
+  const _UnreadJson(this._request, this._bytes);
+
+  final HttpRequest? _request;
+  final Uint8List? _bytes;
+
+  /// A body that the server holds is asked for again, not kept: a view on
+  /// the read buffer of the server would keep that whole buffer alive.
+  Uint8List get bytes => _bytes ?? DoxServer.adapter.heldBody(_request!)!;
+}
+
+/// The bytes of a JSON body that nothing has read yet, else null: a
+/// middleware can change the map, so then a DTO reads the map.
+/// Not exported.
+Uint8List? unreadJson(RequestBody body) => body._unread?.bytes;
+
 /// The map of [body], or null when it is an empty body that made no map
 /// yet. Not exported.
-Map<String, dynamic>? madeBodyMap(RequestBody body) => body._map;
+Map<String, dynamic>? madeBodyMap(RequestBody body) {
+  body._parse();
+  return body._map;
+}
 
 /// For tests only (not exported): false while an empty body has not made
 /// its map yet.
@@ -118,7 +175,8 @@ class HttpBody {
     if (now != null) return now;
 
     if (HttpBody.isJson(contentType)) {
-      return _json(await readBytes(request, Dox().config.maxBodySize));
+      Uint8List bytes = await readBytes(request, Dox().config.maxBodySize);
+      return _json(bytes, _UnreadJson(null, bytes));
     }
 
     if (HttpBody.isFormData(contentType)) {
@@ -162,7 +220,9 @@ class HttpBody {
     int max = Dox().config.maxBodySize;
     _checkContentLength(request, max);
     if (bytes.length > max) throw PayloadTooLargeException();
-    return json ? _json(bytes) : _urlEncoded(request, bytes);
+    return json
+        ? _json(bytes, _UnreadJson(request, null))
+        : _urlEncoded(request, bytes);
   }
 
   /// the whole body when the server holds it already (native, or the pure
@@ -170,18 +230,8 @@ class HttpBody {
   static Uint8List? _heldBody(HttpRequest request) =>
       DoxServer.adapter.heldBody(request);
 
-  static RequestBody _json(Uint8List bytes) {
-    if (bytes.isEmpty) return RequestBody.empty();
-    try {
-      Object? data = JSON.parse(bytes);
-      return RequestBody(
-        data is Map<String, dynamic> ? data : <String, dynamic>{},
-        kind: BodyKind.json,
-        json: data,
-      );
-    } catch (err) {
-      return RequestBody(<String, dynamic>{}, kind: BodyKind.invalidJson);
-    }
+  static RequestBody _json(Uint8List bytes, _UnreadJson unread) {
+    return bytes.isEmpty ? RequestBody.empty() : RequestBody._unread(unread);
   }
 
   /// [request] sent more form fields than `maxFormFields`: 413, and the

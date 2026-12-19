@@ -29,6 +29,7 @@ class DoxDtoGenerator extends Generator {
     // JsonRun
     LibraryFragment scope = library.element.firstFragment;
     bool jsonWriter = seesDtoWriter(scope);
+    bool jsonReader = seesBodyReader(scope);
     for (ClassElement element in library.classes) {
       if (!reader.isDto(element)) continue;
       DtoClass dto = reader.read(element);
@@ -54,6 +55,7 @@ class DoxDtoGenerator extends Generator {
           schema,
           runtimeFlags: runtimeFlags,
           jsonWriter: jsonWriter,
+          jsonReader: jsonReader && flags.readsBytes(dto),
         ).write(flags.of(element)),
       );
     }
@@ -81,6 +83,70 @@ class DtoFlagsReader implements DtoFlagsSource {
     DartType dart = type.type;
     InterfaceElement? element = dart is InterfaceType ? dart.element : null;
     return element is ClassElement ? of(element) : _none;
+  }
+
+  /// The rules of dox_validation that compare with another field of the
+  /// input. They need the map of the body.
+  static const Set<String> _compareRules = <String>{
+    'Same',
+    'Confirmed',
+    'Different',
+    'FieldCompare',
+  };
+
+  /// `true` when [dto] can be read from the bytes of a JSON body, with no
+  /// map. Any body that is not right is read again as a map, so a nested
+  /// DTO must not run a custom rule while it is read. Its constructor can
+  /// run two times for a body that is not right.
+  bool readsBytes(DtoClass dto) {
+    if (!_readsBytes(dto, nested: false)) return false;
+    Set<ClassElement> seen = <ClassElement>{};
+    List<DtoClass> left = <DtoClass>[dto];
+    while (left.isNotEmpty) {
+      for (DtoField field in left.removeLast().fields) {
+        InterfaceElement? element = switch (field.type.dto?.type) {
+          InterfaceType type => type.element,
+          _ => null,
+        };
+        if (element is! ClassElement || !seen.add(element)) continue;
+        DtoClass inner = reader.read(element);
+        if (!_readsBytes(inner, nested: true) ||
+            !seesBodyReader(element.library.firstFragment)) {
+          return false;
+        }
+        left.add(inner);
+      }
+    }
+    return true;
+  }
+
+  bool _readsBytes(DtoClass dto, {required bool nested}) {
+    for (DtoField field in dto.fields) {
+      // these read the input map
+      if (field.requiredWhen.isNotEmpty || field.exclude.isNotEmpty) {
+        return false;
+      }
+      DtoType type = field.type;
+      while (type.item != null) {
+        type = type.item!;
+      }
+      if (type.kind == DtoKind.file) return false;
+      if (type.kind == DtoKind.any && dto.emptyStringsToNull) return false;
+      for (DtoRule rule in field.rules) {
+        if (!rule.custom) continue;
+        // a rule on a nested DTO can use the messages of that DTO
+        if (nested || type.kind == DtoKind.dto) return false;
+        DartType? ruleType = rule.value.type;
+        if (ruleType is! InterfaceType) return false;
+        for (InterfaceType one in <InterfaceType>[
+          ruleType,
+          ...ruleType.allSupertypes,
+        ]) {
+          if (_compareRules.contains(one.element.displayName)) return false;
+        }
+      }
+    }
+    return true;
   }
 
   /// The flags of [element].

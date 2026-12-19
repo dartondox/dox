@@ -49,6 +49,7 @@ class DtoWriter {
     this.literal = const DartLiteral(),
     this.runtimeFlags = false,
     this.jsonWriter = false,
+    this.jsonReader = false,
   }) : _serialize = false;
 
   /// The code of a plain `@Serialize()` class: only its JSON writer and
@@ -58,6 +59,7 @@ class DtoWriter {
       jsonSchema = const <String, dynamic>{},
       runtimeFlags = false,
       jsonWriter = true,
+      jsonReader = false,
       _serialize = true;
 
   /// true for [DtoWriter.serialize]
@@ -81,6 +83,11 @@ class DtoWriter {
   /// Then the schema gets `writeObject()`, and dox_core writes the DTO
   /// in a response with no map. An older dox_annotation does not get it.
   final bool jsonWriter;
+
+  /// `true` when the dox_core of the app has `JsonBodyReader` and the DTO
+  /// can use it. Then the schema gets `readObject()`, and dox_core reads
+  /// a JSON body with no map.
+  final bool jsonReader;
 
   /// A DTO with its own `toJson()` keeps it: dox_core calls that method.
   /// The method can also come from a class or a mixin above the DTO.
@@ -137,6 +144,8 @@ class DtoWriter {
   static const Set<String> _emittedNames = <String>{
     r'$n',
     r'$v',
+    r'$reader',
+    r'$at',
     'num',
     'int',
     'double',
@@ -158,6 +167,9 @@ class DtoWriter {
     'JsonRun',
     'JsonWriter',
     'JsonBlockWriter',
+    'JsonObjectReader',
+    'JsonBodyReader',
+    'JsonKeys',
     'DtoState',
     'DtoErrors',
     'DtoChecks',
@@ -240,17 +252,22 @@ class DtoWriter {
     DtoFlags flags = own;
     String name = dto.name;
     String convert = _convert();
+    String read = jsonReader ? _readObject() : '';
     // before the statics are written: it adds the runs of the JSON
     String writer = _writesJson ? _writeFunction() : '';
     String cross = flags.checks ? _crossCheck(flags) : '';
     String async = flags.async ? _checkAsync() : '';
+    List<String> interfaces = <String>[
+      if (_writesJson) 'JsonObjectWriter',
+      if (jsonReader) 'JsonObjectReader',
+    ];
     StringBuffer out = StringBuffer()
       ..writeln('/// The checks, the converter and the JSON Schema of [$name].')
       ..writeln('const DtoSchema<$name> \$${name}Dto = $_class();')
       ..writeln()
       ..writeln(
         'class $_class extends DtoSchema<$name> '
-        '${_writesJson ? 'implements JsonObjectWriter ' : ''}{',
+        '${interfaces.isEmpty ? '' : 'implements ${interfaces.join(', ')} '}{',
       )
       ..writeln('const $_class();')
       ..writeln()
@@ -317,6 +334,7 @@ class DtoWriter {
     }
     out
       ..writeln(convert)
+      ..writeln(read)
       ..writeln(cross)
       ..writeln(async)
       ..writeln(_fromMap())
@@ -339,6 +357,9 @@ class DtoWriter {
   /// The names of the locals in `convert()`, one for each field. A field
   /// local has the name of its field, unless that name is taken.
   List<String> _locals = <String>[];
+
+  /// The rules of all fields, as `convert()` runs them.
+  String _rules = '';
 
   String _convert() {
     Set<String> taken = <String>{
@@ -474,6 +495,7 @@ class DtoWriter {
         rules.write(one);
       }
     }
+    _rules = '$rules';
     // the rules of this DTO run when all its fields have the right type
     if (rules.isNotEmpty || runtimeFlags) {
       out
@@ -483,6 +505,157 @@ class DtoWriter {
     out.writeln('return ${dto.name}(${_arguments()});');
     out.writeln('}');
     return out.toString();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Steps 1 and 2 from the bytes of a JSON body
+  // ---------------------------------------------------------------------------
+
+  /// `convert()` for the bytes of a body. It has the same locals and the
+  /// same rules. Where `convert()` adds an issue before the rules, this
+  /// code gives up: then dox_core calls `convert()` with the map.
+  String _readObject() {
+    _statics.add(
+      'static final JsonKeys _jsonKeys = JsonKeys(const <String>['
+      '${<String>[for (DtoField field in dto.fields) _keyLiteral(field)].join(', ')}]);',
+    );
+    StringBuffer out = StringBuffer();
+    for (String c in _locals) {
+      out.writeln('Object? $c = undefined;');
+    }
+    out
+      ..writeln(
+        'for (int \$at = \$reader.firstKey(_jsonKeys); \$at != JsonKeys.end; '
+        '\$at = \$reader.nextKey(_jsonKeys, \$at)) {',
+      )
+      ..writeln('switch (\$at) {');
+    for (int i = 0; i < dto.fields.length; i++) {
+      DtoField field = dto.fields[i];
+      String c = _locals[i];
+      out.writeln('case $i:');
+      _readValue(out, field, field.type, _keyLiteral(field), c, 0);
+      // a key sent with "": see ValidationFlags.dtoMaybeRejectsEmpty
+      if (field.maybe && !field.type.nullable) {
+        out.writeln('if ($c is Undefined) \$reader.giveUp();');
+      }
+    }
+    out
+      ..writeln('default:')
+      ..writeln(dto.strict ? '\$reader.giveUp();' : '\$reader.skip();')
+      ..writeln('}')
+      ..writeln('}');
+    for (int i = 0; i < dto.fields.length; i++) {
+      DtoField field = dto.fields[i];
+      String c = _locals[i];
+      List<String> bad = <String>[
+        if (!field.type.nullable) '$c == null',
+        if (!field.maybe && field.required) '$c is Undefined',
+        if (!field.maybe &&
+            field.required &&
+            runtimeFlags &&
+            field.type.kind == DtoKind.list)
+          'state.emptyList($c)',
+      ];
+      if (bad.isNotEmpty) {
+        out.writeln('if (${bad.join(' || ')}) \$reader.giveUp();');
+      }
+    }
+    out.writeln('\$reader.end();');
+    if (dto.attributes.isNotEmpty) {
+      out.writeln('if (\$reader.isDone) state.attributes(path, _attributes);');
+    }
+    if (_rules.isNotEmpty) {
+      out
+        ..writeln('int issuesBefore = state.issues.length;')
+        ..write(_rules)
+        ..writeln('if (state.issues.length != issuesBefore) return null;');
+    }
+    out
+      ..writeln('return ${dto.name}(${_arguments()});')
+      ..writeln('}');
+    String code = '$out';
+    // the path is for issues: only the root DTO keeps them
+    String path = RegExp(r'\bpath\b').hasMatch(code)
+        ? 'const List<Object> path = <Object>[];\n'
+        : '';
+    return '@override\n'
+        '${dto.name}? readObject(JsonBodyReader \$reader, DtoState state) {\n'
+        '$path$code';
+  }
+
+  /// Statements that set [target] to the next value of the body, as
+  /// [_conv] does it for a value of a map.
+  void _readValue(
+    StringBuffer out,
+    DtoField field,
+    DtoType type,
+    String key,
+    String target,
+    int depth,
+  ) {
+    String text = dto.emptyStringsToNull && depth == 0
+        ? dto.trim
+              ? r'$reader.filled(trim: true)'
+              : r'$reader.filled()'
+        : r'$reader.string()';
+    String? raw = switch (type.kind) {
+      DtoKind.string || DtoKind.date || DtoKind.enumName => text,
+      DtoKind.integer => r'$reader.integer()',
+      DtoKind.decimal || DtoKind.number => r'$reader.number()',
+      DtoKind.boolean => r'$reader.boolean()',
+      _ => null,
+    };
+    if (raw != null) {
+      _conv(out, field, type, raw, 'path', key, target, depth, declare: false);
+      if (type.kind == DtoKind.date || type.kind == DtoKind.enumName) {
+        out.writeln('if ($target is Invalid) \$reader.giveUp();');
+      }
+      return;
+    }
+    if (type.kind == DtoKind.any || type.kind == DtoKind.anyMap) {
+      out.writeln(
+        '$target = \$reader.${type.kind == DtoKind.any ? 'value' : 'map'}();',
+      );
+      return;
+    }
+    if (type.kind == DtoKind.dto) {
+      out.writeln(
+        '$target = \$reader.startObject() '
+        '? \$reader.object(${_ref(type)}, state) : null;',
+      );
+      return;
+    }
+    bool list = type.kind == DtoKind.list;
+    DtoType item = type.item!;
+    String o = 'o$depth';
+    String k = 'k$depth';
+    String x = 'x$depth';
+    String made = list ? 'List<${item.code}>' : 'Map<String, ${item.code}>';
+    out
+      ..writeln('if (\$reader.${list ? 'startList' : 'startObject'}()) {')
+      ..writeln(
+        '$made $o = ${list ? '<${item.code}>[]' : '<String, ${item.code}>{}'};',
+      )
+      ..writeln(
+        list
+            ? 'for (bool $k = \$reader.firstItem(); $k; $k = \$reader.nextItem()) {'
+            : 'for (String? $k = \$reader.firstText(); $k != null; $k = \$reader.nextText()) {',
+      )
+      ..writeln('Object? $x;');
+    _readValue(out, field, item, list ? '0' : k, x, depth + 1);
+    String value = '$x as ${item.code}';
+    if (item.nullable) {
+      value = '$x is Undefined ? null : $value';
+    } else {
+      out.writeln('if ($x == null || $x is Undefined) \$reader.giveUp();');
+    }
+    out
+      ..writeln(list ? '$o.add($value);' : '$o[$k] = $value;')
+      ..writeln('}')
+      ..writeln('$target = $o;')
+      ..writeln('} else {')
+      ..writeln('$target = null;')
+      ..writeln('}');
   }
 
   String _arguments() {

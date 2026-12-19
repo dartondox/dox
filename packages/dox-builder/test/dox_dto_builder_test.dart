@@ -1786,6 +1786,115 @@ class Inner {
         );
       });
 
+      group('with the JsonBodyReader of dox_core |', () {
+        const String reader = '''
+abstract interface class JsonObjectReader {}
+class JsonBodyReader {}
+class JsonKeys {}
+''';
+        Map<String, String> core = <String, String>{
+          ...annotation,
+          'dox_core|lib/dox_core.dart': reader,
+        };
+
+        /// the code of [source] with white space taken out
+        Future<String> read(
+          String source, {
+          String imports = '',
+          Map<String, String> files = const <String, String>{},
+        }) async {
+          return (await _generate(
+            source,
+            imports: "import 'package:dox_core/dox_core.dart';\n$imports",
+            packages: core,
+            files: files,
+          )).replaceAll(RegExp(r'\s'), '');
+        }
+
+        String dto(String field, [String options = '']) =>
+            '@Dto($options)\nclass A {\n$field;\nconst A({this.a});\n}';
+
+        test('the values come from the bytes', () async {
+          String out = await read(dto('final List<int>? a'));
+          expect(
+            out,
+            contains('extendsDtoSchema<A>implementsJsonObjectReader{'),
+          );
+          expect(out, contains("_jsonKeys=JsonKeys(const<String>['a']);"));
+          expect(out, contains(r'x0=state.integer($reader.integer(),path,0,'));
+          expect(out, contains(r'default:$reader.skip();'));
+        });
+
+        test('strict: an unknown key goes to the map path', () async {
+          String out = await read(dto('final int? a', 'strict: true'));
+          expect(out, contains(r'default:$reader.giveUp();'));
+        });
+
+        test('an older dox_core gets the old code', () async {
+          String out = await _generate(dto('final int? a'));
+          expect(out, contains('convert('));
+          expect(out, isNot(contains('readObject')));
+        });
+
+        test('a DTO that needs the input map has no readObject()', () async {
+          const String rules = '''
+class Same<T> extends Rule<T> { const Same(this.other); final String other; }
+class Mine extends Same<String> { const Mine() : super('b'); }
+class Slug extends Rule<String> { const Slug(); }
+class Deep extends Rule<B> { const Deep(); }
+@Dto()
+class B { @Slug() final String? b; const B({this.b}); }
+@Dto()
+class C { final String? c; final C? next; const C({this.c, this.next}); }
+''';
+          for (String field in <String>[
+            "@RequiredWith(<String>['b']) final String? a",
+            '@Mine() final String? a',
+            '@Deep() final B? a',
+            // a rule of the app in a nested DTO, at any depth
+            'final B? a',
+            'final Map<String, List<B>>? a',
+            'final List<RequestFile>? a',
+          ]) {
+            String out = await read('$rules${dto(field)}');
+            int at = out.indexOf(r'class_$ADtoextends');
+            expect(at, isNonNegative, reason: '$field: $out');
+            expect(
+              out.substring(at),
+              isNot(contains('readObject')),
+              reason: field,
+            );
+          }
+          for (String field in <String>[
+            '@Slug() final String? a',
+            'final C? a',
+          ]) {
+            String out = await read('$rules${dto(field)}');
+            expect(
+              out.substring(out.indexOf(r'class_$ADtoextends')),
+              contains('readObject'),
+              reason: field,
+            );
+          }
+        });
+
+        test('a nested DTO in a file that does not see dox_core', () async {
+          String out = await read(
+            dto('final B? a'),
+            imports: "import 'b.dart';",
+            files: <String, String>{
+              'a|lib/b.dart': '''
+import 'package:dox_validation/dox_validation.dart';
+part 'b.g.dart';
+@Dto()
+class B { final int? b; const B({this.b}); }
+''',
+            },
+          );
+          expect(out, isNot(contains('readObject')));
+        });
+      });
+
       group('with the JsonBlockWriter of dox_core |', () {
         Map<String, String> core = <String, String>{
           ...annotation,

@@ -11,11 +11,16 @@ part of 'nested.dto.dart';
 /// The checks, the converter and the JSON Schema of [Address].
 const DtoSchema<Address> $AddressDto = _$AddressDto();
 
-class _$AddressDto extends DtoSchema<Address> implements JsonObjectWriter {
+class _$AddressDto extends DtoSchema<Address>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$AddressDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'city',
+    'post_code',
+  ]);
   static final JsonRun _cityKey = JsonRun('{"city":');
   static final JsonRun _postCodeKey = JsonRun(',"post_code":');
   static final JsonRun _end = JsonRun('}');
@@ -58,6 +63,51 @@ class _$AddressDto extends DtoSchema<Address> implements JsonObjectWriter {
     if (postCode == null || postCode is Undefined)
       state.required(path, 'post_code', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (postCode is String) {
+      if (!(postCode.runes.length == 5)) {
+        state.fail(
+          path,
+          'post_code',
+          IssueCodes.length,
+          DefaultMessages.length,
+          postCode,
+          params: const <String, Object?>{'length': 5},
+          messages: _messages,
+        );
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return Address(city: city as String, postCode: postCode as String);
+  }
+
+  @override
+  Address? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? city = undefined;
+    Object? postCode = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          city = state.string($reader.string(), path, 'city', _messages);
+        case 1:
+          postCode = state.string(
+            $reader.string(),
+            path,
+            'post_code',
+            _messages,
+          );
+        default:
+          $reader.skip();
+      }
+    }
+    if (city == null || city is Undefined) $reader.giveUp();
+    if (postCode == null || postCode is Undefined) $reader.giveUp();
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (postCode is String) {
       if (!(postCode.runes.length == 5)) {
         state.fail(
@@ -142,11 +192,16 @@ void $writeAddress(Address dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [OrderItem].
 const DtoSchema<OrderItem> $OrderItemDto = _$OrderItemDto();
 
-class _$OrderItemDto extends DtoSchema<OrderItem> implements JsonObjectWriter {
+class _$OrderItemDto extends DtoSchema<OrderItem>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$OrderItemDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'name',
+    'quantity',
+  ]);
   static final JsonRun _nameKey = JsonRun('{"name":');
   static final JsonRun _quantityKey = JsonRun(',"quantity":');
   static final JsonRun _end = JsonRun('}');
@@ -186,6 +241,51 @@ class _$OrderItemDto extends DtoSchema<OrderItem> implements JsonObjectWriter {
     if (quantity == null || quantity is Undefined)
       state.required(path, 'quantity', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (quantity is int) {
+      if (!(quantity > 0)) {
+        state.fail(
+          path,
+          'quantity',
+          IssueCodes.greaterThan,
+          DefaultMessages.greaterThan,
+          quantity,
+          params: const <String, Object?>{'min': 0},
+          messages: _messages,
+        );
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return OrderItem(name: name as String, quantity: quantity as int);
+  }
+
+  @override
+  OrderItem? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? name = undefined;
+    Object? quantity = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          name = state.string($reader.string(), path, 'name', _messages);
+        case 1:
+          quantity = state.integer(
+            $reader.integer(),
+            path,
+            'quantity',
+            _messages,
+          );
+        default:
+          $reader.skip();
+      }
+    }
+    if (name == null || name is Undefined) $reader.giveUp();
+    if (quantity == null || quantity is Undefined) $reader.giveUp();
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (quantity is int) {
       if (!(quantity > 0)) {
         state.fail(
@@ -262,11 +362,16 @@ void $writeOrderItem(OrderItem dto, JsonWriter writer) {
 const DtoSchema<CreateOrder> $CreateOrderDto = _$CreateOrderDto();
 
 class _$CreateOrderDto extends DtoSchema<CreateOrder>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$CreateOrderDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'address',
+    'items',
+    'billing',
+  ]);
   static final JsonRun _addressKey = JsonRun('{"address":');
   static final JsonRun _itemsKey = JsonRun(',"items":[');
   static final JsonRun _billingKey = JsonRun('],"billing":');
@@ -346,6 +451,71 @@ class _$CreateOrderDto extends DtoSchema<CreateOrder>
           invalid;
     }
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (items is List<OrderItem>) {
+      if (!(items.length >= 1)) {
+        state.fail(
+          path,
+          'items',
+          IssueCodes.minItems,
+          DefaultMessages.minItems,
+          items,
+          params: const <String, Object?>{'min': 1},
+          messages: _messages,
+        );
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return CreateOrder(
+      address: address as Address,
+      items: items as List<OrderItem>,
+      billing: billing is Undefined ? null : billing as Address?,
+    );
+  }
+
+  @override
+  CreateOrder? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? address = undefined;
+    Object? items = undefined;
+    Object? billing = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          address = $reader.startObject()
+              ? $reader.object($AddressDto, state)
+              : null;
+        case 1:
+          if ($reader.startList()) {
+            List<OrderItem> o0 = <OrderItem>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($OrderItemDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as OrderItem);
+            }
+            items = o0;
+          } else {
+            items = null;
+          }
+        case 2:
+          billing = $reader.startObject()
+              ? $reader.object($AddressDto, state)
+              : null;
+        default:
+          $reader.skip();
+      }
+    }
+    if (address == null || address is Undefined) $reader.giveUp();
+    if (items == null || items is Undefined || state.emptyList(items))
+      $reader.giveUp();
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (items is List<OrderItem>) {
       if (!(items.length >= 1)) {
         state.fail(
@@ -526,11 +696,18 @@ void $writeCreateOrder(CreateOrder dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [SignUp].
 const DtoSchema<SignUp> $SignUpDto = _$SignUpDto();
 
-class _$SignUpDto extends DtoSchema<SignUp> implements JsonObjectWriter {
+class _$SignUpDto extends DtoSchema<SignUp>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$SignUpDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'password',
+    'password_confirmation',
+    'starts_at',
+    'ends_at',
+  ]);
   static final JsonRun _passwordKey = JsonRun('{"password":');
   static final JsonRun _passwordConfirmationKey = JsonRun(
     ',"password_confirmation":',
@@ -591,6 +768,70 @@ class _$SignUpDto extends DtoSchema<SignUp> implements JsonObjectWriter {
       _messages,
     );
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (password is String) {
+      if (!(password.runes.length >= 8)) {
+        state.fail(
+          path,
+          'password',
+          IssueCodes.minLength,
+          DefaultMessages.minLength,
+          password,
+          params: const <String, Object?>{'min': 8},
+          messages: _messages,
+        );
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return SignUp(
+      password: password as String,
+      passwordConfirmation: passwordConfirmation as String,
+      startsAt: startsAt is Undefined ? null : startsAt as DateTime?,
+      endsAt: endsAt is Undefined ? null : endsAt as DateTime?,
+    );
+  }
+
+  @override
+  SignUp? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? password = undefined;
+    Object? passwordConfirmation = undefined;
+    Object? startsAt = undefined;
+    Object? endsAt = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          password = state.string(
+            $reader.string(),
+            path,
+            'password',
+            _messages,
+          );
+        case 1:
+          passwordConfirmation = state.string(
+            $reader.string(),
+            path,
+            'password_confirmation',
+            _messages,
+          );
+        case 2:
+          startsAt = state.date($reader.string(), path, 'starts_at', _messages);
+          if (startsAt is Invalid) $reader.giveUp();
+        case 3:
+          endsAt = state.date($reader.string(), path, 'ends_at', _messages);
+          if (endsAt is Invalid) $reader.giveUp();
+        default:
+          $reader.skip();
+      }
+    }
+    if (password == null || password is Undefined) $reader.giveUp();
+    if (passwordConfirmation == null || passwordConfirmation is Undefined)
+      $reader.giveUp();
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (password is String) {
       if (!(password.runes.length >= 8)) {
         state.fail(
@@ -716,11 +957,12 @@ void $writeSignUp(SignUp dto, JsonWriter writer) {
 const DtoSchema<AsyncCheck> $AsyncCheckDto = _$AsyncCheckDto();
 
 class _$AsyncCheckDto extends DtoSchema<AsyncCheck>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$AsyncCheckDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['code']);
   static final JsonRun _codeKey = JsonRun('{"code":');
   static final JsonRun _end = JsonRun('}');
 
@@ -757,6 +999,27 @@ class _$AsyncCheckDto extends DtoSchema<AsyncCheck>
       state.required(path, 'code', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return AsyncCheck(code: code as String);
+  }
+
+  @override
+  AsyncCheck? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? code = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          code = state.string($reader.string(), path, 'code', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (code == null || code is Undefined) $reader.giveUp();
+    $reader.end();
     return AsyncCheck(code: code as String);
   }
 

@@ -11,11 +11,13 @@ part of 'items_city.dart';
 /// The checks, the converter and the JSON Schema of [ItemsCity].
 const DtoSchema<ItemsCity> $ItemsCityDto = _$ItemsCityDto();
 
-class _$ItemsCityDto extends DtoSchema<ItemsCity> implements JsonObjectWriter {
+class _$ItemsCityDto extends DtoSchema<ItemsCity>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$ItemsCityDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['name']);
   static final JsonRun _nameKey = JsonRun('{"name":');
   static final JsonRun _end = JsonRun('}');
 
@@ -46,6 +48,27 @@ class _$ItemsCityDto extends DtoSchema<ItemsCity> implements JsonObjectWriter {
       state.required(path, 'name', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return ItemsCity(name: name as String);
+  }
+
+  @override
+  ItemsCity? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? name = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          name = state.string($reader.string(), path, 'name', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (name == null || name is Undefined) $reader.giveUp();
+    $reader.end();
     return ItemsCity(name: name as String);
   }
 

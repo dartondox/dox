@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_input.dart';
+import 'package:dox_core/http/request/http_request_body.dart';
 
 /// Finds a DTO schema by its type or class name.
 ///
@@ -56,6 +59,25 @@ class RequestValidator {
       input = forms.query(req.uri);
     } else {
       RequestBody body = req.requestBody;
+      Uint8List? bytes = unreadJson(body);
+      if (bytes != null && schema is JsonObjectReader) {
+        JsonBodyReader reader = JsonBodyReader(bytes);
+        DtoState state = _UnreadState(
+          body,
+          resolver: Dox().messages,
+          params: req.pathParams,
+          locale: req.locale,
+        );
+        Object? dto;
+        try {
+          dto = reader.read(schema as JsonObjectReader, state);
+        } catch (_) {
+          // a rule or a constructor of the app threw
+          if (reader.isDone) rethrow;
+        }
+        // else something is not right: the map path tells what
+        if (reader.isDone) return _finish(schema, dto, state);
+      }
       switch (body.kind) {
         case BodyKind.json:
           input = body.json;
@@ -87,6 +109,23 @@ class RequestValidator {
     return result.value as Object;
   }
 
+  /// The steps of `DtoSchema.run()` after `convert()`.
+  Future<Object> _finish(
+    DtoSchema<Object> schema,
+    Object? dto,
+    DtoState state,
+  ) async {
+    if (state.issues.isEmpty && schema.hasChecks) {
+      await schema.crossCheck(dto!, state, const <Object>[]);
+    }
+    if (state.issues.isEmpty && schema.isAsync) {
+      await schema.checkAsync(dto!, state, const <Object>[]);
+    }
+    if (state.issues.isEmpty) return dto!;
+    ParseResult<Object> result = ParseResult<Object>.failure(state.issues);
+    throw ValidationException(message: result.errors, issues: result.issues);
+  }
+
   /// Check [data] with any schema and give its typed output.
   Future<O> validateSchema<O>(Schema<O> schema, Object? data) async {
     ParseResult<O> result = schema.isAsync
@@ -97,4 +136,16 @@ class RequestValidator {
     }
     return result.value as O;
   }
+}
+
+/// The state of a DTO that is read from the bytes of [_body]. Only a rule
+/// that reads other input ([root]) makes the map.
+class _UnreadState extends DtoState {
+  _UnreadState(this._body, {super.resolver, super.params, super.locale})
+    : super(root: null, keepValues: false);
+
+  final RequestBody _body;
+
+  @override
+  Object? get root => _body.json;
 }

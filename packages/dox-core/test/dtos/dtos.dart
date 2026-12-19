@@ -1,5 +1,6 @@
 import 'package:dox_core/dox_core.dart';
 
+import 'body.dto.dart';
 import 'custom.dto.dart';
 import 'files.dto.dart';
 import 'nested.dto.dart';
@@ -37,4 +38,8 @@ const List<DtoSchema<Object>> testDtos = <DtoSchema<Object>>[
   $MixedViewDto,
   $XRayDto,
   $RunsViewDto,
+  $BodyTagDto,
+  $BodyAllDto,
+  $BodyBlankDto,
+  $BodyConfirmedDto,
 ];

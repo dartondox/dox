@@ -1,3 +1,10 @@
+## Unreleased
+
+- Faster: Dox reads a JSON request body directly into a `@Dto`, with no map. In a test with a list of 50 DTOs (7.7 KB), this used approximately one third of the time. The checks, the error messages and the rules for unknown fields do not change. To get this, update dox_builder and run `dart run build_runner build` again. The code from an older dox_builder continues to work.
+- If a body is not correct, Dox reads it again as a map to make the error. Thus a `422` or a `400` answer for a DTO uses more time than before: 1.5 microseconds more for a small body.
+- Changed: Dox parses a JSON body at the first read of `req.body`, `req.input()` or `req.requestBody`, not before the middleware. If no code reads the body, Dox does not parse it. If a middleware reads `req.body`, the DTO uses that map, and it gets the changes of the middleware.
+- New: `JsonBodyReader`, `JsonObjectReader` and `JsonKeys`, the classes that the generated code uses. Do not use them in an app.
+
 ## 3.2.19
 
 - Faster: the JSON of a `@Dto` in a response, of a `@Serialize()` class and of a `@Serialize()` serializer. In a test with a list of 50 DTOs, the encoder used approximately half the time. The output does not change. To get the full gain, update dox_builder and run `dart run build_runner build` again. The code from an older dox_builder continues to work.

@@ -12,11 +12,12 @@ part of 'serializer_city.dart';
 const DtoSchema<SerializerCity> $SerializerCityDto = _$SerializerCityDto();
 
 class _$SerializerCityDto extends DtoSchema<SerializerCity>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$SerializerCityDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['name']);
   static final JsonRun _nameKey = JsonRun('{"name":');
   static final JsonRun _end = JsonRun('}');
 
@@ -47,6 +48,27 @@ class _$SerializerCityDto extends DtoSchema<SerializerCity>
       state.required(path, 'name', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return SerializerCity(name: name as String);
+  }
+
+  @override
+  SerializerCity? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? name = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          name = state.string($reader.string(), path, 'name', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (name == null || name is Undefined) $reader.giveUp();
+    $reader.end();
     return SerializerCity(name: name as String);
   }
 
