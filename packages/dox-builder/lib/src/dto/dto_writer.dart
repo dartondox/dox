@@ -191,6 +191,11 @@ class DtoWriter {
   /// defaults and types. A local with such a name would hide them.
   late final Set<String> _foreignNames = _readForeignNames();
 
+  /// the parameters of the generated functions: not the import prefix of a
+  /// type (`dto.Address`)
+  late final String _dto = safeLocal('dto', <String>{..._foreignNames});
+  late final String _writer = safeLocal('writer', <String>{..._foreignNames});
+
   Set<String> _readForeignNames() {
     // text in quotes and a name after a dot are not looked up in the scope
     RegExp skip = RegExp(r"""'[^']*'|"[^"]*"|\.\s*[A-Za-z_$][A-Za-z0-9_$]*""");
@@ -1079,8 +1084,8 @@ class DtoWriter {
       ..writeln('@override')
       ..writeln(
         async
-            ? 'Future<void> crossCheck(${dto.name} dto, DtoState state, List<Object> path) async {'
-            : 'void crossCheck(${dto.name} dto, DtoState state, List<Object> path) {',
+            ? 'Future<void> crossCheck(${dto.name} $_dto, DtoState state, List<Object> path) async {'
+            : 'void crossCheck(${dto.name} $_dto, DtoState state, List<Object> path) {',
       );
     String wait = async ? 'await ' : '';
     for (DtoField field in dto.fields) {
@@ -1088,7 +1093,7 @@ class DtoWriter {
     }
     if (dto.validate != null) {
       out.writeln(
-        '${dto.validateIsAsync ? wait : ''}dto.validate(DtoErrors(state, path));',
+        '${dto.validateIsAsync ? wait : ''}$_dto.validate(DtoErrors(state, path));',
       );
     }
     out.writeln('}');
@@ -1106,7 +1111,7 @@ class DtoWriter {
     String key = _keyLiteral(field);
     String call = '$wait${_ref(dtoType)}.$method';
     out.writeln('{');
-    out.writeln('${field.fieldCode} value = dto.${field.name};');
+    out.writeln('${field.fieldCode} value = $_dto.${field.name};');
     String value = 'value';
     if (field.maybe) {
       out.writeln('if (value.isPresent) {');
@@ -1166,7 +1171,7 @@ class DtoWriter {
     StringBuffer out = StringBuffer()
       ..writeln('@override')
       ..writeln(
-        'Future<void> checkAsync(${dto.name} dto, DtoState state, List<Object> path) async {',
+        'Future<void> checkAsync(${dto.name} $_dto, DtoState state, List<Object> path) async {',
       );
     for (DtoField field in dto.fields) {
       List<DtoRule> rules = <DtoRule>[
@@ -1178,7 +1183,7 @@ class DtoWriter {
         DtoType type = field.type;
         out
           ..writeln('{')
-          ..writeln('${field.fieldCode} value = dto.${field.name};');
+          ..writeln('${field.fieldCode} value = $_dto.${field.name};');
         String value = 'value';
         if (field.maybe) {
           out
@@ -1262,17 +1267,19 @@ class DtoWriter {
     if (_serialize) {
       out
         ..writeln('/// The JSON of [${dto.name}] as a map.')
-        ..writeln('Map<String, dynamic> \$${dto.name}ToMap(${dto.name} dto) {');
+        ..writeln(
+          'Map<String, dynamic> \$${dto.name}ToMap(${dto.name} $_dto) {',
+        );
     } else {
       out
         ..writeln('@override')
-        ..writeln('Map<String, dynamic> toMap(${dto.name} dto) {');
+        ..writeln('Map<String, dynamic> toMap(${dto.name} $_dto) {');
     }
-    Set<String> taken = <String>{'dto', ..._emittedNames, ..._foreignNames};
+    Set<String> taken = <String>{_dto, ..._emittedNames, ..._foreignNames};
     List<String> entries = <String>[];
     for (DtoField field in dto.fields) {
       String key = _keyLiteral(field);
-      String read = 'dto.${field.name}';
+      String read = '$_dto.${field.name}';
       if (field.maybe) {
         String type = field.type.code;
         String local = safeLocal(field.name, taken);
@@ -1321,13 +1328,12 @@ class DtoWriter {
     StringBuffer out = StringBuffer()
       ..writeln('/// Writes the JSON of [${dto.name}], as `toMap()` gives it.')
       ..writeln(
-        'void \$write${dto.name}(${dto.name} dto, JsonWriter writer) {',
+        'void \$write${dto.name}(${dto.name} $_dto, JsonWriter $_writer) {',
       );
     // the locals of the list loops and of the `Maybe` values
     Set<String> taken = <String>{
-      'dto',
-      'writer',
-      'at',
+      _dto,
+      _writer,
       'i',
       ..._emittedNames,
       ..._foreignNames,
@@ -1336,31 +1342,31 @@ class DtoWriter {
       for (DtoField field in dto.fields) safeLocal(field.name, taken),
     ];
     if (dto.fields.any((DtoField field) => field.maybe)) {
-      out.writeln('writer.startObject();');
+      out.writeln('$_writer.startObject();');
       for (int i = 0; i < dto.fields.length; i++) {
         DtoField field = dto.fields[i];
-        String key = 'writer.key(${_keyLiteral(field)});';
+        String key = '$_writer.key(${_keyLiteral(field)});';
         if (field.maybe) {
           String type = field.type.code;
           out.writeln(
-            'if (dto.${field.name} case '
+            'if ($_dto.${field.name} case '
             'Maybe<$type>(isPresent: true, value: $type ${locals[i]})) '
             '{ $key ${_writeOne(field.type, locals[i])} }',
           );
         } else {
           String write = _writeOnce(
             field.type,
-            'dto.${field.name}',
+            '$_dto.${field.name}',
             locals[i],
             field.fieldCode,
           );
           out.writeln('$key $write');
         }
       }
-      out.writeln('writer.endObject();');
+      out.writeln('$_writer.endObject();');
     } else {
       if (seesBlockWriter(dto.element.library.firstFragment)) {
-        out.write(_writeBlock(locals));
+        out.write(_writeBlock(locals, safeLocal('at', taken)));
       }
       _JsonRuns runs = _JsonRuns(this, out)..text('{');
       for (int i = 0; i < dto.fields.length; i++) {
@@ -1369,7 +1375,7 @@ class DtoWriter {
         _writeFast(
           runs,
           field.type,
-          'dto.${field.name}',
+          '$_dto.${field.name}',
           locals[i],
           field.fieldCode,
         );
@@ -1383,25 +1389,25 @@ class DtoWriter {
   }
 
   /// The same writes for a `JsonBlockWriter`: the encoder of a response.
-  /// The position stays in the local `at`. A text, a whole number, a bool
+  /// The position stays in the local [at]. A text, a whole number, a bool
   /// and a list of them are written directly. Any other value goes through
   /// the call of [_writeOnce], between `end()` and `begin()`.
-  String _writeBlock(List<String> locals) {
+  String _writeBlock(List<String> locals, String at) {
     StringBuffer out = StringBuffer()
-      ..writeln('if (writer is JsonBlockWriter) {')
-      ..writeln('int at = writer.begin();');
-    JsonBlock block = JsonBlock(out)..text('{');
+      ..writeln('if ($_writer is JsonBlockWriter) {')
+      ..writeln('int $at = $_writer.begin();');
+    JsonBlock block = JsonBlock(out, writer: _writer, at: at)..text('{');
     for (int i = 0; i < dto.fields.length; i++) {
       DtoField field = dto.fields[i];
       DtoType type = field.type;
-      String value = 'dto.${field.name}';
+      String value = '$_dto.${field.name}';
       block.text('${i > 0 ? ',' : ''}${jsonEncode(field.key)}:');
       if (block.scalar(type, value)) continue;
       DtoType? item = type.kind == DtoKind.list && !type.nullable
           ? type.item
           : null;
-      String at = '${locals[i]}[i]';
-      String? call = item == null ? null : _writeItem(item, at);
+      String each = '${locals[i]}[i]';
+      String? call = item == null ? null : _writeItem(item, each);
       if (item == null || call == null) {
         block.code(_writeOnce(type, value, locals[i], field.fieldCode));
         continue;
@@ -1409,7 +1415,7 @@ class DtoWriter {
       block
         ..text('[')
         ..list('${type.code} ${locals[i]} = $value;', locals[i], () {
-          if (!block.scalar(item, at)) block.code(call);
+          if (!block.scalar(item, each)) block.code(call);
         })
         ..text(']');
     }
@@ -1417,7 +1423,7 @@ class DtoWriter {
       ..text('}')
       ..flush();
     out
-      ..writeln('writer.end(at);')
+      ..writeln('$_writer.end($at);')
       ..writeln('return;')
       ..writeln('}');
     return out.toString();
@@ -1441,7 +1447,7 @@ class DtoWriter {
         ..code(
           '{ ${type.code} $local = $value; '
           'for (int i = 0; i < $local.length; i++) { '
-          'if (i > 0) writer.run(JsonRun.comma); $item } }',
+          'if (i > 0) $_writer.run(JsonRun.comma); $item } }',
         )
         ..text(']');
       return;
@@ -1499,22 +1505,22 @@ class DtoWriter {
   String? _writeItem(DtoType type, String value) {
     String dot = type.nullable ? '?.' : '.';
     return switch (type.kind) {
-      DtoKind.string => 'writer.string($value);',
-      DtoKind.integer => 'writer.integer($value);',
-      DtoKind.boolean => 'writer.boolean($value);',
-      DtoKind.date => 'writer.dateTime($value);',
-      DtoKind.enumName => 'writer.string($value${dot}name);',
+      DtoKind.string => '$_writer.string($value);',
+      DtoKind.integer => '$_writer.integer($value);',
+      DtoKind.boolean => '$_writer.boolean($value);',
+      DtoKind.date => '$_writer.dateTime($value);',
+      DtoKind.enumName => '$_writer.string($value${dot}name);',
       // a subclass at run time is written by its own writer, the same as
       // the map of toMap() and the encoder of the SDK
       DtoKind.dto when _isPlain(type) && _hasWriteFunction(type) =>
         '{ ${type.nonNullCode}? \$v = $value; '
             'if (\$v != null && \$v.runtimeType == ${type.nonNullCode}) '
-            '{ ${_writeRef(type)}(\$v, writer); } else { writer.value(\$v); } }',
+            '{ ${_writeRef(type)}(\$v, $_writer); } else { $_writer.value(\$v); } }',
       DtoKind.dto when _hasWriteFunction(type) =>
         type.nullable
-            ? 'if ($value case final \$v?) { ${_writeRef(type)}(\$v, writer); } '
-                  'else { writer.value(null); }'
-            : '${_writeRef(type)}($value, writer);',
+            ? 'if ($value case final \$v?) { ${_writeRef(type)}(\$v, $_writer); } '
+                  'else { $_writer.value(null); }'
+            : '${_writeRef(type)}($value, $_writer);',
       _ => null,
     };
   }
@@ -1525,17 +1531,17 @@ class DtoWriter {
   String _writeValue(DtoType type, String value, {String local = r'$n'}) {
     String dot = type.nullable ? '?.' : '.';
     return switch (type.kind) {
-      DtoKind.string => 'writer.string($value);',
-      DtoKind.integer => 'writer.integer($value);',
-      DtoKind.date => 'writer.dateTime($value);',
-      DtoKind.enumName => 'writer.string($value${dot}name);',
+      DtoKind.string => '$_writer.string($value);',
+      DtoKind.integer => '$_writer.integer($value);',
+      DtoKind.date => '$_writer.dateTime($value);',
+      DtoKind.enumName => '$_writer.string($value${dot}name);',
       _ when _encoderWrites(type) && !_holdsDto(type) =>
-        'writer.value($value);',
+        '$_writer.value($value);',
       // a field read does not promote to non-null: read it into a local
       _ when type.nullable =>
         '{ ${type.code} $local = $value; '
-            'writer.value(${_toValue(type, local, 0)}); }',
-      _ => 'writer.value(${_toValue(type, value, 0)});',
+            '$_writer.value(${_toValue(type, local, 0)}); }',
+      _ => '$_writer.value(${_toValue(type, value, 0)});',
     };
   }
 
@@ -1832,6 +1838,7 @@ class _JsonRuns extends JsonRuns {
         writer._statics,
         writer._runNames,
         literal: writer.literal,
+        writer: writer._writer,
       );
 }
 

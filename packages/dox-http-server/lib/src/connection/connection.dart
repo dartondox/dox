@@ -579,7 +579,7 @@ class Connection
     if (_compressed(headers.value(HttpHeaders.contentTypeHeader))) {
       return false;
     }
-    List<String>? vary = headers[HttpHeaders.varyHeader];
+    List<String>? vary = headers.lines[HttpHeaders.varyHeader];
     bool varies =
         vary != null &&
         vary.any(

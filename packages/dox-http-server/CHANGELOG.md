@@ -1,6 +1,8 @@
 ## Unreleased
 
-- Faster: answers with `compress: true`. The server adds the header `vary: Accept-Encoding` to each answer that it can compress. Before, the server copied all the default headers for each of these answers, and could not use its cached head. Now these answers share one copy. The headers of the answers do not change.
+- Faster: answers with `compress: true`. The server adds the header `vary: Accept-Encoding` to each answer that it can compress. Before, the server copied all the default headers for each of these answers, and could not use its cached head. Now these answers share one copy.
+- Fixed: the server did not send a default `connection` header, for example `X-Hop`, on an answer that used only the default headers. Now the server sends it. The server continues to write `close` and `keep-alive` itself.
+- Fixed: a handler that changed a list from `response.headers[name]` or from `forEach` could change a default header of all the answers. Now the change applies only to the answer of that handler.
 
 ## 0.0.6
 

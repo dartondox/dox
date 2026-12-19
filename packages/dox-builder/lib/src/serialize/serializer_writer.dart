@@ -46,7 +46,17 @@ class SerializerWriter {
     'int',
   };
 
-  late final Set<String> _taken = <String>{...plan.taken, ..._emittedNames};
+  /// the import prefixes of the file: a type in the code can have one
+  late final Set<String> _prefixes = <String>{
+    for (PrefixElement prefix in _library.firstFragment.prefixes)
+      prefix.displayName,
+  };
+
+  late final Set<String> _taken = <String>{
+    ...plan.taken,
+    ..._emittedNames,
+    ..._prefixes,
+  };
   late final String _receiver = safeLocal('serializer', _taken);
   late final String _writer = safeLocal('writer', _taken);
   late final String _at = safeLocal('at', _taken);
@@ -62,7 +72,11 @@ class SerializerWriter {
     bool inline = plan.inline;
     // `$item`: no class name has a `$`, so no other function has this name
     String item = '${inline ? '' : '_'}\$write$name\$item';
-    String self = inline ? '' : 'serializer, ';
+    Set<String> names = <String>{..._prefixes};
+    String o = safeLocal('serializer', names);
+    String w = safeLocal('writer', names);
+    String items = safeLocal('items', names);
+    String self = inline ? '' : '$o, ';
     StringBuffer body = StringBuffer();
     for (VariableDeclarationStatement local in plan.locals) {
       body.writeln(_copier.copy(local));
@@ -113,24 +127,22 @@ class SerializerWriter {
       ..writeln('}')
       ..writeln()
       ..writeln('/// Writes the JSON of [$name], as `toJson()` gives it.')
-      ..writeln('void \$write$name($name serializer, JsonWriter writer) {')
-      ..writeln(
-        'List<${plan.payloadType}>? items = Serializer.listOf(serializer);',
-      )
-      ..writeln('if (items == null) {')
-      ..writeln('if (Serializer.hasItem(serializer)) {')
-      ..writeln('$item(${self}Serializer.itemOf(serializer), writer);')
+      ..writeln('void \$write$name($name $o, JsonWriter $w) {')
+      ..writeln('List<${plan.payloadType}>? $items = Serializer.listOf($o);')
+      ..writeln('if ($items == null) {')
+      ..writeln('if (Serializer.hasItem($o)) {')
+      ..writeln('$item(${self}Serializer.itemOf($o), $w);')
       ..writeln('} else {')
-      ..writeln('writer.value(null);')
+      ..writeln('$w.value(null);')
       ..writeln('}')
       ..writeln('return;')
       ..writeln('}')
-      ..writeln('writer.run($_class.$listStart);')
-      ..writeln('for (int i = 0; i < items.length; i++) {')
-      ..writeln('if (i > 0) writer.run(JsonRun.comma);')
-      ..writeln('$item(${self}items[i], writer);')
+      ..writeln('$w.run($_class.$listStart);')
+      ..writeln('for (int i = 0; i < $items.length; i++) {')
+      ..writeln('if (i > 0) $w.run(JsonRun.comma);')
+      ..writeln('$item($self$items[i], $w);')
       ..writeln('}')
-      ..writeln('writer.run($_class.$listEnd);')
+      ..writeln('$w.run($_class.$listEnd);')
       ..writeln('}')
       ..writeln()
       ..writeln('/// Writes the map of `convert()` of [$name].')

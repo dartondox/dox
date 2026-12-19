@@ -271,7 +271,7 @@ mixin AnswerWriter on OutBuffer, BodyReader {
         // the server writes close and keep-alive itself; other tokens
         // (headers the app marks hop-by-hop) go out, like dart:io
         if (name == 'connection' && !raw) {
-          value = _otherTokens(value);
+          value = DoxHttpHeaders.connectionTokens(value);
           if (value.isEmpty) continue;
         }
         addAscii(name);
@@ -281,22 +281,6 @@ mixin AnswerWriter on OutBuffer, BodyReader {
       }
     }
   }
-
-  /// the tokens of a connection value but close and keep-alive
-  /// (and no framing header: a proxy that drops the headers a Connection
-  /// line names would frame the answer again)
-  static String _otherTokens(String value) => <String>[
-    for (String token in value.split(','))
-      if (!_framingName(token.trim().toLowerCase())) token.trim(),
-  ].join(', ');
-
-  static bool _framingName(String token) =>
-      token.isEmpty ||
-      token == 'close' ||
-      token == 'keep-alive' ||
-      token == 'content-length' ||
-      token == 'transfer-encoding' ||
-      token == 'upgrade';
 
   static String _lastType = '';
   static Uint8List _lastTypeLine = Uint8List(0);

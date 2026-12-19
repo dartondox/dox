@@ -224,6 +224,23 @@ class DoxHttpHeaders implements HttpHeaders {
   /// not change it).
   Map<String, List<String>> get lines => _map;
 
+  /// For the server: the tokens of a `connection` [value] that go out. The
+  /// server writes close and keep-alive itself. A framing header does not
+  /// go out: a proxy that drops the headers a Connection line names would
+  /// frame the answer again.
+  static String connectionTokens(String value) => <String>[
+    for (String token in value.split(','))
+      if (!_framingName(token.trim().toLowerCase())) token.trim(),
+  ].join(', ');
+
+  static bool _framingName(String token) =>
+      token.isEmpty ||
+      token == 'close' ||
+      token == 'keep-alive' ||
+      token == 'content-length' ||
+      token == 'transfer-encoding' ||
+      token == 'upgrade';
+
   /// true while [lines] is the map of the server defaults
   bool get shared => _shared;
 
@@ -290,6 +307,10 @@ class DoxHttpHeaders implements HttpHeaders {
       String? type = _type;
       return type == null ? null : <String>[type];
     }
+    List<String>? values = _map[name];
+    if (values == null || !_shared) return values;
+    // the caller can change the list: not the one of the other answers
+    _own();
     return _map[name];
   }
 
@@ -457,6 +478,8 @@ class DoxHttpHeaders implements HttpHeaders {
 
   @override
   void forEach(void Function(String name, List<String> values) action) {
+    // [action] can change the lists, see operator []
+    _own();
     _map.forEach(action);
     String? type = _type;
     if (type != null) action(HttpHeaders.contentTypeHeader, <String>[type]);

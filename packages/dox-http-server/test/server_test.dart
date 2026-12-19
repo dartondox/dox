@@ -723,6 +723,71 @@ void main() {
     },
   );
 
+  test(
+    'autoCompress: a list of one answer is not the list of others',
+    () async {
+      server.autoCompress = true;
+      server.defaultResponseHeaders.set('x-def', 'a');
+      addTearDown(() => server.defaultResponseHeaders.removeAll('x-def'));
+      handler = (HttpRequest req) async {
+        HttpHeaders headers = req.response.headers;
+        headers.contentType = ContentType.json;
+        if (req.uri.path == '/before') headers['x-def']!.add('mine');
+        req.response.write('x' * 5000);
+        await req.response.close();
+        if (req.uri.path == '/after') {
+          headers['vary']!.add('LEAK');
+          headers.forEach((String name, List<String> values) {
+            if (name == 'x-def') values.add('LEAK');
+          });
+        }
+      };
+      HttpClient client = HttpClient()..autoUncompress = false;
+      Future<HttpHeaders> get(String path, bool gzip) async {
+        HttpClientRequest req = await client.get(
+          '127.0.0.1',
+          server.port,
+          path,
+        );
+        req.headers.set('accept-encoding', gzip ? 'gzip' : 'identity');
+        HttpClientResponse res = await req.close();
+        await res.drain<void>();
+        return res.headers;
+      }
+
+      for (bool zip in <bool>[true, false]) {
+        expect((await get('/before', zip))['x-def']!.join(', '), 'a, mine');
+        await get('/after', zip);
+        for (bool next in <bool>[false, true, false, true]) {
+          HttpHeaders headers = await get('/', next);
+          expect(headers['vary'], <String>['Accept-Encoding']);
+          expect(headers['x-def'], <String>['a']);
+        }
+      }
+      client.close();
+    },
+  );
+
+  test('a default connection header goes out, and close one time', () async {
+    server.defaultResponseHeaders.set('connection', 'X-Hop, close');
+    addTearDown(() => server.defaultResponseHeaders.removeAll('connection'));
+    handler = (HttpRequest req) async {
+      req.response.headers.contentType = ContentType.json;
+      req.response.write('x' * 5000);
+      await req.response.close();
+    };
+    for (bool compress in <bool>[false, true]) {
+      server.autoCompress = compress;
+      HttpClient client = HttpClient();
+      HttpClientRequest req = await client.get('127.0.0.1', server.port, '/');
+      HttpClientResponse res = await req.close();
+      await res.drain<void>();
+      // the server closes, and writes the line for it
+      expect(res.headers['connection'], <String>['X-Hop', 'close']);
+      client.close();
+    }
+  });
+
   // the gzip runs on a helper isolate: the answers still come in order
   test('autoCompress: pipelined gzip answers keep their order', () async {
     server.autoCompress = true;
