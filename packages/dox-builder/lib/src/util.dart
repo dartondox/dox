@@ -247,6 +247,22 @@ bool seesBlockWriter(LibraryFragment library) {
       found.library.uri.toString().startsWith('package:dox_core/');
 }
 
+/// `true` when [library] sees the JSON body reader of dox_core.
+bool seesBodyReader(LibraryFragment library) {
+  for (String name in <String>[
+    'JsonObjectReader',
+    'JsonBodyReader',
+    'JsonKeys',
+  ]) {
+    Element? found = library.scope.lookup(name).getter;
+    if (found is! ClassElement ||
+        !found.library.uri.toString().startsWith('package:dox_core/')) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /// `true` when [library] sees the classes that the code of `@Serialize()`
 /// uses. The generator makes the code only then, and other files call it
 /// only then: one test for both, so they can not disagree.

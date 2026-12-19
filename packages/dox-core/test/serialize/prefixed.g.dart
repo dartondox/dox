@@ -12,11 +12,16 @@ part of 'prefixed.dart';
 const DtoSchema<PrefixedAt> $PrefixedAtDto = _$PrefixedAtDto();
 
 class _$PrefixedAtDto extends DtoSchema<PrefixedAt>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$PrefixedAtDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'home',
+    'all',
+    'count',
+  ]);
   static final JsonRun _homeKey = JsonRun('{"home":');
   static final JsonRun _allKey = JsonRun(',"all":[');
   static final JsonRun _countKey = JsonRun('],"count":');
@@ -89,6 +94,55 @@ class _$PrefixedAtDto extends DtoSchema<PrefixedAt>
       state.required(path, 'count', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return PrefixedAt(
+      home: home as at.AtCity,
+      all: all as List<at.AtCity>,
+      count: count as int,
+    );
+  }
+
+  @override
+  PrefixedAt? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? home = undefined;
+    Object? all = undefined;
+    Object? count = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          home = $reader.startObject()
+              ? $reader.object(at.$AtCityDto, state)
+              : null;
+        case 1:
+          if ($reader.startList()) {
+            List<at.AtCity> o0 = <at.AtCity>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object(at.$AtCityDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as at.AtCity);
+            }
+            all = o0;
+          } else {
+            all = null;
+          }
+        case 2:
+          count = state.integer($reader.integer(), path, 'count', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (home == null || home is Undefined) $reader.giveUp();
+    if (all == null || all is Undefined || state.emptyList(all))
+      $reader.giveUp();
+    if (count == null || count is Undefined) $reader.giveUp();
+    $reader.end();
     return PrefixedAt(
       home: home as at.AtCity,
       all: all as List<at.AtCity>,
@@ -209,11 +263,12 @@ void $writePrefixedAt(PrefixedAt dtoValue, JsonWriter writerValue) {
 const DtoSchema<PrefixedDto> $PrefixedDtoDto = _$PrefixedDtoDto();
 
 class _$PrefixedDtoDto extends DtoSchema<PrefixedDto>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$PrefixedDtoDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['home', 'all']);
   static final JsonRun _homeKey = JsonRun('{"home":');
   static final JsonRun _allKey = JsonRun(',"all":[');
   static final JsonRun _end = JsonRun(']}');
@@ -276,6 +331,48 @@ class _$PrefixedDtoDto extends DtoSchema<PrefixedDto>
     }
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return PrefixedDto(
+      home: home is Undefined ? null : home as dto.DtoCity?,
+      all: all as List<dto.DtoCity>,
+    );
+  }
+
+  @override
+  PrefixedDto? readObject(JsonBodyReader $reader, DtoState state) {
+    Object? home = undefined;
+    Object? all = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          home = $reader.startObject()
+              ? $reader.object(dto.$DtoCityDto, state)
+              : null;
+        case 1:
+          if ($reader.startList()) {
+            List<dto.DtoCity> o0 = <dto.DtoCity>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object(dto.$DtoCityDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as dto.DtoCity);
+            }
+            all = o0;
+          } else {
+            all = null;
+          }
+        default:
+          $reader.skip();
+      }
+    }
+    if (all == null || all is Undefined || state.emptyList(all))
+      $reader.giveUp();
+    $reader.end();
     return PrefixedDto(
       home: home is Undefined ? null : home as dto.DtoCity?,
       all: all as List<dto.DtoCity>,
@@ -402,11 +499,12 @@ void $writePrefixedDto(PrefixedDto dtoValue, JsonWriter writerValue) {
 const DtoSchema<PrefixedRule> $PrefixedRuleDto = _$PrefixedRuleDto();
 
 class _$PrefixedRuleDto extends DtoSchema<PrefixedRule>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$PrefixedRuleDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['name']);
   static final JsonRun _nameKey = JsonRun('{"name":');
   static final JsonRun _end = JsonRun('}');
 
@@ -440,6 +538,27 @@ class _$PrefixedRuleDto extends DtoSchema<PrefixedRule>
       state.required(path, 'name', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return PrefixedRule(name: name as String);
+  }
+
+  @override
+  PrefixedRule? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? name = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          name = state.string($reader.string(), path, 'name', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (name == null || name is Undefined) $reader.giveUp();
+    $reader.end();
     return PrefixedRule(name: name as String);
   }
 
@@ -515,11 +634,12 @@ void $writePrefixedRule(PrefixedRule dtoValue, JsonWriter writerValue) {
 const DtoSchema<PrefixedWriter> $PrefixedWriterDto = _$PrefixedWriterDto();
 
 class _$PrefixedWriterDto extends DtoSchema<PrefixedWriter>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$PrefixedWriterDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['home', 'all']);
   static final JsonRun _homeKey = JsonRun('{"home":');
   static final JsonRun _allKey = JsonRun(',"all":[');
   static final JsonRun _end = JsonRun(']}');
@@ -584,6 +704,49 @@ class _$PrefixedWriterDto extends DtoSchema<PrefixedWriter>
     }
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return PrefixedWriter(
+      home: home as writer.WriterCity,
+      all: all as List<writer.WriterCity>,
+    );
+  }
+
+  @override
+  PrefixedWriter? readObject(JsonBodyReader $reader, DtoState state) {
+    Object? home = undefined;
+    Object? all = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          home = $reader.startObject()
+              ? $reader.object(writer.$WriterCityDto, state)
+              : null;
+        case 1:
+          if ($reader.startList()) {
+            List<writer.WriterCity> o0 = <writer.WriterCity>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object(writer.$WriterCityDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as writer.WriterCity);
+            }
+            all = o0;
+          } else {
+            all = null;
+          }
+        default:
+          $reader.skip();
+      }
+    }
+    if (home == null || home is Undefined) $reader.giveUp();
+    if (all == null || all is Undefined || state.emptyList(all))
+      $reader.giveUp();
+    $reader.end();
     return PrefixedWriter(
       home: home as writer.WriterCity,
       all: all as List<writer.WriterCity>,

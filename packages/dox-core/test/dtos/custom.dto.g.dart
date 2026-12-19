@@ -12,11 +12,17 @@ part of 'custom.dto.dart';
 const DtoSchema<CreatePost> $CreatePostDto = _$CreatePostDto();
 
 class _$CreatePostDto extends DtoSchema<CreatePost>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$CreatePostDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'slug',
+    'scores',
+    'handle',
+    'handles',
+  ]);
   static final JsonRun _slugKey = JsonRun('{"slug":');
   static final JsonRun _scoresKey = JsonRun(',"scores":[');
   static final JsonRun _handleKey = JsonRun('],"handle":');
@@ -103,6 +109,83 @@ class _$CreatePostDto extends DtoSchema<CreatePost>
     }
     if (handles == null) state.required(path, 'handles', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (slug is String) {
+      if (!(const Slug().check(slug, state.context(path, 'slug', slug)))) {
+        state.failRule(const Slug(), path, 'slug', slug, _messages);
+      }
+    }
+    if (scores is List<int>) {
+      List<Object> q = <Object>[...path, 'scores'];
+      for (int i = 0; i < scores.length; i++) {
+        int v = scores[i];
+        if (!(const MinValue(5).check(v, state.context(q, i, v)))) {
+          state.failRule(const MinValue(5), q, i, v, _messages);
+        }
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return CreatePost(
+      slug: slug as String,
+      scores: scores is Undefined ? const <int>[] : scores as List<int>,
+      handle: handle is Undefined ? null : handle as String?,
+      handles: handles is Undefined
+          ? const <String>[]
+          : handles as List<String>,
+    );
+  }
+
+  @override
+  CreatePost? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? slug = undefined;
+    Object? scores = undefined;
+    Object? handle = undefined;
+    Object? handles = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          slug = state.string($reader.string(), path, 'slug', _messages);
+        case 1:
+          if ($reader.startList()) {
+            List<int> o0 = <int>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.integer($reader.integer(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as int);
+            }
+            scores = o0;
+          } else {
+            scores = null;
+          }
+        case 2:
+          handle = state.string($reader.string(), path, 'handle', _messages);
+        case 3:
+          if ($reader.startList()) {
+            List<String> o0 = <String>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.string($reader.string(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as String);
+            }
+            handles = o0;
+          } else {
+            handles = null;
+          }
+        default:
+          $reader.skip();
+      }
+    }
+    if (slug == null || slug is Undefined) $reader.giveUp();
+    if (scores == null) $reader.giveUp();
+    if (handles == null) $reader.giveUp();
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (slug is String) {
       if (!(const Slug().check(slug, state.context(path, 'slug', slug)))) {
         state.failRule(const Slug(), path, 'slug', slug, _messages);
@@ -315,10 +398,19 @@ void $writeCreatePost(CreatePost dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [ListPosts].
 const DtoSchema<ListPosts> $ListPostsDto = _$ListPostsDto();
 
-class _$ListPostsDto extends DtoSchema<ListPosts> implements JsonObjectWriter {
+class _$ListPostsDto extends DtoSchema<ListPosts>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$ListPostsDto();
 
   static const Map<String, String> _messages = <String, String>{};
+
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'page',
+    'days',
+    'handle',
+    'color',
+    'note',
+  ]);
 
   @override
   Type get type => ListPosts;
@@ -384,6 +476,70 @@ class _$ListPostsDto extends DtoSchema<ListPosts> implements JsonObjectWriter {
       _messages,
     );
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    int pageIssuesBeforeRules = state.issues.length;
+    if (page is int) {
+      if (!(const MinValue(1).check(page, state.context(path, 'page', page)))) {
+        state.failRule(const MinValue(1), path, 'page', page, _messages);
+      }
+    }
+    if (state.dropIssuesAfter(pageIssuesBeforeRules)) page = undefined;
+    if (color is String) {
+      if (!(const HexColor(short: true)
+          .check(color, state.context(path, 'color', color)))) {
+        state.failRule(
+          const HexColor(short: true),
+          path,
+          'color',
+          color,
+          _messages,
+        );
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return ListPosts(
+      page: page is Undefined ? 1 : page as int,
+      days: days is Undefined
+          ? const Maybe<int>.missing()
+          : Maybe<int>(days as int),
+      handle: handle is Undefined ? null : handle as String?,
+      color: color is Undefined ? null : color as String?,
+      note: note is Undefined ? null : note as String?,
+    );
+  }
+
+  @override
+  ListPosts? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? page = undefined;
+    Object? days = undefined;
+    Object? handle = undefined;
+    Object? color = undefined;
+    Object? note = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          page = state.integer($reader.integer(), path, 'page', _messages);
+        case 1:
+          days = state.integer($reader.integer(), path, 'days', _messages);
+          if (days is Undefined) $reader.giveUp();
+        case 2:
+          handle = state.string($reader.filled(), path, 'handle', _messages);
+        case 3:
+          color = state.string($reader.filled(), path, 'color', _messages);
+        case 4:
+          note = state.string($reader.filled(), path, 'note', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (page == null) $reader.giveUp();
+    if (days == null) $reader.giveUp();
+    $reader.end();
+    int issuesBefore = state.issues.length;
     int pageIssuesBeforeRules = state.issues.length;
     if (page is int) {
       if (!(const MinValue(1).check(page, state.context(path, 'page', page)))) {

@@ -12,11 +12,18 @@ part of 'rules.dto.dart';
 const DtoSchema<CreateUser> $CreateUserDto = _$CreateUserDto();
 
 class _$CreateUserDto extends DtoSchema<CreateUser>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$CreateUserDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'name',
+    'email',
+    'age',
+    'role',
+    'tags',
+  ]);
   static final JsonRun _nameKey = JsonRun('{"name":');
   static final JsonRun _emailKey = JsonRun(',"email":');
   static final JsonRun _ageKey = JsonRun(',"age":');
@@ -104,6 +111,131 @@ class _$CreateUserDto extends DtoSchema<CreateUser>
     }
     if (tags == null) state.required(path, 'tags', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (name is String) {
+      if (!(name.runes.length >= 3 && name.runes.length <= 50)) {
+        state.fail(
+          path,
+          'name',
+          IssueCodes.lengthBetween,
+          DefaultMessages.lengthBetween,
+          name,
+          params: const <String, Object?>{'min': 3, 'max': 50},
+          messages: _messages,
+        );
+      }
+    }
+    if (email is String) {
+      if (!(Patterns.email.hasMatch(email))) {
+        state.fail(
+          path,
+          'email',
+          IssueCodes.email,
+          DefaultMessages.email,
+          email,
+          messages: _messages,
+        );
+      }
+    }
+    if (age is int) {
+      if (!(age >= 18)) {
+        state.fail(
+          path,
+          'age',
+          IssueCodes.min,
+          DefaultMessages.min,
+          age,
+          params: const <String, Object?>{'min': 18},
+          messages: _messages,
+        );
+      }
+    }
+    if (tags is List<String>) {
+      if (!(tags.length <= 5)) {
+        state.fail(
+          path,
+          'tags',
+          IssueCodes.maxItems,
+          DefaultMessages.maxItems,
+          tags,
+          params: const <String, Object?>{'max': 5},
+          messages: _messages,
+        );
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return CreateUser(
+      name: name as String,
+      email: email as String,
+      age: age is Undefined ? null : age as int?,
+      role: role is Undefined ? Role.user : role as Role,
+      tags: tags is Undefined ? const <String>[] : tags as List<String>,
+    );
+  }
+
+  @override
+  CreateUser? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? name = undefined;
+    Object? email = undefined;
+    Object? age = undefined;
+    Object? role = undefined;
+    Object? tags = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          name = state.string(
+            $reader.string(),
+            path,
+            'name',
+            _messages,
+            trim: true,
+          );
+        case 1:
+          email = state.string($reader.string(), path, 'email', _messages);
+        case 2:
+          age = state.integer($reader.integer(), path, 'age', _messages);
+        case 3:
+          role = state.enumName(
+            $reader.string(),
+            path,
+            'role',
+            _messages,
+            const <String>['admin', 'user'],
+          );
+          if (role is String) {
+            role = switch (role) {
+              'admin' => Role.admin,
+              _ => Role.user,
+            };
+          }
+          if (role is Invalid) $reader.giveUp();
+        case 4:
+          if ($reader.startList()) {
+            List<String> o0 = <String>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.string($reader.string(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as String);
+            }
+            tags = o0;
+          } else {
+            tags = null;
+          }
+        default:
+          $reader.skip();
+      }
+    }
+    if (name == null || name is Undefined) $reader.giveUp();
+    if (email == null || email is Undefined) $reader.giveUp();
+    if (role == null) $reader.giveUp();
+    if (tags == null) $reader.giveUp();
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (name is String) {
       if (!(name.runes.length >= 3 && name.runes.length <= 50)) {
         state.fail(
@@ -297,12 +429,32 @@ void $writeCreateUser(CreateUser dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [TextRules].
 const DtoSchema<TextRules> $TextRulesDto = _$TextRulesDto();
 
-class _$TextRulesDto extends DtoSchema<TextRules> implements JsonObjectWriter {
+class _$TextRulesDto extends DtoSchema<TextRules>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$TextRulesDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
   static final RegExp _r0 = RegExp('^(?:[a-z]+)\$');
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'len',
+    'exact',
+    'len_min',
+    'min_len',
+    'max_len',
+    'email',
+    'url',
+    'uuid',
+    'ip',
+    'regex',
+    'in_list',
+    'not_in',
+    'starts',
+    'ends',
+    'alpha',
+    'alnum',
+    'dash',
+  ]);
   static final JsonRun _lenKey = JsonRun('{"len":');
   static final JsonRun _exactKey = JsonRun(',"exact":');
   static final JsonRun _lenMinKey = JsonRun(',"len_min":');
@@ -453,6 +605,306 @@ class _$TextRulesDto extends DtoSchema<TextRules> implements JsonObjectWriter {
       _messages,
     );
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (len is String) {
+      if (!(len.runes.length >= 2 && len.runes.length <= 4)) {
+        state.fail(
+          path,
+          'len',
+          IssueCodes.lengthBetween,
+          DefaultMessages.lengthBetween,
+          len,
+          params: const <String, Object?>{'min': 2, 'max': 4},
+          messages: _messages,
+        );
+      }
+    }
+    if (exact is String) {
+      if (!(exact.runes.length == 3)) {
+        state.fail(
+          path,
+          'exact',
+          IssueCodes.length,
+          DefaultMessages.length,
+          exact,
+          params: const <String, Object?>{'length': 3},
+          messages: _messages,
+        );
+      }
+    }
+    if (lenMin is String) {
+      if (!(lenMin.runes.length >= 2)) {
+        state.fail(
+          path,
+          'len_min',
+          IssueCodes.minLength,
+          DefaultMessages.minLength,
+          lenMin,
+          params: const <String, Object?>{'min': 2},
+          messages: _messages,
+        );
+      }
+    }
+    if (minLen is String) {
+      if (!(minLen.runes.length >= 2)) {
+        state.fail(
+          path,
+          'min_len',
+          IssueCodes.minLength,
+          DefaultMessages.minLength,
+          minLen,
+          params: const <String, Object?>{'min': 2},
+          messages: _messages,
+        );
+      }
+    }
+    if (maxLen is String) {
+      if (!(maxLen.runes.length <= 3)) {
+        state.fail(
+          path,
+          'max_len',
+          IssueCodes.maxLength,
+          DefaultMessages.maxLength,
+          maxLen,
+          params: const <String, Object?>{'max': 3},
+          messages: _messages,
+        );
+      }
+    }
+    if (email is String) {
+      if (!(Patterns.email.hasMatch(email))) {
+        state.fail(
+          path,
+          'email',
+          IssueCodes.email,
+          DefaultMessages.email,
+          email,
+          messages: _messages,
+        );
+      }
+    }
+    if (url is String) {
+      if (!(DtoChecks.url(url))) {
+        state.fail(
+          path,
+          'url',
+          IssueCodes.url,
+          DefaultMessages.url,
+          url,
+          messages: _messages,
+        );
+      }
+    }
+    if (uuid is String) {
+      if (!(Patterns.uuid.hasMatch(uuid))) {
+        state.fail(
+          path,
+          'uuid',
+          IssueCodes.uuid,
+          DefaultMessages.uuid,
+          uuid,
+          messages: _messages,
+        );
+      }
+    }
+    if (ip is String) {
+      if (!(DtoChecks.ip(ip))) {
+        state.fail(
+          path,
+          'ip',
+          IssueCodes.ip,
+          DefaultMessages.ip,
+          ip,
+          messages: _messages,
+        );
+      }
+    }
+    if (regex is String) {
+      if (!(_r0.hasMatch(regex))) {
+        state.fail(
+          path,
+          'regex',
+          IssueCodes.regex,
+          DefaultMessages.regex,
+          regex,
+          messages: _messages,
+        );
+      }
+    }
+    if (inList is String) {
+      if (!(const <String>{'a', 'b'}.contains(inList))) {
+        state.fail(
+          path,
+          'in_list',
+          IssueCodes.inList,
+          DefaultMessages.inList,
+          inList,
+          params: const <String, Object?>{'values': 'a, and b'},
+          messages: _messages,
+        );
+      }
+    }
+    if (notIn is String) {
+      if (!(!const <String>{'root'}.contains(notIn))) {
+        state.fail(
+          path,
+          'not_in',
+          IssueCodes.notIn,
+          DefaultMessages.notIn,
+          notIn,
+          messages: _messages,
+        );
+      }
+    }
+    if (starts is String) {
+      if (!(starts.startsWith('dox'))) {
+        state.fail(
+          path,
+          'starts',
+          IssueCodes.startWith,
+          DefaultMessages.startWith,
+          starts,
+          params: const <String, Object?>{'prefix': 'dox'},
+          messages: _messages,
+        );
+      }
+    }
+    if (ends is String) {
+      if (!(ends.endsWith('.dev'))) {
+        state.fail(
+          path,
+          'ends',
+          IssueCodes.endWith,
+          DefaultMessages.endWith,
+          ends,
+          params: const <String, Object?>{'suffix': '.dev'},
+          messages: _messages,
+        );
+      }
+    }
+    if (alpha is String) {
+      if (!(Patterns.alpha.hasMatch(alpha))) {
+        state.fail(
+          path,
+          'alpha',
+          IssueCodes.alpha,
+          DefaultMessages.alpha,
+          alpha,
+          messages: _messages,
+        );
+      }
+    }
+    if (alnum is String) {
+      if (!(Patterns.alphaNumeric.hasMatch(alnum))) {
+        state.fail(
+          path,
+          'alnum',
+          IssueCodes.alphaNumeric,
+          DefaultMessages.alphaNumeric,
+          alnum,
+          messages: _messages,
+        );
+      }
+    }
+    if (dash is String) {
+      if (!(Patterns.alphaDash.hasMatch(dash))) {
+        state.fail(
+          path,
+          'dash',
+          IssueCodes.alphaDash,
+          DefaultMessages.alphaDash,
+          dash,
+          messages: _messages,
+        );
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return TextRules(
+      len: len is Undefined ? null : len as String?,
+      exact: exact is Undefined ? null : exact as String?,
+      lenMin: lenMin is Undefined ? null : lenMin as String?,
+      minLen: minLen is Undefined ? null : minLen as String?,
+      maxLen: maxLen is Undefined ? null : maxLen as String?,
+      email: email is Undefined ? null : email as String?,
+      url: url is Undefined ? null : url as String?,
+      uuid: uuid is Undefined ? null : uuid as String?,
+      ip: ip is Undefined ? null : ip as String?,
+      regex: regex is Undefined ? null : regex as String?,
+      inList: inList is Undefined ? null : inList as String?,
+      notIn: notIn is Undefined ? null : notIn as String?,
+      starts: starts is Undefined ? null : starts as String?,
+      ends: ends is Undefined ? null : ends as String?,
+      alpha: alpha is Undefined ? null : alpha as String?,
+      alnum: alnum is Undefined ? null : alnum as String?,
+      dash: dash is Undefined ? null : dash as String?,
+    );
+  }
+
+  @override
+  TextRules? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? len = undefined;
+    Object? exact = undefined;
+    Object? lenMin = undefined;
+    Object? minLen = undefined;
+    Object? maxLen = undefined;
+    Object? email = undefined;
+    Object? url = undefined;
+    Object? uuid = undefined;
+    Object? ip = undefined;
+    Object? regex = undefined;
+    Object? inList = undefined;
+    Object? notIn = undefined;
+    Object? starts = undefined;
+    Object? ends = undefined;
+    Object? alpha = undefined;
+    Object? alnum = undefined;
+    Object? dash = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          len = state.string($reader.string(), path, 'len', _messages);
+        case 1:
+          exact = state.string($reader.string(), path, 'exact', _messages);
+        case 2:
+          lenMin = state.string($reader.string(), path, 'len_min', _messages);
+        case 3:
+          minLen = state.string($reader.string(), path, 'min_len', _messages);
+        case 4:
+          maxLen = state.string($reader.string(), path, 'max_len', _messages);
+        case 5:
+          email = state.string($reader.string(), path, 'email', _messages);
+        case 6:
+          url = state.string($reader.string(), path, 'url', _messages);
+        case 7:
+          uuid = state.string($reader.string(), path, 'uuid', _messages);
+        case 8:
+          ip = state.string($reader.string(), path, 'ip', _messages);
+        case 9:
+          regex = state.string($reader.string(), path, 'regex', _messages);
+        case 10:
+          inList = state.string($reader.string(), path, 'in_list', _messages);
+        case 11:
+          notIn = state.string($reader.string(), path, 'not_in', _messages);
+        case 12:
+          starts = state.string($reader.string(), path, 'starts', _messages);
+        case 13:
+          ends = state.string($reader.string(), path, 'ends', _messages);
+        case 14:
+          alpha = state.string($reader.string(), path, 'alpha', _messages);
+        case 15:
+          alnum = state.string($reader.string(), path, 'alnum', _messages);
+        case 16:
+          dash = state.string($reader.string(), path, 'dash', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (len is String) {
       if (!(len.runes.length >= 2 && len.runes.length <= 4)) {
         state.fail(
@@ -969,11 +1421,18 @@ void $writeTextRules(TextRules dto, JsonWriter writer) {
 const DtoSchema<ChangeText> $ChangeTextDto = _$ChangeTextDto();
 
 class _$ChangeTextDto extends DtoSchema<ChangeText>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$ChangeTextDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'trimmed',
+    'lower',
+    'upper',
+    'keep',
+    'blank',
+  ]);
   static final JsonRun _trimmedKey = JsonRun('{"trimmed":');
   static final JsonRun _lowerKey = JsonRun(',"lower":');
   static final JsonRun _upperKey = JsonRun(',"upper":');
@@ -1040,6 +1499,75 @@ class _$ChangeTextDto extends DtoSchema<ChangeText>
     );
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return ChangeText(
+      trimmed: trimmed is Undefined ? null : trimmed as String?,
+      lower: lower is Undefined ? null : lower as String?,
+      upper: upper is Undefined ? null : upper as String?,
+      keep: keep is Undefined ? null : keep as String?,
+      blank: blank is Undefined ? null : blank as String?,
+    );
+  }
+
+  @override
+  ChangeText? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? trimmed = undefined;
+    Object? lower = undefined;
+    Object? upper = undefined;
+    Object? keep = undefined;
+    Object? blank = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          trimmed = state.string(
+            $reader.string(),
+            path,
+            'trimmed',
+            _messages,
+            trim: true,
+          );
+        case 1:
+          lower = state.string(
+            $reader.string(),
+            path,
+            'lower',
+            _messages,
+            trim: true,
+            textCase: 1,
+          );
+        case 2:
+          upper = state.string(
+            $reader.string(),
+            path,
+            'upper',
+            _messages,
+            textCase: 2,
+          );
+        case 3:
+          keep = state.string(
+            $reader.string(),
+            path,
+            'keep',
+            _messages,
+            allowEmpty: true,
+          );
+        case 4:
+          blank = state.string(
+            $reader.string(),
+            path,
+            'blank',
+            _messages,
+            trim: true,
+          );
+        default:
+          $reader.skip();
+      }
+    }
+    $reader.end();
     return ChangeText(
       trimmed: trimmed is Undefined ? null : trimmed as String?,
       lower: lower is Undefined ? null : lower as String?,
@@ -1156,11 +1684,21 @@ void $writeChangeText(ChangeText dto, JsonWriter writer) {
 const DtoSchema<NumberRules> $NumberRulesDto = _$NumberRulesDto();
 
 class _$NumberRulesDto extends DtoSchema<NumberRules>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$NumberRulesDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'min',
+    'max',
+    'range',
+    'positive',
+    'gt',
+    'lt',
+    'in_num',
+    'not_in_num',
+  ]);
   static final JsonRun _minKey = JsonRun('{"min":');
   static final JsonRun _maxKey = JsonRun(',"max":');
   static final JsonRun _rangeKey = JsonRun(',"range":');
@@ -1234,6 +1772,171 @@ class _$NumberRulesDto extends DtoSchema<NumberRules>
       _messages,
     );
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (min is int) {
+      if (!(min >= 18)) {
+        state.fail(
+          path,
+          'min',
+          IssueCodes.min,
+          DefaultMessages.min,
+          min,
+          params: const <String, Object?>{'min': 18},
+          messages: _messages,
+        );
+      }
+    }
+    if (max is int) {
+      if (!(max <= 100)) {
+        state.fail(
+          path,
+          'max',
+          IssueCodes.max,
+          DefaultMessages.max,
+          max,
+          params: const <String, Object?>{'max': 100},
+          messages: _messages,
+        );
+      }
+    }
+    if (range is num) {
+      if (!(range >= 1 && range <= 10)) {
+        state.fail(
+          path,
+          'range',
+          IssueCodes.between,
+          DefaultMessages.between,
+          range,
+          params: const <String, Object?>{'min': 1, 'max': 10},
+          messages: _messages,
+        );
+      }
+    }
+    if (positive is int) {
+      if (!(positive > 0)) {
+        state.fail(
+          path,
+          'positive',
+          IssueCodes.greaterThan,
+          DefaultMessages.greaterThan,
+          positive,
+          params: const <String, Object?>{'min': 0},
+          messages: _messages,
+        );
+      }
+    }
+    if (gt is double) {
+      if (!(gt > 0.5)) {
+        state.fail(
+          path,
+          'gt',
+          IssueCodes.greaterThan,
+          DefaultMessages.greaterThan,
+          gt,
+          params: const <String, Object?>{'min': 0.5},
+          messages: _messages,
+        );
+      }
+    }
+    if (lt is num) {
+      if (!(lt < 100)) {
+        state.fail(
+          path,
+          'lt',
+          IssueCodes.lessThan,
+          DefaultMessages.lessThan,
+          lt,
+          params: const <String, Object?>{'max': 100},
+          messages: _messages,
+        );
+      }
+    }
+    if (inNum is int) {
+      if (!(const <num>{1, 2, 3}.contains(inNum))) {
+        state.fail(
+          path,
+          'in_num',
+          IssueCodes.inList,
+          DefaultMessages.inList,
+          inNum,
+          params: const <String, Object?>{'values': '1, 2, and 3'},
+          messages: _messages,
+        );
+      }
+    }
+    if (notInNum is int) {
+      if (!(!const <num>{0}.contains(notInNum))) {
+        state.fail(
+          path,
+          'not_in_num',
+          IssueCodes.notIn,
+          DefaultMessages.notIn,
+          notInNum,
+          messages: _messages,
+        );
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return NumberRules(
+      min: min is Undefined ? null : min as int?,
+      max: max is Undefined ? null : max as int?,
+      range: range is Undefined ? null : range as num?,
+      positive: positive is Undefined ? null : positive as int?,
+      gt: gt is Undefined ? null : gt as double?,
+      lt: lt is Undefined ? null : lt as num?,
+      inNum: inNum is Undefined ? null : inNum as int?,
+      notInNum: notInNum is Undefined ? null : notInNum as int?,
+    );
+  }
+
+  @override
+  NumberRules? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? min = undefined;
+    Object? max = undefined;
+    Object? range = undefined;
+    Object? positive = undefined;
+    Object? gt = undefined;
+    Object? lt = undefined;
+    Object? inNum = undefined;
+    Object? notInNum = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          min = state.integer($reader.integer(), path, 'min', _messages);
+        case 1:
+          max = state.integer($reader.integer(), path, 'max', _messages);
+        case 2:
+          range = state.number($reader.number(), path, 'range', _messages);
+        case 3:
+          positive = state.integer(
+            $reader.integer(),
+            path,
+            'positive',
+            _messages,
+          );
+        case 4:
+          gt = state.decimal($reader.number(), path, 'gt', _messages);
+        case 5:
+          lt = state.number($reader.number(), path, 'lt', _messages);
+        case 6:
+          inNum = state.integer($reader.integer(), path, 'in_num', _messages);
+        case 7:
+          notInNum = state.integer(
+            $reader.integer(),
+            path,
+            'not_in_num',
+            _messages,
+          );
+        default:
+          $reader.skip();
+      }
+    }
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (min is int) {
       if (!(min >= 18)) {
         state.fail(
@@ -1507,11 +2210,18 @@ void $writeNumberRules(NumberRules dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [ListRules].
 const DtoSchema<ListRules> $ListRulesDto = _$ListRulesDto();
 
-class _$ListRulesDto extends DtoSchema<ListRules> implements JsonObjectWriter {
+class _$ListRulesDto extends DtoSchema<ListRules>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$ListRulesDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'min_items',
+    'max_items',
+    'unique',
+    'emails',
+  ]);
   static final JsonRun _minItemsKey = JsonRun('{"min_items":');
   static final JsonRun _maxItemsKey = JsonRun(',"max_items":');
   static final JsonRun _uniqueKey = JsonRun(',"unique":');
@@ -1619,6 +2329,140 @@ class _$ListRulesDto extends DtoSchema<ListRules> implements JsonObjectWriter {
       emails = state.issues.length != b0 ? invalid : o0;
     }
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (minItems is List<int>) {
+      if (!(minItems.length >= 1)) {
+        state.fail(
+          path,
+          'min_items',
+          IssueCodes.minItems,
+          DefaultMessages.minItems,
+          minItems,
+          params: const <String, Object?>{'min': 1},
+          messages: _messages,
+        );
+      }
+    }
+    if (maxItems is List<String>) {
+      if (!(maxItems.length <= 2)) {
+        state.fail(
+          path,
+          'max_items',
+          IssueCodes.maxItems,
+          DefaultMessages.maxItems,
+          maxItems,
+          params: const <String, Object?>{'max': 2},
+          messages: _messages,
+        );
+      }
+    }
+    if (unique is List<String>) {
+      if (!(!DtoChecks.hasDuplicates(unique))) {
+        state.fail(
+          path,
+          'unique',
+          IssueCodes.uniqueItems,
+          DefaultMessages.uniqueItems,
+          unique,
+          messages: _messages,
+        );
+      }
+    }
+    if (emails is List<String>) {
+      List<Object> q = <Object>[...path, 'emails'];
+      for (int i = 0; i < emails.length; i++) {
+        String v = emails[i];
+        if (!(Patterns.email.hasMatch(v))) {
+          state.fail(
+            q,
+            i,
+            IssueCodes.email,
+            DefaultMessages.email,
+            v,
+            messages: _messages,
+          );
+        }
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return ListRules(
+      minItems: minItems is Undefined ? null : minItems as List<int>?,
+      maxItems: maxItems is Undefined ? null : maxItems as List<String>?,
+      unique: unique is Undefined ? null : unique as List<String>?,
+      emails: emails is Undefined ? null : emails as List<String>?,
+    );
+  }
+
+  @override
+  ListRules? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? minItems = undefined;
+    Object? maxItems = undefined;
+    Object? unique = undefined;
+    Object? emails = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          if ($reader.startList()) {
+            List<int> o0 = <int>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.integer($reader.integer(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as int);
+            }
+            minItems = o0;
+          } else {
+            minItems = null;
+          }
+        case 1:
+          if ($reader.startList()) {
+            List<String> o0 = <String>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.string($reader.string(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as String);
+            }
+            maxItems = o0;
+          } else {
+            maxItems = null;
+          }
+        case 2:
+          if ($reader.startList()) {
+            List<String> o0 = <String>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.string($reader.string(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as String);
+            }
+            unique = o0;
+          } else {
+            unique = null;
+          }
+        case 3:
+          if ($reader.startList()) {
+            List<String> o0 = <String>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.string($reader.string(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as String);
+            }
+            emails = o0;
+          } else {
+            emails = null;
+          }
+        default:
+          $reader.skip();
+      }
+    }
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (minItems is List<int>) {
       if (!(minItems.length >= 1)) {
         state.fail(
@@ -1801,7 +2645,8 @@ void $writeListRules(ListRules dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [DateRules].
 const DtoSchema<DateRules> $DateRulesDto = _$DateRulesDto();
 
-class _$DateRulesDto extends DtoSchema<DateRules> implements JsonObjectWriter {
+class _$DateRulesDto extends DtoSchema<DateRules>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$DateRulesDto();
 
   static const Map<String, String> _messages = <String, String>{};
@@ -1810,6 +2655,7 @@ class _$DateRulesDto extends DtoSchema<DateRules> implements JsonObjectWriter {
     946684800000000,
     isUtc: true,
   );
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['after', 'before']);
   static final JsonRun _afterKey = JsonRun('{"after":');
   static final JsonRun _beforeKey = JsonRun(',"before":');
   static final JsonRun _end = JsonRun('}');
@@ -1845,6 +2691,62 @@ class _$DateRulesDto extends DtoSchema<DateRules> implements JsonObjectWriter {
       _messages,
     );
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (after is DateTime) {
+      if (!(after.isAfter(_d0))) {
+        state.fail(
+          path,
+          'after',
+          IssueCodes.after,
+          DefaultMessages.after,
+          after,
+          params: const <String, Object?>{'date': '2000-01-01'},
+          messages: _messages,
+        );
+      }
+    }
+    if (before is DateTime) {
+      if (!(before.isBefore(state.now))) {
+        state.fail(
+          path,
+          'before',
+          IssueCodes.before,
+          DefaultMessages.before,
+          before,
+          params: const <String, Object?>{'date': 'now'},
+          messages: _messages,
+        );
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return DateRules(
+      after: after is Undefined ? null : after as DateTime?,
+      before: before is Undefined ? null : before as DateTime?,
+    );
+  }
+
+  @override
+  DateRules? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? after = undefined;
+    Object? before = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          after = state.date($reader.string(), path, 'after', _messages);
+          if (after is Invalid) $reader.giveUp();
+        case 1:
+          before = state.date($reader.string(), path, 'before', _messages);
+          if (before is Invalid) $reader.giveUp();
+        default:
+          $reader.skip();
+      }
+    }
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (after is DateTime) {
       if (!(after.isAfter(_d0))) {
         state.fail(
@@ -1954,11 +2856,25 @@ void $writeDateRules(DateRules dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [AllTypes].
 const DtoSchema<AllTypes> $AllTypesDto = _$AllTypesDto();
 
-class _$AllTypesDto extends DtoSchema<AllTypes> implements JsonObjectWriter {
+class _$AllTypesDto extends DtoSchema<AllTypes>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$AllTypesDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    's',
+    'i',
+    'd',
+    'n',
+    'b',
+    'dt',
+    'role',
+    'list',
+    'map',
+    'any',
+    'raw',
+  ]);
   static final JsonRun _sKey = JsonRun('{"s":');
   static final JsonRun _iKey = JsonRun(',"i":');
   static final JsonRun _dKey = JsonRun(',"d":');
@@ -2073,6 +2989,108 @@ class _$AllTypesDto extends DtoSchema<AllTypes> implements JsonObjectWriter {
     );
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return AllTypes(
+      s: s is Undefined ? null : s as String?,
+      i: iValue is Undefined ? null : iValue as int?,
+      d: d is Undefined ? null : d as double?,
+      n: n is Undefined ? null : n as num?,
+      b: b is Undefined ? null : b as bool?,
+      dt: dt is Undefined ? null : dt as DateTime?,
+      role: role is Undefined ? null : role as Role?,
+      list: list is Undefined ? null : list as List<int>?,
+      map: map is Undefined ? null : map as Map<String, int>?,
+      any: any is Undefined ? null : any,
+      raw: raw is Undefined ? null : raw as Map<String, dynamic>?,
+    );
+  }
+
+  @override
+  AllTypes? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? s = undefined;
+    Object? iValue = undefined;
+    Object? d = undefined;
+    Object? n = undefined;
+    Object? b = undefined;
+    Object? dt = undefined;
+    Object? role = undefined;
+    Object? list = undefined;
+    Object? map = undefined;
+    Object? any = undefined;
+    Object? raw = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          s = state.string($reader.string(), path, 's', _messages);
+        case 1:
+          iValue = state.integer($reader.integer(), path, 'i', _messages);
+        case 2:
+          d = state.decimal($reader.number(), path, 'd', _messages);
+        case 3:
+          n = state.number($reader.number(), path, 'n', _messages);
+        case 4:
+          b = state.boolean($reader.boolean(), path, 'b', _messages);
+        case 5:
+          dt = state.date($reader.string(), path, 'dt', _messages);
+          if (dt is Invalid) $reader.giveUp();
+        case 6:
+          role = state.enumName(
+            $reader.string(),
+            path,
+            'role',
+            _messages,
+            const <String>['admin', 'user'],
+          );
+          if (role is String) {
+            role = switch (role) {
+              'admin' => Role.admin,
+              _ => Role.user,
+            };
+          }
+          if (role is Invalid) $reader.giveUp();
+        case 7:
+          if ($reader.startList()) {
+            List<int> o0 = <int>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.integer($reader.integer(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as int);
+            }
+            list = o0;
+          } else {
+            list = null;
+          }
+        case 8:
+          if ($reader.startObject()) {
+            Map<String, int> o0 = <String, int>{};
+            for (
+              String? k0 = $reader.firstText();
+              k0 != null;
+              k0 = $reader.nextText()
+            ) {
+              Object? x0;
+              x0 = state.integer($reader.integer(), path, k0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0[k0] = x0 as int;
+            }
+            map = o0;
+          } else {
+            map = null;
+          }
+        case 9:
+          any = $reader.value();
+        case 10:
+          raw = $reader.map();
+        default:
+          $reader.skip();
+      }
+    }
+    $reader.end();
     return AllTypes(
       s: s is Undefined ? null : s as String?,
       i: iValue is Undefined ? null : iValue as int?,
@@ -2287,11 +3305,16 @@ void $writeAllTypes(AllTypes dto, JsonWriter writer) {
 const DtoSchema<SearchUsers> $SearchUsersDto = _$SearchUsersDto();
 
 class _$SearchUsersDto extends DtoSchema<SearchUsers>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$SearchUsersDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'q',
+    'page',
+    'tags',
+  ]);
   static final JsonRun _qKey = JsonRun('{"q":');
   static final JsonRun _pageKey = JsonRun(',"page":');
   static final JsonRun _tagsKey = JsonRun(',"tags":[');
@@ -2350,6 +3373,49 @@ class _$SearchUsersDto extends DtoSchema<SearchUsers>
     if (tags == null) state.required(path, 'tags', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return SearchUsers(
+      q: qValue is Undefined ? null : qValue as String?,
+      page: page is Undefined ? 1 : page as int,
+      tags: tags is Undefined ? const <String>[] : tags as List<String>,
+    );
+  }
+
+  @override
+  SearchUsers? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? qValue = undefined;
+    Object? page = undefined;
+    Object? tags = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          qValue = state.string($reader.string(), path, 'q', _messages);
+        case 1:
+          page = state.integer($reader.integer(), path, 'page', _messages);
+        case 2:
+          if ($reader.startList()) {
+            List<String> o0 = <String>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.string($reader.string(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as String);
+            }
+            tags = o0;
+          } else {
+            tags = null;
+          }
+        default:
+          $reader.skip();
+      }
+    }
+    if (page == null) $reader.giveUp();
+    if (tags == null) $reader.giveUp();
+    $reader.end();
     return SearchUsers(
       q: qValue is Undefined ? null : qValue as String?,
       page: page is Undefined ? 1 : page as int,
@@ -2454,12 +3520,13 @@ void $writeSearchUsers(SearchUsers dto, JsonWriter writer) {
 const DtoSchema<StrictInput> $StrictInputDto = _$StrictInputDto();
 
 class _$StrictInputDto extends DtoSchema<StrictInput>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$StrictInputDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
   static const Set<String> _keys = <String>{'name'};
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['name']);
   static final JsonRun _nameKey = JsonRun('{"name":');
   static final JsonRun _end = JsonRun('}');
 
@@ -2502,6 +3569,27 @@ class _$StrictInputDto extends DtoSchema<StrictInput>
       state.required(path, 'name', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return StrictInput(name: name as String);
+  }
+
+  @override
+  StrictInput? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? name = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          name = state.string($reader.string(), path, 'name', _messages);
+        default:
+          $reader.giveUp();
+      }
+    }
+    if (name == null || name is Undefined) $reader.giveUp();
+    $reader.end();
     return StrictInput(name: name as String);
   }
 
@@ -2555,7 +3643,7 @@ void $writeStrictInput(StrictInput dto, JsonWriter writer) {
 const DtoSchema<WithMessages> $WithMessagesDto = _$WithMessagesDto();
 
 class _$WithMessagesDto extends DtoSchema<WithMessages>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$WithMessagesDto();
 
   static const Map<String, String> _messages = <String, String>{
@@ -2564,6 +3652,12 @@ class _$WithMessagesDto extends DtoSchema<WithMessages>
     'integer': 'The {field} must be a number',
   };
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'email',
+    'name',
+    'age',
+    'nick',
+  ]);
   static final JsonRun _emailKey = JsonRun('{"email":');
   static final JsonRun _nameKey = JsonRun(',"name":');
   static final JsonRun _ageKey = JsonRun(',"age":');
@@ -2619,6 +3713,58 @@ class _$WithMessagesDto extends DtoSchema<WithMessages>
       _messages,
     );
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (nick is String) {
+      if (!(nick.runes.length >= 3)) {
+        state.fail(
+          path,
+          'nick',
+          IssueCodes.minLength,
+          DefaultMessages.minLength,
+          nick,
+          params: const <String, Object?>{'min': 3},
+          message: 'At least {min} letters, please',
+          messages: _messages,
+        );
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return WithMessages(
+      email: email as String,
+      name: name as String,
+      age: age is Undefined ? null : age as int?,
+      nick: nick is Undefined ? null : nick as String?,
+    );
+  }
+
+  @override
+  WithMessages? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? email = undefined;
+    Object? name = undefined;
+    Object? age = undefined;
+    Object? nick = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          email = state.string($reader.string(), path, 'email', _messages);
+        case 1:
+          name = state.string($reader.string(), path, 'name', _messages);
+        case 2:
+          age = state.integer($reader.integer(), path, 'age', _messages);
+        case 3:
+          nick = state.string($reader.string(), path, 'nick', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (email == null || email is Undefined) $reader.giveUp();
+    if (name == null || name is Undefined) $reader.giveUp();
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (nick is String) {
       if (!(nick.runes.length >= 3)) {
         state.fail(
@@ -2729,11 +3875,15 @@ void $writeWithMessages(WithMessages dto, JsonWriter writer) {
 const DtoSchema<SignUpKeys> $SignUpKeysDto = _$SignUpKeysDto();
 
 class _$SignUpKeysDto extends DtoSchema<SignUpKeys>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$SignUpKeysDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'first_name',
+    'emailAddress',
+  ]);
   static final JsonRun _firstNameKey = JsonRun('{"first_name":');
   static final JsonRun _emailKey = JsonRun(',"emailAddress":');
   static final JsonRun _end = JsonRun('}');
@@ -2774,6 +3924,41 @@ class _$SignUpKeysDto extends DtoSchema<SignUpKeys>
       state.required(path, 'emailAddress', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return SignUpKeys(firstName: firstName as String, email: email as String);
+  }
+
+  @override
+  SignUpKeys? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? firstName = undefined;
+    Object? email = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          firstName = state.string(
+            $reader.string(),
+            path,
+            'first_name',
+            _messages,
+          );
+        case 1:
+          email = state.string(
+            $reader.string(),
+            path,
+            'emailAddress',
+            _messages,
+          );
+        default:
+          $reader.skip();
+      }
+    }
+    if (firstName == null || firstName is Undefined) $reader.giveUp();
+    if (email == null || email is Undefined) $reader.giveUp();
+    $reader.end();
     return SignUpKeys(firstName: firstName as String, email: email as String);
   }
 
@@ -2839,11 +4024,13 @@ void $writeSignUpKeys(SignUpKeys dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [CamelKeys].
 const DtoSchema<CamelKeys> $CamelKeysDto = _$CamelKeysDto();
 
-class _$CamelKeysDto extends DtoSchema<CamelKeys> implements JsonObjectWriter {
+class _$CamelKeysDto extends DtoSchema<CamelKeys>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$CamelKeysDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['firstName']);
   static final JsonRun _firstNameKey = JsonRun('{"firstName":');
   static final JsonRun _end = JsonRun('}');
 
@@ -2874,6 +4061,32 @@ class _$CamelKeysDto extends DtoSchema<CamelKeys> implements JsonObjectWriter {
       state.required(path, 'firstName', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return CamelKeys(firstName: firstName as String);
+  }
+
+  @override
+  CamelKeys? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? firstName = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          firstName = state.string(
+            $reader.string(),
+            path,
+            'firstName',
+            _messages,
+          );
+        default:
+          $reader.skip();
+      }
+    }
+    if (firstName == null || firstName is Undefined) $reader.giveUp();
+    $reader.end();
     return CamelKeys(firstName: firstName as String);
   }
 
@@ -2926,10 +4139,12 @@ void $writeCamelKeys(CamelKeys dto, JsonWriter writer) {
 const DtoSchema<UpdateUser> $UpdateUserDto = _$UpdateUserDto();
 
 class _$UpdateUserDto extends DtoSchema<UpdateUser>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$UpdateUserDto();
 
   static const Map<String, String> _messages = <String, String>{};
+
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['bio', 'age']);
 
   @override
   Type get type => UpdateUser;
@@ -2964,6 +4179,53 @@ class _$UpdateUserDto extends DtoSchema<UpdateUser>
     if (age == null || state.sentEmpty(age, input, 'age'))
       state.required(path, 'age', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (bio is String) {
+      if (!(bio.runes.length <= 5)) {
+        state.fail(
+          path,
+          'bio',
+          IssueCodes.maxLength,
+          DefaultMessages.maxLength,
+          bio,
+          params: const <String, Object?>{'max': 5},
+          messages: _messages,
+        );
+      }
+    }
+    if (state.issues.length != issuesBefore) return null;
+    return UpdateUser(
+      bio: bio is Undefined
+          ? const Maybe<String?>.missing()
+          : Maybe<String?>(bio as String?),
+      age: age is Undefined
+          ? const Maybe<int>.missing()
+          : Maybe<int>(age as int),
+    );
+  }
+
+  @override
+  UpdateUser? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? bio = undefined;
+    Object? age = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          bio = state.string($reader.string(), path, 'bio', _messages);
+        case 1:
+          age = state.integer($reader.integer(), path, 'age', _messages);
+          if (age is Undefined) $reader.giveUp();
+        default:
+          $reader.skip();
+      }
+    }
+    if (age == null) $reader.giveUp();
+    $reader.end();
+    int issuesBefore = state.issues.length;
     if (bio is String) {
       if (!(bio.runes.length <= 5)) {
         state.fail(

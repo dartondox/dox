@@ -123,6 +123,7 @@ export 'utils/extensions.dart';
 export 'utils/hash.dart';
 export 'utils/json.dart' show JSON;
 export 'utils/json_block_writer.dart';
+export 'utils/json_body_reader.dart';
 export 'utils/key_derivation.dart';
 export 'utils/logger.dart';
 export 'utils/processors.dart' show Processors;

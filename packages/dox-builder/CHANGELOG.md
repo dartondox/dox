@@ -1,3 +1,12 @@
+## Unreleased
+
+- Faster: a `@Dto` gets `readObject()`, which reads a JSON request body with no map. The builder makes this code only when the file of the DTO imports a dox_core that has `JsonBodyReader`. With an older dox_core, the builder makes the same code as before.
+- These DTOs do not get `readObject()`, and Dox reads them from the map as before:
+  - A DTO with `@RequiredIf`, `@RequiredWith`, `@ExcludeIf` or a similar rule.
+  - A DTO with a rule that compares two fields, for example `@Confirmed` or `@Same`.
+  - A DTO with a file field.
+  - A DTO with a nested DTO that has a custom rule or an async rule.
+
 ## 3.2.6
 
 - Faster: the generated JSON code of a `@Dto`, a `@Serialize()` class and a `@Serialize()` serializer. The code writes the keys 8 bytes at a time and keeps the write position in a local variable. The builder makes this code only when the file of the class imports a dox_core that has `JsonBlockWriter`. With an older dox_core, the builder makes the same code as before. The code of a DTO with a `Maybe` field does not change.

@@ -11,10 +11,12 @@ part of 'response.dto.dart';
 /// The checks, the converter and the JSON Schema of [OwnJson].
 const DtoSchema<OwnJson> $OwnJsonDto = _$OwnJsonDto();
 
-class _$OwnJsonDto extends DtoSchema<OwnJson> {
+class _$OwnJsonDto extends DtoSchema<OwnJson> implements JsonObjectReader {
   const _$OwnJsonDto();
 
   static const Map<String, String> _messages = <String, String>{};
+
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['id']);
 
   @override
   Type get type => OwnJson;
@@ -37,6 +39,27 @@ class _$OwnJsonDto extends DtoSchema<OwnJson> {
     if (id == null || id is Undefined) state.required(path, 'id', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return OwnJson(id: id as int);
+  }
+
+  @override
+  OwnJson? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? id = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          id = state.integer($reader.integer(), path, 'id', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (id == null || id is Undefined) $reader.giveUp();
+    $reader.end();
     return OwnJson(id: id as int);
   }
 
@@ -67,11 +90,18 @@ class _$OwnJsonDto extends DtoSchema<OwnJson> {
 const DtoSchema<ProductView> $ProductViewDto = _$ProductViewDto();
 
 class _$ProductViewDto extends DtoSchema<ProductView>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$ProductViewDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'id',
+    'product_name',
+    'price',
+    'in_stock',
+    'sold_at',
+  ]);
   static final JsonRun _idKey = JsonRun('{"id":');
   static final JsonRun _productNameKey = JsonRun(',"product_name":');
   static final JsonRun _priceKey = JsonRun(',"price":');
@@ -134,6 +164,59 @@ class _$ProductViewDto extends DtoSchema<ProductView>
     );
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return ProductView(
+      id: id as int,
+      productName: productName as String,
+      price: price as double,
+      inStock: inStock as bool,
+      soldAt: soldAt is Undefined ? null : soldAt as DateTime?,
+    );
+  }
+
+  @override
+  ProductView? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? id = undefined;
+    Object? productName = undefined;
+    Object? price = undefined;
+    Object? inStock = undefined;
+    Object? soldAt = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          id = state.integer($reader.integer(), path, 'id', _messages);
+        case 1:
+          productName = state.string(
+            $reader.string(),
+            path,
+            'product_name',
+            _messages,
+          );
+        case 2:
+          price = state.decimal($reader.number(), path, 'price', _messages);
+        case 3:
+          inStock = state.boolean(
+            $reader.boolean(),
+            path,
+            'in_stock',
+            _messages,
+          );
+        case 4:
+          soldAt = state.date($reader.string(), path, 'sold_at', _messages);
+          if (soldAt is Invalid) $reader.giveUp();
+        default:
+          $reader.skip();
+      }
+    }
+    if (id == null || id is Undefined) $reader.giveUp();
+    if (productName == null || productName is Undefined) $reader.giveUp();
+    if (price == null || price is Undefined) $reader.giveUp();
+    if (inStock == null || inStock is Undefined) $reader.giveUp();
+    $reader.end();
     return ProductView(
       id: id as int,
       productName: productName as String,
@@ -247,11 +330,19 @@ const DtoSchema<SecretProductView> $SecretProductViewDto =
     _$SecretProductViewDto();
 
 class _$SecretProductViewDto extends DtoSchema<SecretProductView>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$SecretProductViewDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'id',
+    'product_name',
+    'price',
+    'in_stock',
+    'sold_at',
+    'secret',
+  ]);
   static final JsonRun _idKey = JsonRun('{"id":');
   static final JsonRun _productNameKey = JsonRun(',"product_name":');
   static final JsonRun _priceKey = JsonRun(',"price":');
@@ -324,6 +415,64 @@ class _$SecretProductViewDto extends DtoSchema<SecretProductView>
       state.required(path, 'secret', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return SecretProductView(
+      id: id as int,
+      productName: productName as String,
+      price: price as double,
+      inStock: inStock as bool,
+      secret: secret as String,
+      soldAt: soldAt is Undefined ? null : soldAt as DateTime?,
+    );
+  }
+
+  @override
+  SecretProductView? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? id = undefined;
+    Object? productName = undefined;
+    Object? price = undefined;
+    Object? inStock = undefined;
+    Object? soldAt = undefined;
+    Object? secret = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          id = state.integer($reader.integer(), path, 'id', _messages);
+        case 1:
+          productName = state.string(
+            $reader.string(),
+            path,
+            'product_name',
+            _messages,
+          );
+        case 2:
+          price = state.decimal($reader.number(), path, 'price', _messages);
+        case 3:
+          inStock = state.boolean(
+            $reader.boolean(),
+            path,
+            'in_stock',
+            _messages,
+          );
+        case 4:
+          soldAt = state.date($reader.string(), path, 'sold_at', _messages);
+          if (soldAt is Invalid) $reader.giveUp();
+        case 5:
+          secret = state.string($reader.string(), path, 'secret', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (id == null || id is Undefined) $reader.giveUp();
+    if (productName == null || productName is Undefined) $reader.giveUp();
+    if (price == null || price is Undefined) $reader.giveUp();
+    if (inStock == null || inStock is Undefined) $reader.giveUp();
+    if (secret == null || secret is Undefined) $reader.giveUp();
+    $reader.end();
     return SecretProductView(
       id: id as int,
       productName: productName as String,
@@ -451,11 +600,29 @@ void $writeSecretProductView(SecretProductView dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [MixedView].
 const DtoSchema<MixedView> $MixedViewDto = _$MixedViewDto();
 
-class _$MixedViewDto extends DtoSchema<MixedView> implements JsonObjectWriter {
+class _$MixedViewDto extends DtoSchema<MixedView>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$MixedViewDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'dates',
+    'roles',
+    'days',
+    'grid',
+    'own',
+    'owns',
+    'product',
+    'products',
+    'by_name',
+    'maybe_products',
+    'maybe_by_name',
+    'maybe_dates',
+    'sparse',
+    'sparse_days',
+    'xrays',
+  ]);
   static final JsonRun _datesKey = JsonRun('{"dates":[');
   static final JsonRun _rolesKey = JsonRun('],"roles":[');
   static final JsonRun _daysKey = JsonRun('],"days":');
@@ -895,6 +1062,340 @@ class _$MixedViewDto extends DtoSchema<MixedView> implements JsonObjectWriter {
     if (xrays == null) state.required(path, 'xrays', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return MixedView(
+      dates: dates as List<DateTime>,
+      roles: roles as List<Role>,
+      days: days as Map<String, DateTime>,
+      grid: grid as List<List<Role>>,
+      own: own as OwnJson,
+      owns: owns as List<OwnJson>,
+      products: products as List<ProductView>,
+      byName: byName as Map<String, ProductView>,
+      product: product is Undefined ? null : product as ProductView?,
+      maybeProducts: maybeProducts is Undefined
+          ? null
+          : maybeProducts as List<ProductView>?,
+      maybeByName: maybeByName is Undefined
+          ? null
+          : maybeByName as Map<String, ProductView>?,
+      maybeDates: maybeDates is Undefined
+          ? null
+          : maybeDates as List<DateTime>?,
+      sparse: sparse is Undefined
+          ? const <String, ProductView?>{}
+          : sparse as Map<String, ProductView?>,
+      sparseDays: sparseDays is Undefined
+          ? const <String, DateTime?>{}
+          : sparseDays as Map<String, DateTime?>,
+      xrays: xrays is Undefined
+          ? const <String, XRay>{}
+          : xrays as Map<String, XRay>,
+    );
+  }
+
+  @override
+  MixedView? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? dates = undefined;
+    Object? roles = undefined;
+    Object? days = undefined;
+    Object? grid = undefined;
+    Object? own = undefined;
+    Object? owns = undefined;
+    Object? product = undefined;
+    Object? products = undefined;
+    Object? byName = undefined;
+    Object? maybeProducts = undefined;
+    Object? maybeByName = undefined;
+    Object? maybeDates = undefined;
+    Object? sparse = undefined;
+    Object? sparseDays = undefined;
+    Object? xrays = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          if ($reader.startList()) {
+            List<DateTime> o0 = <DateTime>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.date($reader.string(), path, 0, _messages);
+              if (x0 is Invalid) $reader.giveUp();
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as DateTime);
+            }
+            dates = o0;
+          } else {
+            dates = null;
+          }
+        case 1:
+          if ($reader.startList()) {
+            List<Role> o0 = <Role>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.enumName(
+                $reader.string(),
+                path,
+                0,
+                _messages,
+                const <String>['admin', 'user'],
+              );
+              if (x0 is String) {
+                x0 = switch (x0) {
+                  'admin' => Role.admin,
+                  _ => Role.user,
+                };
+              }
+              if (x0 is Invalid) $reader.giveUp();
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as Role);
+            }
+            roles = o0;
+          } else {
+            roles = null;
+          }
+        case 2:
+          if ($reader.startObject()) {
+            Map<String, DateTime> o0 = <String, DateTime>{};
+            for (
+              String? k0 = $reader.firstText();
+              k0 != null;
+              k0 = $reader.nextText()
+            ) {
+              Object? x0;
+              x0 = state.date($reader.string(), path, k0, _messages);
+              if (x0 is Invalid) $reader.giveUp();
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0[k0] = x0 as DateTime;
+            }
+            days = o0;
+          } else {
+            days = null;
+          }
+        case 3:
+          if ($reader.startList()) {
+            List<List<Role>> o0 = <List<Role>>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              if ($reader.startList()) {
+                List<Role> o1 = <Role>[];
+                for (
+                  bool k1 = $reader.firstItem();
+                  k1;
+                  k1 = $reader.nextItem()
+                ) {
+                  Object? x1;
+                  x1 = state.enumName(
+                    $reader.string(),
+                    path,
+                    0,
+                    _messages,
+                    const <String>['admin', 'user'],
+                  );
+                  if (x1 is String) {
+                    x1 = switch (x1) {
+                      'admin' => Role.admin,
+                      _ => Role.user,
+                    };
+                  }
+                  if (x1 is Invalid) $reader.giveUp();
+                  if (x1 == null || x1 is Undefined) $reader.giveUp();
+                  o1.add(x1 as Role);
+                }
+                x0 = o1;
+              } else {
+                x0 = null;
+              }
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as List<Role>);
+            }
+            grid = o0;
+          } else {
+            grid = null;
+          }
+        case 4:
+          own = $reader.startObject()
+              ? $reader.object($OwnJsonDto, state)
+              : null;
+        case 5:
+          if ($reader.startList()) {
+            List<OwnJson> o0 = <OwnJson>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($OwnJsonDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as OwnJson);
+            }
+            owns = o0;
+          } else {
+            owns = null;
+          }
+        case 6:
+          product = $reader.startObject()
+              ? $reader.object($ProductViewDto, state)
+              : null;
+        case 7:
+          if ($reader.startList()) {
+            List<ProductView> o0 = <ProductView>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($ProductViewDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as ProductView);
+            }
+            products = o0;
+          } else {
+            products = null;
+          }
+        case 8:
+          if ($reader.startObject()) {
+            Map<String, ProductView> o0 = <String, ProductView>{};
+            for (
+              String? k0 = $reader.firstText();
+              k0 != null;
+              k0 = $reader.nextText()
+            ) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($ProductViewDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0[k0] = x0 as ProductView;
+            }
+            byName = o0;
+          } else {
+            byName = null;
+          }
+        case 9:
+          if ($reader.startList()) {
+            List<ProductView> o0 = <ProductView>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($ProductViewDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as ProductView);
+            }
+            maybeProducts = o0;
+          } else {
+            maybeProducts = null;
+          }
+        case 10:
+          if ($reader.startObject()) {
+            Map<String, ProductView> o0 = <String, ProductView>{};
+            for (
+              String? k0 = $reader.firstText();
+              k0 != null;
+              k0 = $reader.nextText()
+            ) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($ProductViewDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0[k0] = x0 as ProductView;
+            }
+            maybeByName = o0;
+          } else {
+            maybeByName = null;
+          }
+        case 11:
+          if ($reader.startList()) {
+            List<DateTime> o0 = <DateTime>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.date($reader.string(), path, 0, _messages);
+              if (x0 is Invalid) $reader.giveUp();
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as DateTime);
+            }
+            maybeDates = o0;
+          } else {
+            maybeDates = null;
+          }
+        case 12:
+          if ($reader.startObject()) {
+            Map<String, ProductView?> o0 = <String, ProductView?>{};
+            for (
+              String? k0 = $reader.firstText();
+              k0 != null;
+              k0 = $reader.nextText()
+            ) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($ProductViewDto, state)
+                  : null;
+              o0[k0] = x0 is Undefined ? null : x0 as ProductView?;
+            }
+            sparse = o0;
+          } else {
+            sparse = null;
+          }
+        case 13:
+          if ($reader.startObject()) {
+            Map<String, DateTime?> o0 = <String, DateTime?>{};
+            for (
+              String? k0 = $reader.firstText();
+              k0 != null;
+              k0 = $reader.nextText()
+            ) {
+              Object? x0;
+              x0 = state.date($reader.string(), path, k0, _messages);
+              if (x0 is Invalid) $reader.giveUp();
+              o0[k0] = x0 is Undefined ? null : x0 as DateTime?;
+            }
+            sparseDays = o0;
+          } else {
+            sparseDays = null;
+          }
+        case 14:
+          if ($reader.startObject()) {
+            Map<String, XRay> o0 = <String, XRay>{};
+            for (
+              String? k0 = $reader.firstText();
+              k0 != null;
+              k0 = $reader.nextText()
+            ) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($XRayDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0[k0] = x0 as XRay;
+            }
+            xrays = o0;
+          } else {
+            xrays = null;
+          }
+        default:
+          $reader.skip();
+      }
+    }
+    if (dates == null || dates is Undefined || state.emptyList(dates))
+      $reader.giveUp();
+    if (roles == null || roles is Undefined || state.emptyList(roles))
+      $reader.giveUp();
+    if (days == null || days is Undefined) $reader.giveUp();
+    if (grid == null || grid is Undefined || state.emptyList(grid))
+      $reader.giveUp();
+    if (own == null || own is Undefined) $reader.giveUp();
+    if (owns == null || owns is Undefined || state.emptyList(owns))
+      $reader.giveUp();
+    if (products == null || products is Undefined || state.emptyList(products))
+      $reader.giveUp();
+    if (byName == null || byName is Undefined) $reader.giveUp();
+    if (sparse == null) $reader.giveUp();
+    if (sparseDays == null) $reader.giveUp();
+    if (xrays == null) $reader.giveUp();
+    $reader.end();
     return MixedView(
       dates: dates as List<DateTime>,
       roles: roles as List<Role>,
@@ -1513,11 +2014,13 @@ void $writeMixedView(MixedView dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [XRay].
 const DtoSchema<XRay> $XRayDto = _$XRayDto();
 
-class _$XRayDto extends DtoSchema<XRay> implements JsonObjectWriter {
+class _$XRayDto extends DtoSchema<XRay>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$XRayDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['id']);
   static final JsonRun _idKey = JsonRun('{"id":');
   static final JsonRun _end = JsonRun('}');
 
@@ -1542,6 +2045,27 @@ class _$XRayDto extends DtoSchema<XRay> implements JsonObjectWriter {
     if (id == null || id is Undefined) state.required(path, 'id', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return XRay(id: id as int);
+  }
+
+  @override
+  XRay? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? id = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          id = state.integer($reader.integer(), path, 'id', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (id == null || id is Undefined) $reader.giveUp();
+    $reader.end();
     return XRay(id: id as int);
   }
 
@@ -1592,11 +2116,23 @@ void $writeXRay(XRay dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [RunsView].
 const DtoSchema<RunsView> $RunsViewDto = _$RunsViewDto();
 
-class _$RunsViewDto extends DtoSchema<RunsView> implements JsonObjectWriter {
+class _$RunsViewDto extends DtoSchema<RunsView>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$RunsViewDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'id',
+    'tags',
+    'notes',
+    'numbers',
+    'flags',
+    'main',
+    'products',
+    'a "key" é \\ \$x',
+    'active',
+  ]);
   static final JsonRun _idKey = JsonRun('{"id":');
   static final JsonRun _tagsKey = JsonRun(',"tags":[');
   static final JsonRun _notesKey = JsonRun('],"notes":[');
@@ -1793,6 +2329,137 @@ class _$RunsViewDto extends DtoSchema<RunsView> implements JsonObjectWriter {
       state.required(path, 'active', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return RunsView(
+      id: id as int,
+      tags: tags as List<String>,
+      notes: notes as List<String?>,
+      numbers: numbers as List<int>,
+      flags: flags as List<bool>,
+      main: main as ProductView,
+      products: products as List<ProductView>,
+      odd: odd as String,
+      active: active as bool,
+    );
+  }
+
+  @override
+  RunsView? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? id = undefined;
+    Object? tags = undefined;
+    Object? notes = undefined;
+    Object? numbers = undefined;
+    Object? flags = undefined;
+    Object? main = undefined;
+    Object? products = undefined;
+    Object? odd = undefined;
+    Object? active = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          id = state.integer($reader.integer(), path, 'id', _messages);
+        case 1:
+          if ($reader.startList()) {
+            List<String> o0 = <String>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.string($reader.string(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as String);
+            }
+            tags = o0;
+          } else {
+            tags = null;
+          }
+        case 2:
+          if ($reader.startList()) {
+            List<String?> o0 = <String?>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.string($reader.string(), path, 0, _messages);
+              o0.add(x0 is Undefined ? null : x0 as String?);
+            }
+            notes = o0;
+          } else {
+            notes = null;
+          }
+        case 3:
+          if ($reader.startList()) {
+            List<int> o0 = <int>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.integer($reader.integer(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as int);
+            }
+            numbers = o0;
+          } else {
+            numbers = null;
+          }
+        case 4:
+          if ($reader.startList()) {
+            List<bool> o0 = <bool>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.boolean($reader.boolean(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as bool);
+            }
+            flags = o0;
+          } else {
+            flags = null;
+          }
+        case 5:
+          main = $reader.startObject()
+              ? $reader.object($ProductViewDto, state)
+              : null;
+        case 6:
+          if ($reader.startList()) {
+            List<ProductView> o0 = <ProductView>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($ProductViewDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as ProductView);
+            }
+            products = o0;
+          } else {
+            products = null;
+          }
+        case 7:
+          odd = state.string(
+            $reader.string(),
+            path,
+            'a "key" é \\ \$x',
+            _messages,
+          );
+        case 8:
+          active = state.boolean($reader.boolean(), path, 'active', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (id == null || id is Undefined) $reader.giveUp();
+    if (tags == null || tags is Undefined || state.emptyList(tags))
+      $reader.giveUp();
+    if (notes == null || notes is Undefined || state.emptyList(notes))
+      $reader.giveUp();
+    if (numbers == null || numbers is Undefined || state.emptyList(numbers))
+      $reader.giveUp();
+    if (flags == null || flags is Undefined || state.emptyList(flags))
+      $reader.giveUp();
+    if (main == null || main is Undefined) $reader.giveUp();
+    if (products == null || products is Undefined || state.emptyList(products))
+      $reader.giveUp();
+    if (odd == null || odd is Undefined) $reader.giveUp();
+    if (active == null || active is Undefined) $reader.giveUp();
+    $reader.end();
     return RunsView(
       id: id as int,
       tags: tags as List<String>,
@@ -2091,11 +2758,13 @@ void $writeRunsView(RunsView dto, JsonWriter writer) {
 /// The checks, the converter and the JSON Schema of [Xray].
 const DtoSchema<Xray> $XrayDto = _$XrayDto();
 
-class _$XrayDto extends DtoSchema<Xray> implements JsonObjectWriter {
+class _$XrayDto extends DtoSchema<Xray>
+    implements JsonObjectWriter, JsonObjectReader {
   const _$XrayDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>['id']);
   static final JsonRun _idKey = JsonRun('{"id":');
   static final JsonRun _end = JsonRun('}');
 
@@ -2120,6 +2789,27 @@ class _$XrayDto extends DtoSchema<Xray> implements JsonObjectWriter {
     if (id == null || id is Undefined) state.required(path, 'id', _messages);
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return Xray(id: id as int);
+  }
+
+  @override
+  Xray? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? id = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          id = state.integer($reader.integer(), path, 'id', _messages);
+        default:
+          $reader.skip();
+      }
+    }
+    if (id == null || id is Undefined) $reader.giveUp();
+    $reader.end();
     return Xray(id: id as int);
   }
 
@@ -2171,11 +2861,19 @@ void $writeXray(Xray dto, JsonWriter writer) {
 const DtoSchema<NullableView> $NullableViewDto = _$NullableViewDto();
 
 class _$NullableViewDto extends DtoSchema<NullableView>
-    implements JsonObjectWriter {
+    implements JsonObjectWriter, JsonObjectReader {
   const _$NullableViewDto();
 
   static const Map<String, String> _messages = <String, String>{};
 
+  static final JsonKeys _jsonKeys = JsonKeys(const <String>[
+    'num',
+    'days',
+    'roles',
+    'owns',
+    'xray',
+    'items',
+  ]);
   static final JsonRun _numKey = JsonRun('{"num":');
   static final JsonRun _daysKey = JsonRun(',"days":');
   static final JsonRun _rolesKey = JsonRun(',"roles":');
@@ -2330,6 +3028,114 @@ class _$NullableViewDto extends DtoSchema<NullableView>
     }
     if (state.issues.length != issuesBefore && !state.allErrors) return null;
     if (state.issues.length != issuesBefore) return null;
+    return NullableView(
+      num: numValue as int,
+      xray: xray as Xray,
+      items: items as List<Xray>,
+      days: days is Undefined ? null : days as List<DateTime>?,
+      roles: roles is Undefined ? null : roles as List<Role>?,
+      owns: owns is Undefined ? null : owns as List<OwnJson>?,
+    );
+  }
+
+  @override
+  NullableView? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? numValue = undefined;
+    Object? days = undefined;
+    Object? roles = undefined;
+    Object? owns = undefined;
+    Object? xray = undefined;
+    Object? items = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          numValue = state.integer($reader.integer(), path, 'num', _messages);
+        case 1:
+          if ($reader.startList()) {
+            List<DateTime> o0 = <DateTime>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.date($reader.string(), path, 0, _messages);
+              if (x0 is Invalid) $reader.giveUp();
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as DateTime);
+            }
+            days = o0;
+          } else {
+            days = null;
+          }
+        case 2:
+          if ($reader.startList()) {
+            List<Role> o0 = <Role>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.enumName(
+                $reader.string(),
+                path,
+                0,
+                _messages,
+                const <String>['admin', 'user'],
+              );
+              if (x0 is String) {
+                x0 = switch (x0) {
+                  'admin' => Role.admin,
+                  _ => Role.user,
+                };
+              }
+              if (x0 is Invalid) $reader.giveUp();
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as Role);
+            }
+            roles = o0;
+          } else {
+            roles = null;
+          }
+        case 3:
+          if ($reader.startList()) {
+            List<OwnJson> o0 = <OwnJson>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($OwnJsonDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as OwnJson);
+            }
+            owns = o0;
+          } else {
+            owns = null;
+          }
+        case 4:
+          xray = $reader.startObject() ? $reader.object($XrayDto, state) : null;
+        case 5:
+          if ($reader.startList()) {
+            List<Xray> o0 = <Xray>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($XrayDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as Xray);
+            }
+            items = o0;
+          } else {
+            items = null;
+          }
+        default:
+          $reader.skip();
+      }
+    }
+    if (numValue == null || numValue is Undefined) $reader.giveUp();
+    if (xray == null || xray is Undefined) $reader.giveUp();
+    if (items == null || items is Undefined || state.emptyList(items))
+      $reader.giveUp();
+    $reader.end();
     return NullableView(
       num: numValue as int,
       xray: xray as Xray,
