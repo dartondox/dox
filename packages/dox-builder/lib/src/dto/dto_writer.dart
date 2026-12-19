@@ -200,7 +200,11 @@ class DtoWriter {
     // text in quotes and a name after a dot are not looked up in the scope
     RegExp skip = RegExp(r"""'[^']*'|"[^"]*"|\.\s*[A-Za-z_$][A-Za-z0-9_$]*""");
     RegExp word = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
-    Set<String> names = <String>{};
+    Set<String> names = <String>{
+      // a text of a rule can have one too: `'${dto.table}'`
+      for (PrefixElement prefix in dto.element.library.firstFragment.prefixes)
+        prefix.displayName,
+    };
     void add(String? code) {
       if (code == null) return;
       for (RegExpMatch match in word.allMatches(code.replaceAll(skip, ' '))) {

@@ -788,6 +788,52 @@ void main() {
     }
   });
 
+  test('headers change in forEach, and value() reads a default', () async {
+    server.defaultResponseHeaders.set('x-def', 'a');
+    addTearDown(() => server.defaultResponseHeaders.removeAll('x-def'));
+    handler = (HttpRequest req) async {
+      HttpHeaders headers = req.response.headers;
+      String? before = headers.value('X-Def');
+      headers.forEach((String name, List<String> values) {
+        if (name == 'x-def') headers.removeAll(name);
+        headers.set('x-seen', '$before');
+      });
+      await req.response.close();
+    };
+    HttpClient client = HttpClient();
+    for (int i = 0; i < 2; i++) {
+      HttpClientRequest req = await client.get('127.0.0.1', server.port, '/');
+      HttpClientResponse res = await req.close();
+      await res.drain<void>();
+      expect(res.headers['x-def'], isNull);
+      expect(res.headers['x-seen'], <String>['a']);
+    }
+    client.close();
+  });
+
+  test('a detached socket sends the default connection as it is set', () async {
+    server.defaultResponseHeaders
+      ..set('connection', 'X-Hop, close')
+      ..set('x-def', 'a');
+    addTearDown(
+      () => server.defaultResponseHeaders
+        ..removeAll('connection')
+        ..removeAll('x-def'),
+    );
+    handler = (HttpRequest req) async {
+      if (req.uri.path == '/read') req.response.headers['x-def'];
+      Socket socket = await req.response.detachSocket();
+      await socket.close();
+    };
+    for (String path in <String>['/', '/read']) {
+      Socket socket = await Socket.connect('127.0.0.1', server.port);
+      socket.write('GET $path HTTP/1.1\r\nhost: a\r\n\r\n');
+      String head = await utf8.decoder.bind(socket).join();
+      expect(head.toLowerCase(), contains('connection: x-hop, close\r\n'));
+      socket.destroy();
+    }
+  });
+
   // the gzip runs on a helper isolate: the answers still come in order
   test('autoCompress: pipelined gzip answers keep their order', () async {
     server.autoCompress = true;

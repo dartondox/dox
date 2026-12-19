@@ -223,7 +223,7 @@ mixin AnswerWriter on OutBuffer, BodyReader {
   void _writeLines(DoxHttpResponse res, {bool raw = false}) {
     DoxHttpHeaders headers = res.headers;
     String? type = headers.type;
-    if (headers.shared) {
+    if (headers.shared && !raw) {
       // status, type, default lines and date: one cached copy
       addOut(server.headPrefix(_statusLine(res), type, headers.lines));
     } else {

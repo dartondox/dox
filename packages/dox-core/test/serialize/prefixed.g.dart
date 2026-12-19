@@ -97,8 +97,8 @@ class _$PrefixedAtDto extends DtoSchema<PrefixedAt>
   }
 
   @override
-  void crossCheck(PrefixedAt dto, DtoState state, List<Object> path) {
-    dto.validate(DtoErrors(state, path));
+  void crossCheck(PrefixedAt dtoValue, DtoState state, List<Object> path) {
+    dtoValue.validate(DtoErrors(state, path));
   }
 
   @override
@@ -114,11 +114,13 @@ class _$PrefixedAtDto extends DtoSchema<PrefixedAt>
   }
 
   @override
-  Map<String, dynamic> toMap(PrefixedAt dto) {
+  Map<String, dynamic> toMap(PrefixedAt dtoValue) {
     return <String, dynamic>{
-      'home': at.$AtCityDto.toMap(dto.home),
-      'all': <dynamic>[for (at.AtCity x0 in dto.all) at.$AtCityDto.toMap(x0)],
-      'count': dto.count,
+      'home': at.$AtCityDto.toMap(dtoValue.home),
+      'all': <dynamic>[
+        for (at.AtCity x0 in dtoValue.all) at.$AtCityDto.toMap(x0),
+      ],
+      'count': dtoValue.count,
     };
   }
 
@@ -155,52 +157,52 @@ class _$PrefixedAtDto extends DtoSchema<PrefixedAt>
 }
 
 /// Writes the JSON of [PrefixedAt], as `toMap()` gives it.
-void $writePrefixedAt(PrefixedAt dto, JsonWriter writer) {
-  if (writer is JsonBlockWriter) {
-    int atValue = writer.begin();
-    writer.word(atValue, 0x3a22656d6f68227b);
+void $writePrefixedAt(PrefixedAt dtoValue, JsonWriter writerValue) {
+  if (writerValue is JsonBlockWriter) {
+    int atValue = writerValue.begin();
+    writerValue.word(atValue, 0x3a22656d6f68227b);
     atValue += 8;
-    writer.end(atValue);
-    at.$writeAtCity(dto.home, writer);
-    atValue = writer.begin();
-    writer.word(atValue, 0x5b3a226c6c61222c);
+    writerValue.end(atValue);
+    at.$writeAtCity(dtoValue.home, writerValue);
+    atValue = writerValue.begin();
+    writerValue.word(atValue, 0x5b3a226c6c61222c);
     atValue += 8;
     {
-      List<at.AtCity> all = dto.all;
+      List<at.AtCity> all = dtoValue.all;
       for (int i = 0; i < all.length; i++) {
-        writer.room(atValue);
+        writerValue.room(atValue);
         if (i > 0) {
-          writer.word(atValue, 0x2c);
+          writerValue.word(atValue, 0x2c);
           atValue += 1;
         }
-        writer.end(atValue);
-        at.$writeAtCity(all[i], writer);
-        atValue = writer.begin();
+        writerValue.end(atValue);
+        at.$writeAtCity(all[i], writerValue);
+        atValue = writerValue.begin();
       }
     }
-    writer.room(atValue);
-    writer.word(atValue, 0x746e756f63222c5d);
-    writer.word(atValue + 8, 0x3a22);
+    writerValue.room(atValue);
+    writerValue.word(atValue, 0x746e756f63222c5d);
+    writerValue.word(atValue + 8, 0x3a22);
     atValue += 10;
-    atValue = writer.putInt(atValue, dto.count);
-    writer.word(atValue, 0x7d);
+    atValue = writerValue.putInt(atValue, dtoValue.count);
+    writerValue.word(atValue, 0x7d);
     atValue += 1;
-    writer.end(atValue);
+    writerValue.end(atValue);
     return;
   }
-  writer.run(_$PrefixedAtDto._homeKey);
-  at.$writeAtCity(dto.home, writer);
-  writer.run(_$PrefixedAtDto._allKey);
+  writerValue.run(_$PrefixedAtDto._homeKey);
+  at.$writeAtCity(dtoValue.home, writerValue);
+  writerValue.run(_$PrefixedAtDto._allKey);
   {
-    List<at.AtCity> all = dto.all;
+    List<at.AtCity> all = dtoValue.all;
     for (int i = 0; i < all.length; i++) {
-      if (i > 0) writer.run(JsonRun.comma);
-      at.$writeAtCity(all[i], writer);
+      if (i > 0) writerValue.run(JsonRun.comma);
+      at.$writeAtCity(all[i], writerValue);
     }
   }
-  writer.run(_$PrefixedAtDto._countKey);
-  writer.integer(dto.count);
-  writer.run(_$PrefixedAtDto._end);
+  writerValue.run(_$PrefixedAtDto._countKey);
+  writerValue.integer(dtoValue.count);
+  writerValue.run(_$PrefixedAtDto._end);
 }
 
 /// The checks, the converter and the JSON Schema of [PrefixedDto].
@@ -346,54 +348,167 @@ class _$PrefixedDtoDto extends DtoSchema<PrefixedDto>
 }
 
 /// Writes the JSON of [PrefixedDto], as `toMap()` gives it.
-void $writePrefixedDto(PrefixedDto dtoValue, JsonWriter writer) {
-  if (writer is JsonBlockWriter) {
-    int at = writer.begin();
-    writer.word(at, 0x3a22656d6f68227b);
-    at += 8;
-    writer.end(at);
+void $writePrefixedDto(PrefixedDto dtoValue, JsonWriter writerValue) {
+  if (writerValue is JsonBlockWriter) {
+    int atValue = writerValue.begin();
+    writerValue.word(atValue, 0x3a22656d6f68227b);
+    atValue += 8;
+    writerValue.end(atValue);
     if (dtoValue.home case final $v?) {
-      dto.$writeDtoCity($v, writer);
+      dto.$writeDtoCity($v, writerValue);
     } else {
-      writer.value(null);
+      writerValue.value(null);
     }
-    at = writer.begin();
-    writer.word(at, 0x5b3a226c6c61222c);
-    at += 8;
+    atValue = writerValue.begin();
+    writerValue.word(atValue, 0x5b3a226c6c61222c);
+    atValue += 8;
     {
       List<dto.DtoCity> all = dtoValue.all;
       for (int i = 0; i < all.length; i++) {
-        writer.room(at);
+        writerValue.room(atValue);
         if (i > 0) {
-          writer.word(at, 0x2c);
-          at += 1;
+          writerValue.word(atValue, 0x2c);
+          atValue += 1;
         }
-        writer.end(at);
-        dto.$writeDtoCity(all[i], writer);
-        at = writer.begin();
+        writerValue.end(atValue);
+        dto.$writeDtoCity(all[i], writerValue);
+        atValue = writerValue.begin();
       }
     }
-    writer.room(at);
-    writer.word(at, 0x7d5d);
-    at += 2;
-    writer.end(at);
+    writerValue.room(atValue);
+    writerValue.word(atValue, 0x7d5d);
+    atValue += 2;
+    writerValue.end(atValue);
     return;
   }
-  writer.run(_$PrefixedDtoDto._homeKey);
+  writerValue.run(_$PrefixedDtoDto._homeKey);
   if (dtoValue.home case final $v?) {
-    dto.$writeDtoCity($v, writer);
+    dto.$writeDtoCity($v, writerValue);
   } else {
-    writer.value(null);
+    writerValue.value(null);
   }
-  writer.run(_$PrefixedDtoDto._allKey);
+  writerValue.run(_$PrefixedDtoDto._allKey);
   {
     List<dto.DtoCity> all = dtoValue.all;
     for (int i = 0; i < all.length; i++) {
-      if (i > 0) writer.run(JsonRun.comma);
-      dto.$writeDtoCity(all[i], writer);
+      if (i > 0) writerValue.run(JsonRun.comma);
+      dto.$writeDtoCity(all[i], writerValue);
     }
   }
-  writer.run(_$PrefixedDtoDto._end);
+  writerValue.run(_$PrefixedDtoDto._end);
+}
+
+/// The checks, the converter and the JSON Schema of [PrefixedRule].
+const DtoSchema<PrefixedRule> $PrefixedRuleDto = _$PrefixedRuleDto();
+
+class _$PrefixedRuleDto extends DtoSchema<PrefixedRule>
+    implements JsonObjectWriter {
+  const _$PrefixedRuleDto();
+
+  static const Map<String, String> _messages = <String, String>{};
+
+  static final JsonRun _nameKey = JsonRun('{"name":');
+  static final JsonRun _end = JsonRun('}');
+
+  @override
+  Type get type => PrefixedRule;
+
+  @override
+  String get name => 'PrefixedRule';
+
+  @override
+  bool get usesRequiredWhen => false;
+
+  @override
+  bool get isAsync => true;
+
+  @override
+  PrefixedRule? convert(Object? input, DtoState state, List<Object> path) {
+    if (input is! Map) {
+      state.notObject(input, path, _messages);
+      return null;
+    }
+    int issuesBefore = state.issues.length;
+    // name: String
+    Object? name = state.string(
+      state.read(input, 'name'),
+      path,
+      'name',
+      _messages,
+    );
+    if (name == null || name is Undefined)
+      state.required(path, 'name', _messages);
+    if (state.issues.length != issuesBefore && !state.allErrors) return null;
+    if (state.issues.length != issuesBefore) return null;
+    return PrefixedRule(name: name as String);
+  }
+
+  @override
+  Future<void> checkAsync(
+    PrefixedRule dtoValue,
+    DtoState state,
+    List<Object> path,
+  ) async {
+    {
+      String value = dtoValue.name;
+      await state.asyncRule(
+        const Taken('my ${dto.table}'),
+        value,
+        path,
+        'name',
+        _messages,
+      );
+    }
+  }
+
+  @override
+  PrefixedRule fromMap(Map<String, dynamic> map) {
+    return PrefixedRule(name: map['name'] as String);
+  }
+
+  @override
+  Map<String, dynamic> toMap(PrefixedRule dtoValue) {
+    return <String, dynamic>{'name': dtoValue.name};
+  }
+
+  @override
+  void writeObject(Object object, JsonWriter writer) =>
+      $writePrefixedRule(object as PrefixedRule, writer);
+
+  @override
+  Map<String, dynamic> toJsonSchema() {
+    Map<String, dynamic> schema = <String, dynamic>{
+      'type': 'object',
+      'title': 'PrefixedRule',
+      'properties': <String, dynamic>{
+        'name': <String, dynamic>{'type': 'string'},
+      },
+      'required': <dynamic>['name'],
+    };
+    JsonSchemaTools.merge(schema, <String>[
+      'properties',
+      'name',
+    ], const Taken('my ${dto.table}').toJsonSchema());
+    return schema;
+  }
+}
+
+/// Writes the JSON of [PrefixedRule], as `toMap()` gives it.
+void $writePrefixedRule(PrefixedRule dtoValue, JsonWriter writerValue) {
+  if (writerValue is JsonBlockWriter) {
+    int atValue = writerValue.begin();
+    writerValue.word(atValue, 0x3a22656d616e227b);
+    writerValue.word(atValue + 8, 0x22);
+    atValue += 9;
+    atValue = writerValue.putText(atValue, dtoValue.name);
+    writerValue.word(atValue, 0x7d22);
+    atValue += 2;
+    writerValue.end(atValue);
+    return;
+  }
+  writerValue.run(_$PrefixedRuleDto._nameKey);
+  writerValue.string(dtoValue.name);
+  writerValue.run(_$PrefixedRuleDto._end);
 }
 
 /// The checks, the converter and the JSON Schema of [PrefixedWriter].
@@ -487,11 +602,12 @@ class _$PrefixedWriterDto extends DtoSchema<PrefixedWriter>
   }
 
   @override
-  Map<String, dynamic> toMap(PrefixedWriter dto) {
+  Map<String, dynamic> toMap(PrefixedWriter dtoValue) {
     return <String, dynamic>{
-      'home': writer.$WriterCityDto.toMap(dto.home),
+      'home': writer.$WriterCityDto.toMap(dtoValue.home),
       'all': <dynamic>[
-        for (writer.WriterCity x0 in dto.all) writer.$WriterCityDto.toMap(x0),
+        for (writer.WriterCity x0 in dtoValue.all)
+          writer.$WriterCityDto.toMap(x0),
       ],
     };
   }
@@ -528,40 +644,40 @@ class _$PrefixedWriterDto extends DtoSchema<PrefixedWriter>
 }
 
 /// Writes the JSON of [PrefixedWriter], as `toMap()` gives it.
-void $writePrefixedWriter(PrefixedWriter dto, JsonWriter writerValue) {
+void $writePrefixedWriter(PrefixedWriter dtoValue, JsonWriter writerValue) {
   if (writerValue is JsonBlockWriter) {
-    int at = writerValue.begin();
-    writerValue.word(at, 0x3a22656d6f68227b);
-    at += 8;
-    writerValue.end(at);
-    writer.$writeWriterCity(dto.home, writerValue);
-    at = writerValue.begin();
-    writerValue.word(at, 0x5b3a226c6c61222c);
-    at += 8;
+    int atValue = writerValue.begin();
+    writerValue.word(atValue, 0x3a22656d6f68227b);
+    atValue += 8;
+    writerValue.end(atValue);
+    writer.$writeWriterCity(dtoValue.home, writerValue);
+    atValue = writerValue.begin();
+    writerValue.word(atValue, 0x5b3a226c6c61222c);
+    atValue += 8;
     {
-      List<writer.WriterCity> all = dto.all;
+      List<writer.WriterCity> all = dtoValue.all;
       for (int i = 0; i < all.length; i++) {
-        writerValue.room(at);
+        writerValue.room(atValue);
         if (i > 0) {
-          writerValue.word(at, 0x2c);
-          at += 1;
+          writerValue.word(atValue, 0x2c);
+          atValue += 1;
         }
-        writerValue.end(at);
+        writerValue.end(atValue);
         writer.$writeWriterCity(all[i], writerValue);
-        at = writerValue.begin();
+        atValue = writerValue.begin();
       }
     }
-    writerValue.room(at);
-    writerValue.word(at, 0x7d5d);
-    at += 2;
-    writerValue.end(at);
+    writerValue.room(atValue);
+    writerValue.word(atValue, 0x7d5d);
+    atValue += 2;
+    writerValue.end(atValue);
     return;
   }
   writerValue.run(_$PrefixedWriterDto._homeKey);
-  writer.$writeWriterCity(dto.home, writerValue);
+  writer.$writeWriterCity(dtoValue.home, writerValue);
   writerValue.run(_$PrefixedWriterDto._allKey);
   {
-    List<writer.WriterCity> all = dto.all;
+    List<writer.WriterCity> all = dtoValue.all;
     for (int i = 0; i < all.length; i++) {
       if (i > 0) writerValue.run(JsonRun.comma);
       writer.$writeWriterCity(all[i], writerValue);

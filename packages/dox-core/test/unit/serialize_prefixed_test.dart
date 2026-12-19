@@ -65,6 +65,15 @@ void main() {
     _same(writer, $PrefixedWriterDto.toMap(writer));
   });
 
+  test('a prefix in the text of an async rule', () async {
+    for (String name in <String>['my cities', 'other']) {
+      ParseResult<PrefixedRule> result = await $PrefixedRuleDto.safeParseAsync(
+        <String, dynamic>{'name': name},
+      );
+      expect(result.success, name == 'other');
+    }
+  });
+
   test('a serializer with such a prefix', () {
     PrefixedAtSerializer at = PrefixedAtSerializer(
       const PrefixedAt(home: atCity, all: <AtCity>[atCity, atCity], count: 2),

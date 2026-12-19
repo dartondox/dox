@@ -293,6 +293,18 @@ class DoxHttpHeaders implements HttpHeaders {
   @override
   List<String>? operator [](String name) {
     name = name.toLowerCase();
+    List<String>? values = _find(name);
+    if (values == null || !_shared || !identical(values, _map[name])) {
+      return values;
+    }
+    // the caller can change the list: not the one of the other answers
+    _own();
+    return _map[name];
+  }
+
+  /// The values of [name] (in lower case), to read only: the list can be
+  /// the one of other answers.
+  List<String>? _find(String name) {
     if (_raw) {
       List<String>? values;
       for (int i = 0; i < _count; i++) {
@@ -307,10 +319,6 @@ class DoxHttpHeaders implements HttpHeaders {
       String? type = _type;
       return type == null ? null : <String>[type];
     }
-    List<String>? values = _map[name];
-    if (values == null || !_shared) return values;
-    // the caller can change the list: not the one of the other answers
-    _own();
     return _map[name];
   }
 
@@ -325,7 +333,7 @@ class DoxHttpHeaders implements HttpHeaders {
       }
       return null;
     }
-    List<String>? values = this[name];
+    List<String>? values = _find(name.toLowerCase());
     return values == null || values.isEmpty ? null : values[0];
   }
 
@@ -480,7 +488,10 @@ class DoxHttpHeaders implements HttpHeaders {
   void forEach(void Function(String name, List<String> values) action) {
     // [action] can change the lists, see operator []
     _own();
-    _map.forEach(action);
+    // and it can add and remove headers: not while the map is read
+    for (MapEntry<String, List<String>> e in _map.entries.toList()) {
+      action(e.key, e.value);
+    }
     String? type = _type;
     if (type != null) action(HttpHeaders.contentTypeHeader, <String>[type]);
     if (_mutable && _contentLength >= 0) {

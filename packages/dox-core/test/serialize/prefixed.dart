@@ -35,6 +35,32 @@ class PrefixedDto {
   void validate(DtoErrors errors) {}
 }
 
+class Taken extends AsyncRule<String> {
+  final String table;
+
+  const Taken(this.table);
+
+  @override
+  String get name => 'taken';
+
+  @override
+  String get defaultMessage => 'The {field} is taken';
+
+  @override
+  Future<bool> checkAsync(String value, RuleContext context) async {
+    return value != table;
+  }
+}
+
+/// The prefix is only in the text of an async rule.
+@Dto()
+class PrefixedRule {
+  @Taken('my ${dto.table}')
+  final String name;
+
+  const PrefixedRule({required this.name});
+}
+
 @Dto()
 class PrefixedWriter {
   final writer.WriterCity home;
