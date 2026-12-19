@@ -425,6 +425,9 @@ class App {
       req,
       maxMessageSize: maxMessageSize,
     );
+    // a WebSocket has no idle timeout: the ping closes it when the client
+    // stays and sends nothing ([ClientEnd.stay])
+    socket.pingInterval = LiveServer.timeout;
     await for (Object? message in socket) {
       if (conn.unsent > maxWsBacklog) maxWsBacklog = conn.unsent;
       if (message is String || message is List<int>) socket.add(message);

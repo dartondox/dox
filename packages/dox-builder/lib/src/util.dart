@@ -238,6 +238,15 @@ bool seesDtoWriter(LibraryFragment library) {
       seesAnnotationClass(library, 'JsonRun');
 }
 
+/// `true` when [library] sees the fast JSON writer of dox_core. The class
+/// is in dox_core, next to the encoder that has its methods: code for it is
+/// made only when the encoder of the app has them too.
+bool seesBlockWriter(LibraryFragment library) {
+  Element? found = library.scope.lookup('JsonBlockWriter').getter;
+  return found is ClassElement &&
+      found.library.uri.toString().startsWith('package:dox_core/');
+}
+
 /// `true` when [library] sees the classes that the code of `@Serialize()`
 /// uses. The generator makes the code only then, and other files call it
 /// only then: one test for both, so they can not disagree.

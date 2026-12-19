@@ -190,9 +190,56 @@ class DoxHttpHeaders implements HttpHeaders {
     };
   }
 
+  /// For the server: adds `vary: Accept-Encoding`. While the lines are the
+  /// shared ones, all answers share one map with the line added, so an
+  /// answer copies nothing and its head still comes from the cache.
+  void addVary() => _addLine(_varyLines, HttpHeaders.varyHeader, _varyValue);
+
+  /// For the server: sets `content-encoding: gzip`, like [addVary].
+  void setGzip() =>
+      _addLine(_gzipLines, HttpHeaders.contentEncodingHeader, 'gzip');
+
+  static const String _varyValue = 'Accept-Encoding';
+  static final _SharedLines _varyLines = _SharedLines();
+  static final _SharedLines _gzipLines = _SharedLines();
+
+  void _addLine(_SharedLines cache, String name, String value) {
+    if (!_shared || _locked()) {
+      add(name, value);
+      return;
+    }
+    Map<String, List<String>> from = _map;
+    if (!identical(cache.from, from)) {
+      cache.lines = <String, List<String>>{
+        for (MapEntry<String, List<String>> e in from.entries)
+          e.key: List<String>.of(e.value),
+      };
+      (cache.lines[name] ??= <String>[]).add(value);
+      cache.from = from;
+    }
+    _map = cache.lines;
+  }
+
   /// For the server: every header but content-type, name to values (do
   /// not change it).
   Map<String, List<String>> get lines => _map;
+
+  /// For the server: the tokens of a `connection` [value] that go out. The
+  /// server writes close and keep-alive itself. A framing header does not
+  /// go out: a proxy that drops the headers a Connection line names would
+  /// frame the answer again.
+  static String connectionTokens(String value) => <String>[
+    for (String token in value.split(','))
+      if (!_framingName(token.trim().toLowerCase())) token.trim(),
+  ].join(', ');
+
+  static bool _framingName(String token) =>
+      token.isEmpty ||
+      token == 'close' ||
+      token == 'keep-alive' ||
+      token == 'content-length' ||
+      token == 'transfer-encoding' ||
+      token == 'upgrade';
 
   /// true while [lines] is the map of the server defaults
   bool get shared => _shared;
@@ -246,6 +293,18 @@ class DoxHttpHeaders implements HttpHeaders {
   @override
   List<String>? operator [](String name) {
     name = name.toLowerCase();
+    List<String>? values = _find(name);
+    if (values == null || !_shared || !identical(values, _map[name])) {
+      return values;
+    }
+    // the caller can change the list: not the one of the other answers
+    _own();
+    return _map[name];
+  }
+
+  /// The values of [name] (in lower case), to read only: the list can be
+  /// the one of other answers.
+  List<String>? _find(String name) {
     if (_raw) {
       List<String>? values;
       for (int i = 0; i < _count; i++) {
@@ -274,7 +333,7 @@ class DoxHttpHeaders implements HttpHeaders {
       }
       return null;
     }
-    List<String>? values = this[name];
+    List<String>? values = _find(name.toLowerCase());
     return values == null || values.isEmpty ? null : values[0];
   }
 
@@ -427,7 +486,12 @@ class DoxHttpHeaders implements HttpHeaders {
 
   @override
   void forEach(void Function(String name, List<String> values) action) {
-    _map.forEach(action);
+    // [action] can change the lists, see operator []
+    _own();
+    // and it can add and remove headers: not while the map is read
+    for (MapEntry<String, List<String>> e in _map.entries.toList()) {
+      action(e.key, e.value);
+    }
     String? type = _type;
     if (type != null) action(HttpHeaders.contentTypeHeader, <String>[type]);
     if (_mutable && _contentLength >= 0) {
@@ -616,4 +680,12 @@ class DoxHttpHeaders implements HttpHeaders {
     });
     return sb.toString();
   }
+}
+
+/// A shared map of header lines, and the shared map it was made from. A
+/// shared map never changes (a change copies it first), so the same
+/// [from] always gives the same [lines].
+class _SharedLines {
+  Map<String, List<String>>? from;
+  Map<String, List<String>> lines = const <String, List<String>>{};
 }

@@ -636,7 +636,15 @@ class DoxHttpServer extends Stream<HttpRequest>
     if (!identical(lines, _defaultsOf)) {
       StringBuffer sb = StringBuffer();
       lines.forEach((String name, List<String> values) {
-        if (name == 'connection' || name == 'transfer-encoding') return;
+        if (name == 'transfer-encoding') return;
+        if (name == 'connection') {
+          values = <String>[
+            for (String value in values)
+              if (DoxHttpHeaders.connectionTokens(value) case String tokens
+                  when tokens.isNotEmpty)
+                tokens,
+          ];
+        }
         // one line, like dart:io (set-cookie: a line each)
         if (values.length > 1 && name != 'set-cookie') {
           values = <String>[values.join(', ')];

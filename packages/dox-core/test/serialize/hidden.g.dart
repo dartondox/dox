@@ -53,6 +53,23 @@ void $writeHiddenSer(HiddenSer serializer, JsonWriter writer) {
 
 /// Writes the map of `convert()` of [HiddenSer].
 void $writeHiddenSer$item(Thing m, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a2274227b);
+    at += 5;
+    writer.end(at);
+    writer.value(ThingSer(m));
+    at = writer.begin();
+    writer.word(at, 0x3a227374222c);
+    at += 6;
+    writer.end(at);
+    writer.value(ThingSer(<Thing>[m]));
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$HiddenSerWriter._tKey);
   writer.value(ThingSer(m));
   writer.run(_$HiddenSerWriter._tsKey);
@@ -85,6 +102,23 @@ class _$HiddenPlainWriter implements SerializeWriter {
 
 /// Writes the JSON of [HiddenPlain], as `toMap()` gives it.
 void $writeHiddenPlain(HiddenPlain dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a2270227b);
+    at += 5;
+    writer.end(at);
+    writer.value(dto.p);
+    at = writer.begin();
+    writer.word(at, 0x3a2279746963222c);
+    at += 8;
+    writer.end(at);
+    writer.value(dto.city);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$HiddenPlainWriter._pKey);
   writer.value(dto.p);
   writer.run(_$HiddenPlainWriter._cityKey);
@@ -121,6 +155,24 @@ class _$HiddenCityWriter implements SerializeWriter {
 
 /// Writes the JSON of [HiddenCity], as `toMap()` gives it.
 void $writeHiddenCity(HiddenCity dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a2279746963227b);
+    at += 8;
+    writer.end(at);
+    writer.value(dto.city);
+    at = writer.begin();
+    writer.word(at, 0x736569746963222c);
+    writer.word(at + 8, 0x3a22);
+    at += 10;
+    writer.end(at);
+    writer.value(dto.cities);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$HiddenCityWriter._cityKey);
   writer.value(dto.city);
   writer.run(_$HiddenCityWriter._citiesKey);

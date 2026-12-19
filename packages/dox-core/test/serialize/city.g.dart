@@ -78,6 +78,17 @@ class _$RvCityDto extends DtoSchema<RvCity> implements JsonObjectWriter {
 
 /// Writes the JSON of [RvCity], as `toMap()` gives it.
 void $writeRvCity(RvCity dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a22656d616e227b);
+    writer.word(at + 8, 0x22);
+    at += 9;
+    at = writer.putText(at, dto.name);
+    writer.word(at, 0x7d22);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$RvCityDto._nameKey);
   writer.string(dto.name);
   writer.run(_$RvCityDto._end);

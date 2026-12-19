@@ -1,3 +1,9 @@
+## Unreleased
+
+- Faster: answers with `compress: true`. The server adds the header `vary: Accept-Encoding` to each answer that it can compress. Before, the server copied all the default headers for each of these answers, and could not use its cached head. Now these answers share one copy.
+- Fixed: the server did not send a default `connection` header, for example `X-Hop`, on an answer that used only the default headers. Now the server sends it. The server continues to write `close` and `keep-alive` itself.
+- Fixed: a handler that changed a list from `response.headers[name]` or from `forEach` could change a default header of all the answers. Now the change applies only to the answer of that handler.
+
 ## 0.0.6
 
 - Fixed: on macOS, a server with TLS could stop at bind with `TlsException: no TLS library (libdox_tls.dylib)`, although the build hook supplied the library. This occurred when the Dart runtime does not export its own BoringSSL names, for example in a program that dartc compiled. A program from the official Dart SDK did not show this error. Now the server examines the library that has the SSL names. This library must also have libdeflate, and only libdox_tls has the two. When libdox_tls is not there, the server gives the same error as before.

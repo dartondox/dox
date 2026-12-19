@@ -194,6 +194,41 @@ class _$ProductViewDto extends DtoSchema<ProductView>
 
 /// Writes the JSON of [ProductView], as `toMap()` gives it.
 void $writeProductView(ProductView dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a226469227b);
+    at += 6;
+    at = writer.putInt(at, dto.id);
+    writer.word(at, 0x6375646f7270222c);
+    writer.word(at + 8, 0x3a22656d616e5f74);
+    writer.word(at + 16, 0x22);
+    at += 17;
+    at = writer.putText(at, dto.productName);
+    writer.word(at, 0x6563697270222c22);
+    writer.word(at + 8, 0x3a22);
+    at += 10;
+    writer.end(at);
+    writer.value(dto.price);
+    at = writer.begin();
+    writer.word(at, 0x6f74735f6e69222c);
+    writer.word(at + 8, 0x3a226b63);
+    at += 12;
+    {
+      bool $v = dto.inStock;
+      writer.word(at, $v ? 0x65757274 : 0x65736c6166);
+      at += $v ? 4 : 5;
+    }
+    writer.word(at, 0x615f646c6f73222c);
+    writer.word(at + 8, 0x3a2274);
+    at += 11;
+    writer.end(at);
+    writer.dateTime(dto.soldAt);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$ProductViewDto._idKey);
   writer.integer(dto.id);
   writer.run(_$ProductViewDto._productNameKey);
@@ -359,6 +394,45 @@ class _$SecretProductViewDto extends DtoSchema<SecretProductView>
 
 /// Writes the JSON of [SecretProductView], as `toMap()` gives it.
 void $writeSecretProductView(SecretProductView dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a226469227b);
+    at += 6;
+    at = writer.putInt(at, dto.id);
+    writer.word(at, 0x6375646f7270222c);
+    writer.word(at + 8, 0x3a22656d616e5f74);
+    writer.word(at + 16, 0x22);
+    at += 17;
+    at = writer.putText(at, dto.productName);
+    writer.word(at, 0x6563697270222c22);
+    writer.word(at + 8, 0x3a22);
+    at += 10;
+    writer.end(at);
+    writer.value(dto.price);
+    at = writer.begin();
+    writer.word(at, 0x6f74735f6e69222c);
+    writer.word(at + 8, 0x3a226b63);
+    at += 12;
+    {
+      bool $v = dto.inStock;
+      writer.word(at, $v ? 0x65757274 : 0x65736c6166);
+      at += $v ? 4 : 5;
+    }
+    writer.word(at, 0x615f646c6f73222c);
+    writer.word(at + 8, 0x3a2274);
+    at += 11;
+    writer.end(at);
+    writer.dateTime(dto.soldAt);
+    at = writer.begin();
+    writer.word(at, 0x746572636573222c);
+    writer.word(at + 8, 0x223a22);
+    at += 11;
+    at = writer.putText(at, dto.secret);
+    writer.word(at, 0x7d22);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$SecretProductViewDto._idKey);
   writer.integer(dto.id);
   writer.run(_$SecretProductViewDto._productNameKey);
@@ -1152,6 +1226,188 @@ class _$MixedViewDto extends DtoSchema<MixedView> implements JsonObjectWriter {
 
 /// Writes the JSON of [MixedView], as `toMap()` gives it.
 void $writeMixedView(MixedView dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x227365746164227b);
+    writer.word(at + 8, 0x5b3a);
+    at += 10;
+    {
+      List<DateTime> dates = dto.dates;
+      for (int i = 0; i < dates.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        writer.end(at);
+        writer.dateTime(dates[i]);
+        at = writer.begin();
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x73656c6f72222c5d);
+    writer.word(at + 8, 0x5b3a22);
+    at += 11;
+    {
+      List<Role> roles = dto.roles;
+      for (int i = 0; i < roles.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        writer.word(at, 0x22);
+        at += 1;
+        at = writer.putText(at, roles[i].name);
+        writer.word(at, 0x22);
+        at += 1;
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x2273796164222c5d);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.value(<String, dynamic>{
+      for (MapEntry<String, DateTime> x0 in dto.days.entries)
+        x0.key: x0.value.toIso8601String(),
+    });
+    at = writer.begin();
+    writer.word(at, 0x3a2264697267222c);
+    at += 8;
+    writer.end(at);
+    writer.value(<dynamic>[
+      for (List<Role> x0 in dto.grid) <dynamic>[for (Role x1 in x0) x1.name],
+    ]);
+    at = writer.begin();
+    writer.word(at, 0x3a226e776f222c);
+    at += 7;
+    writer.end(at);
+    writer.value($OwnJsonDto.toMap(dto.own));
+    at = writer.begin();
+    writer.word(at, 0x3a22736e776f222c);
+    at += 8;
+    writer.end(at);
+    writer.value(<dynamic>[for (OwnJson x0 in dto.owns) $OwnJsonDto.toMap(x0)]);
+    at = writer.begin();
+    writer.word(at, 0x6375646f7270222c);
+    writer.word(at + 8, 0x3a2274);
+    at += 11;
+    writer.end(at);
+    if (dto.product case final $v?) {
+      $writeProductView($v, writer);
+    } else {
+      writer.value(null);
+    }
+    at = writer.begin();
+    writer.word(at, 0x6375646f7270222c);
+    writer.word(at + 8, 0x5b3a227374);
+    at += 13;
+    {
+      List<ProductView> products = dto.products;
+      for (int i = 0; i < products.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        writer.end(at);
+        $writeProductView(products[i], writer);
+        at = writer.begin();
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x616e5f7962222c5d);
+    writer.word(at + 8, 0x3a22656d);
+    at += 12;
+    writer.end(at);
+    writer.value(<String, dynamic>{
+      for (MapEntry<String, ProductView> x0 in dto.byName.entries)
+        x0.key: $ProductViewDto.toMap(x0.value),
+    });
+    at = writer.begin();
+    writer.word(at, 0x5f656279616d222c);
+    writer.word(at + 8, 0x73746375646f7270);
+    writer.word(at + 16, 0x3a22);
+    at += 18;
+    writer.end(at);
+    {
+      List<ProductView>? maybeProducts = dto.maybeProducts;
+      writer.value(
+        maybeProducts == null
+            ? null
+            : <dynamic>[
+                for (ProductView x0 in maybeProducts) $ProductViewDto.toMap(x0),
+              ],
+      );
+    }
+    at = writer.begin();
+    writer.word(at, 0x5f656279616d222c);
+    writer.word(at + 8, 0x22656d616e5f7962);
+    writer.word(at + 16, 0x3a);
+    at += 17;
+    writer.end(at);
+    {
+      Map<String, ProductView>? maybeByName = dto.maybeByName;
+      writer.value(
+        maybeByName == null
+            ? null
+            : <String, dynamic>{
+                for (MapEntry<String, ProductView> x0 in maybeByName.entries)
+                  x0.key: $ProductViewDto.toMap(x0.value),
+              },
+      );
+    }
+    at = writer.begin();
+    writer.word(at, 0x5f656279616d222c);
+    writer.word(at + 8, 0x3a227365746164);
+    at += 15;
+    writer.end(at);
+    {
+      List<DateTime>? maybeDates = dto.maybeDates;
+      writer.value(
+        maybeDates == null
+            ? null
+            : <dynamic>[for (DateTime x0 in maybeDates) x0.toIso8601String()],
+      );
+    }
+    at = writer.begin();
+    writer.word(at, 0x657372617073222c);
+    writer.word(at + 8, 0x3a22);
+    at += 10;
+    writer.end(at);
+    writer.value(<String, dynamic>{
+      for (MapEntry<String, ProductView?> x0 in dto.sparse.entries)
+        x0.key: switch (x0.value) {
+          ProductView? v0 => v0 == null ? null : $ProductViewDto.toMap(v0),
+        },
+    });
+    at = writer.begin();
+    writer.word(at, 0x657372617073222c);
+    writer.word(at + 8, 0x3a22737961645f);
+    at += 15;
+    writer.end(at);
+    writer.value(<String, dynamic>{
+      for (MapEntry<String, DateTime?> x0 in dto.sparseDays.entries)
+        x0.key: switch (x0.value) {
+          DateTime? v0 => v0 == null ? null : v0.toIso8601String(),
+        },
+    });
+    at = writer.begin();
+    writer.word(at, 0x227379617278222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.value(<String, dynamic>{
+      for (MapEntry<String, XRay> x0 in dto.xrays.entries)
+        x0.key: $XRayDto.toMap(x0.value),
+    });
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$MixedViewDto._datesKey);
   {
     List<DateTime> dates = dto.dates;
@@ -1318,6 +1574,16 @@ class _$XRayDto extends DtoSchema<XRay> implements JsonObjectWriter {
 
 /// Writes the JSON of [XRay], as `toMap()` gives it.
 void $writeXRay(XRay dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a226469227b);
+    at += 6;
+    at = writer.putInt(at, dto.id);
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$XRayDto._idKey);
   writer.integer(dto.id);
   writer.run(_$XRayDto._end);
@@ -1655,6 +1921,122 @@ class _$RunsViewDto extends DtoSchema<RunsView> implements JsonObjectWriter {
 
 /// Writes the JSON of [RunsView], as `toMap()` gives it.
 void $writeRunsView(RunsView dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a226469227b);
+    at += 6;
+    at = writer.putInt(at, dto.id);
+    writer.word(at, 0x3a2273676174222c);
+    writer.word(at + 8, 0x5b);
+    at += 9;
+    {
+      List<String> tags = dto.tags;
+      for (int i = 0; i < tags.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        writer.word(at, 0x22);
+        at += 1;
+        at = writer.putText(at, tags[i]);
+        writer.word(at, 0x22);
+        at += 1;
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x7365746f6e222c5d);
+    writer.word(at + 8, 0x5b3a22);
+    at += 11;
+    {
+      List<String?> notes = dto.notes;
+      for (int i = 0; i < notes.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        writer.end(at);
+        writer.string(notes[i]);
+        at = writer.begin();
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x65626d756e222c5d);
+    writer.word(at + 8, 0x5b3a227372);
+    at += 13;
+    {
+      List<int> numbers = dto.numbers;
+      for (int i = 0; i < numbers.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        at = writer.putInt(at, numbers[i]);
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x7367616c66222c5d);
+    writer.word(at + 8, 0x5b3a22);
+    at += 11;
+    {
+      List<bool> flags = dto.flags;
+      for (int i = 0; i < flags.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        {
+          bool $v = flags[i];
+          writer.word(at, $v ? 0x65757274 : 0x65736c6166);
+          at += $v ? 4 : 5;
+        }
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x226e69616d222c5d);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    $writeProductView(dto.main, writer);
+    at = writer.begin();
+    writer.word(at, 0x6375646f7270222c);
+    writer.word(at + 8, 0x5b3a227374);
+    at += 13;
+    {
+      List<ProductView> products = dto.products;
+      for (int i = 0; i < products.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        writer.end(at);
+        $writeProductView(products[i], writer);
+        at = writer.begin();
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x6b225c2061222c5d);
+    writer.word(at + 8, 0x20a9c320225c7965);
+    writer.word(at + 16, 0x223a227824205c5c);
+    at += 24;
+    at = writer.putText(at, dto.odd);
+    writer.word(at, 0x7669746361222c22);
+    writer.word(at + 8, 0x3a2265);
+    at += 11;
+    {
+      bool $v = dto.active;
+      writer.word(at, $v ? 0x65757274 : 0x65736c6166);
+      at += $v ? 4 : 5;
+    }
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$RunsViewDto._idKey);
   writer.integer(dto.id);
   writer.run(_$RunsViewDto._tagsKey);
@@ -1770,6 +2152,16 @@ class _$XrayDto extends DtoSchema<Xray> implements JsonObjectWriter {
 
 /// Writes the JSON of [Xray], as `toMap()` gives it.
 void $writeXray(Xray dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a226469227b);
+    at += 6;
+    at = writer.putInt(at, dto.id);
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$XrayDto._idKey);
   writer.integer(dto.id);
   writer.run(_$XrayDto._end);
@@ -2054,6 +2446,73 @@ class _$NullableViewDto extends DtoSchema<NullableView>
 
 /// Writes the JSON of [NullableView], as `toMap()` gives it.
 void $writeNullableView(NullableView dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a226d756e227b);
+    at += 7;
+    at = writer.putInt(at, dto.num);
+    writer.word(at, 0x3a2273796164222c);
+    at += 8;
+    writer.end(at);
+    {
+      List<DateTime>? days = dto.days;
+      writer.value(
+        days == null
+            ? null
+            : <dynamic>[for (DateTime x0 in days) x0.toIso8601String()],
+      );
+    }
+    at = writer.begin();
+    writer.word(at, 0x2273656c6f72222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    {
+      List<Role>? roles = dto.roles;
+      writer.value(
+        roles == null ? null : <dynamic>[for (Role x0 in roles) x0.name],
+      );
+    }
+    at = writer.begin();
+    writer.word(at, 0x3a22736e776f222c);
+    at += 8;
+    writer.end(at);
+    {
+      List<OwnJson>? owns = dto.owns;
+      writer.value(
+        owns == null
+            ? null
+            : <dynamic>[for (OwnJson x0 in owns) $OwnJsonDto.toMap(x0)],
+      );
+    }
+    at = writer.begin();
+    writer.word(at, 0x3a2279617278222c);
+    at += 8;
+    writer.end(at);
+    $writeXray(dto.xray, writer);
+    at = writer.begin();
+    writer.word(at, 0x22736d657469222c);
+    writer.word(at + 8, 0x5b3a);
+    at += 10;
+    {
+      List<Xray> items = dto.items;
+      for (int i = 0; i < items.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        writer.end(at);
+        $writeXray(items[i], writer);
+        at = writer.begin();
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x7d5d);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$NullableViewDto._numKey);
   writer.integer(dto.num);
   writer.run(_$NullableViewDto._daysKey);

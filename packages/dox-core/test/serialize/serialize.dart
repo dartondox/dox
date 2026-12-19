@@ -21,6 +21,7 @@ void registerSerializeWriters(IocContainer c) {
   c.jsonWriter($AuthorWriter);
   c.jsonWriter($BoxSerWriter);
   c.jsonWriter($PlainHolderWriter);
+  c.jsonWriter($ClashNamesWriter);
 }
 
 enum Level { basic, pro }
@@ -414,4 +415,28 @@ class PlainHolder {
   final PlainNoPart p;
 
   const PlainHolder(this.p);
+}
+
+/// Its names are the ones that the generated code would use.
+@Serialize()
+class ClashNames extends Serializer<Post> {
+  ClashNames(super.data, this.number);
+
+  final int number;
+
+  @override
+  Map<String, dynamic> convert(Post writer) {
+    int at = number;
+    bool $v = at.isNegative;
+    return <String, dynamic>{
+      'at': <int>[at, at + 1, -at],
+      'v': $v,
+      'not': !$v,
+      'text': writer.title,
+      'serializer': <bool>[$v, !$v],
+      'nested': JSON.stringify(<String, dynamic>{'t': writer.title}),
+      'last': at,
+      'key "é" 😀': <String>[writer.title, ''],
+    };
+  }
 }
