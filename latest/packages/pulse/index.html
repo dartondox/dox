@@ -8581,19 +8581,20 @@
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">retryAll</span><span class="p">(</span><span class="nl">queue:</span><span class="w"> </span><span class="s1">'emails'</span><span class="p">,</span><span class="w"> </span><span class="nl">tag:</span><span class="w"> </span><span class="s1">'order:5'</span><span class="p">);</span>
 </span></code></pre></div>
 <h3 id="clear-a-queue">Clear a queue</h3>
-<p><strong>Clear</strong> on the Overview page deletes all the jobs that wait on a queue of the main <a href="../../digging-deeper/queue/#queue-connections">queue connection</a>. <code>Pulse.clearQueue</code> does the same from code, and returns the number of deleted jobs:</p>
+<p><strong>Clear</strong> on the Overview page deletes all the jobs that wait on a queue. Pulse uses the <a href="../../digging-deeper/queue/#queue-connections">queue connection</a> of the supervisors that work the queue. If no supervisor works it, Pulse uses the main connection. For a queue on more than one connection, the page shows one button for each connection.</p>
+<p><code>Pulse.clearQueue</code> does the same from code, and returns the number of deleted jobs:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">clearQueue</span><span class="p">(</span><span class="s1">'emails'</span><span class="p">);</span>
 </span></code></pre></div>
-<div class="admonition warning">
-<p class="admonition-title">Warning</p>
-<p>Do not use <strong>Clear</strong> for a queue on another connection. It deletes the jobs of the queue with the same name on the main connection.</p>
-</div>
-<p>For a queue on another connection, give the name of the connection:</p>
+<p>When the queue is on more than one connection, <code>Pulse.clearQueue</code> uses the main connection if it is one of them. If it is not, the method throws an <code>ArgumentError</code>. Give the name of the connection to select one:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">clearQueue</span><span class="p">(</span><span class="s1">'emails'</span><span class="p">,</span><span class="w"> </span><span class="nl">connection:</span><span class="w"> </span><span class="s1">'second'</span><span class="p">);</span>
 </span></code></pre></div>
 <p>The command does the same:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>dox<span class="w"> </span>pulse:clear<span class="w"> </span>emails<span class="w"> </span>--connection<span class="o">=</span>second
 </span></code></pre></div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>When two connections have a queue with the same name and you clear one, the Pending page also hides the jobs that wait on the other. Those jobs stay in their queue, and they show again when a worker takes them.</p>
+</div>
 <h2 id="tags">Tags</h2>
 <p>A <strong>tag</strong> is a label on a job, like <code>order:5</code>. The job lists show the tags, and you can search for them.</p>
 <h3 id="add-tags-to-a-job">Add tags to a job</h3>
@@ -8626,7 +8627,7 @@
 </span></code></pre></div>
 <p>A job keeps a maximum of 32 tags.</p>
 <h3 id="monitor-a-tag">Monitor a tag</h3>
-<p>On the Monitoring page, add a tag such as <code>user:42</code>. Pulse then keeps the jobs with that tag for 7 days, and the page shows how many of them failed.</p>
+<p>On the Monitoring page, add a tag such as <code>user:42</code>. Pulse then keeps the jobs with that tag for a minimum of 7 days, and the page shows how many of them failed.</p>
 <h2 id="silence-a-job">Silence a job</h2>
 <p>A job that runs very frequently can fill the Completed page. Add the <code>Silenced</code> mixin to move its completed runs to the Silenced page:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="nd">@Job</span><span class="p">()</span>
@@ -8734,14 +8735,13 @@
 </span><span id="__span-34-4"><a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a><span class="n">PulseConfig</span><span class="w"> </span><span class="n">pulseConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">schedule:</span><span class="w"> </span><span class="n">schedule</span><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="remove-old-data">Remove old data</h2>
-<p>While <code>dox pulse</code> runs, it removes old data every 5 minutes. <code>trim</code> sets how long each type of data stays. No job stays longer than <code>monitored</code>, so increase it too when you keep failed jobs for more than 7 days:</p>
+<p>While <code>dox pulse</code> runs, it removes old data every 5 minutes. <code>trim</code> sets how long each type of data stays. For example, keep the completed jobs for 6 hours and the failed jobs for 14 days:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
 </span><span id="__span-35-2"><a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a><span class="w">  </span><span class="nl">trim:</span><span class="w"> </span><span class="n">PulseTrim</span><span class="p">(</span>
 </span><span id="__span-35-3"><a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a><span class="w">    </span><span class="nl">completed:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">hours:</span><span class="w"> </span><span class="m">6</span><span class="p">),</span>
 </span><span id="__span-35-4"><a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a><span class="w">    </span><span class="nl">failed:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">days:</span><span class="w"> </span><span class="m">14</span><span class="p">),</span>
-</span><span id="__span-35-5"><a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a><span class="w">    </span><span class="nl">monitored:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">days:</span><span class="w"> </span><span class="m">14</span><span class="p">),</span>
-</span><span id="__span-35-6"><a id="__codelineno-35-6" name="__codelineno-35-6" href="#__codelineno-35-6"></a><span class="w">  </span><span class="p">),</span>
-</span><span id="__span-35-7"><a id="__codelineno-35-7" name="__codelineno-35-7" href="#__codelineno-35-7"></a><span class="p">)</span>
+</span><span id="__span-35-5"><a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a><span class="w">  </span><span class="p">),</span>
+</span><span id="__span-35-6"><a id="__codelineno-35-6" name="__codelineno-35-6" href="#__codelineno-35-6"></a><span class="p">)</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -8775,7 +8775,7 @@
 <tr>
 <td><code>monitored</code></td>
 <td>7 days</td>
-<td>Jobs with a <a href="#monitor-a-tag">monitored tag</a>. This is also the maximum time for all other jobs.</td>
+<td>Jobs with a <a href="#monitor-a-tag">monitored tag</a>. If the time of their type is longer, Pulse uses that time.</td>
 </tr>
 <tr>
 <td><code>metrics</code></td>
