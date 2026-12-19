@@ -1786,6 +1786,128 @@ class Inner {
         );
       });
 
+      group('with the JsonBlockWriter of dox_core |', () {
+        Map<String, String> core = <String, String>{
+          ...annotation,
+          'dox_core|lib/dox_core.dart': '''
+import 'package:dox_annotation/dox_annotation.dart';
+abstract interface class JsonBlockWriter implements JsonWriter {}
+''',
+        };
+        String sees = "$import\nimport 'package:dox_core/dox_core.dart';";
+
+        Future<String> block(String code) async {
+          String out = (await _generate(
+            code,
+            imports: sees,
+            packages: core,
+          )).replaceAll(RegExp(r'\s'), '');
+          int from = out.indexOf('if(writerisJsonBlockWriter){');
+          expect(from, isNonNegative);
+          return out.substring(from, out.indexOf('writer.end(at);return;}'));
+        }
+
+        test('keys are numbers, values are direct calls', () async {
+          String out = await block(r'''
+@Dto()
+class Item {
+  final int id;
+  final String name;
+  final bool active;
+  final List<String> tags;
+  final double price;
+  const Item({
+    required this.id,
+    required this.name,
+    required this.active,
+    required this.tags,
+    required this.price,
+  });
+}
+''');
+          expect(
+            out,
+            contains(
+              // {"id":
+              'intat=writer.begin();writer.word(at,0x3a226469227b);at+=6;'
+              'at=writer.putInt(at,dto.id);'
+              // ,"name":"
+              'writer.word(at,0x3a22656d616e222c);writer.word(at+8,0x22);'
+              'at+=9;at=writer.putText(at,dto.name);',
+            ),
+          );
+          expect(
+            out,
+            contains(
+              r'bool$v=dto.active;'
+              r'writer.word(at,$v?0x65757274:0x65736c6166);at+=$v?4:5;',
+            ),
+          );
+          expect(
+            out,
+            contains(
+              'for(inti=0;i<tags.length;i++){writer.room(at);'
+              'if(i>0){writer.word(at,0x2c);at+=1;}'
+              'writer.word(at,0x22);at+=1;'
+              'at=writer.putText(at,tags[i]);'
+              'writer.word(at,0x22);at+=1;}}writer.room(at);',
+            ),
+          );
+          expect(
+            out,
+            contains(
+              'writer.end(at);writer.value(dto.price);at=writer.begin();',
+            ),
+          );
+        });
+
+        test('never more than the slack with no room', () async {
+          String long = 'k' * 600;
+          String out = await block('''
+@Dto()
+class Wide {
+  final int $long;
+  ${<String>[for (int i = 0; i < 60; i++) 'final int field$i;'].join()}
+  const Wide({
+    required this.$long,
+    ${<String>[for (int i = 0; i < 60; i++) 'required this.field$i,'].join()}
+  });
+}
+''');
+          // counts the bytes as the encoder sees them
+          int used = 0;
+          int rooms = 0;
+          for (String line in out.split(';')) {
+            RegExpMatch? add = RegExp(r'^at\+=(\d+)$').firstMatch(line);
+            if (line == 'writer.room(at)') {
+              used = 0;
+              rooms++;
+            } else if (add != null) {
+              used += int.parse(add[1]!);
+            } else if (line.startsWith('at=writer.putInt(')) {
+              used += 20;
+            }
+            expect(used + 8, lessThanOrEqualTo(512));
+          }
+          expect(rooms, greaterThan(3));
+        });
+
+        test('a DTO with a Maybe field has no block', () async {
+          String out = await _generate(
+            r'''
+@Dto()
+class Patch {
+  final Maybe<String> name;
+  const Patch({this.name = const Maybe<String>.missing()});
+}
+''',
+            imports: sees,
+            packages: core,
+          );
+          expect(out, isNot(contains('JsonBlockWriter')));
+        });
+      });
+
       test('no Maybe field: the fixed parts are runs', () async {
         String out = (await _generate(
           r'''

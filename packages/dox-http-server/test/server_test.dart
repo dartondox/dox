@@ -661,6 +661,68 @@ void main() {
     client.close();
   });
 
+  // the answers share one map of header lines with the vary line
+  test(
+    'autoCompress: vary and the headers of one answer stay its own',
+    () async {
+      server.autoCompress = true;
+      handler = (HttpRequest req) async {
+        HttpHeaders headers = req.response.headers;
+        headers.contentType = ContentType.json;
+        switch (req.uri.path) {
+          case '/own':
+            headers.set('x-own', 'yes');
+          case '/vary':
+            headers.add('vary', 'Origin');
+          case '/star':
+            headers.set('vary', '*');
+        }
+        req.response.write('x' * 5000);
+        await req.response.close();
+      };
+      HttpClient client = HttpClient()..autoUncompress = false;
+      Future<HttpHeaders> get(String path, {bool gzip = true}) async {
+        HttpClientRequest req = await client.get(
+          '127.0.0.1',
+          server.port,
+          path,
+        );
+        req.headers.set('accept-encoding', gzip ? 'gzip' : 'identity');
+        HttpClientResponse res = await req.close();
+        await res.drain<void>();
+        return res.headers;
+      }
+
+      // two rounds: the second one has the shared maps already
+      for (int round = 0; round < 2; round++) {
+        for (bool zip in <bool>[true, false, true]) {
+          HttpHeaders plain = await get('/', gzip: zip);
+          expect(plain['vary'], <String>['Accept-Encoding']);
+          expect(plain['content-encoding'], zip ? <String>['gzip'] : isNull);
+          expect(plain['x-own'], isNull);
+          expect(plain['date'], hasLength(1));
+
+          HttpHeaders own = await get('/own', gzip: zip);
+          expect(own['x-own'], <String>['yes']);
+          expect(own['vary'], <String>['Accept-Encoding']);
+          expect(own['content-encoding'], zip ? <String>['gzip'] : isNull);
+
+          HttpHeaders vary = await get('/vary', gzip: zip);
+          expect(vary['vary']!.join(', '), 'Origin, Accept-Encoding');
+          expect((await get('/star', gzip: zip))['vary'], <String>['*']);
+        }
+      }
+      // a change of the defaults is seen by the next answer
+      server.defaultResponseHeaders.set('x-new', '1');
+      addTearDown(() => server.defaultResponseHeaders.removeAll('x-new'));
+      HttpHeaders changed = await get('/');
+      expect(changed['x-new'], <String>['1']);
+      expect(changed['vary'], <String>['Accept-Encoding']);
+      expect(changed['content-encoding'], <String>['gzip']);
+      client.close();
+    },
+  );
+
   // the gzip runs on a helper isolate: the answers still come in order
   test('autoCompress: pipelined gzip answers keep their order', () async {
     server.autoCompress = true;

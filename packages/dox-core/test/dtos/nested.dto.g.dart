@@ -117,6 +117,21 @@ class _$AddressDto extends DtoSchema<Address> implements JsonObjectWriter {
 
 /// Writes the JSON of [Address], as `toMap()` gives it.
 void $writeAddress(Address dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a2279746963227b);
+    writer.word(at + 8, 0x22);
+    at += 9;
+    at = writer.putText(at, dto.city);
+    writer.word(at, 0x5f74736f70222c22);
+    writer.word(at + 8, 0x223a2265646f63);
+    at += 15;
+    at = writer.putText(at, dto.postCode);
+    writer.word(at, 0x7d22);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$AddressDto._cityKey);
   writer.string(dto.city);
   writer.run(_$AddressDto._postCodeKey);
@@ -221,6 +236,21 @@ class _$OrderItemDto extends DtoSchema<OrderItem> implements JsonObjectWriter {
 
 /// Writes the JSON of [OrderItem], as `toMap()` gives it.
 void $writeOrderItem(OrderItem dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a22656d616e227b);
+    writer.word(at + 8, 0x22);
+    at += 9;
+    at = writer.putText(at, dto.name);
+    writer.word(at, 0x746e617571222c22);
+    writer.word(at + 8, 0x3a22797469);
+    at += 13;
+    at = writer.putInt(at, dto.quantity);
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$OrderItemDto._nameKey);
   writer.string(dto.name);
   writer.run(_$OrderItemDto._quantityKey);
@@ -434,6 +464,46 @@ class _$CreateOrderDto extends DtoSchema<CreateOrder>
 
 /// Writes the JSON of [CreateOrder], as `toMap()` gives it.
 void $writeCreateOrder(CreateOrder dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x736572646461227b);
+    writer.word(at + 8, 0x3a2273);
+    at += 11;
+    writer.end(at);
+    $writeAddress(dto.address, writer);
+    at = writer.begin();
+    writer.word(at, 0x22736d657469222c);
+    writer.word(at + 8, 0x5b3a);
+    at += 10;
+    {
+      List<OrderItem> items = dto.items;
+      for (int i = 0; i < items.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        writer.end(at);
+        $writeOrderItem(items[i], writer);
+        at = writer.begin();
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x696c6c6962222c5d);
+    writer.word(at + 8, 0x3a22676e);
+    at += 12;
+    writer.end(at);
+    if (dto.billing case final $v?) {
+      $writeAddress($v, writer);
+    } else {
+      writer.value(null);
+    }
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$CreateOrderDto._addressKey);
   $writeAddress(dto.address, writer);
   writer.run(_$CreateOrderDto._itemsKey);
@@ -602,6 +672,35 @@ class _$SignUpDto extends DtoSchema<SignUp> implements JsonObjectWriter {
 
 /// Writes the JSON of [SignUp], as `toMap()` gives it.
 void $writeSignUp(SignUp dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x6f7773736170227b);
+    writer.word(at + 8, 0x223a226472);
+    at += 13;
+    at = writer.putText(at, dto.password);
+    writer.word(at, 0x7773736170222c22);
+    writer.word(at + 8, 0x666e6f635f64726f);
+    writer.word(at + 16, 0x6e6f6974616d7269);
+    writer.word(at + 24, 0x223a22);
+    at += 27;
+    at = writer.putText(at, dto.passwordConfirmation);
+    writer.word(at, 0x7472617473222c22);
+    writer.word(at + 8, 0x3a2274615f73);
+    at += 14;
+    writer.end(at);
+    writer.dateTime(dto.startsAt);
+    at = writer.begin();
+    writer.word(at, 0x615f73646e65222c);
+    writer.word(at + 8, 0x3a2274);
+    at += 11;
+    writer.end(at);
+    writer.dateTime(dto.endsAt);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$SignUpDto._passwordKey);
   writer.string(dto.password);
   writer.run(_$SignUpDto._passwordConfirmationKey);
@@ -699,6 +798,17 @@ class _$AsyncCheckDto extends DtoSchema<AsyncCheck>
 
 /// Writes the JSON of [AsyncCheck], as `toMap()` gives it.
 void $writeAsyncCheck(AsyncCheck dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a2265646f63227b);
+    writer.word(at + 8, 0x22);
+    at += 9;
+    at = writer.putText(at, dto.code);
+    writer.word(at, 0x7d22);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$AsyncCheckDto._codeKey);
   writer.string(dto.code);
   writer.run(_$AsyncCheckDto._end);

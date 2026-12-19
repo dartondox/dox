@@ -39,6 +39,7 @@ class SerializerWriter {
     'items',
     'JsonRun',
     'JsonWriter',
+    'JsonBlockWriter',
     'Serializer',
     'SerializeWriter',
     'List',
@@ -48,6 +49,7 @@ class SerializerWriter {
   late final Set<String> _taken = <String>{...plan.taken, ..._emittedNames};
   late final String _receiver = safeLocal('serializer', _taken);
   late final String _writer = safeLocal('writer', _taken);
+  late final String _at = safeLocal('at', _taken);
   late final CodeCopier _copier = CodeCopier(plan.element, _receiver);
 
   String get _class => '_\$${plan.name}Writer';
@@ -65,6 +67,7 @@ class SerializerWriter {
     for (VariableDeclarationStatement local in plan.locals) {
       body.writeln(_copier.copy(local));
     }
+    if (seesBlockWriter(_library.firstFragment)) await _block(body);
     JsonRuns runs = JsonRuns(
       _class,
       body,
@@ -140,6 +143,32 @@ class SerializerWriter {
     return out.toString();
   }
 
+  /// The same writes for a `JsonBlockWriter`: the encoder of a response.
+  /// The position stays in a local variable. A text, a whole number, a bool
+  /// and a list of them are written directly, see [JsonBlock].
+  Future<void> _block(StringBuffer out) async {
+    out
+      ..writeln('if ($_writer is JsonBlockWriter) {')
+      ..writeln('int $_at = $_writer.begin();');
+    Set<String> before = <String>{..._taken};
+    JsonBlock block = JsonBlock(
+      out,
+      writer: _writer,
+      at: _at,
+      local: safeLocal(r'$v', <String>{..._taken}),
+    );
+    await _map(block, plan.map);
+    block.flush();
+    out
+      ..writeln('$_writer.end($_at);')
+      ..writeln('return;')
+      ..writeln('}');
+    // the code after the block can use the same names for its lists
+    _taken
+      ..clear()
+      ..addAll(before);
+  }
+
   String _run(String base, String json) {
     String name = base;
     for (int n = 2; !_runNames.add(name); n++) {
@@ -152,7 +181,7 @@ class SerializerWriter {
   }
 
   /// Writes the map literal [map]: its keys go into [runs].
-  Future<void> _map(JsonRuns runs, SetOrMapLiteral map) async {
+  Future<void> _map(JsonCode runs, SetOrMapLiteral map) async {
     runs.text('{');
     bool first = true;
     for (CollectionElement element in map.elements) {
@@ -189,7 +218,7 @@ class SerializerWriter {
   }
 
   /// Writes one value of the map, by its static type.
-  Future<void> _value(JsonRuns runs, Expression node, String field) async {
+  Future<void> _value(JsonCode runs, Expression node, String field) async {
     String code = _copier.copy(node);
     String wrapped = _wrap(node, code);
     DartType? type = node.staticType;
@@ -199,11 +228,12 @@ class SerializerWriter {
       return;
     }
     String? scalar = _scalar(type);
+    bool nullable = type.nullabilitySuffix == NullabilitySuffix.question;
     if (scalar != null) {
+      if (!nullable && runs.put(scalar, code)) return;
       runs.code('$w.$scalar($code);');
       return;
     }
-    bool nullable = type.nullabilitySuffix == NullabilitySuffix.question;
     String v = safeLocal(r'$v', <String>{..._taken});
     if (await _inline(runs, node, field)) return;
     String? direct = await _directCall(node, type);
@@ -237,11 +267,12 @@ class SerializerWriter {
         String local = safeLocal(field, _taken);
         runs
           ..text('[')
-          ..code(
-            '{ ${typeCode(type, _library)} $local = $code; '
-            'for (int i = 0; i < $local.length; i++) { '
-            'if (i > 0) $w.run(JsonRun.comma); $w.$each($local[i]); } }',
-          )
+          ..list('${typeCode(type, _library)} $local = $code;', local, () {
+            bool written =
+                item.nullabilitySuffix == NullabilitySuffix.none &&
+                runs.put(each, '$local[i]');
+            if (!written) runs.code('$w.$each($local[i]);');
+          })
           ..text(']');
         return;
       }
@@ -252,7 +283,7 @@ class SerializerWriter {
   /// Writes `Name(x)` of a serializer with an inline plan with no
   /// serializer object: `$writeName$item(x, writer)` for one item, a loop
   /// for a list. Returns false for any other value.
-  Future<bool> _inline(JsonRuns runs, Expression node, String field) async {
+  Future<bool> _inline(JsonCode runs, Expression node, String field) async {
     Expression made = node.unParenthesized;
     if (made is! InstanceCreationExpression) return false;
     if (made.constructorName.name != null || !_makesExact(made)) {
@@ -304,11 +335,9 @@ class SerializerWriter {
       String local = safeLocal(field, _taken);
       runs
         ..text('[')
-        ..code(
-          '{ ${typeCode(data, _library)} $local = $code; '
-          'for (int i = 0; i < $local.length; i++) { '
-          'if (i > 0) $w.run(JsonRun.comma); $call($local[i], $w); } }',
-        )
+        ..list('${typeCode(data, _library)} $local = $code;', local, () {
+          runs.code('$call($local[i], $w);');
+        })
         ..text(']');
       return true;
     }

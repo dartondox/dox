@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show min;
 
 import 'package:analyzer/dart/constant/value.dart';
 import 'package:analyzer/dart/element/element.dart';
@@ -156,6 +157,7 @@ class DtoWriter {
     'Patterns',
     'JsonRun',
     'JsonWriter',
+    'JsonBlockWriter',
     'DtoState',
     'DtoErrors',
     'DtoChecks',
@@ -1325,6 +1327,7 @@ class DtoWriter {
     Set<String> taken = <String>{
       'dto',
       'writer',
+      'at',
       'i',
       ..._emittedNames,
       ..._foreignNames,
@@ -1356,6 +1359,9 @@ class DtoWriter {
       }
       out.writeln('writer.endObject();');
     } else {
+      if (seesBlockWriter(dto.element.library.firstFragment)) {
+        out.write(_writeBlock(locals));
+      }
       _JsonRuns runs = _JsonRuns(this, out)..text('{');
       for (int i = 0; i < dto.fields.length; i++) {
         DtoField field = dto.fields[i];
@@ -1373,6 +1379,47 @@ class DtoWriter {
         ..flush();
     }
     out.writeln('}');
+    return out.toString();
+  }
+
+  /// The same writes for a `JsonBlockWriter`: the encoder of a response.
+  /// The position stays in the local `at`. A text, a whole number, a bool
+  /// and a list of them are written directly. Any other value goes through
+  /// the call of [_writeOnce], between `end()` and `begin()`.
+  String _writeBlock(List<String> locals) {
+    StringBuffer out = StringBuffer()
+      ..writeln('if (writer is JsonBlockWriter) {')
+      ..writeln('int at = writer.begin();');
+    JsonBlock block = JsonBlock(out)..text('{');
+    for (int i = 0; i < dto.fields.length; i++) {
+      DtoField field = dto.fields[i];
+      DtoType type = field.type;
+      String value = 'dto.${field.name}';
+      block.text('${i > 0 ? ',' : ''}${jsonEncode(field.key)}:');
+      if (block.scalar(type, value)) continue;
+      DtoType? item = type.kind == DtoKind.list && !type.nullable
+          ? type.item
+          : null;
+      String at = '${locals[i]}[i]';
+      String? call = item == null ? null : _writeItem(item, at);
+      if (item == null || call == null) {
+        block.code(_writeOnce(type, value, locals[i], field.fieldCode));
+        continue;
+      }
+      block
+        ..text('[')
+        ..list('${type.code} ${locals[i]} = $value;', locals[i], () {
+          if (!block.scalar(item, at)) block.code(call);
+        })
+        ..text(']');
+    }
+    block
+      ..text('}')
+      ..flush();
+    out
+      ..writeln('writer.end(at);')
+      ..writeln('return;')
+      ..writeln('}');
     return out.toString();
   }
 
@@ -1614,6 +1661,167 @@ class _Check {
   final String fail;
 }
 
+/// Takes the JSON of one class, part by part, and makes the code that
+/// writes it: [JsonRuns] for any `JsonWriter`, [JsonBlock] for a
+/// `JsonBlockWriter`.
+abstract class JsonCode {
+  /// Adds the fixed JSON [json]. [field] is the Dart name of the field
+  /// when [json] ends with its key.
+  void text(String json, [String? field]);
+
+  /// Adds the [line] of code, which calls the methods of the writer.
+  void code(String line);
+
+  /// Writes [value], which is not null, with no call of a `JsonWriter`
+  /// method. [method] is the name of that method. Returns false when there
+  /// is no such code: the caller uses [code] then.
+  bool put(String method, String value);
+
+  /// Writes the items of the list [local], with commas. [declare] is the
+  /// code that sets it, and [item] writes `local[i]`.
+  void list(String declare, String local, void Function() item);
+}
+
+/// Makes the code for a `JsonBlockWriter`: the fixed parts of the JSON as
+/// numbers of 8 bytes, and the values between them.
+///
+/// The writer has [_slack] free bytes after `begin()`, `room()` and
+/// `putText()`. This class counts the bytes after that, and puts a
+/// `room()` into the code before they are more.
+class JsonBlock implements JsonCode {
+  JsonBlock(
+    this.out, {
+    this.writer = 'writer',
+    this.at = 'at',
+    this.local = r'$v',
+  });
+
+  final StringBuffer out;
+
+  /// the names in the code: of the writer, of the position, and of the
+  /// local for a bool
+  final String writer;
+  final String at;
+  final String local;
+
+  /// `JsonBlockWriter.slack` of dox_core
+  static const int _slack = 512;
+
+  /// the most bytes of one number, with its sign
+  static const int _intBytes = 20;
+
+  final StringBuffer _text = StringBuffer();
+
+  /// the most bytes since the last room
+  int _used = 0;
+
+  @override
+  void text(String json, [String? field]) => _text.write(json);
+
+  /// Counts [count] more bytes. A word is written whole: 8 bytes more.
+  void _need(int count) {
+    if (_used + count + 8 > _slack) {
+      out.writeln('$writer.room($at);');
+      _used = 0;
+    }
+    _used += count;
+  }
+
+  /// Writes the fixed JSON so far.
+  void flush() {
+    List<int> bytes = utf8.encode(_text.toString());
+    _text.clear();
+    // a very long key goes out in parts, with a room for each
+    for (int part = 0; part < bytes.length; part += _slack ~/ 2) {
+      int count = min(_slack ~/ 2, bytes.length - part);
+      _need(count);
+      for (int i = 0; i < count; i += 8) {
+        String word = _word(bytes, part + i, min(8, count - i));
+        out.writeln('$writer.word(${i == 0 ? at : '$at + $i'}, $word);');
+      }
+      out.writeln('$at += $count;');
+    }
+  }
+
+  static String _word(List<int> bytes, int from, int count) {
+    StringBuffer hex = StringBuffer('0x');
+    for (int i = from + count - 1; i >= from; i--) {
+      hex.write(bytes[i].toRadixString(16).padLeft(2, '0'));
+    }
+    return hex.toString();
+  }
+
+  /// Writes [value] when it is a text, a whole number, a bool or an enum
+  /// that is not nullable. Returns false for any other [type].
+  bool scalar(DtoType type, String value) {
+    if (type.nullable) return false;
+    return switch (type.kind) {
+      DtoKind.string => put('string', value),
+      DtoKind.enumName => put('string', '$value.name'),
+      DtoKind.integer => put('integer', value),
+      DtoKind.boolean => put('boolean', value),
+      _ => false,
+    };
+  }
+
+  @override
+  bool put(String method, String value) {
+    switch (method) {
+      case 'string':
+        text('"');
+        flush();
+        out.writeln('$at = $writer.putText($at, $value);');
+        _used = 0;
+        text('"');
+      case 'integer':
+        flush();
+        _need(_intBytes);
+        out.writeln('$at = $writer.putInt($at, $value);');
+      case 'boolean':
+        flush();
+        _need(5);
+        // `true` and `false`, read one time
+        out.writeln(
+          '{ bool $local = $value; '
+          '$writer.word($at, $local ? 0x65757274 : 0x65736c6166); '
+          '$at += $local ? 4 : 5; }',
+        );
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  @override
+  void code(String line) {
+    flush();
+    out
+      ..writeln('$writer.end($at);')
+      ..writeln(line)
+      ..writeln('$at = $writer.begin();');
+    _used = 0;
+  }
+
+  @override
+  void list(String declare, String local, void Function() item) {
+    flush();
+    out
+      ..writeln('{ $declare')
+      ..writeln('for (int i = 0; i < $local.length; i++) {')
+      // each turn has its own room, so the count does not depend on the
+      // length of the list
+      ..writeln('$writer.room($at);')
+      ..writeln('if (i > 0) { $writer.word($at, 0x2c); $at += 1; }');
+    _used = 1;
+    item();
+    flush();
+    out.writeln('} }');
+    // an empty list makes no room: make it after the loop
+    out.writeln('$writer.room($at);');
+    _used = 0;
+  }
+}
+
 /// Puts the fixed parts of the JSON of a DTO together into runs, between
 /// the lines of code that write the values.
 class _JsonRuns extends JsonRuns {
@@ -1631,7 +1839,7 @@ class _JsonRuns extends JsonRuns {
 /// of code that write the values. Each run is a `static final` of the
 /// class [owner], named after the field of the key it ends with
 /// (`_idKey`), else `_end`.
-class JsonRuns {
+class JsonRuns implements JsonCode {
   JsonRuns(
     this.owner,
     this.out,
@@ -1659,17 +1867,30 @@ class JsonRuns {
   /// The field of the last key in the run, for its name.
   String? _field;
 
-  /// Adds the JSON [json] to the run. [field] is the Dart name of the field
-  /// when [json] ends with its key.
+  @override
   void text(String json, [String? field]) {
     _text.write(json);
     if (field != null) _field = field;
   }
 
   /// Writes the run so far, then the [line] of code.
+  @override
   void code(String line) {
     flush();
     out.writeln(line);
+  }
+
+  @override
+  bool put(String method, String value) => false;
+
+  @override
+  void list(String declare, String local, void Function() item) {
+    code(
+      '{ $declare for (int i = 0; i < $local.length; i++) { '
+      'if (i > 0) $writer.run(JsonRun.comma);',
+    );
+    item();
+    code('} }');
   }
 
   /// Writes the run so far as a [JsonRun] of the class.

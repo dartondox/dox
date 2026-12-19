@@ -156,6 +156,69 @@ class _Values {
   }
 }
 
+/// Writes with [JsonBlockWriter], as the code of dox_builder does.
+class _Block implements JsonWritable {
+  _Block(this.before);
+
+  /// the count of characters of the first text
+  final int before;
+
+  static const List<String> texts = <String>[
+    '',
+    'a',
+    'ab',
+    'abc',
+    'sale',
+    'popular',
+    'wireless',
+    'heavy-duty',
+    'a "quoted" text',
+    'é',
+    'Crème brûlée à la carte',
+  ];
+
+  static const List<int> ints = <int>[
+    0,
+    7,
+    42,
+    999,
+    1000,
+    1001,
+    99999,
+    999999,
+    1000000,
+    -1,
+    -1000,
+    9223372036854775807,
+    -9223372036854775808,
+  ];
+
+  String get want => jsonEncode(<Object?>['x' * before, ...texts, ...ints]);
+
+  @override
+  void writeJson(JsonWriter writer) {
+    JsonBlockWriter block = writer as JsonBlockWriter;
+    int at = block.begin();
+    block.word(at, 0x225B); // ["
+    at = block.putText(at + 2, 'x' * before);
+    block.word(at, 0x22);
+    at += 1;
+    for (String text in texts) {
+      block.word(at, 0x222C); // ,"
+      at = block.putText(at + 2, text);
+      block.word(at, 0x22);
+      at += 1;
+    }
+    for (int value in ints) {
+      block.room(at);
+      block.word(at, 0x2C);
+      at = block.putInt(at + 1, value);
+    }
+    block.word(at, 0x5D);
+    block.end(at + 1);
+  }
+}
+
 /// writes its own JSON, and has a toJson() that must not be used
 class _Point implements JsonWritable {
   _Point(this.x, this.name, [this.inner]);
@@ -1008,6 +1071,16 @@ void main() {
           ]),
         );
       });
+    });
+
+    test('block writer: each value at each place near the end of the '
+        'buffer', () {
+      // the first buffer has 4096 bytes and the slack is 512
+      for (int before = 3400; before < 4200; before += 7) {
+        JsonBytesEncoder own = JsonBytesEncoder(advanceEncode);
+        _Block value = _Block(before);
+        expect(utf8.decode(own.convert(value)), value.want, reason: '$before');
+      }
     });
 
     test('a body larger than the first buffer', () {

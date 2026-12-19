@@ -32,6 +32,7 @@ class Dto {
 Map<String, String> _sources(
   String source, {
   Map<String, String> files = const <String, String>{},
+  bool block = false,
 }) {
   String annotation(String name) {
     return File('../dox-annotation/lib/src/$name').readAsStringSync();
@@ -44,7 +45,10 @@ export 'src/serialize.dart';
 ''',
     'dox_annotation|lib/src/json_writer.dart': annotation('json_writer.dart'),
     'dox_annotation|lib/src/serialize.dart': annotation('serialize.dart'),
-    'dox_core|lib/dox_core.dart': _core,
+    'dox_core|lib/dox_core.dart': block
+        ? '$_core\nabstract interface class JsonBlockWriter '
+              'implements JsonWriter {}\n'
+        : _core,
     ...files,
     'a|lib/a.dart':
         '''
@@ -73,16 +77,18 @@ String _body(String source) {
 }
 
 /// The generated part of [source], and the build logs. [files] are more
-/// files of the app; each one with `@Serialize` gets its own part.
+/// files of the app; each one with `@Serialize` gets its own part. With
+/// [block], the dox_core of the app has `JsonBlockWriter`.
 Future<(String, String)> _generate(
   String source, {
   Map<String, String> files = const <String, String>{},
+  bool block = false,
 }) async {
   String output = '';
   List<String> logs = <String>[];
   await testBuilder(
     buildDoxModel(BuilderOptions.empty),
-    _sources(source, files: files),
+    _sources(source, files: files, block: block),
     rootPackage: 'a',
     onLog: (log) => logs.add(log.message),
     outputs: <String, Object>{
@@ -205,6 +211,58 @@ void \$writePostSerializer\$item(Post m, JsonWriter writer) {
           ),
         ),
       );
+    });
+
+    test('with the JsonBlockWriter of dox_core: keys are numbers', () async {
+      const String source =
+          '''
+$_models
+@Serialize()
+class PostSerializer extends Serializer<Post> {
+  PostSerializer(super.data);
+
+  @override
+  Map<String, dynamic> convert(Post m) {
+    int at = m.tags.length;
+    return <String, dynamic>{
+      'title': m.title,
+      'count': at,
+      'many': at > 1,
+      'half': at / 2,
+    };
+  }
+}
+''';
+      final (String out, String logs) = await _generate(source, block: true);
+      expect(logs, isNot(contains('@Serialize()')));
+      // the local `at` of convert() keeps its name
+      expect(
+        _flat(out),
+        contains(
+          _flat(r'''
+int at = m.tags.length;
+if (writer is JsonBlockWriter) {
+  int atValue = writer.begin();
+  writer.word(atValue, 0x22656c746974227b);
+'''),
+        ),
+      );
+      expect(_flat(out), contains('atValue=writer.putInt(atValue,at);'));
+      expect(
+        _flat(out),
+        contains(
+          'writer.end(atValue);writer.value(at/2);atValue=writer.begin();',
+        ),
+      );
+
+      // an older dox_core: the same code with no block
+      final (String old, _) = await _generate(source);
+      expect(old, isNot(contains('JsonBlockWriter')));
+      String flat = _flat(out);
+      int from = flat.indexOf('if(writerisJsonBlockWriter){');
+      const String end = 'writer.end(atValue);return;}';
+      int to = flat.indexOf(end, from) + end.length;
+      expect(flat.replaceRange(from, to, ''), _flat(old));
     });
 
     test('locals, members, a nested map and a nested serializer', () async {

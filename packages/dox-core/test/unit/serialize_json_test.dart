@@ -78,6 +78,19 @@ void main() {
       _same(info, want);
     });
 
+    test('names of the generated code, long texts and big numbers', () {
+      // the texts end at each place near the end of the buffer
+      for (int size = 0; size < 1200; size += 7) {
+        for (int number in <int>[0, -1, 999, 1000, -9223372036854775807]) {
+          ClashNames names = ClashNames(<Post>[
+            Post('a' * size, <Tag>[]),
+            Post('${'b' * size}"é😀\n', <Tag>[]),
+          ], number);
+          expect(_bytes(names), _mapJson(names));
+        }
+      }
+    });
+
     test('nullable values that are null', () {
       UserInfo info = UserInfo(_user(nick: 'nick'), now: DateTime.utc(2030));
       String want = _mapJson(info);

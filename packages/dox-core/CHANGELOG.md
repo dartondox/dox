@@ -1,3 +1,8 @@
+## Unreleased
+
+- Faster: the JSON of a `@Dto` in a response, of a `@Serialize()` class and of a `@Serialize()` serializer. In a test with a list of 50 DTOs, the encoder used approximately half the time. The output does not change. To get the full gain, update dox_builder and run `dart run build_runner build` again. The code from an older dox_builder continues to work.
+- New: `JsonBlockWriter`, the interface that the generated code uses. Do not use it in an app.
+
 ## 3.2.18
 
 - New: `Logger.addContext(provider)` adds the fields of a function to each log line, for example the trace ID of the request. The function runs in the zone of the code that logs. In JSON output, the fields go at the top level, after the standard fields and before the fields of `data`. In pretty output, a `trace_id` field shows as its first 8 characters after the tag. If the function gives null or throws an error, the line does not change. `Logger.removeContext(provider)` stops it. With no function, the cost is one check of an empty list.

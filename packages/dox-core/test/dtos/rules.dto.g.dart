@@ -232,6 +232,49 @@ class _$CreateUserDto extends DtoSchema<CreateUser>
 
 /// Writes the JSON of [CreateUser], as `toMap()` gives it.
 void $writeCreateUser(CreateUser dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a22656d616e227b);
+    writer.word(at + 8, 0x22);
+    at += 9;
+    at = writer.putText(at, dto.name);
+    writer.word(at, 0x6c69616d65222c22);
+    writer.word(at + 8, 0x223a22);
+    at += 11;
+    at = writer.putText(at, dto.email);
+    writer.word(at, 0x3a22656761222c22);
+    at += 8;
+    writer.end(at);
+    writer.integer(dto.age);
+    at = writer.begin();
+    writer.word(at, 0x3a22656c6f72222c);
+    writer.word(at + 8, 0x22);
+    at += 9;
+    at = writer.putText(at, dto.role.name);
+    writer.word(at, 0x2273676174222c22);
+    writer.word(at + 8, 0x5b3a);
+    at += 10;
+    {
+      List<String> tags = dto.tags;
+      for (int i = 0; i < tags.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        writer.word(at, 0x22);
+        at += 1;
+        at = writer.putText(at, tags[i]);
+        writer.word(at, 0x22);
+        at += 1;
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x7d5d);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$CreateUserDto._nameKey);
   writer.string(dto.name);
   writer.run(_$CreateUserDto._emailKey);
@@ -782,6 +825,109 @@ class _$TextRulesDto extends DtoSchema<TextRules> implements JsonObjectWriter {
 
 /// Writes the JSON of [TextRules], as `toMap()` gives it.
 void $writeTextRules(TextRules dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a226e656c227b);
+    at += 7;
+    writer.end(at);
+    writer.string(dto.len);
+    at = writer.begin();
+    writer.word(at, 0x227463617865222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.string(dto.exact);
+    at = writer.begin();
+    writer.word(at, 0x696d5f6e656c222c);
+    writer.word(at + 8, 0x3a226e);
+    at += 11;
+    writer.end(at);
+    writer.string(dto.lenMin);
+    at = writer.begin();
+    writer.word(at, 0x656c5f6e696d222c);
+    writer.word(at + 8, 0x3a226e);
+    at += 11;
+    writer.end(at);
+    writer.string(dto.minLen);
+    at = writer.begin();
+    writer.word(at, 0x656c5f78616d222c);
+    writer.word(at + 8, 0x3a226e);
+    at += 11;
+    writer.end(at);
+    writer.string(dto.maxLen);
+    at = writer.begin();
+    writer.word(at, 0x226c69616d65222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.string(dto.email);
+    at = writer.begin();
+    writer.word(at, 0x3a226c7275222c);
+    at += 7;
+    writer.end(at);
+    writer.string(dto.url);
+    at = writer.begin();
+    writer.word(at, 0x3a2264697575222c);
+    at += 8;
+    writer.end(at);
+    writer.string(dto.uuid);
+    at = writer.begin();
+    writer.word(at, 0x3a227069222c);
+    at += 6;
+    writer.end(at);
+    writer.string(dto.ip);
+    at = writer.begin();
+    writer.word(at, 0x227865676572222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.string(dto.regex);
+    at = writer.begin();
+    writer.word(at, 0x73696c5f6e69222c);
+    writer.word(at + 8, 0x3a2274);
+    at += 11;
+    writer.end(at);
+    writer.string(dto.inList);
+    at = writer.begin();
+    writer.word(at, 0x6e695f746f6e222c);
+    writer.word(at + 8, 0x3a22);
+    at += 10;
+    writer.end(at);
+    writer.string(dto.notIn);
+    at = writer.begin();
+    writer.word(at, 0x737472617473222c);
+    writer.word(at + 8, 0x3a22);
+    at += 10;
+    writer.end(at);
+    writer.string(dto.starts);
+    at = writer.begin();
+    writer.word(at, 0x3a2273646e65222c);
+    at += 8;
+    writer.end(at);
+    writer.string(dto.ends);
+    at = writer.begin();
+    writer.word(at, 0x226168706c61222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.string(dto.alpha);
+    at = writer.begin();
+    writer.word(at, 0x226d756e6c61222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.string(dto.alnum);
+    at = writer.begin();
+    writer.word(at, 0x3a2268736164222c);
+    at += 8;
+    writer.end(at);
+    writer.string(dto.dash);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$TextRulesDto._lenKey);
   writer.string(dto.len);
   writer.run(_$TextRulesDto._exactKey);
@@ -957,6 +1103,42 @@ class _$ChangeTextDto extends DtoSchema<ChangeText>
 
 /// Writes the JSON of [ChangeText], as `toMap()` gives it.
 void $writeChangeText(ChangeText dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x656d6d697274227b);
+    writer.word(at + 8, 0x3a2264);
+    at += 11;
+    writer.end(at);
+    writer.string(dto.trimmed);
+    at = writer.begin();
+    writer.word(at, 0x227265776f6c222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.string(dto.lower);
+    at = writer.begin();
+    writer.word(at, 0x227265707075222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.string(dto.upper);
+    at = writer.begin();
+    writer.word(at, 0x3a227065656b222c);
+    at += 8;
+    writer.end(at);
+    writer.string(dto.keep);
+    at = writer.begin();
+    writer.word(at, 0x226b6e616c62222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.string(dto.blank);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$ChangeTextDto._trimmedKey);
   writer.string(dto.trimmed);
   writer.run(_$ChangeTextDto._lowerKey);
@@ -1252,6 +1434,57 @@ class _$NumberRulesDto extends DtoSchema<NumberRules>
 
 /// Writes the JSON of [NumberRules], as `toMap()` gives it.
 void $writeNumberRules(NumberRules dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a226e696d227b);
+    at += 7;
+    writer.end(at);
+    writer.integer(dto.min);
+    at = writer.begin();
+    writer.word(at, 0x3a2278616d222c);
+    at += 7;
+    writer.end(at);
+    writer.integer(dto.max);
+    at = writer.begin();
+    writer.word(at, 0x2265676e6172222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.value(dto.range);
+    at = writer.begin();
+    writer.word(at, 0x697469736f70222c);
+    writer.word(at + 8, 0x3a226576);
+    at += 12;
+    writer.end(at);
+    writer.integer(dto.positive);
+    at = writer.begin();
+    writer.word(at, 0x3a227467222c);
+    at += 6;
+    writer.end(at);
+    writer.value(dto.gt);
+    at = writer.begin();
+    writer.word(at, 0x3a22746c222c);
+    at += 6;
+    writer.end(at);
+    writer.value(dto.lt);
+    at = writer.begin();
+    writer.word(at, 0x6d756e5f6e69222c);
+    writer.word(at + 8, 0x3a22);
+    at += 10;
+    writer.end(at);
+    writer.integer(dto.inNum);
+    at = writer.begin();
+    writer.word(at, 0x6e695f746f6e222c);
+    writer.word(at + 8, 0x3a226d756e5f);
+    at += 14;
+    writer.end(at);
+    writer.integer(dto.notInNum);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$NumberRulesDto._minKey);
   writer.integer(dto.min);
   writer.run(_$NumberRulesDto._maxKey);
@@ -1523,6 +1756,37 @@ class _$ListRulesDto extends DtoSchema<ListRules> implements JsonObjectWriter {
 
 /// Writes the JSON of [ListRules], as `toMap()` gives it.
 void $writeListRules(ListRules dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x74695f6e696d227b);
+    writer.word(at + 8, 0x3a22736d65);
+    at += 13;
+    writer.end(at);
+    writer.value(dto.minItems);
+    at = writer.begin();
+    writer.word(at, 0x74695f78616d222c);
+    writer.word(at + 8, 0x3a22736d65);
+    at += 13;
+    writer.end(at);
+    writer.value(dto.maxItems);
+    at = writer.begin();
+    writer.word(at, 0x657571696e75222c);
+    writer.word(at + 8, 0x3a22);
+    at += 10;
+    writer.end(at);
+    writer.value(dto.unique);
+    at = writer.begin();
+    writer.word(at, 0x736c69616d65222c);
+    writer.word(at + 8, 0x3a22);
+    at += 10;
+    writer.end(at);
+    writer.value(dto.emails);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$ListRulesDto._minItemsKey);
   writer.value(dto.minItems);
   writer.run(_$ListRulesDto._maxItemsKey);
@@ -1661,6 +1925,25 @@ class _$DateRulesDto extends DtoSchema<DateRules> implements JsonObjectWriter {
 
 /// Writes the JSON of [DateRules], as `toMap()` gives it.
 void $writeDateRules(DateRules dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x227265746661227b);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.dateTime(dto.after);
+    at = writer.begin();
+    writer.word(at, 0x65726f666562222c);
+    writer.word(at + 8, 0x3a22);
+    at += 10;
+    writer.end(at);
+    writer.dateTime(dto.before);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$DateRulesDto._afterKey);
   writer.dateTime(dto.after);
   writer.run(_$DateRulesDto._beforeKey);
@@ -1913,6 +2196,68 @@ class _$AllTypesDto extends DtoSchema<AllTypes> implements JsonObjectWriter {
 
 /// Writes the JSON of [AllTypes], as `toMap()` gives it.
 void $writeAllTypes(AllTypes dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a2273227b);
+    at += 5;
+    writer.end(at);
+    writer.string(dto.s);
+    at = writer.begin();
+    writer.word(at, 0x3a2269222c);
+    at += 5;
+    writer.end(at);
+    writer.integer(dto.i);
+    at = writer.begin();
+    writer.word(at, 0x3a2264222c);
+    at += 5;
+    writer.end(at);
+    writer.value(dto.d);
+    at = writer.begin();
+    writer.word(at, 0x3a226e222c);
+    at += 5;
+    writer.end(at);
+    writer.value(dto.n);
+    at = writer.begin();
+    writer.word(at, 0x3a2262222c);
+    at += 5;
+    writer.end(at);
+    writer.boolean(dto.b);
+    at = writer.begin();
+    writer.word(at, 0x3a227464222c);
+    at += 6;
+    writer.end(at);
+    writer.dateTime(dto.dt);
+    at = writer.begin();
+    writer.word(at, 0x3a22656c6f72222c);
+    at += 8;
+    writer.end(at);
+    writer.string(dto.role?.name);
+    at = writer.begin();
+    writer.word(at, 0x3a227473696c222c);
+    at += 8;
+    writer.end(at);
+    writer.value(dto.list);
+    at = writer.begin();
+    writer.word(at, 0x3a2270616d222c);
+    at += 7;
+    writer.end(at);
+    writer.value(dto.map);
+    at = writer.begin();
+    writer.word(at, 0x3a22796e61222c);
+    at += 7;
+    writer.end(at);
+    writer.value(dto.any);
+    at = writer.begin();
+    writer.word(at, 0x3a22776172222c);
+    at += 7;
+    writer.end(at);
+    writer.value(dto.raw);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$AllTypesDto._sKey);
   writer.string(dto.s);
   writer.run(_$AllTypesDto._iKey);
@@ -2056,6 +2401,40 @@ class _$SearchUsersDto extends DtoSchema<SearchUsers>
 
 /// Writes the JSON of [SearchUsers], as `toMap()` gives it.
 void $writeSearchUsers(SearchUsers dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a2271227b);
+    at += 5;
+    writer.end(at);
+    writer.string(dto.q);
+    at = writer.begin();
+    writer.word(at, 0x3a2265676170222c);
+    at += 8;
+    at = writer.putInt(at, dto.page);
+    writer.word(at, 0x3a2273676174222c);
+    writer.word(at + 8, 0x5b);
+    at += 9;
+    {
+      List<String> tags = dto.tags;
+      for (int i = 0; i < tags.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        writer.word(at, 0x22);
+        at += 1;
+        at = writer.putText(at, tags[i]);
+        writer.word(at, 0x22);
+        at += 1;
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x7d5d);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$SearchUsersDto._qKey);
   writer.string(dto.q);
   writer.run(_$SearchUsersDto._pageKey);
@@ -2156,6 +2535,17 @@ class _$StrictInputDto extends DtoSchema<StrictInput>
 
 /// Writes the JSON of [StrictInput], as `toMap()` gives it.
 void $writeStrictInput(StrictInput dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a22656d616e227b);
+    writer.word(at + 8, 0x22);
+    at += 9;
+    at = writer.putText(at, dto.name);
+    writer.word(at, 0x7d22);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$StrictInputDto._nameKey);
   writer.string(dto.name);
   writer.run(_$StrictInputDto._end);
@@ -2299,6 +2689,31 @@ class _$WithMessagesDto extends DtoSchema<WithMessages>
 
 /// Writes the JSON of [WithMessages], as `toMap()` gives it.
 void $writeWithMessages(WithMessages dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x226c69616d65227b);
+    writer.word(at + 8, 0x223a);
+    at += 10;
+    at = writer.putText(at, dto.email);
+    writer.word(at, 0x22656d616e222c22);
+    writer.word(at + 8, 0x223a);
+    at += 10;
+    at = writer.putText(at, dto.name);
+    writer.word(at, 0x3a22656761222c22);
+    at += 8;
+    writer.end(at);
+    writer.integer(dto.age);
+    at = writer.begin();
+    writer.word(at, 0x3a226b63696e222c);
+    at += 8;
+    writer.end(at);
+    writer.string(dto.nick);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$WithMessagesDto._emailKey);
   writer.string(dto.email);
   writer.run(_$WithMessagesDto._nameKey);
@@ -2398,6 +2813,22 @@ class _$SignUpKeysDto extends DtoSchema<SignUpKeys>
 
 /// Writes the JSON of [SignUpKeys], as `toMap()` gives it.
 void $writeSignUpKeys(SignUpKeys dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x5f7473726966227b);
+    writer.word(at + 8, 0x223a22656d616e);
+    at += 15;
+    at = writer.putText(at, dto.firstName);
+    writer.word(at, 0x6c69616d65222c22);
+    writer.word(at + 8, 0x2273736572646441);
+    writer.word(at + 16, 0x223a);
+    at += 18;
+    at = writer.putText(at, dto.email);
+    writer.word(at, 0x7d22);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$SignUpKeysDto._firstNameKey);
   writer.string(dto.firstName);
   writer.run(_$SignUpKeysDto._emailKey);
@@ -2475,6 +2906,17 @@ class _$CamelKeysDto extends DtoSchema<CamelKeys> implements JsonObjectWriter {
 
 /// Writes the JSON of [CamelKeys], as `toMap()` gives it.
 void $writeCamelKeys(CamelKeys dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x4e7473726966227b);
+    writer.word(at + 8, 0x223a22656d61);
+    at += 14;
+    at = writer.putText(at, dto.firstName);
+    writer.word(at, 0x7d22);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$CamelKeysDto._firstNameKey);
   writer.string(dto.firstName);
   writer.run(_$CamelKeysDto._end);
@@ -3224,6 +3666,17 @@ class _$StrictPasswordDto extends DtoSchema<StrictPassword>
 
 /// Writes the JSON of [StrictPassword], as `toMap()` gives it.
 void $writeStrictPassword(StrictPassword dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x6f7773736170227b);
+    writer.word(at + 8, 0x223a226472);
+    at += 13;
+    at = writer.putText(at, dto.password);
+    writer.word(at, 0x7d22);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$StrictPasswordDto._passwordKey);
   writer.string(dto.password);
   writer.run(_$StrictPasswordDto._end);

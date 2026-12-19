@@ -566,7 +566,7 @@ class Connection
 
   static bool _gzip(DoxHttpRequest req, DoxHttpResponse res) {
     if (!_gzipWanted(req, res)) return false;
-    res.headers.set(HttpHeaders.contentEncodingHeader, 'gzip');
+    res.headers.setGzip();
     return true;
   }
 
@@ -586,7 +586,7 @@ class Connection
           (String v) =>
               v.toLowerCase().contains('accept-encoding') || v.trim() == '*',
         );
-    if (!varies) headers.add(HttpHeaders.varyHeader, 'Accept-Encoding');
+    if (!varies) headers.addVary();
     return _acceptsGzip(req.headers.value(HttpHeaders.acceptEncodingHeader));
   }
 
@@ -608,8 +608,18 @@ class Connection
     return false;
   }
 
+  /// the last content type asked, and its answer: most answers share one
+  static String? _lastAsked;
+  static bool _lastCompressed = false;
+
   static bool _compressed(String? contentType) {
     if (contentType == null) return false;
+    if (identical(contentType, _lastAsked)) return _lastCompressed;
+    _lastAsked = contentType;
+    return _lastCompressed = _compressedType(contentType);
+  }
+
+  static bool _compressedType(String contentType) {
     String t = contentType.toLowerCase().split(';').first.trim();
     if (t.startsWith('image/')) return t != 'image/svg+xml';
     if (t.startsWith('audio/') || t.startsWith('video/')) return true;

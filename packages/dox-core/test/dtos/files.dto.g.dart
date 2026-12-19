@@ -198,6 +198,31 @@ class _$UploadAvatarDto extends DtoSchema<UploadAvatar>
 
 /// Writes the JSON of [UploadAvatar], as `toMap()` gives it.
 void $writeUploadAvatar(UploadAvatar dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x726174617661227b);
+    writer.word(at + 8, 0x3a22);
+    at += 10;
+    writer.end(at);
+    writer.value(dto.avatar);
+    at = writer.begin();
+    writer.word(at, 0x656d75636f64222c);
+    writer.word(at + 8, 0x3a2273746e);
+    at += 13;
+    writer.end(at);
+    writer.value(dto.documents);
+    at = writer.begin();
+    writer.word(at, 0x22656c746974222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.string(dto.title);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$UploadAvatarDto._avatarKey);
   writer.value(dto.avatar);
   writer.run(_$UploadAvatarDto._documentsKey);

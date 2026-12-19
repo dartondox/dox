@@ -347,6 +347,76 @@ class _$LaravelRulesDto extends DtoSchema<LaravelRules>
 
 /// Writes the JSON of [LaravelRules], as `toMap()` gives it.
 void $writeLaravelRules(LaravelRules dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x5f7473726966227b);
+    writer.word(at + 8, 0x223a22656d616e);
+    at += 15;
+    at = writer.putText(at, dto.firstName);
+    writer.word(at, 0x3a22656761222c22);
+    at += 8;
+    at = writer.putInt(at, dto.age);
+    writer.word(at, 0x22736d726574222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    {
+      bool $v = dto.terms;
+      writer.word(at, $v ? 0x65757274 : 0x65736c6166);
+      at += $v ? 4 : 5;
+    }
+    writer.word(at, 0x227472617473222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.dateTime(dto.start);
+    at = writer.begin();
+    writer.word(at, 0x3a22646e65222c);
+    at += 7;
+    writer.end(at);
+    writer.dateTime(dto.end);
+    at = writer.begin();
+    writer.word(at, 0x3a2265707974222c);
+    at += 8;
+    writer.end(at);
+    writer.string(dto.type);
+    at = writer.begin();
+    writer.word(at, 0x6e61706d6f63222c);
+    writer.word(at + 8, 0x3a2279);
+    at += 11;
+    writer.end(at);
+    writer.string(dto.company);
+    at = writer.begin();
+    writer.word(at, 0x3a22746176222c);
+    at += 7;
+    writer.end(at);
+    writer.string(dto.vat);
+    at = writer.begin();
+    writer.word(at, 0x226775626564222c);
+    writer.word(at + 8, 0x3a);
+    at += 9;
+    writer.end(at);
+    writer.string(dto.debug);
+    at = writer.begin();
+    writer.word(at, 0x3a226b63696e222c);
+    at += 8;
+    writer.end(at);
+    writer.string(dto.nick);
+    at = writer.begin();
+    writer.word(at, 0x3a226469222c);
+    at += 6;
+    writer.end(at);
+    writer.string(dto.id);
+    at = writer.begin();
+    writer.word(at, 0x3a2278616d222c);
+    at += 7;
+    writer.end(at);
+    writer.integer(dto.max);
+    at = writer.begin();
+    writer.word(at, 0x7d);
+    at += 1;
+    writer.end(at);
+    return;
+  }
   writer.run(_$LaravelRulesDto._firstNameKey);
   writer.string(dto.firstName);
   writer.run(_$LaravelRulesDto._ageKey);

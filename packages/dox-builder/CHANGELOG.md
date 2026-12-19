@@ -1,3 +1,7 @@
+## Unreleased
+
+- Faster: the generated JSON code of a `@Dto`, a `@Serialize()` class and a `@Serialize()` serializer. The code writes the keys 8 bytes at a time and keeps the write position in a local variable. The builder makes this code only when the file of the class imports a dox_core that has `JsonBlockWriter`. With an older dox_core, the builder makes the same code as before. The code of a DTO with a `Maybe` field does not change.
+
 ## 3.2.5
 
 - Fix: a model with a mixin `on Model` (like `HasRoles` of dox_permission) lost `writeJson()` and `readJson()`, so its JSON took the slower `toJson()` path. The mixin brought `Model` into the supertypes of the model, and the check saw the JSON methods of `Model` itself. Now the members of `Model` (and of the classes above it) do not count. A model still gets no `writeJson()` when the model, a class above it or a mixin (also a mixin of a mixin, from any package) declares `toJson`, `toMap`, `columnsToMap`, `convertToMap`, `setComputedValues` or `writeJson`. The getter `$jsonHidden` is now on that list too. Run build_runner again to get the fast writer back. The JSON does not change.

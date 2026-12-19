@@ -238,6 +238,57 @@ class _$CreatePostDto extends DtoSchema<CreatePost>
 
 /// Writes the JSON of [CreatePost], as `toMap()` gives it.
 void $writeCreatePost(CreatePost dto, JsonWriter writer) {
+  if (writer is JsonBlockWriter) {
+    int at = writer.begin();
+    writer.word(at, 0x3a2267756c73227b);
+    writer.word(at + 8, 0x22);
+    at += 9;
+    at = writer.putText(at, dto.slug);
+    writer.word(at, 0x65726f6373222c22);
+    writer.word(at + 8, 0x5b3a2273);
+    at += 12;
+    {
+      List<int> scores = dto.scores;
+      for (int i = 0; i < scores.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        at = writer.putInt(at, scores[i]);
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x6c646e6168222c5d);
+    writer.word(at + 8, 0x3a2265);
+    at += 11;
+    writer.end(at);
+    writer.string(dto.handle);
+    at = writer.begin();
+    writer.word(at, 0x656c646e6168222c);
+    writer.word(at + 8, 0x5b3a2273);
+    at += 12;
+    {
+      List<String> handles = dto.handles;
+      for (int i = 0; i < handles.length; i++) {
+        writer.room(at);
+        if (i > 0) {
+          writer.word(at, 0x2c);
+          at += 1;
+        }
+        writer.word(at, 0x22);
+        at += 1;
+        at = writer.putText(at, handles[i]);
+        writer.word(at, 0x22);
+        at += 1;
+      }
+    }
+    writer.room(at);
+    writer.word(at, 0x7d5d);
+    at += 2;
+    writer.end(at);
+    return;
+  }
   writer.run(_$CreatePostDto._slugKey);
   writer.string(dto.slug);
   writer.run(_$CreatePostDto._scoresKey);
