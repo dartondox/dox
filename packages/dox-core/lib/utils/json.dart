@@ -113,7 +113,17 @@ class JSON {
   /// JSON.stringify(user); // calls user.toJson()
   /// ```
   static String stringify(Object? value) {
-    return const JsonEncoder(advanceEncode).convert(value);
+    if (useSdkJsonEncoder) {
+      return const JsonEncoder(advanceEncode).convert(value);
+    }
+    // the bytes encoder and one UTF-8 decode are faster than the SDK
+    // encoder; the view is decoded before the buffer is given back
+    Uint8List view = _jsonBytesEncoder.convertView(value);
+    try {
+      return utf8.decode(view);
+    } finally {
+      giveBackJsonBytes(view);
+    }
   }
 
   /// Turns [value] into UTF-8 bytes, in one pass.
