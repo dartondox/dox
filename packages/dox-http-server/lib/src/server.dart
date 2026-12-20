@@ -92,8 +92,9 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// [TlsException]. [reloadCertificate] reads the files again.
   ///
   /// Linux, macOS and Windows: other systems throw an [UnsupportedError].
-  /// On macOS the isolates of one port do not share the clients (BSD
-  /// `SO_REUSEPORT` gives them all to one socket): fine for development.
+  /// On macOS, BSD `SO_REUSEPORT` gives all clients to one socket. So the
+  /// servers of one process on a port use one listening socket, and each
+  /// new client goes to one of them: all must use [tls], or all not.
   /// Windows has no `SO_REUSEPORT`. The servers of one process on a port
   /// use one listening socket, and each new client goes to one of them.
   /// These servers must all use [tls], or all not use it. If not, the
@@ -177,7 +178,9 @@ class DoxHttpServer extends Stream<HttpRequest>
         );
         open = (fd: listener.fd, port: listener.port);
       } else {
-        open = _openSocket(ip, port, backlog);
+        open = c.isMac && port != 0
+            ? c.locked(() => _openSocket(ip, port, backlog))
+            : _openSocket(ip, port, backlog);
       }
     } catch (_) {
       context?.free();
@@ -254,6 +257,13 @@ class DoxHttpServer extends Stream<HttpRequest>
         d.setUint16(2, port);
         if (ip != null) addr.setRange(8, 24, ip.rawAddress);
         length = 28;
+      }
+      if (c.isMac && port != 0) {
+        int shared = c.dupListener(Uint8List.sublistView(addr, 0, length));
+        if (shared >= 0) {
+          c.closeSocket(fd);
+          return (fd: shared, port: port);
+        }
       }
       if (c.bind(fd, addr, length) < 0 || c.listen(fd, backlog) < 0) {
         throw _error('bind', ip, port);
