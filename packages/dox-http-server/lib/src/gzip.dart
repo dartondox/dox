@@ -49,13 +49,9 @@ sealed class _Lib {
   Pointer<Uint8> input(Uint8List body) {
     int n = body.length;
     if (n > _inSize) {
-      // the new memory first: when there is none, this throws, and the old
-      // buffer stays good
-      int bigger = n < 64 * 1024 ? 64 * 1024 : n;
-      Pointer<Uint8> grown = malloc<Uint8>(bigger);
       if (_inSize > 0) malloc.free(_in);
-      _in = grown;
-      _inSize = bigger;
+      _inSize = n < 64 * 1024 ? 64 * 1024 : n;
+      _in = malloc<Uint8>(_inSize);
     }
     _in.asTypedList(n).setAll(0, body);
     return _in;
@@ -63,12 +59,9 @@ sealed class _Lib {
 
   Pointer<Uint8> outFor(int size) {
     if (size > _outSize) {
-      // the new memory first, as in [input]
-      int bigger = size < 64 * 1024 ? 64 * 1024 : size;
-      Pointer<Uint8> grown = malloc<Uint8>(bigger);
       if (_outSize > 0) malloc.free(_out);
-      _out = grown;
-      _outSize = bigger;
+      _outSize = size < 64 * 1024 ? 64 * 1024 : size;
+      _out = malloc<Uint8>(_outSize);
     }
     return _out;
   }

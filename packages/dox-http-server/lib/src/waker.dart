@@ -115,13 +115,14 @@ class Waker {
 
   static void _wait(_Args args) {
     Pointer<Uint8> buf = pollerBuffer();
+    Pointer<Int64> ids = calloc<Int64>(2);
     int errors = 0;
     try {
       while (true) {
         // ponytail: back in Dart once a second, so the VM can end this
         // isolate at exit (an isolate blocked in native never checks in,
         // and the process would hang). Costs one idle thread wake a second.
-        int n = Poller.waitBlocking(args.outer, buf);
+        int n = Poller.waitBlocking(args.outer, buf, ids);
         if (n < 0) {
           // EINTR: a signal (the JIT profiler sends ~1000 a second). Only
           // the stop event ends the waker; other errors (a fd that is
@@ -131,13 +132,13 @@ class Waker {
         }
         errors = 0;
         for (int i = 0; i < n; i++) {
-          int id = Poller.waitedId(buf, i);
-          if (id == args.stop) return;
-          args.port.send(id);
+          if (ids[i] == args.stop) return;
+          args.port.send(ids[i]);
         }
       }
     } finally {
       calloc.free(buf);
+      calloc.free(ids);
       c.close(args.outer);
       if (!c.isMac) c.close(args.stop);
     }
