@@ -1,10 +1,8 @@
 import 'dart:convert';
-import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
 import 'package:dox_core/utils/json_block_writer.dart';
-import 'package:dox_core/utils/native_buffer.dart';
 
 /// Encodes a value to JSON as UTF-8 bytes, in one pass, into one buffer.
 ///
@@ -22,7 +20,7 @@ class JsonBytesEncoder implements JsonBlockWriter {
     JsonObjectWriter? Function(Object)? writerOf,
     // ignore: prefer_initializing_formals
   }) : _writerOf = writerOf {
-    _use(_startSize);
+    _data = ByteData.sublistView(_buffer);
   }
 
   /// called for a value that is not a JSON value. It gets one chance to
@@ -48,39 +46,13 @@ class JsonBytesEncoder implements JsonBlockWriter {
   static const int _minus = 0x2D;
   static const int _zero = 0x30;
 
-  /// The constructor sets the buffer, see [_use]. It is not `late`: every
-  /// write would then check that it is set.
-  Uint8List _buffer = Uint8List(0);
+  Uint8List _buffer = Uint8List(_startSize);
 
-  /// The same memory as [_buffer], to write 8 bytes in one step.
+  /// The same memory as [_buffer], to write 8 bytes in one step. The
+  /// constructor sets it. It is not `late`: every write would then check
+  /// that it is set.
   ByteData _data = ByteData(0);
-
-  /// The address of [_buffer]. Where the room is made before, a write to an
-  /// address needs no bounds check.
-  int _base = 0;
-
-  /// the last position with the slack of a [JsonBlockWriter] after it
-  int _last = 0;
   int _length = 0;
-
-  /// Takes a new buffer of [size] bytes.
-  void _use(int size) {
-    NativeBuffer memory = NativeBuffer(size);
-    _base = memory.address;
-    _buffer = memory.bytes;
-    _data = ByteData.sublistView(_buffer);
-    _last = size - JsonBlockWriter.slack;
-  }
-
-  @pragma('vm:prefer-inline')
-  static void _put8(int address, int bytes) {
-    Pointer<Int64>.fromAddress(address).value = bytes;
-  }
-
-  @pragma('vm:prefer-inline')
-  static void _put4(int address, int bytes) {
-    Pointer<Uint32>.fromAddress(address).value = bytes;
-  }
 
   /// The key cache has this many places. A key goes to the place of its
   /// hash code, so two keys with the same place take it from each other.
@@ -162,7 +134,8 @@ class JsonBytesEncoder implements JsonBlockWriter {
       _seen.clear();
       // the result keeps the large buffer until it is not used any more
       if (_buffer.length > _keepSize) {
-        _use(_startSize);
+        _buffer = Uint8List(_startSize);
+        _data = ByteData.sublistView(_buffer);
       }
     }
   }
@@ -180,9 +153,10 @@ class JsonBytesEncoder implements JsonBlockWriter {
     while (size < needed) {
       size *= 2;
     }
-    Uint8List old = _buffer;
-    _use(size);
-    _buffer.setRange(0, _length, old);
+    Uint8List bigger = Uint8List(size);
+    bigger.setRange(0, _length, _buffer);
+    _buffer = bigger;
+    _data = ByteData.sublistView(bigger);
   }
 
   void _checkCycle(Object? object) {
@@ -530,29 +504,32 @@ class JsonBytesEncoder implements JsonBlockWriter {
     _length = putInt(_length, value);
   }
 
-  /// Most numbers are under 1000000: one or two reads of the tables, no loop
+  /// Most numbers are under 1000: one read of [_short], one write, no loop
   /// and no branch on the count of digits.
   @override
   @pragma('vm:prefer-inline')
-  // the two numbers under 1000 are places of the tables
+  // a number under 1000 is a place of the table
   @pragma('vm:unsafe:no-bounds-checks')
   int putInt(int at, int value) {
-    if (value < 0 || value >= 1000000) return _putLongInt(at, value);
-    if (value >= 1000) {
-      int high = value ~/ 1000;
-      int digits = _short[high];
-      _put4(_base + at, digits);
-      at += digits >> 24;
-      _put4(_base + at, _three[value - high * 1000]);
-      return at + 3;
-    }
+    if (value < 0 || value >= 1000) return _putLongInt(at, value);
     int digits = _short[value];
-    _put4(_base + at, digits);
+    _data.setUint32(at, digits, Endian.little);
     return at + (digits >> 24);
   }
 
   @pragma('vm:never-inline')
+  // the two numbers under 1000 are places of the tables
+  @pragma('vm:unsafe:no-bounds-checks')
   int _putLongInt(int at, int value) {
+    if (value >= 0 && value < 1000000) {
+      int high = value ~/ 1000;
+      int digits = _short[high];
+      ByteData data = _data;
+      data.setUint32(at, digits, Endian.little);
+      at += digits >> 24;
+      data.setUint32(at, _three[value - high * 1000], Endian.little);
+      return at + 3;
+    }
     _length = at;
     _writeLongInt(value);
     return _length;
@@ -672,7 +649,7 @@ class JsonBytesEncoder implements JsonBlockWriter {
   @override
   @pragma('vm:prefer-inline')
   void room(int at) {
-    if (at > _last) _growAt(at, 0);
+    if (at + JsonBlockWriter.slack > _buffer.length) _growAt(at, 0);
   }
 
   /// Makes room for [count] bytes and the slack after [at].
@@ -684,18 +661,19 @@ class JsonBytesEncoder implements JsonBlockWriter {
 
   @override
   @pragma('vm:prefer-inline')
-  void word(int at, int bytes) => _put8(_base + at, bytes);
+  void word(int at, int bytes) => _data.setInt64(at, bytes, Endian.little);
 
   /// Plain ASCII, the usual case, is written 8 characters at a time. There
   /// is no loop over the last characters, and none over a short text (a
   /// status, a tag): two reads overlap there.
   @override
-  @pragma('vm:unsafe:no-bounds-checks')
   int putText(int at, String text) {
     int count = text.length;
     // the last word can go 8 bytes past the text: the slack has room
-    if (at + count > _last) _growAt(at, count);
-    int to = _base + at;
+    if (at + count + JsonBlockWriter.slack > _buffer.length) {
+      _growAt(at, count);
+    }
+    ByteData data = _data;
     if (count < 8) {
       int word = _shortWord(text, count);
       // the bytes with no character are tested as spaces
@@ -703,53 +681,46 @@ class JsonBytesEncoder implements JsonBlockWriter {
           _needsEscape(word | (0x2020202020202020 << (count * 8)))) {
         return _putRest(at, text, 0);
       }
-      _put8(to, word);
+      data.setUint64(at, word, Endian.little);
       return at + count;
     }
     int last = count - 8;
-    for (int i = 0; i < last; i += 8) {
-      int word = _word8(text, i);
-      if (word < 0) return _putRest(at, text, i);
-      _put8(to + i, word);
+    int i = 0;
+    while (true) {
+      int c0 = text.codeUnitAt(i);
+      int c1 = text.codeUnitAt(i + 1);
+      int c2 = text.codeUnitAt(i + 2);
+      int c3 = text.codeUnitAt(i + 3);
+      int c4 = text.codeUnitAt(i + 4);
+      int c5 = text.codeUnitAt(i + 5);
+      int c6 = text.codeUnitAt(i + 6);
+      int c7 = text.codeUnitAt(i + 7);
+      // not ASCII: one character at a time from here
+      if ((c0 | c1 | c2 | c3 | c4 | c5 | c6 | c7) > 0x7F) {
+        return _putRest(at, text, i);
+      }
+      int word =
+          c0 |
+          (c1 << 8) |
+          (c2 << 16) |
+          (c3 << 24) |
+          (c4 << 32) |
+          (c5 << 40) |
+          (c6 << 48) |
+          (c7 << 56);
+      if (_needsEscape(word)) return _putRest(at, text, i);
+      data.setUint64(at + i, word, Endian.little);
+      if (i == last) return at + count;
+      i += 8;
+      // the last word starts earlier: it writes some characters again
+      if (i > last) i = last;
     }
-    // the characters before the last 8 are written, a few of them again
-    int word = _word8(text, last);
-    if (word < 0) return _putRest(at, text, last);
-    _put8(to + last, word);
-    return at + count;
-  }
-
-  /// The 8 characters of [text] from [i] as bytes, the first one in the
-  /// lowest byte, or -1 when one is not ASCII or needs an escape.
-  @pragma('vm:prefer-inline')
-  @pragma('vm:unsafe:no-bounds-checks')
-  static int _word8(String text, int i) {
-    int c0 = text.codeUnitAt(i);
-    int c1 = text.codeUnitAt(i + 1);
-    int c2 = text.codeUnitAt(i + 2);
-    int c3 = text.codeUnitAt(i + 3);
-    int c4 = text.codeUnitAt(i + 4);
-    int c5 = text.codeUnitAt(i + 5);
-    int c6 = text.codeUnitAt(i + 6);
-    int c7 = text.codeUnitAt(i + 7);
-    if ((c0 | c1 | c2 | c3 | c4 | c5 | c6 | c7) > 0x7F) return -1;
-    int word =
-        c0 |
-        (c1 << 8) |
-        (c2 << 16) |
-        (c3 << 24) |
-        (c4 << 32) |
-        (c5 << 40) |
-        (c6 << 48) |
-        (c7 << 56);
-    return _needsEscape(word) ? -1 : word;
   }
 
   /// The [count] (0 to 7) characters of [text] as bytes, the first one in
   /// the lowest byte, or -1 when one is not ASCII. The reads overlap: a
   /// character that is read two times gives the same bits.
   @pragma('vm:prefer-inline')
-  @pragma('vm:unsafe:no-bounds-checks')
   static int _shortWord(String text, int count) {
     if (count >= 4) {
       int from = count - 4;

@@ -82,142 +82,30 @@ class _$AddressDto extends DtoSchema<Address>
 
   @override
   Address? readObject(JsonBodyReader $reader, DtoState state) {
-    String? city;
-    String? postCode;
-    int $p = $reader.here;
-    int $last = 0;
-    inOrder:
-    {
-      if ($reader.wordAt($p) == 0x203a227974696322) {
-        $p += 8;
-      } else if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a227974696322) {
-        $p += 7;
-      } else {
-        break inOrder;
-      }
-      if ($reader.byteAt($p) == 0x22 && $reader.byteAt($p + 1) != 0x22) {
-        city = $reader.textAt($p + 1);
-        $p = $reader.to;
-      } else {
-        $reader.here = $p;
-        city = _read0($reader, state);
-        $p = $reader.here;
-      }
-      $last = 1;
-      if ($reader.wordAt($p) == 0x635f74736f70222c &&
-          $reader.wordAt($p + 5) == 0x3a2265646f635f74) {
-        $p += 13;
-      } else if ($reader.wordAt($p) == 0x5f74736f7022202c &&
-          $reader.wordAt($p + 7) == 0x203a2265646f635f) {
-        $p += 15;
-      } else {
-        break inOrder;
-      }
-      if ($reader.byteAt($p) == 0x22 && $reader.byteAt($p + 1) != 0x22) {
-        postCode = $reader.textAt($p + 1);
-        $p = $reader.to;
-      } else {
-        $reader.here = $p;
-        postCode = _read1($reader, state);
-        $p = $reader.here;
-      }
-      $last = 2;
-      if ($reader.byteAt($p) != 0x7d) break inOrder;
-      $reader.here = $p + 1;
-      return _make($reader, state, city, postCode);
-    }
-    return _readRest($reader, state, $last, $p, city, postCode);
-  }
-
-  /// Reads the other keys, in any order. [$last] is the index
-  /// of the key before [$p] plus 1.
-  static Address? _readRest(
-    JsonBodyReader $reader,
-    DtoState state,
-    int $last,
-    int $p,
-    String? city,
-    String? postCode,
-  ) {
-    _$AddressDraft $o = _$AddressDraft()
-      ..city = city
-      ..postCode = postCode;
-    JsonKeys $keys = _jsonKeys;
-    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
-    loop:
-    while ($p != 0) {
-      switch ($keys.after($last)) {
+    const List<Object> path = <Object>[];
+    Object? city = undefined;
+    Object? postCode = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
         case 0:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a227974696322) {
-            int $at = $reader.spaceAt($p + 7);
-            if ($reader.byteAt($at) == 0x22 &&
-                $reader.byteAt($at + 1) != 0x22) {
-              $o.city = $reader.textAt($at + 1);
-              $p = $reader.to;
-              $last = 1;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
+          city = state.string($reader.string(), path, 'city', _messages);
         case 1:
-          if ($reader.wordAt($p) == 0x6f635f74736f7022 &&
-              $reader.wordAt($p + 4) == 0x3a2265646f635f74) {
-            int $at = $reader.spaceAt($p + 12);
-            if ($reader.byteAt($at) == 0x22 &&
-                $reader.byteAt($at + 1) != 0x22) {
-              $o.postCode = $reader.textAt($at + 1);
-              $p = $reader.to;
-              $last = 2;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
-      }
-      int $key = $reader.otherKey($keys, $last, $p);
-      switch ($key) {
-        case 0:
-          $o.city = _read0($reader, state);
-        case 1:
-          $o.postCode = _read1($reader, state);
+          postCode = state.string(
+            $reader.string(),
+            path,
+            'post_code',
+            _messages,
+          );
         default:
           $reader.skip();
       }
-      if ($key >= 0) $last = $key + 1;
-      $p = $reader.nextAt($reader.here);
     }
-    return _make($reader, state, $o.city, $o.postCode);
-  }
-
-  static String _read0(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? city;
-    city = state.string($reader.string(), path, 'city', _messages);
     if (city == null || city is Undefined) $reader.giveUp();
-
-    return city as String;
-  }
-
-  static String _read1(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? postCode;
-    postCode = state.string($reader.string(), path, 'post_code', _messages);
     if (postCode == null || postCode is Undefined) $reader.giveUp();
-
-    return postCode as String;
-  }
-
-  @pragma('vm:prefer-inline')
-  static Address? _make(
-    JsonBodyReader $reader,
-    DtoState state,
-    Object? city,
-    Object? postCode,
-  ) {
-    const List<Object> path = <Object>[];
-    if (city == null) $reader.giveUp();
-    if (postCode == null) $reader.giveUp();
     $reader.end();
     int issuesBefore = state.issues.length;
     if (postCode is String) {
@@ -301,12 +189,6 @@ void $writeAddress(Address dto, JsonWriter writer) {
   writer.run(_$AddressDto._end);
 }
 
-/// The values of a [Address] while its JSON is read.
-final class _$AddressDraft {
-  String? city;
-  String? postCode;
-}
-
 /// The checks, the converter and the JSON Schema of [OrderItem].
 const DtoSchema<OrderItem> $OrderItemDto = _$OrderItemDto();
 
@@ -378,147 +260,30 @@ class _$OrderItemDto extends DtoSchema<OrderItem>
 
   @override
   OrderItem? readObject(JsonBodyReader $reader, DtoState state) {
-    String? name;
-    int? quantity;
-    int $p = $reader.here;
-    int $last = 0;
-    inOrder:
-    {
-      if ($reader.wordAt($p) == 0x203a22656d616e22) {
-        $p += 8;
-      } else if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d616e22) {
-        $p += 7;
-      } else {
-        break inOrder;
-      }
-      if ($reader.byteAt($p) == 0x22 && $reader.byteAt($p + 1) != 0x22) {
-        name = $reader.textAt($p + 1);
-        $p = $reader.to;
-      } else {
-        $reader.here = $p;
-        name = _read0($reader, state);
-        $p = $reader.here;
-      }
-      $last = 1;
-      if ($reader.wordAt($p) == 0x69746e617571222c &&
-          $reader.wordAt($p + 4) == 0x3a22797469746e61) {
-        $p += 12;
-      } else if ($reader.wordAt($p) == 0x746e61757122202c &&
-          $reader.wordAt($p + 6) == 0x203a22797469746e) {
-        $p += 14;
-      } else {
-        break inOrder;
-      }
-      {
-        int $value = $reader.integerAt($p);
-        if ($reader.to != 0) {
-          quantity = $value;
-          $p = $reader.to;
-        } else {
-          $reader.here = $p;
-          quantity = _read1($reader, state);
-          $p = $reader.here;
-        }
-      }
-      $last = 2;
-      if ($reader.byteAt($p) != 0x7d) break inOrder;
-      $reader.here = $p + 1;
-      return _make($reader, state, name, quantity);
-    }
-    return _readRest($reader, state, $last, $p, name, quantity);
-  }
-
-  /// Reads the other keys, in any order. [$last] is the index
-  /// of the key before [$p] plus 1.
-  static OrderItem? _readRest(
-    JsonBodyReader $reader,
-    DtoState state,
-    int $last,
-    int $p,
-    String? name,
-    int? quantity,
-  ) {
-    _$OrderItemDraft $o = _$OrderItemDraft()
-      ..name = name
-      ..quantity = quantity;
-    JsonKeys $keys = _jsonKeys;
-    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
-    loop:
-    while ($p != 0) {
-      switch ($keys.after($last)) {
+    const List<Object> path = <Object>[];
+    Object? name = undefined;
+    Object? quantity = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
         case 0:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d616e22) {
-            int $at = $reader.spaceAt($p + 7);
-            if ($reader.byteAt($at) == 0x22 &&
-                $reader.byteAt($at + 1) != 0x22) {
-              $o.name = $reader.textAt($at + 1);
-              $p = $reader.to;
-              $last = 1;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
+          name = state.string($reader.string(), path, 'name', _messages);
         case 1:
-          if ($reader.wordAt($p) == 0x7469746e61757122 &&
-              $reader.wordAt($p + 3) == 0x3a22797469746e61) {
-            int $at = $reader.spaceAt($p + 11);
-            {
-              int $value = $reader.integerAt($at);
-              if ($reader.to != 0) {
-                $o.quantity = $value;
-                $p = $reader.to;
-                $last = 2;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
-              }
-            }
-          }
-      }
-      int $key = $reader.otherKey($keys, $last, $p);
-      switch ($key) {
-        case 0:
-          $o.name = _read0($reader, state);
-        case 1:
-          $o.quantity = _read1($reader, state);
+          quantity = state.integer(
+            $reader.integer(),
+            path,
+            'quantity',
+            _messages,
+          );
         default:
           $reader.skip();
       }
-      if ($key >= 0) $last = $key + 1;
-      $p = $reader.nextAt($reader.here);
     }
-    return _make($reader, state, $o.name, $o.quantity);
-  }
-
-  static String _read0(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? name;
-    name = state.string($reader.string(), path, 'name', _messages);
     if (name == null || name is Undefined) $reader.giveUp();
-
-    return name as String;
-  }
-
-  static int _read1(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? quantity;
-    quantity = state.integer($reader.integer(), path, 'quantity', _messages);
     if (quantity == null || quantity is Undefined) $reader.giveUp();
-
-    return quantity as int;
-  }
-
-  @pragma('vm:prefer-inline')
-  static OrderItem? _make(
-    JsonBodyReader $reader,
-    DtoState state,
-    Object? name,
-    Object? quantity,
-  ) {
-    const List<Object> path = <Object>[];
-    if (name == null) $reader.giveUp();
-    if (quantity == null) $reader.giveUp();
     $reader.end();
     int issuesBefore = state.issues.length;
     if (quantity is int) {
@@ -591,12 +356,6 @@ void $writeOrderItem(OrderItem dto, JsonWriter writer) {
   writer.run(_$OrderItemDto._quantityKey);
   writer.integer(dto.quantity);
   writer.run(_$OrderItemDto._end);
-}
-
-/// The values of a [OrderItem] while its JSON is read.
-final class _$OrderItemDraft {
-  String? name;
-  int? quantity;
 }
 
 /// The checks, the converter and the JSON Schema of [CreateOrder].
@@ -715,238 +474,46 @@ class _$CreateOrderDto extends DtoSchema<CreateOrder>
 
   @override
   CreateOrder? readObject(JsonBodyReader $reader, DtoState state) {
-    Address? address;
-    List<OrderItem>? items;
+    const List<Object> path = <Object>[];
+    Object? address = undefined;
+    Object? items = undefined;
     Object? billing = undefined;
-    int $p = $reader.here;
-    int $last = 0;
-    inOrder:
-    {
-      if ($reader.wordAt($p) == 0x7373657264646122 &&
-          $reader.wordAt($p + 3) == 0x203a227373657264) {
-        $p += 11;
-      } else if ($reader.wordAt($p) == 0x7373657264646122 &&
-          $reader.wordAt($p + 2) == 0x3a22737365726464) {
-        $p += 10;
-      } else {
-        break inOrder;
-      }
-      if ($reader.byteAt($p) == 0x7b) {
-        $reader.enter($p + 1);
-        address = $reader.object($AddressDto, state) as Address;
-        $p = $reader.here;
-      } else {
-        $reader.here = $p;
-        address = _read0($reader, state);
-        $p = $reader.here;
-      }
-      $last = 1;
-      if ($reader.wordAt($p) == 0x22736d657469222c &&
-          $reader.wordAt($p + 1) == 0x3a22736d65746922) {
-        $p += 9;
-      } else if ($reader.wordAt($p) == 0x736d65746922202c &&
-          $reader.wordAt($p + 3) == 0x203a22736d657469) {
-        $p += 11;
-      } else {
-        break inOrder;
-      }
-      if ($reader.byteAt($p) == 0x5b) {
-        List<OrderItem> $list = <OrderItem>[];
-        $p = $reader.spaceAt($p + 1);
-        if ($reader.byteAt($p) != 0x5d) {
-          while (true) {
-            if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
-            $reader.enter($p + 1);
-            $list.add($reader.object($OrderItemDto, state) as OrderItem);
-            $p = $reader.spaceAt($reader.here);
-            if ($reader.byteAt($p) != 0x2c) break;
-            $p = $reader.spaceAt($p + 1);
-          }
-          if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
-        }
-        $p++;
-        items = $list;
-      } else {
-        $reader.here = $p;
-        items = _read1($reader, state);
-        $p = $reader.here;
-      }
-      $last = 2;
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x6e696c6c6962222c &&
-            $reader.wordAt($p + 3) == 0x3a22676e696c6c69) {
-          $p += 11;
-        } else if ($reader.wordAt($p) == 0x696c6c696222202c &&
-            $reader.wordAt($p + 5) == 0x203a22676e696c6c) {
-          $p += 13;
-        }
-        if ($p != $key) {
-          if ($reader.byteAt($p) == 0x7b) {
-            $reader.enter($p + 1);
-            billing = $reader.object($AddressDto, state) as Address;
-            $p = $reader.here;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          address = $reader.startObject()
+              ? $reader.object($AddressDto, state)
+              : null;
+        case 1:
+          if ($reader.startList()) {
+            List<OrderItem> o0 = <OrderItem>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($OrderItemDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as OrderItem);
+            }
+            items = o0;
           } else {
-            $reader.here = $p;
-            billing = _read2($reader, state);
-            $p = $reader.here;
-          }
-          $last = 3;
-        }
-      }
-      if ($reader.byteAt($p) != 0x7d) break inOrder;
-      $reader.here = $p + 1;
-      return _make($reader, state, address, items, billing);
-    }
-    return _readRest($reader, state, $last, $p, address, items, billing);
-  }
-
-  /// Reads the other keys, in any order. [$last] is the index
-  /// of the key before [$p] plus 1.
-  static CreateOrder? _readRest(
-    JsonBodyReader $reader,
-    DtoState state,
-    int $last,
-    int $p,
-    Address? address,
-    List<OrderItem>? items,
-    Object? billing,
-  ) {
-    _$CreateOrderDraft $o = _$CreateOrderDraft()
-      ..address = address
-      ..items = items
-      ..billing = billing;
-    JsonKeys $keys = _jsonKeys;
-    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
-    loop:
-    while ($p != 0) {
-      switch ($keys.after($last)) {
-        case 0:
-          if ($reader.wordAt($p) == 0x7373657264646122 &&
-              $reader.wordAt($p + 2) == 0x3a22737365726464) {
-            int $at = $reader.spaceAt($p + 10);
-            if ($reader.byteAt($at) == 0x7b) {
-              $reader.enter($at + 1);
-              $o.address = $reader.object($AddressDto, state) as Address;
-              $p = $reader.here;
-              $last = 1;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
-        case 1:
-          if ($reader.wordAt($p) == 0x3a22736d65746922) {
-            int $at = $reader.spaceAt($p + 8);
-            if ($reader.byteAt($at) == 0x5b) {
-              List<OrderItem> $list = <OrderItem>[];
-              $p = $reader.spaceAt($at + 1);
-              if ($reader.byteAt($p) != 0x5d) {
-                while (true) {
-                  if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
-                  $reader.enter($p + 1);
-                  $list.add($reader.object($OrderItemDto, state) as OrderItem);
-                  $p = $reader.spaceAt($reader.here);
-                  if ($reader.byteAt($p) != 0x2c) break;
-                  $p = $reader.spaceAt($p + 1);
-                }
-                if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
-              }
-              $p++;
-              $o.items = $list;
-              $last = 2;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
+            items = null;
           }
         case 2:
-          if ($reader.wordAt($p) == 0x676e696c6c696222 &&
-              $reader.wordAt($p + 2) == 0x3a22676e696c6c69) {
-            int $at = $reader.spaceAt($p + 10);
-            if ($reader.byteAt($at) == 0x7b) {
-              $reader.enter($at + 1);
-              $o.billing = $reader.object($AddressDto, state) as Address;
-              $p = $reader.here;
-              $last = 3;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            } else {
-              $reader.here = $at;
-              $o.billing = _read2($reader, state);
-              $p = $reader.here;
-              $last = 3;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
-      }
-      int $key = $reader.otherKey($keys, $last, $p);
-      switch ($key) {
-        case 0:
-          $o.address = _read0($reader, state);
-        case 1:
-          $o.items = _read1($reader, state);
-        case 2:
-          $o.billing = _read2($reader, state);
+          billing = $reader.startObject()
+              ? $reader.object($AddressDto, state)
+              : null;
         default:
           $reader.skip();
       }
-      if ($key >= 0) $last = $key + 1;
-      $p = $reader.nextAt($reader.here);
     }
-    return _make($reader, state, $o.address, $o.items, $o.billing);
-  }
-
-  static Address _read0(JsonBodyReader $reader, DtoState state) {
-    Object? address;
-    address = $reader.startObject() ? $reader.object($AddressDto, state) : null;
     if (address == null || address is Undefined) $reader.giveUp();
-
-    return address as Address;
-  }
-
-  static List<OrderItem> _read1(JsonBodyReader $reader, DtoState state) {
-    Object? items;
-    if ($reader.startList()) {
-      List<OrderItem> o0 = <OrderItem>[];
-      for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
-        Object? x0;
-        x0 = $reader.startObject()
-            ? $reader.object($OrderItemDto, state)
-            : null;
-        if (x0 == null || x0 is Undefined) $reader.giveUp();
-        o0.add(x0 as OrderItem);
-      }
-      items = o0;
-    } else {
-      items = null;
-    }
-    if (items == null || items is Undefined) $reader.giveUp();
-
-    return items as List<OrderItem>;
-  }
-
-  static Object? _read2(JsonBodyReader $reader, DtoState state) {
-    Object? billing;
-    billing = $reader.startObject() ? $reader.object($AddressDto, state) : null;
-
-    return billing;
-  }
-
-  @pragma('vm:prefer-inline')
-  static CreateOrder? _make(
-    JsonBodyReader $reader,
-    DtoState state,
-    Object? address,
-    Object? items,
-    Object? billing,
-  ) {
-    const List<Object> path = <Object>[];
-    if (address == null) $reader.giveUp();
-    if (items == null || state.emptyList(items)) $reader.giveUp();
+    if (items == null || items is Undefined || state.emptyList(items))
+      $reader.giveUp();
     $reader.end();
     int issuesBefore = state.issues.length;
     if (items is List<OrderItem>) {
@@ -1126,13 +693,6 @@ void $writeCreateOrder(CreateOrder dto, JsonWriter writer) {
   writer.run(_$CreateOrderDto._end);
 }
 
-/// The values of a [CreateOrder] while its JSON is read.
-final class _$CreateOrderDraft {
-  Address? address;
-  List<OrderItem>? items;
-  Object? billing = undefined;
-}
-
 /// The checks, the converter and the JSON Schema of [SignUp].
 const DtoSchema<SignUp> $SignUpDto = _$SignUpDto();
 
@@ -1232,265 +792,44 @@ class _$SignUpDto extends DtoSchema<SignUp>
 
   @override
   SignUp? readObject(JsonBodyReader $reader, DtoState state) {
-    String? password;
-    String? passwordConfirmation;
+    const List<Object> path = <Object>[];
+    Object? password = undefined;
+    Object? passwordConfirmation = undefined;
     Object? startsAt = undefined;
     Object? endsAt = undefined;
-    int $p = $reader.here;
-    int $last = 0;
-    inOrder:
-    {
-      if ($reader.wordAt($p) == 0x726f777373617022 &&
-          $reader.wordAt($p + 4) == 0x203a2264726f7773) {
-        $p += 12;
-      } else if ($reader.wordAt($p) == 0x726f777373617022 &&
-          $reader.wordAt($p + 3) == 0x3a2264726f777373) {
-        $p += 11;
-      } else {
-        break inOrder;
-      }
-      if ($reader.byteAt($p) == 0x22 && $reader.byteAt($p + 1) != 0x22) {
-        password = $reader.textAt($p + 1);
-        $p = $reader.to;
-      } else {
-        $reader.here = $p;
-        password = _read0($reader, state);
-        $p = $reader.here;
-      }
-      $last = 1;
-      if ($reader.wordAt($p) == 0x6f7773736170222c &&
-          $reader.wordAt($p + 8) == 0x69666e6f635f6472 &&
-          $reader.wordAt($p + 16) == 0x226e6f6974616d72 &&
-          $reader.wordAt($p + 17) == 0x3a226e6f6974616d) {
-        $p += 25;
-      } else if ($reader.wordAt($p) == 0x777373617022202c &&
-          $reader.wordAt($p + 8) == 0x666e6f635f64726f &&
-          $reader.wordAt($p + 16) == 0x6e6f6974616d7269 &&
-          $reader.wordAt($p + 19) == 0x203a226e6f697461) {
-        $p += 27;
-      } else {
-        break inOrder;
-      }
-      if ($reader.byteAt($p) == 0x22 && $reader.byteAt($p + 1) != 0x22) {
-        passwordConfirmation = $reader.textAt($p + 1);
-        $p = $reader.to;
-      } else {
-        $reader.here = $p;
-        passwordConfirmation = _read1($reader, state);
-        $p = $reader.here;
-      }
-      $last = 2;
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x737472617473222c &&
-            $reader.wordAt($p + 5) == 0x3a2274615f737472) {
-          $p += 13;
-        } else if ($reader.wordAt($p) == 0x747261747322202c &&
-            $reader.wordAt($p + 7) == 0x203a2274615f7374) {
-          $p += 15;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          startsAt = _read2($reader, state);
-          $p = $reader.here;
-          $last = 3;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x615f73646e65222c &&
-            $reader.wordAt($p + 3) == 0x3a2274615f73646e) {
-          $p += 11;
-        } else if ($reader.wordAt($p) == 0x5f73646e6522202c &&
-            $reader.wordAt($p + 5) == 0x203a2274615f7364) {
-          $p += 13;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          endsAt = _read3($reader, state);
-          $p = $reader.here;
-          $last = 4;
-        }
-      }
-      if ($reader.byteAt($p) != 0x7d) break inOrder;
-      $reader.here = $p + 1;
-      return _make(
-        $reader,
-        state,
-        password,
-        passwordConfirmation,
-        startsAt,
-        endsAt,
-      );
-    }
-    return _readRest(
-      $reader,
-      state,
-      $last,
-      $p,
-      password,
-      passwordConfirmation,
-      startsAt,
-      endsAt,
-    );
-  }
-
-  /// Reads the other keys, in any order. [$last] is the index
-  /// of the key before [$p] plus 1.
-  static SignUp? _readRest(
-    JsonBodyReader $reader,
-    DtoState state,
-    int $last,
-    int $p,
-    String? password,
-    String? passwordConfirmation,
-    Object? startsAt,
-    Object? endsAt,
-  ) {
-    _$SignUpDraft $o = _$SignUpDraft()
-      ..password = password
-      ..passwordConfirmation = passwordConfirmation
-      ..startsAt = startsAt
-      ..endsAt = endsAt;
-    JsonKeys $keys = _jsonKeys;
-    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
-    loop:
-    while ($p != 0) {
-      switch ($keys.after($last)) {
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
         case 0:
-          if ($reader.wordAt($p) == 0x726f777373617022 &&
-              $reader.wordAt($p + 3) == 0x3a2264726f777373) {
-            int $at = $reader.spaceAt($p + 11);
-            if ($reader.byteAt($at) == 0x22 &&
-                $reader.byteAt($at + 1) != 0x22) {
-              $o.password = $reader.textAt($at + 1);
-              $p = $reader.to;
-              $last = 1;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
+          password = state.string(
+            $reader.string(),
+            path,
+            'password',
+            _messages,
+          );
         case 1:
-          if ($reader.wordAt($p) == 0x726f777373617022 &&
-              $reader.wordAt($p + 8) == 0x7269666e6f635f64 &&
-              $reader.wordAt($p + 16) == 0x3a226e6f6974616d) {
-            int $at = $reader.spaceAt($p + 24);
-            if ($reader.byteAt($at) == 0x22 &&
-                $reader.byteAt($at + 1) != 0x22) {
-              $o.passwordConfirmation = $reader.textAt($at + 1);
-              $p = $reader.to;
-              $last = 2;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
+          passwordConfirmation = state.string(
+            $reader.string(),
+            path,
+            'password_confirmation',
+            _messages,
+          );
         case 2:
-          if ($reader.wordAt($p) == 0x5f73747261747322 &&
-              $reader.wordAt($p + 4) == 0x3a2274615f737472) {
-            int $at = $reader.spaceAt($p + 12);
-            $reader.here = $at;
-            $o.startsAt = _read2($reader, state);
-            $p = $reader.here;
-            $last = 3;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
+          startsAt = state.date($reader.string(), path, 'starts_at', _messages);
+          if (startsAt is Invalid) $reader.giveUp();
         case 3:
-          if ($reader.wordAt($p) == 0x74615f73646e6522 &&
-              $reader.wordAt($p + 2) == 0x3a2274615f73646e) {
-            int $at = $reader.spaceAt($p + 10);
-            $reader.here = $at;
-            $o.endsAt = _read3($reader, state);
-            $p = $reader.here;
-            $last = 4;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
-      }
-      int $key = $reader.otherKey($keys, $last, $p);
-      switch ($key) {
-        case 0:
-          $o.password = _read0($reader, state);
-        case 1:
-          $o.passwordConfirmation = _read1($reader, state);
-        case 2:
-          $o.startsAt = _read2($reader, state);
-        case 3:
-          $o.endsAt = _read3($reader, state);
+          endsAt = state.date($reader.string(), path, 'ends_at', _messages);
+          if (endsAt is Invalid) $reader.giveUp();
         default:
           $reader.skip();
       }
-      if ($key >= 0) $last = $key + 1;
-      $p = $reader.nextAt($reader.here);
     }
-    return _make(
-      $reader,
-      state,
-      $o.password,
-      $o.passwordConfirmation,
-      $o.startsAt,
-      $o.endsAt,
-    );
-  }
-
-  static String _read0(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? password;
-    password = state.string($reader.string(), path, 'password', _messages);
     if (password == null || password is Undefined) $reader.giveUp();
-
-    return password as String;
-  }
-
-  static String _read1(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? passwordConfirmation;
-    passwordConfirmation = state.string(
-      $reader.string(),
-      path,
-      'password_confirmation',
-      _messages,
-    );
     if (passwordConfirmation == null || passwordConfirmation is Undefined)
       $reader.giveUp();
-
-    return passwordConfirmation as String;
-  }
-
-  static Object? _read2(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? startsAt;
-    startsAt = state.date($reader.string(), path, 'starts_at', _messages);
-    if (startsAt is Invalid) $reader.giveUp();
-
-    return startsAt;
-  }
-
-  static Object? _read3(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? endsAt;
-    endsAt = state.date($reader.string(), path, 'ends_at', _messages);
-    if (endsAt is Invalid) $reader.giveUp();
-
-    return endsAt;
-  }
-
-  @pragma('vm:prefer-inline')
-  static SignUp? _make(
-    JsonBodyReader $reader,
-    DtoState state,
-    Object? password,
-    Object? passwordConfirmation,
-    Object? startsAt,
-    Object? endsAt,
-  ) {
-    const List<Object> path = <Object>[];
-    if (password == null) $reader.giveUp();
-    if (passwordConfirmation == null) $reader.giveUp();
     $reader.end();
     int issuesBefore = state.issues.length;
     if (password is String) {
@@ -1614,14 +953,6 @@ void $writeSignUp(SignUp dto, JsonWriter writer) {
   writer.run(_$SignUpDto._end);
 }
 
-/// The values of a [SignUp] while its JSON is read.
-final class _$SignUpDraft {
-  String? password;
-  String? passwordConfirmation;
-  Object? startsAt = undefined;
-  Object? endsAt = undefined;
-}
-
 /// The checks, the converter and the JSON Schema of [AsyncCheck].
 const DtoSchema<AsyncCheck> $AsyncCheckDto = _$AsyncCheckDto();
 
@@ -1673,92 +1004,21 @@ class _$AsyncCheckDto extends DtoSchema<AsyncCheck>
 
   @override
   AsyncCheck? readObject(JsonBodyReader $reader, DtoState state) {
-    String? code;
-    int $p = $reader.here;
-    int $last = 0;
-    inOrder:
-    {
-      if ($reader.wordAt($p) == 0x203a2265646f6322) {
-        $p += 8;
-      } else if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a2265646f6322) {
-        $p += 7;
-      } else {
-        break inOrder;
-      }
-      if ($reader.byteAt($p) == 0x22 && $reader.byteAt($p + 1) != 0x22) {
-        code = $reader.textAt($p + 1);
-        $p = $reader.to;
-      } else {
-        $reader.here = $p;
-        code = _read0($reader, state);
-        $p = $reader.here;
-      }
-      $last = 1;
-      if ($reader.byteAt($p) != 0x7d) break inOrder;
-      $reader.here = $p + 1;
-      return _make($reader, state, code);
-    }
-    return _readRest($reader, state, $last, $p, code);
-  }
-
-  /// Reads the other keys, in any order. [$last] is the index
-  /// of the key before [$p] plus 1.
-  static AsyncCheck? _readRest(
-    JsonBodyReader $reader,
-    DtoState state,
-    int $last,
-    int $p,
-    String? code,
-  ) {
-    _$AsyncCheckDraft $o = _$AsyncCheckDraft()..code = code;
-    JsonKeys $keys = _jsonKeys;
-    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
-    loop:
-    while ($p != 0) {
-      switch ($keys.after($last)) {
+    const List<Object> path = <Object>[];
+    Object? code = undefined;
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
         case 0:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a2265646f6322) {
-            int $at = $reader.spaceAt($p + 7);
-            if ($reader.byteAt($at) == 0x22 &&
-                $reader.byteAt($at + 1) != 0x22) {
-              $o.code = $reader.textAt($at + 1);
-              $p = $reader.to;
-              $last = 1;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
-      }
-      int $key = $reader.otherKey($keys, $last, $p);
-      switch ($key) {
-        case 0:
-          $o.code = _read0($reader, state);
+          code = state.string($reader.string(), path, 'code', _messages);
         default:
           $reader.skip();
       }
-      if ($key >= 0) $last = $key + 1;
-      $p = $reader.nextAt($reader.here);
     }
-    return _make($reader, state, $o.code);
-  }
-
-  static String _read0(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? code;
-    code = state.string($reader.string(), path, 'code', _messages);
     if (code == null || code is Undefined) $reader.giveUp();
-
-    return code as String;
-  }
-
-  @pragma('vm:prefer-inline')
-  static AsyncCheck? _make(
-    JsonBodyReader $reader,
-    DtoState state,
-    Object? code,
-  ) {
-    if (code == null) $reader.giveUp();
     $reader.end();
     return AsyncCheck(code: code as String);
   }
@@ -1815,9 +1075,4 @@ void $writeAsyncCheck(AsyncCheck dto, JsonWriter writer) {
   writer.run(_$AsyncCheckDto._codeKey);
   writer.string(dto.code);
   writer.run(_$AsyncCheckDto._end);
-}
-
-/// The values of a [AsyncCheck] while its JSON is read.
-final class _$AsyncCheckDraft {
-  String? code;
 }

@@ -1830,33 +1830,6 @@ class JsonKeys {}
           expect(out, contains(r'default:$reader.giveUp();'));
         });
 
-        test('a reader with addresses: a key with no loop', () async {
-          core['dox_core|lib/dox_core.dart'] = '''
-abstract interface class JsonObjectReader {}
-class JsonBodyReader { int integerAt(int a) => 0; }
-class JsonKeys {}
-''';
-          addTearDown(() => core['dox_core|lib/dox_core.dart'] = reader);
-          String out = await read(
-            '@Dto(strict: true) class A { final int id; '
-            'const A({required this.id}); }',
-          );
-          expect(
-            out,
-            contains(r'($reader.wordAt($p)&0xffffffffff)==0x3a22646922'),
-          );
-          expect(out, contains(r'id=_read0($reader,state);'));
-          expect(out, contains(r'default:$reader.giveUp();'));
-          expect(out, contains(r'if(id==null)$reader.giveUp();'));
-          expect(out, contains(r'finalclass_$ADraft{int?id;}'));
-          // not an override of Object.hashCode
-          out = await read(
-            '@Dto() class A { @override final int hashCode; '
-            'const A({required this.hashCode}); }',
-          );
-          expect(out, contains(r'finalclass_$ADraft{int?hashCodeValue;}'));
-        });
-
         test('an older dox_core gets the old code', () async {
           String out = await _generate(dto('final int? a'));
           expect(out, contains('convert('));
