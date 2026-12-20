@@ -1,7 +1,15 @@
 import 'dart:convert';
 
-import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/utils/json.dart';
 import 'package:test/test.dart';
+
+class _Nested {
+  Map<String, String> toJson() {
+    return <String, String>{
+      'inner': JSON.stringify(<String, int>{'t': 1}),
+    };
+  }
+}
 
 class JsonSerializableObject {
   Map<String, String> toJson() {
@@ -78,6 +86,49 @@ void main() {
     test('parse of another type throws ArgumentError', () {
       expect(() => JSON.parse(42), throwsArgumentError);
       expect(() => JSON.parse(<String, dynamic>{}), throwsArgumentError);
+    });
+
+    test('stringify gives the same text as the SDK encoder', () {
+      List<Object?> values = <Object?>[
+        null,
+        true,
+        0,
+        -12,
+        1.5,
+        'a"b\\c\n\t\u0001',
+        'é 日本 😀',
+        String.fromCharCode(0xD83D),
+        'a${String.fromCharCode(0xDE00)}b',
+        'x' * 5000,
+        <Object?>[],
+        <String, Object?>{},
+        <String, Object?>{
+          'list': <Object?>[
+            1,
+            'two',
+            null,
+            <String, Object?>{'k': 2.25},
+          ],
+          'at': DateTime.utc(2023),
+          'obj': JsonSerializableObject(),
+        },
+      ];
+      for (Object? value in values) {
+        expect(
+          JSON.stringify(value),
+          const JsonEncoder(advanceEncode).convert(value),
+        );
+      }
+    });
+
+    test('stringify inside a toJson and while bytes are lent', () {
+      List<int> view = jsonBytesView(<String, int>{'kept': 1});
+      expect(JSON.stringify(_Nested()), '{"inner":"{\\"t\\":1}"}');
+      expect(utf8.decode(view), '{"kept":1}');
+      giveBackJsonBytes(view);
+      expect(jsonBytesLent, false);
+      expect(JSON.stringify(<String, int>{'a': 1}), '{"a":1}');
+      expect(jsonBytesLent, false);
     });
 
     test('a value with no toJson fails the same way in both paths', () {
