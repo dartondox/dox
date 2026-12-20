@@ -30,6 +30,7 @@ class DoxDtoGenerator extends Generator {
     LibraryFragment scope = library.element.firstFragment;
     bool jsonWriter = seesDtoWriter(scope);
     bool jsonReader = seesBodyReader(scope);
+    bool addressReader = seesAddressReader(scope);
     for (ClassElement element in library.classes) {
       if (!reader.isDto(element)) continue;
       DtoClass dto = reader.read(element);
@@ -56,6 +57,7 @@ class DoxDtoGenerator extends Generator {
           runtimeFlags: runtimeFlags,
           jsonWriter: jsonWriter,
           jsonReader: jsonReader && flags.readsBytes(dto),
+          addressReader: addressReader,
         ).write(flags.of(element)),
       );
     }
