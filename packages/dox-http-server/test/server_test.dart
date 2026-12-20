@@ -1,13 +1,11 @@
 import 'dart:math';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi' show AllocatorAlloc, Pointer, Uint8, Uint8Pointer;
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
 import 'package:dox_http_server/src/exchange.dart';
-import 'package:ffi/ffi.dart' show malloc;
 import 'package:test/test.dart';
 
 late DoxHttpServer server;
@@ -645,31 +643,6 @@ void main() {
     // the buffer is reused: a small body after a big one
     expect(gzip.decode(Gzip.compress(Uint8List(5), 1)), Uint8List(5));
   });
-
-  test('a gzip with no memory for its buffer leaves the old buffer', () {
-    Uint8List small = Uint8List(1000)..fillRange(0, 1000, 65);
-    Gzip.compress(small, 1);
-    // a length that malloc refuses. Nothing reads the bytes.
-    Pointer<Uint8> one = malloc<Uint8>(16);
-    expect(
-      () => Gzip.compress(one.asTypedList(1 << 50), 1),
-      throwsArgumentError,
-    );
-    malloc.free(one);
-    // these take the memory of the old buffer when it is free
-    const int size = 64 * 1024;
-    List<Pointer<Uint8>> others = <Pointer<Uint8>>[
-      for (int i = 0; i < 64; i++) malloc<Uint8>(size),
-    ];
-    for (Pointer<Uint8> p in others) {
-      p.asTypedList(size).fillRange(0, size, 0xab);
-    }
-    expect(gzip.decode(Gzip.compress(small, 1)), small);
-    for (Pointer<Uint8> p in others) {
-      expect(p.asTypedList(size).every((int b) => b == 0xab), isTrue);
-      malloc.free(p);
-    }
-  }, skip: Gzip.library == 'dart:io' ? 'no native gzip' : false);
 
   test('autoCompress gzips a text body', () async {
     server.autoCompress = true;

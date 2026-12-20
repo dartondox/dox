@@ -1,11 +1,3 @@
-## Unreleased
-
-- Faster: Dox reads a JSON request body into a `@Dto` in less time. In a test with a list of 50 DTOs (7.7 KB), a server handled approximately two times the requests. The gain is largest when the keys are in the order of the DTO fields. One space after `:` and `,` does not make it slower. To get this, update dox_builder and run `dart run build_runner build` again. The code from an older dox_builder continues to work.
-- Faster: the JSON encoder. In a test with a list of 50 DTOs, it used approximately 40% less time. The output does not change. You do not have to run build_runner for this.
-- Changed: each isolate keeps one native buffer for the JSON body and one for the JSON output, and uses them again. Dox does not keep a body buffer of more than 1 MB. The data of the last body stays in memory until the next body replaces it.
-- New: more methods in `JsonBodyReader` and `JsonKeys` for the generated code. Do not use them in an app.
-- New dependency: `ffi`.
-
 ## 3.2.20
 
 - Faster: Dox reads a JSON request body directly into a `@Dto`, with no map. In a test with a list of 50 DTOs (7.7 KB), this used approximately one third of the time. The checks, the error messages and the rules for unknown fields do not change. To get this, update dox_builder and run `dart run build_runner build` again. The code from an older dox_builder continues to work.

@@ -263,13 +263,6 @@ bool seesBodyReader(LibraryFragment library) {
   return true;
 }
 
-/// `true` when the JSON body reader of [seesBodyReader] also reads by
-/// address.
-bool seesAddressReader(LibraryFragment library) {
-  Element? found = library.scope.lookup('JsonBodyReader').getter;
-  return found is ClassElement && found.getMethod('integerAt') != null;
-}
-
 /// `true` when [library] sees the classes that the code of `@Serialize()`
 /// uses. The generator makes the code only then, and other files call it
 /// only then: one test for both, so they can not disagree.

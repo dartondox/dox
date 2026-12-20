@@ -112,186 +112,37 @@ class _$BodyTagDto extends DtoSchema<BodyTag>
 
   @override
   BodyTag? readObject(JsonBodyReader $reader, DtoState state) {
-    String? name;
+    const List<Object> path = <Object>[];
+    Object? name = undefined;
     Object? children = undefined;
-    int $p = $reader.here;
-    int $last = 0;
-    inOrder:
-    {
-      if ($reader.wordAt($p) == 0x203a22656d616e22) {
-        $p += 8;
-      } else if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d616e22) {
-        $p += 7;
-      } else {
-        break inOrder;
-      }
-      if ($reader.byteAt($p) == 0x22 && $reader.byteAt($p + 1) != 0x22) {
-        name = $reader.textAt($p + 1);
-        $p = $reader.to;
-      } else {
-        $reader.here = $p;
-        name = _read0($reader, state);
-        $p = $reader.here;
-      }
-      $last = 1;
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x72646c696863222c &&
-            $reader.wordAt($p + 4) == 0x3a226e6572646c69) {
-          $p += 12;
-        } else if ($reader.wordAt($p) == 0x646c69686322202c &&
-            $reader.wordAt($p + 6) == 0x203a226e6572646c) {
-          $p += 14;
-        }
-        if ($p != $key) {
-          if ($reader.byteAt($p) == 0x5b) {
-            List<BodyTag> $list = <BodyTag>[];
-            $p = $reader.spaceAt($p + 1);
-            if ($reader.byteAt($p) != 0x5d) {
-              while (true) {
-                if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
-                $reader.enter($p + 1);
-                $list.add($reader.object($BodyTagDto, state) as BodyTag);
-                $p = $reader.spaceAt($reader.here);
-                if ($reader.byteAt($p) != 0x2c) break;
-                $p = $reader.spaceAt($p + 1);
-              }
-              if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
+        case 0:
+          name = state.string($reader.string(), path, 'name', _messages);
+        case 1:
+          if ($reader.startList()) {
+            List<BodyTag> o0 = <BodyTag>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($BodyTagDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as BodyTag);
             }
-            $p++;
-            children = $list;
+            children = o0;
           } else {
-            $reader.here = $p;
-            children = _read1($reader, state);
-            $p = $reader.here;
+            children = null;
           }
-          $last = 2;
-        }
-      }
-      if ($reader.byteAt($p) != 0x7d) break inOrder;
-      $reader.here = $p + 1;
-      return _make($reader, state, name, children);
-    }
-    return _readRest($reader, state, $last, $p, name, children);
-  }
-
-  /// Reads the other keys, in any order. [$last] is the index
-  /// of the key before [$p] plus 1.
-  static BodyTag? _readRest(
-    JsonBodyReader $reader,
-    DtoState state,
-    int $last,
-    int $p,
-    String? name,
-    Object? children,
-  ) {
-    _$BodyTagDraft $o = _$BodyTagDraft()
-      ..name = name
-      ..children = children;
-    JsonKeys $keys = _jsonKeys;
-    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
-    loop:
-    while ($p != 0) {
-      switch ($keys.after($last)) {
-        case 0:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d616e22) {
-            int $at = $reader.spaceAt($p + 7);
-            if ($reader.byteAt($at) == 0x22 &&
-                $reader.byteAt($at + 1) != 0x22) {
-              $o.name = $reader.textAt($at + 1);
-              $p = $reader.to;
-              $last = 1;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
-        case 1:
-          if ($reader.wordAt($p) == 0x6572646c69686322 &&
-              $reader.wordAt($p + 3) == 0x3a226e6572646c69) {
-            int $at = $reader.spaceAt($p + 11);
-            if ($reader.byteAt($at) == 0x5b) {
-              List<BodyTag> $list = <BodyTag>[];
-              $p = $reader.spaceAt($at + 1);
-              if ($reader.byteAt($p) != 0x5d) {
-                while (true) {
-                  if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
-                  $reader.enter($p + 1);
-                  $list.add($reader.object($BodyTagDto, state) as BodyTag);
-                  $p = $reader.spaceAt($reader.here);
-                  if ($reader.byteAt($p) != 0x2c) break;
-                  $p = $reader.spaceAt($p + 1);
-                }
-                if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
-              }
-              $p++;
-              $o.children = $list;
-              $last = 2;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            } else {
-              $reader.here = $at;
-              $o.children = _read1($reader, state);
-              $p = $reader.here;
-              $last = 2;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
-      }
-      int $key = $reader.otherKey($keys, $last, $p);
-      switch ($key) {
-        case 0:
-          $o.name = _read0($reader, state);
-        case 1:
-          $o.children = _read1($reader, state);
         default:
           $reader.giveUp();
       }
-      if ($key >= 0) $last = $key + 1;
-      $p = $reader.nextAt($reader.here);
     }
-    return _make($reader, state, $o.name, $o.children);
-  }
-
-  static String _read0(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? name;
-    name = state.string($reader.string(), path, 'name', _messages);
     if (name == null || name is Undefined) $reader.giveUp();
-
-    return name as String;
-  }
-
-  static Object? _read1(JsonBodyReader $reader, DtoState state) {
-    Object? children;
-    if ($reader.startList()) {
-      List<BodyTag> o0 = <BodyTag>[];
-      for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
-        Object? x0;
-        x0 = $reader.startObject() ? $reader.object($BodyTagDto, state) : null;
-        if (x0 == null || x0 is Undefined) $reader.giveUp();
-        o0.add(x0 as BodyTag);
-      }
-      children = o0;
-    } else {
-      children = null;
-    }
-
-    return children;
-  }
-
-  @pragma('vm:prefer-inline')
-  static BodyTag? _make(
-    JsonBodyReader $reader,
-    DtoState state,
-    Object? name,
-    Object? children,
-  ) {
-    const List<Object> path = <Object>[];
-    if (name == null) $reader.giveUp();
     $reader.end();
     if ($reader.isDone) state.attributes(path, _attributes);
     int issuesBefore = state.issues.length;
@@ -399,12 +250,6 @@ void $writeBodyTag(BodyTag dto, JsonWriter writer) {
     );
   }
   writer.run(_$BodyTagDto._end);
-}
-
-/// The values of a [BodyTag] while its JSON is read.
-final class _$BodyTagDraft {
-  String? name;
-  Object? children = undefined;
 }
 
 /// The checks, the converter and the JSON Schema of [BodyAll].
@@ -869,16 +714,17 @@ class _$BodyAllDto extends DtoSchema<BodyAll>
 
   @override
   BodyAll? readObject(JsonBodyReader $reader, DtoState state) {
-    String? name;
-    int? count;
-    double? price;
+    const List<Object> path = <Object>[];
+    Object? name = undefined;
+    Object? count = undefined;
+    Object? price = undefined;
     Object? size = undefined;
     Object? active = undefined;
     Object? at = undefined;
     Object? level = undefined;
     Object? extra = undefined;
     Object? meta = undefined;
-    List<String>? words;
+    Object? words = undefined;
     Object? numbers = undefined;
     Object? grid = undefined;
     Object? scores = undefined;
@@ -892,1331 +738,203 @@ class _$BodyAllDto extends DtoSchema<BodyAll>
     Object? code = undefined;
     Object? stateValue = undefined;
     Object? pathValue = undefined;
-    int $p = $reader.here;
-    int $last = 0;
-    inOrder:
-    {
-      if ($reader.wordAt($p) == 0x203a22656d616e22) {
-        $p += 8;
-      } else if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d616e22) {
-        $p += 7;
-      } else {
-        break inOrder;
-      }
-      $reader.here = $p;
-      name = _read0($reader, state);
-      $p = $reader.here;
-      $last = 1;
-      if ($reader.wordAt($p) == 0x22746e756f63222c &&
-          $reader.wordAt($p + 1) == 0x3a22746e756f6322) {
-        $p += 9;
-      } else if ($reader.wordAt($p) == 0x746e756f6322202c &&
-          $reader.wordAt($p + 3) == 0x203a22746e756f63) {
-        $p += 11;
-      } else {
-        break inOrder;
-      }
-      {
-        int $value = $reader.integerAt($p);
-        if ($reader.to != 0) {
-          count = $value;
-          $p = $reader.to;
-        } else {
-          $reader.here = $p;
-          count = _read1($reader, state);
-          $p = $reader.here;
-        }
-      }
-      $last = 2;
-      if ($reader.wordAt($p) == 0x226563697270222c &&
-          $reader.wordAt($p + 1) == 0x3a22656369727022) {
-        $p += 9;
-      } else if ($reader.wordAt($p) == 0x656369727022202c &&
-          $reader.wordAt($p + 3) == 0x203a226563697270) {
-        $p += 11;
-      } else {
-        break inOrder;
-      }
-      $reader.here = $p;
-      price = _read2($reader, state);
-      $p = $reader.here;
-      $last = 3;
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x3a22657a6973222c) {
-          $p += 8;
-        } else if ($reader.wordAt($p) == 0x22657a697322202c &&
-            $reader.wordAt($p + 2) == 0x203a22657a697322) {
-          $p += 10;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          size = _read3($reader, state);
-          $p = $reader.here;
-          $last = 4;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x657669746361222c &&
-            $reader.wordAt($p + 2) == 0x3a22657669746361) {
-          $p += 10;
-        } else if ($reader.wordAt($p) == 0x766974636122202c &&
-            $reader.wordAt($p + 4) == 0x203a226576697463) {
-          $p += 12;
-        }
-        if ($p != $key) {
-          {
-            int $value = $reader.wordAt($p);
-            bool $yes = ($value & 0xffffffff) == 0x65757274;
-            if ($yes || ($value & 0xffffffffff) == 0x65736c6166) {
-              active = $yes;
-              $p = $p + ($yes ? 4 : 5);
-            } else {
-              $reader.here = $p;
-              active = _read4($reader, state);
-              $p = $reader.here;
-            }
-          }
-          $last = 5;
-        }
-      }
-      {
-        int $key = $p;
-        if (($reader.wordAt($p) & 0xffffffffffff) == 0x3a227461222c) {
-          $p += 6;
-        } else if ($reader.wordAt($p) == 0x203a22746122202c) {
-          $p += 8;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          at = _read5($reader, state);
-          $p = $reader.here;
-          $last = 6;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x226c6576656c222c &&
-            $reader.wordAt($p + 1) == 0x3a226c6576656c22) {
-          $p += 9;
-        } else if ($reader.wordAt($p) == 0x6c6576656c22202c &&
-            $reader.wordAt($p + 3) == 0x203a226c6576656c) {
-          $p += 11;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          level = _read6($reader, state);
-          $p = $reader.here;
-          $last = 7;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x226172747865222c &&
-            $reader.wordAt($p + 1) == 0x3a22617274786522) {
-          $p += 9;
-        } else if ($reader.wordAt($p) == 0x617274786522202c &&
-            $reader.wordAt($p + 3) == 0x203a226172747865) {
-          $p += 11;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          extra = _read7($reader, state);
-          $p = $reader.here;
-          $last = 8;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x3a226174656d222c) {
-          $p += 8;
-        } else if ($reader.wordAt($p) == 0x226174656d22202c &&
-            $reader.wordAt($p + 2) == 0x203a226174656d22) {
-          $p += 10;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          meta = _read8($reader, state);
-          $p = $reader.here;
-          $last = 9;
-        }
-      }
-      if ($reader.wordAt($p) == 0x227364726f77222c &&
-          $reader.wordAt($p + 1) == 0x3a227364726f7722) {
-        $p += 9;
-      } else if ($reader.wordAt($p) == 0x7364726f7722202c &&
-          $reader.wordAt($p + 3) == 0x203a227364726f77) {
-        $p += 11;
-      } else {
-        break inOrder;
-      }
-      {
-        List<String> $list = $reader.textsAt($p);
-        if ($reader.to != 0) {
-          words = $list;
-          $p = $reader.to;
-        } else {
-          $reader.here = $p;
-          words = _read9($reader, state);
-          $p = $reader.here;
-        }
-      }
-      $last = 10;
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x7265626d756e222c &&
-            $reader.wordAt($p + 3) == 0x3a22737265626d75) {
-          $p += 11;
-        } else if ($reader.wordAt($p) == 0x65626d756e22202c &&
-            $reader.wordAt($p + 5) == 0x203a22737265626d) {
-          $p += 13;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          numbers = _read10($reader, state);
-          $p = $reader.here;
-          $last = 11;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x3a2264697267222c) {
-          $p += 8;
-        } else if ($reader.wordAt($p) == 0x226469726722202c &&
-            $reader.wordAt($p + 2) == 0x203a226469726722) {
-          $p += 10;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          grid = _read11($reader, state);
-          $p = $reader.here;
-          $last = 12;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x7365726f6373222c &&
-            $reader.wordAt($p + 2) == 0x3a227365726f6373) {
-          $p += 10;
-        } else if ($reader.wordAt($p) == 0x65726f637322202c &&
-            $reader.wordAt($p + 4) == 0x203a227365726f63) {
-          $p += 12;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          scores = _read12($reader, state);
-          $p = $reader.here;
-          $last = 13;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x7370756f7267222c &&
-            $reader.wordAt($p + 2) == 0x3a227370756f7267) {
-          $p += 10;
-        } else if ($reader.wordAt($p) == 0x70756f726722202c &&
-            $reader.wordAt($p + 4) == 0x203a227370756f72) {
-          $p += 12;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          groups = _read13($reader, state);
-          $p = $reader.here;
-          $last = 14;
-        }
-      }
-      {
-        int $key = $p;
-        if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22676174222c) {
-          $p += 7;
-        } else if ($reader.wordAt($p) == 0x3a2267617422202c &&
-            $reader.wordAt($p + 1) == 0x203a226761742220) {
-          $p += 9;
-        }
-        if ($p != $key) {
-          if ($reader.byteAt($p) == 0x7b) {
-            $reader.enter($p + 1);
-            tag = $reader.object($BodyTagDto, state) as BodyTag;
-            $p = $reader.here;
-          } else {
-            $reader.here = $p;
-            tag = _read14($reader, state);
-            $p = $reader.here;
-          }
-          $last = 15;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x3a2273676174222c) {
-          $p += 8;
-        } else if ($reader.wordAt($p) == 0x227367617422202c &&
-            $reader.wordAt($p + 2) == 0x203a227367617422) {
-          $p += 10;
-        }
-        if ($p != $key) {
-          if ($reader.byteAt($p) == 0x5b) {
-            List<BodyTag> $list = <BodyTag>[];
-            $p = $reader.spaceAt($p + 1);
-            if ($reader.byteAt($p) != 0x5d) {
-              while (true) {
-                if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
-                $reader.enter($p + 1);
-                $list.add($reader.object($BodyTagDto, state) as BodyTag);
-                $p = $reader.spaceAt($reader.here);
-                if ($reader.byteAt($p) != 0x2c) break;
-                $p = $reader.spaceAt($p + 1);
-              }
-              if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
-            }
-            $p++;
-            tags = $list;
-          } else {
-            $reader.here = $p;
-            tags = _read15($reader, state);
-            $p = $reader.here;
-          }
-          $last = 16;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x3a2265676170222c) {
-          $p += 8;
-        } else if ($reader.wordAt($p) == 0x226567617022202c &&
-            $reader.wordAt($p + 2) == 0x203a226567617022) {
-          $p += 10;
-        }
-        if ($p != $key) {
-          {
-            int $value = $reader.integerAt($p);
-            if ($reader.to != 0) {
-              page = $value;
-              $p = $reader.to;
-            } else {
-              $reader.here = $p;
-              page = _read16($reader, state);
-              $p = $reader.here;
-            }
-          }
-          $last = 17;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x2274696d696c222c &&
-            $reader.wordAt($p + 1) == 0x3a2274696d696c22) {
-          $p += 9;
-        } else if ($reader.wordAt($p) == 0x74696d696c22202c &&
-            $reader.wordAt($p + 3) == 0x203a2274696d696c) {
-          $p += 11;
-        }
-        if ($p != $key) {
-          {
-            int $value = $reader.integerAt($p);
-            if ($reader.to != 0) {
-              limit = $value;
-              $p = $reader.to;
-            } else {
-              $reader.here = $p;
-              limit = _read17($reader, state);
-              $p = $reader.here;
-            }
-          }
-          $last = 18;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x3a226b6e6172222c) {
-          $p += 8;
-        } else if ($reader.wordAt($p) == 0x226b6e617222202c &&
-            $reader.wordAt($p + 2) == 0x203a226b6e617222) {
-          $p += 10;
-        }
-        if ($p != $key) {
-          {
-            int $value = $reader.integerAt($p);
-            if ($reader.to != 0) {
-              rank = $value;
-              $p = $reader.to;
-            } else {
-              $reader.here = $p;
-              rank = _read18($reader, state);
-              $p = $reader.here;
-            }
-          }
-          $last = 19;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x3a2265746f6e222c) {
-          $p += 8;
-        } else if ($reader.wordAt($p) == 0x2265746f6e22202c &&
-            $reader.wordAt($p + 2) == 0x203a2265746f6e22) {
-          $p += 10;
-        }
-        if ($p != $key) {
-          if ($reader.byteAt($p) == 0x22 && $reader.byteAt($p + 1) != 0x22) {
-            note = $reader.textAt($p + 1);
-            $p = $reader.to;
-          } else {
-            $reader.here = $p;
-            note = _read19($reader, state);
-            $p = $reader.here;
-          }
-          $last = 20;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x3a2265646f63222c) {
-          $p += 8;
-        } else if ($reader.wordAt($p) == 0x2265646f6322202c &&
-            $reader.wordAt($p + 2) == 0x203a2265646f6322) {
-          $p += 10;
-        }
-        if ($p != $key) {
-          if ($reader.byteAt($p) == 0x22 && $reader.byteAt($p + 1) != 0x22) {
-            code = $reader.textAt($p + 1);
-            $p = $reader.to;
-          } else {
-            $reader.here = $p;
-            code = _read20($reader, state);
-            $p = $reader.here;
-          }
-          $last = 21;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x9fc3b6c37267222c &&
-            $reader.wordAt($p + 3) == 0x3a22659fc3b6c372) {
-          $p += 11;
-        } else if ($reader.wordAt($p) == 0xc3b6c3726722202c &&
-            $reader.wordAt($p + 5) == 0x203a22659fc3b6c3) {
-          $p += 13;
-        }
-        if ($p != $key) {
-          {
-            int $value = $reader.integerAt($p);
-            if ($reader.to != 0) {
-              stateValue = $value;
-              $p = $reader.to;
-            } else {
-              $reader.here = $p;
-              stateValue = _read21($reader, state);
-              $p = $reader.here;
-            }
-          }
-          $last = 22;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x3a2268746170222c) {
-          $p += 8;
-        } else if ($reader.wordAt($p) == 0x226874617022202c &&
-            $reader.wordAt($p + 2) == 0x203a226874617022) {
-          $p += 10;
-        }
-        if ($p != $key) {
-          if ($reader.byteAt($p) == 0x22 && $reader.byteAt($p + 1) != 0x22) {
-            pathValue = $reader.textAt($p + 1);
-            $p = $reader.to;
-          } else {
-            $reader.here = $p;
-            pathValue = _read22($reader, state);
-            $p = $reader.here;
-          }
-          $last = 23;
-        }
-      }
-      if ($reader.byteAt($p) != 0x7d) break inOrder;
-      $reader.here = $p + 1;
-      return _make(
-        $reader,
-        state,
-        name,
-        count,
-        price,
-        size,
-        active,
-        at,
-        level,
-        extra,
-        meta,
-        words,
-        numbers,
-        grid,
-        scores,
-        groups,
-        tag,
-        tags,
-        page,
-        limit,
-        rank,
-        note,
-        code,
-        stateValue,
-        pathValue,
-      );
-    }
-    return _readRest(
-      $reader,
-      state,
-      $last,
-      $p,
-      name,
-      count,
-      price,
-      size,
-      active,
-      at,
-      level,
-      extra,
-      meta,
-      words,
-      numbers,
-      grid,
-      scores,
-      groups,
-      tag,
-      tags,
-      page,
-      limit,
-      rank,
-      note,
-      code,
-      stateValue,
-      pathValue,
-    );
-  }
-
-  /// Reads the other keys, in any order. [$last] is the index
-  /// of the key before [$p] plus 1.
-  static BodyAll? _readRest(
-    JsonBodyReader $reader,
-    DtoState state,
-    int $last,
-    int $p,
-    String? name,
-    int? count,
-    double? price,
-    Object? size,
-    Object? active,
-    Object? at,
-    Object? level,
-    Object? extra,
-    Object? meta,
-    List<String>? words,
-    Object? numbers,
-    Object? grid,
-    Object? scores,
-    Object? groups,
-    Object? tag,
-    Object? tags,
-    Object? page,
-    Object? limit,
-    Object? rank,
-    Object? note,
-    Object? code,
-    Object? stateValue,
-    Object? pathValue,
-  ) {
-    _$BodyAllDraft $o = _$BodyAllDraft()
-      ..name = name
-      ..count = count
-      ..price = price
-      ..size = size
-      ..active = active
-      ..at = at
-      ..level = level
-      ..extra = extra
-      ..meta = meta
-      ..words = words
-      ..numbers = numbers
-      ..grid = grid
-      ..scores = scores
-      ..groups = groups
-      ..tag = tag
-      ..tags = tags
-      ..page = page
-      ..limit = limit
-      ..rank = rank
-      ..note = note
-      ..code = code
-      ..stateValue = stateValue
-      ..pathValue = pathValue;
-    JsonKeys $keys = _jsonKeys;
-    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
-    loop:
-    while ($p != 0) {
-      switch ($keys.after($last)) {
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
         case 0:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d616e22) {
-            int $at = $reader.spaceAt($p + 7);
-            $reader.here = $at;
-            $o.name = _read0($reader, state);
-            $p = $reader.here;
-            $last = 1;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
+          name = state.string(
+            $reader.string(),
+            path,
+            'name',
+            _messages,
+            trim: true,
+          );
         case 1:
-          if ($reader.wordAt($p) == 0x3a22746e756f6322) {
-            int $at = $reader.spaceAt($p + 8);
-            {
-              int $value = $reader.integerAt($at);
-              if ($reader.to != 0) {
-                $o.count = $value;
-                $p = $reader.to;
-                $last = 2;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
-              }
-            }
-          }
+          count = state.integer($reader.integer(), path, 'count', _messages);
         case 2:
-          if ($reader.wordAt($p) == 0x3a22656369727022) {
-            int $at = $reader.spaceAt($p + 8);
-            $reader.here = $at;
-            $o.price = _read2($reader, state);
-            $p = $reader.here;
-            $last = 3;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
+          price = state.decimal($reader.number(), path, 'price', _messages);
         case 3:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22657a697322) {
-            int $at = $reader.spaceAt($p + 7);
-            $reader.here = $at;
-            $o.size = _read3($reader, state);
-            $p = $reader.here;
-            $last = 4;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
+          size = state.number($reader.number(), path, 'size', _messages);
         case 4:
-          if ($reader.wordAt($p) == 0x2265766974636122 &&
-              $reader.wordAt($p + 1) == 0x3a22657669746361) {
-            int $at = $reader.spaceAt($p + 9);
-            {
-              int $value = $reader.wordAt($at);
-              bool $yes = ($value & 0xffffffff) == 0x65757274;
-              if ($yes || ($value & 0xffffffffff) == 0x65736c6166) {
-                $o.active = $yes;
-                $p = $at + ($yes ? 4 : 5);
-                $last = 5;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
-              }
-            }
-          }
+          active = state.boolean($reader.boolean(), path, 'active', _messages);
         case 5:
-          if (($reader.wordAt($p) & 0xffffffffff) == 0x3a22746122) {
-            int $at = $reader.spaceAt($p + 5);
-            $reader.here = $at;
-            $o.at = _read5($reader, state);
-            $p = $reader.here;
-            $last = 6;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
+          at = state.date($reader.string(), path, 'at', _messages);
+          if (at is Invalid) $reader.giveUp();
         case 6:
-          if ($reader.wordAt($p) == 0x3a226c6576656c22) {
-            int $at = $reader.spaceAt($p + 8);
-            $reader.here = $at;
-            $o.level = _read6($reader, state);
-            $p = $reader.here;
-            $last = 7;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
+          level = state.enumName(
+            $reader.string(),
+            path,
+            'level',
+            _messages,
+            const <String>['low', 'high'],
+          );
+          if (level is String) {
+            level = switch (level) {
+              'low' => Level.low,
+              _ => Level.high,
+            };
           }
+          if (level is Invalid) $reader.giveUp();
         case 7:
-          if ($reader.wordAt($p) == 0x3a22617274786522) {
-            int $at = $reader.spaceAt($p + 8);
-            $reader.here = $at;
-            $o.extra = _read7($reader, state);
-            $p = $reader.here;
-            $last = 8;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
+          extra = $reader.value();
         case 8:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a226174656d22) {
-            int $at = $reader.spaceAt($p + 7);
-            $reader.here = $at;
-            $o.meta = _read8($reader, state);
-            $p = $reader.here;
-            $last = 9;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
+          meta = $reader.map();
         case 9:
-          if ($reader.wordAt($p) == 0x3a227364726f7722) {
-            int $at = $reader.spaceAt($p + 8);
-            {
-              List<String> $list = $reader.textsAt($at);
-              if ($reader.to != 0) {
-                $o.words = $list;
-                $p = $reader.to;
-                $last = 10;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
-              }
+          if ($reader.startList()) {
+            List<String> o0 = <String>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.string($reader.string(), path, 0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as String);
             }
+            words = o0;
+          } else {
+            words = null;
           }
         case 10:
-          if ($reader.wordAt($p) == 0x737265626d756e22 &&
-              $reader.wordAt($p + 2) == 0x3a22737265626d75) {
-            int $at = $reader.spaceAt($p + 10);
-            $reader.here = $at;
-            $o.numbers = _read10($reader, state);
-            $p = $reader.here;
-            $last = 11;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
+          if ($reader.startList()) {
+            List<int?> o0 = <int?>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = state.integer($reader.integer(), path, 0, _messages);
+              o0.add(x0 is Undefined ? null : x0 as int?);
+            }
+            numbers = o0;
+          } else {
+            numbers = null;
           }
         case 11:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a226469726722) {
-            int $at = $reader.spaceAt($p + 7);
-            $reader.here = $at;
-            $o.grid = _read11($reader, state);
-            $p = $reader.here;
-            $last = 12;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
-        case 12:
-          if ($reader.wordAt($p) == 0x227365726f637322 &&
-              $reader.wordAt($p + 1) == 0x3a227365726f6373) {
-            int $at = $reader.spaceAt($p + 9);
-            $reader.here = $at;
-            $o.scores = _read12($reader, state);
-            $p = $reader.here;
-            $last = 13;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
-        case 13:
-          if ($reader.wordAt($p) == 0x227370756f726722 &&
-              $reader.wordAt($p + 1) == 0x3a227370756f7267) {
-            int $at = $reader.spaceAt($p + 9);
-            $reader.here = $at;
-            $o.groups = _read13($reader, state);
-            $p = $reader.here;
-            $last = 14;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
-        case 14:
-          if (($reader.wordAt($p) & 0xffffffffffff) == 0x3a2267617422) {
-            int $at = $reader.spaceAt($p + 6);
-            if ($reader.byteAt($at) == 0x7b) {
-              $reader.enter($at + 1);
-              $o.tag = $reader.object($BodyTagDto, state) as BodyTag;
-              $p = $reader.here;
-              $last = 15;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            } else {
-              $reader.here = $at;
-              $o.tag = _read14($reader, state);
-              $p = $reader.here;
-              $last = 15;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
-        case 15:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a227367617422) {
-            int $at = $reader.spaceAt($p + 7);
-            if ($reader.byteAt($at) == 0x5b) {
-              List<BodyTag> $list = <BodyTag>[];
-              $p = $reader.spaceAt($at + 1);
-              if ($reader.byteAt($p) != 0x5d) {
-                while (true) {
-                  if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
-                  $reader.enter($p + 1);
-                  $list.add($reader.object($BodyTagDto, state) as BodyTag);
-                  $p = $reader.spaceAt($reader.here);
-                  if ($reader.byteAt($p) != 0x2c) break;
-                  $p = $reader.spaceAt($p + 1);
+          if ($reader.startList()) {
+            List<List<double>> o0 = <List<double>>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              if ($reader.startList()) {
+                List<double> o1 = <double>[];
+                for (
+                  bool k1 = $reader.firstItem();
+                  k1;
+                  k1 = $reader.nextItem()
+                ) {
+                  Object? x1;
+                  x1 = state.decimal($reader.number(), path, 0, _messages);
+                  if (x1 == null || x1 is Undefined) $reader.giveUp();
+                  o1.add(x1 as double);
                 }
-                if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
-              }
-              $p++;
-              $o.tags = $list;
-              $last = 16;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
-        case 16:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a226567617022) {
-            int $at = $reader.spaceAt($p + 7);
-            {
-              int $value = $reader.integerAt($at);
-              if ($reader.to != 0) {
-                $o.page = $value;
-                $p = $reader.to;
-                $last = 17;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
-              }
-            }
-          }
-        case 17:
-          if ($reader.wordAt($p) == 0x3a2274696d696c22) {
-            int $at = $reader.spaceAt($p + 8);
-            {
-              int $value = $reader.integerAt($at);
-              if ($reader.to != 0) {
-                $o.limit = $value;
-                $p = $reader.to;
-                $last = 18;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
-              }
-            }
-          }
-        case 18:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a226b6e617222) {
-            int $at = $reader.spaceAt($p + 7);
-            {
-              int $value = $reader.integerAt($at);
-              if ($reader.to != 0) {
-                $o.rank = $value;
-                $p = $reader.to;
-                $last = 19;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
-              }
-            }
-          }
-        case 19:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a2265746f6e22) {
-            int $at = $reader.spaceAt($p + 7);
-            if ($reader.byteAt($at) == 0x22 &&
-                $reader.byteAt($at + 1) != 0x22) {
-              $o.note = $reader.textAt($at + 1);
-              $p = $reader.to;
-              $last = 20;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            } else {
-              $reader.here = $at;
-              $o.note = _read19($reader, state);
-              $p = $reader.here;
-              $last = 20;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
-        case 20:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a2265646f6322) {
-            int $at = $reader.spaceAt($p + 7);
-            if ($reader.byteAt($at) == 0x22 &&
-                $reader.byteAt($at + 1) != 0x22) {
-              $o.code = $reader.textAt($at + 1);
-              $p = $reader.to;
-              $last = 21;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            } else {
-              $reader.here = $at;
-              $o.code = _read20($reader, state);
-              $p = $reader.here;
-              $last = 21;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
-        case 21:
-          if ($reader.wordAt($p) == 0x659fc3b6c3726722 &&
-              $reader.wordAt($p + 2) == 0x3a22659fc3b6c372) {
-            int $at = $reader.spaceAt($p + 10);
-            {
-              int $value = $reader.integerAt($at);
-              if ($reader.to != 0) {
-                $o.stateValue = $value;
-                $p = $reader.to;
-                $last = 22;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
+                x0 = o1;
               } else {
-                $reader.here = $at;
-                $o.stateValue = _read21($reader, state);
-                $p = $reader.here;
-                $last = 22;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
+                x0 = null;
               }
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as List<double>);
             }
+            grid = o0;
+          } else {
+            grid = null;
           }
-        case 22:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a226874617022) {
-            int $at = $reader.spaceAt($p + 7);
-            if ($reader.byteAt($at) == 0x22 &&
-                $reader.byteAt($at + 1) != 0x22) {
-              $o.pathValue = $reader.textAt($at + 1);
-              $p = $reader.to;
-              $last = 23;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            } else {
-              $reader.here = $at;
-              $o.pathValue = _read22($reader, state);
-              $p = $reader.here;
-              $last = 23;
-              $p = $reader.nextAt($p);
-              if ($p == 0) break loop;
-              continue loop;
-            }
-          }
-      }
-      int $key = $reader.otherKey($keys, $last, $p);
-      switch ($key) {
-        case 0:
-          $o.name = _read0($reader, state);
-        case 1:
-          $o.count = _read1($reader, state);
-        case 2:
-          $o.price = _read2($reader, state);
-        case 3:
-          $o.size = _read3($reader, state);
-        case 4:
-          $o.active = _read4($reader, state);
-        case 5:
-          $o.at = _read5($reader, state);
-        case 6:
-          $o.level = _read6($reader, state);
-        case 7:
-          $o.extra = _read7($reader, state);
-        case 8:
-          $o.meta = _read8($reader, state);
-        case 9:
-          $o.words = _read9($reader, state);
-        case 10:
-          $o.numbers = _read10($reader, state);
-        case 11:
-          $o.grid = _read11($reader, state);
         case 12:
-          $o.scores = _read12($reader, state);
+          if ($reader.startObject()) {
+            Map<String, int> o0 = <String, int>{};
+            for (
+              String? k0 = $reader.firstText();
+              k0 != null;
+              k0 = $reader.nextText()
+            ) {
+              Object? x0;
+              x0 = state.integer($reader.integer(), path, k0, _messages);
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0[k0] = x0 as int;
+            }
+            scores = o0;
+          } else {
+            scores = null;
+          }
         case 13:
-          $o.groups = _read13($reader, state);
+          if ($reader.startObject()) {
+            Map<String, List<BodyTag>> o0 = <String, List<BodyTag>>{};
+            for (
+              String? k0 = $reader.firstText();
+              k0 != null;
+              k0 = $reader.nextText()
+            ) {
+              Object? x0;
+              if ($reader.startList()) {
+                List<BodyTag> o1 = <BodyTag>[];
+                for (
+                  bool k1 = $reader.firstItem();
+                  k1;
+                  k1 = $reader.nextItem()
+                ) {
+                  Object? x1;
+                  x1 = $reader.startObject()
+                      ? $reader.object($BodyTagDto, state)
+                      : null;
+                  if (x1 == null || x1 is Undefined) $reader.giveUp();
+                  o1.add(x1 as BodyTag);
+                }
+                x0 = o1;
+              } else {
+                x0 = null;
+              }
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0[k0] = x0 as List<BodyTag>;
+            }
+            groups = o0;
+          } else {
+            groups = null;
+          }
         case 14:
-          $o.tag = _read14($reader, state);
+          tag = $reader.startObject()
+              ? $reader.object($BodyTagDto, state)
+              : null;
         case 15:
-          $o.tags = _read15($reader, state);
+          if ($reader.startList()) {
+            List<BodyTag> o0 = <BodyTag>[];
+            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+              Object? x0;
+              x0 = $reader.startObject()
+                  ? $reader.object($BodyTagDto, state)
+                  : null;
+              if (x0 == null || x0 is Undefined) $reader.giveUp();
+              o0.add(x0 as BodyTag);
+            }
+            tags = o0;
+          } else {
+            tags = null;
+          }
         case 16:
-          $o.page = _read16($reader, state);
+          page = state.integer($reader.integer(), path, 'page', _messages);
         case 17:
-          $o.limit = _read17($reader, state);
+          limit = state.integer($reader.integer(), path, 'limit', _messages);
         case 18:
-          $o.rank = _read18($reader, state);
+          rank = state.integer($reader.integer(), path, 'rank', _messages);
+          if (rank is Undefined) $reader.giveUp();
         case 19:
-          $o.note = _read19($reader, state);
+          note = state.string($reader.string(), path, 'note', _messages);
         case 20:
-          $o.code = _read20($reader, state);
+          code = state.string($reader.string(), path, 'code', _messages);
         case 21:
-          $o.stateValue = _read21($reader, state);
+          stateValue = state.integer(
+            $reader.integer(),
+            path,
+            'größe',
+            _messages,
+          );
         case 22:
-          $o.pathValue = _read22($reader, state);
+          pathValue = state.string($reader.string(), path, 'path', _messages);
         default:
           $reader.skip();
       }
-      if ($key >= 0) $last = $key + 1;
-      $p = $reader.nextAt($reader.here);
     }
-    return _make(
-      $reader,
-      state,
-      $o.name,
-      $o.count,
-      $o.price,
-      $o.size,
-      $o.active,
-      $o.at,
-      $o.level,
-      $o.extra,
-      $o.meta,
-      $o.words,
-      $o.numbers,
-      $o.grid,
-      $o.scores,
-      $o.groups,
-      $o.tag,
-      $o.tags,
-      $o.page,
-      $o.limit,
-      $o.rank,
-      $o.note,
-      $o.code,
-      $o.stateValue,
-      $o.pathValue,
-    );
-  }
-
-  static String _read0(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? name;
-    name = state.string($reader.string(), path, 'name', _messages, trim: true);
     if (name == null || name is Undefined) $reader.giveUp();
-
-    return name as String;
-  }
-
-  static int _read1(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? count;
-    count = state.integer($reader.integer(), path, 'count', _messages);
     if (count == null || count is Undefined) $reader.giveUp();
-
-    return count as int;
-  }
-
-  static double _read2(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? price;
-    price = state.decimal($reader.number(), path, 'price', _messages);
     if (price == null || price is Undefined) $reader.giveUp();
-
-    return price as double;
-  }
-
-  static Object? _read3(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? size;
-    size = state.number($reader.number(), path, 'size', _messages);
-
-    return size;
-  }
-
-  static Object? _read4(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? active;
-    active = state.boolean($reader.boolean(), path, 'active', _messages);
-
-    return active;
-  }
-
-  static Object? _read5(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? at;
-    at = state.date($reader.string(), path, 'at', _messages);
-    if (at is Invalid) $reader.giveUp();
-
-    return at;
-  }
-
-  static Object? _read6(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? level;
-    level = state.enumName(
-      $reader.string(),
-      path,
-      'level',
-      _messages,
-      const <String>['low', 'high'],
-    );
-    if (level is String) {
-      level = switch (level) {
-        'low' => Level.low,
-        _ => Level.high,
-      };
-    }
-    if (level is Invalid) $reader.giveUp();
-
-    return level;
-  }
-
-  static Object? _read7(JsonBodyReader $reader, DtoState state) {
-    Object? extra;
-    extra = $reader.value();
-
-    return extra;
-  }
-
-  static Object? _read8(JsonBodyReader $reader, DtoState state) {
-    Object? meta;
-    meta = $reader.map();
-
-    return meta;
-  }
-
-  static List<String> _read9(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? words;
-    if ($reader.startList()) {
-      List<String> o0 = <String>[];
-      for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
-        Object? x0;
-        x0 = state.string($reader.string(), path, 0, _messages);
-        if (x0 == null || x0 is Undefined) $reader.giveUp();
-        o0.add(x0 as String);
-      }
-      words = o0;
-    } else {
-      words = null;
-    }
-    if (words == null || words is Undefined) $reader.giveUp();
-
-    return words as List<String>;
-  }
-
-  static Object? _read10(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? numbers;
-    if ($reader.startList()) {
-      List<int?> o0 = <int?>[];
-      for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
-        Object? x0;
-        x0 = state.integer($reader.integer(), path, 0, _messages);
-        o0.add(x0 is Undefined ? null : x0 as int?);
-      }
-      numbers = o0;
-    } else {
-      numbers = null;
-    }
-
-    return numbers;
-  }
-
-  static Object? _read11(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? grid;
-    if ($reader.startList()) {
-      List<List<double>> o0 = <List<double>>[];
-      for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
-        Object? x0;
-        if ($reader.startList()) {
-          List<double> o1 = <double>[];
-          for (bool k1 = $reader.firstItem(); k1; k1 = $reader.nextItem()) {
-            Object? x1;
-            x1 = state.decimal($reader.number(), path, 0, _messages);
-            if (x1 == null || x1 is Undefined) $reader.giveUp();
-            o1.add(x1 as double);
-          }
-          x0 = o1;
-        } else {
-          x0 = null;
-        }
-        if (x0 == null || x0 is Undefined) $reader.giveUp();
-        o0.add(x0 as List<double>);
-      }
-      grid = o0;
-    } else {
-      grid = null;
-    }
-
-    return grid;
-  }
-
-  static Object? _read12(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? scores;
-    if ($reader.startObject()) {
-      Map<String, int> o0 = <String, int>{};
-      for (
-        String? k0 = $reader.firstText();
-        k0 != null;
-        k0 = $reader.nextText()
-      ) {
-        Object? x0;
-        x0 = state.integer($reader.integer(), path, k0, _messages);
-        if (x0 == null || x0 is Undefined) $reader.giveUp();
-        o0[k0] = x0 as int;
-      }
-      scores = o0;
-    } else {
-      scores = null;
-    }
-
-    return scores;
-  }
-
-  static Object? _read13(JsonBodyReader $reader, DtoState state) {
-    Object? groups;
-    if ($reader.startObject()) {
-      Map<String, List<BodyTag>> o0 = <String, List<BodyTag>>{};
-      for (
-        String? k0 = $reader.firstText();
-        k0 != null;
-        k0 = $reader.nextText()
-      ) {
-        Object? x0;
-        if ($reader.startList()) {
-          List<BodyTag> o1 = <BodyTag>[];
-          for (bool k1 = $reader.firstItem(); k1; k1 = $reader.nextItem()) {
-            Object? x1;
-            x1 = $reader.startObject()
-                ? $reader.object($BodyTagDto, state)
-                : null;
-            if (x1 == null || x1 is Undefined) $reader.giveUp();
-            o1.add(x1 as BodyTag);
-          }
-          x0 = o1;
-        } else {
-          x0 = null;
-        }
-        if (x0 == null || x0 is Undefined) $reader.giveUp();
-        o0[k0] = x0 as List<BodyTag>;
-      }
-      groups = o0;
-    } else {
-      groups = null;
-    }
-
-    return groups;
-  }
-
-  static Object? _read14(JsonBodyReader $reader, DtoState state) {
-    Object? tag;
-    tag = $reader.startObject() ? $reader.object($BodyTagDto, state) : null;
-
-    return tag;
-  }
-
-  static Object? _read15(JsonBodyReader $reader, DtoState state) {
-    Object? tags;
-    if ($reader.startList()) {
-      List<BodyTag> o0 = <BodyTag>[];
-      for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
-        Object? x0;
-        x0 = $reader.startObject() ? $reader.object($BodyTagDto, state) : null;
-        if (x0 == null || x0 is Undefined) $reader.giveUp();
-        o0.add(x0 as BodyTag);
-      }
-      tags = o0;
-    } else {
-      tags = null;
-    }
-
-    return tags;
-  }
-
-  static Object? _read16(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? page;
-    page = state.integer($reader.integer(), path, 'page', _messages);
-
-    return page;
-  }
-
-  static Object? _read17(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? limit;
-    limit = state.integer($reader.integer(), path, 'limit', _messages);
-
-    return limit;
-  }
-
-  static Object? _read18(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? rank;
-    rank = state.integer($reader.integer(), path, 'rank', _messages);
-    if (rank is Undefined) $reader.giveUp();
-
-    return rank;
-  }
-
-  static Object? _read19(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? note;
-    note = state.string($reader.string(), path, 'note', _messages);
-
-    return note;
-  }
-
-  static Object? _read20(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? code;
-    code = state.string($reader.string(), path, 'code', _messages);
-
-    return code;
-  }
-
-  static Object? _read21(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? stateValue;
-    stateValue = state.integer($reader.integer(), path, 'größe', _messages);
-
-    return stateValue;
-  }
-
-  static Object? _read22(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? pathValue;
-    pathValue = state.string($reader.string(), path, 'path', _messages);
-
-    return pathValue;
-  }
-
-  @pragma('vm:prefer-inline')
-  static BodyAll? _make(
-    JsonBodyReader $reader,
-    DtoState state,
-    Object? name,
-    Object? count,
-    Object? price,
-    Object? size,
-    Object? active,
-    Object? at,
-    Object? level,
-    Object? extra,
-    Object? meta,
-    Object? words,
-    Object? numbers,
-    Object? grid,
-    Object? scores,
-    Object? groups,
-    Object? tag,
-    Object? tags,
-    Object? page,
-    Object? limit,
-    Object? rank,
-    Object? note,
-    Object? code,
-    Object? stateValue,
-    Object? pathValue,
-  ) {
-    const List<Object> path = <Object>[];
-    if (name == null) $reader.giveUp();
-    if (count == null) $reader.giveUp();
-    if (price == null) $reader.giveUp();
     if (active == null) $reader.giveUp();
-    if (words == null || state.emptyList(words)) $reader.giveUp();
+    if (words == null || words is Undefined || state.emptyList(words))
+      $reader.giveUp();
     if (tags == null) $reader.giveUp();
     if (page == null) $reader.giveUp();
     if (limit == null) $reader.giveUp();
@@ -2641,33 +1359,6 @@ void $writeBodyAll(BodyAll dto, JsonWriter writer) {
   writer.endObject();
 }
 
-/// The values of a [BodyAll] while its JSON is read.
-final class _$BodyAllDraft {
-  String? name;
-  int? count;
-  double? price;
-  Object? size = undefined;
-  Object? active = undefined;
-  Object? at = undefined;
-  Object? level = undefined;
-  Object? extra = undefined;
-  Object? meta = undefined;
-  List<String>? words;
-  Object? numbers = undefined;
-  Object? grid = undefined;
-  Object? scores = undefined;
-  Object? groups = undefined;
-  Object? tag = undefined;
-  Object? tags = undefined;
-  Object? page = undefined;
-  Object? limit = undefined;
-  Object? rank = undefined;
-  Object? note = undefined;
-  Object? code = undefined;
-  Object? stateValue = undefined;
-  Object? pathValue = undefined;
-}
-
 /// The checks, the converter and the JSON Schema of [BodyBlank].
 const DtoSchema<BodyBlank> $BodyBlankDto = _$BodyBlankDto();
 
@@ -2751,269 +1442,48 @@ class _$BodyBlankDto extends DtoSchema<BodyBlank>
 
   @override
   BodyBlank? readObject(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
     Object? text = undefined;
     Object? at = undefined;
     Object? count = undefined;
     Object? onValue = undefined;
-    int $p = $reader.here;
-    int $last = 0;
-    inOrder:
-    {
-      if ($reader.byteAt($p) == 0x2c) $reader.giveUp();
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x203a227478657422) {
-          $p += 8;
-        } else if (($reader.wordAt($p) & 0xffffffffffffff) ==
-            0x3a227478657422) {
-          $p += 7;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          text = _read0($reader, state);
-          $p = $reader.here;
-          $last = 1;
-        }
-      }
-      {
-        int $key = $p;
-        if (($reader.wordAt($p) & 0xffffffffffff) == 0x3a227461222c) {
-          $p += 6;
-        } else if ($reader.wordAt($p) == 0x203a22746122202c) {
-          $p += 8;
-        }
-        if ($p != $key) {
-          $reader.here = $p;
-          at = _read1($reader, state);
-          $p = $reader.here;
-          $last = 2;
-        }
-      }
-      {
-        int $key = $p;
-        if ($reader.wordAt($p) == 0x22746e756f63222c &&
-            $reader.wordAt($p + 1) == 0x3a22746e756f6322) {
-          $p += 9;
-        } else if ($reader.wordAt($p) == 0x746e756f6322202c &&
-            $reader.wordAt($p + 3) == 0x203a22746e756f63) {
-          $p += 11;
-        }
-        if ($p != $key) {
-          {
-            int $value = $reader.integerAt($p);
-            if ($reader.to != 0) {
-              count = $value;
-              $p = $reader.to;
-            } else {
-              $reader.here = $p;
-              count = _read2($reader, state);
-              $p = $reader.here;
-            }
-          }
-          $last = 3;
-        }
-      }
-      {
-        int $key = $p;
-        if (($reader.wordAt($p) & 0xffffffffffff) == 0x3a226e6f222c) {
-          $p += 6;
-        } else if ($reader.wordAt($p) == 0x203a226e6f22202c) {
-          $p += 8;
-        }
-        if ($p != $key) {
-          {
-            int $value = $reader.wordAt($p);
-            bool $yes = ($value & 0xffffffff) == 0x65757274;
-            if ($yes || ($value & 0xffffffffff) == 0x65736c6166) {
-              onValue = $yes;
-              $p = $p + ($yes ? 4 : 5);
-            } else {
-              $reader.here = $p;
-              onValue = _read3($reader, state);
-              $p = $reader.here;
-            }
-          }
-          $last = 4;
-        }
-      }
-      if ($reader.byteAt($p) != 0x7d) break inOrder;
-      $reader.here = $p + 1;
-      return _make($reader, state, text, at, count, onValue);
-    }
-    return _readRest($reader, state, $last, $p, text, at, count, onValue);
-  }
-
-  /// Reads the other keys, in any order. [$last] is the index
-  /// of the key before [$p] plus 1.
-  static BodyBlank? _readRest(
-    JsonBodyReader $reader,
-    DtoState state,
-    int $last,
-    int $p,
-    Object? text,
-    Object? at,
-    Object? count,
-    Object? onValue,
-  ) {
-    _$BodyBlankDraft $o = _$BodyBlankDraft()
-      ..text = text
-      ..at = at
-      ..count = count
-      ..onValue = onValue;
-    JsonKeys $keys = _jsonKeys;
-    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
-    loop:
-    while ($p != 0) {
-      switch ($keys.after($last)) {
+    for (
+      int $at = $reader.firstKey(_jsonKeys);
+      $at != JsonKeys.end;
+      $at = $reader.nextKey(_jsonKeys, $at)
+    ) {
+      switch ($at) {
         case 0:
-          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a227478657422) {
-            int $at = $reader.spaceAt($p + 7);
-            $reader.here = $at;
-            $o.text = _read0($reader, state);
-            $p = $reader.here;
-            $last = 1;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
+          text = state.string(
+            $reader.filled(trim: true),
+            path,
+            'text',
+            _messages,
+            trim: true,
+          );
         case 1:
-          if (($reader.wordAt($p) & 0xffffffffff) == 0x3a22746122) {
-            int $at = $reader.spaceAt($p + 5);
-            $reader.here = $at;
-            $o.at = _read1($reader, state);
-            $p = $reader.here;
-            $last = 2;
-            $p = $reader.nextAt($p);
-            if ($p == 0) break loop;
-            continue loop;
-          }
+          at = state.date($reader.filled(trim: true), path, 'at', _messages);
+          if (at is Invalid) $reader.giveUp();
         case 2:
-          if ($reader.wordAt($p) == 0x3a22746e756f6322) {
-            int $at = $reader.spaceAt($p + 8);
-            {
-              int $value = $reader.integerAt($at);
-              if ($reader.to != 0) {
-                $o.count = $value;
-                $p = $reader.to;
-                $last = 3;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
-              } else {
-                $reader.here = $at;
-                $o.count = _read2($reader, state);
-                $p = $reader.here;
-                $last = 3;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
-              }
-            }
-          }
+          count = state.integer(
+            $reader.integer(),
+            path,
+            'count',
+            _messages,
+            coerce: true,
+          );
         case 3:
-          if (($reader.wordAt($p) & 0xffffffffff) == 0x3a226e6f22) {
-            int $at = $reader.spaceAt($p + 5);
-            {
-              int $value = $reader.wordAt($at);
-              bool $yes = ($value & 0xffffffff) == 0x65757274;
-              if ($yes || ($value & 0xffffffffff) == 0x65736c6166) {
-                $o.onValue = $yes;
-                $p = $at + ($yes ? 4 : 5);
-                $last = 4;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
-              } else {
-                $reader.here = $at;
-                $o.onValue = _read3($reader, state);
-                $p = $reader.here;
-                $last = 4;
-                $p = $reader.nextAt($p);
-                if ($p == 0) break loop;
-                continue loop;
-              }
-            }
-          }
-      }
-      int $key = $reader.otherKey($keys, $last, $p);
-      switch ($key) {
-        case 0:
-          $o.text = _read0($reader, state);
-        case 1:
-          $o.at = _read1($reader, state);
-        case 2:
-          $o.count = _read2($reader, state);
-        case 3:
-          $o.onValue = _read3($reader, state);
+          onValue = state.boolean(
+            $reader.boolean(),
+            path,
+            'on',
+            _messages,
+            coerce: true,
+          );
         default:
           $reader.skip();
       }
-      if ($key >= 0) $last = $key + 1;
-      $p = $reader.nextAt($reader.here);
     }
-    return _make($reader, state, $o.text, $o.at, $o.count, $o.onValue);
-  }
-
-  static Object? _read0(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? text;
-    text = state.string(
-      $reader.filled(trim: true),
-      path,
-      'text',
-      _messages,
-      trim: true,
-    );
-
-    return text;
-  }
-
-  static Object? _read1(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? at;
-    at = state.date($reader.filled(trim: true), path, 'at', _messages);
-    if (at is Invalid) $reader.giveUp();
-
-    return at;
-  }
-
-  static Object? _read2(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? count;
-    count = state.integer(
-      $reader.integer(),
-      path,
-      'count',
-      _messages,
-      coerce: true,
-    );
-
-    return count;
-  }
-
-  static Object? _read3(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? onValue;
-    onValue = state.boolean(
-      $reader.boolean(),
-      path,
-      'on',
-      _messages,
-      coerce: true,
-    );
-
-    return onValue;
-  }
-
-  @pragma('vm:prefer-inline')
-  static BodyBlank? _make(
-    JsonBodyReader $reader,
-    DtoState state,
-    Object? text,
-    Object? at,
-    Object? count,
-    Object? onValue,
-  ) {
     $reader.end();
     return BodyBlank(
       text: text is Undefined ? null : text as String?,
@@ -3118,14 +1588,6 @@ void $writeBodyBlank(BodyBlank dto, JsonWriter writer) {
   writer.run(_$BodyBlankDto._onKey);
   writer.boolean(dto.on);
   writer.run(_$BodyBlankDto._end);
-}
-
-/// The values of a [BodyBlank] while its JSON is read.
-final class _$BodyBlankDraft {
-  Object? text = undefined;
-  Object? at = undefined;
-  Object? count = undefined;
-  Object? onValue = undefined;
 }
 
 /// The checks, the converter and the JSON Schema of [BodyConfirmed].

@@ -50,7 +50,6 @@ class DtoWriter {
     this.runtimeFlags = false,
     this.jsonWriter = false,
     this.jsonReader = false,
-    this.addressReader = false,
   }) : _serialize = false;
 
   /// The code of a plain `@Serialize()` class: only its JSON writer and
@@ -61,7 +60,6 @@ class DtoWriter {
       runtimeFlags = false,
       jsonWriter = true,
       jsonReader = false,
-      addressReader = false,
       _serialize = true;
 
   /// true for [DtoWriter.serialize]
@@ -90,10 +88,6 @@ class DtoWriter {
   /// can use it. Then the schema gets `readObject()`, and dox_core reads
   /// a JSON body with no map.
   final bool jsonReader;
-
-  /// `true` when that `JsonBodyReader` also reads by address. Then
-  /// `readObject()` checks a key and its value with no call.
-  final bool addressReader;
 
   /// A DTO with its own `toJson()` keeps it: dox_core calls that method.
   /// The method can also come from a class or a mixin above the DTO.
@@ -152,17 +146,6 @@ class DtoWriter {
     r'$v',
     r'$reader',
     r'$at',
-    r'$p',
-    r'$o',
-    r'$last',
-    r'$key',
-    r'$keys',
-    r'$list',
-    r'$value',
-    r'$yes',
-    // the fields are members of the draft class too, and `int? hashCode` is
-    // not a correct override
-    'hashCode',
     'num',
     'int',
     'double',
@@ -359,12 +342,7 @@ class DtoWriter {
       ..writeln(_writesJson ? _writeObject() : '')
       ..writeln(_toJsonSchema())
       ..writeln('}')
-      ..writeln(writer)
-      ..writeln(
-        jsonReader && addressReader && dto.fields.isNotEmpty
-            ? _draftClass()
-            : '',
-      );
+      ..writeln(writer);
     return out.toString();
   }
 
@@ -541,66 +519,37 @@ class DtoWriter {
       'static final JsonKeys _jsonKeys = JsonKeys(const <String>['
       '${<String>[for (DtoField field in dto.fields) _keyLiteral(field)].join(', ')}]);',
     );
-    if (addressReader && dto.fields.isNotEmpty) return _readByAddress();
-    StringBuffer out = StringBuffer(_declareLocals())
+    StringBuffer out = StringBuffer();
+    for (String c in _locals) {
+      out.writeln('Object? $c = undefined;');
+    }
+    out
       ..writeln(
         'for (int \$at = \$reader.firstKey(_jsonKeys); \$at != JsonKeys.end; '
         '\$at = \$reader.nextKey(_jsonKeys, \$at)) {',
       )
       ..writeln('switch (\$at) {');
     for (int i = 0; i < dto.fields.length; i++) {
+      DtoField field = dto.fields[i];
+      String c = _locals[i];
       out.writeln('case $i:');
-      _readField(out, i);
+      _readValue(out, field, field.type, _keyLiteral(field), c, 0);
+      // a key sent with "": see ValidationFlags.dtoMaybeRejectsEmpty
+      if (field.maybe && !field.type.nullable) {
+        out.writeln('if ($c is Undefined) \$reader.giveUp();');
+      }
     }
     out
       ..writeln('default:')
-      ..writeln(_unknownKey)
+      ..writeln(dto.strict ? '\$reader.giveUp();' : '\$reader.skip();')
       ..writeln('}')
-      ..writeln('}')
-      ..write(_makeObject())
       ..writeln('}');
-    return '@override\n'
-        '${dto.name}? readObject(JsonBodyReader \$reader, DtoState state) {\n'
-        '${_withPath('$out')}';
-  }
-
-  String _declareLocals() {
-    return <String>[for (String c in _locals) 'Object? $c = undefined;\n']
-        .join();
-  }
-
-  String get _unknownKey =>
-      dto.strict ? r'$reader.giveUp();' : r'$reader.skip();';
-
-  /// [code] after the path it uses. The path is for issues: only the root
-  /// DTO keeps them.
-  static String _withPath(String code) {
-    return RegExp(r'\bpath\b').hasMatch(code)
-        ? 'const List<Object> path = <Object>[];\n$code'
-        : code;
-  }
-
-  /// Statements that set the local of field [i] to the next value.
-  void _readField(StringBuffer out, int i) {
-    DtoField field = dto.fields[i];
-    String c = _locals[i];
-    _readValue(out, field, field.type, _keyLiteral(field), c, 0);
-    // a key sent with "": see ValidationFlags.dtoMaybeRejectsEmpty
-    if (field.maybe && !field.type.nullable) {
-      out.writeln('if ($c is Undefined) \$reader.giveUp();');
-    }
-  }
-
-  /// The checks, the rules and the object, when all values are read.
-  String _makeObject() {
-    StringBuffer out = StringBuffer();
     for (int i = 0; i < dto.fields.length; i++) {
       DtoField field = dto.fields[i];
       String c = _locals[i];
       List<String> bad = <String>[
         if (!field.type.nullable) '$c == null',
-        if (!field.maybe && field.required && !(addressReader && _isSure(i)))
-          '$c is Undefined',
+        if (!field.maybe && field.required) '$c is Undefined',
         if (!field.maybe &&
             field.required &&
             runtimeFlags &&
@@ -621,272 +570,17 @@ class DtoWriter {
         ..write(_rules)
         ..writeln('if (state.issues.length != issuesBefore) return null;');
     }
-    out.writeln('return ${dto.name}(${_arguments()});');
-    return out.toString();
-  }
-
-  // The code with an address. `readObject()` expects the keys in the order of
-  // the DTO, with `"key":` or `"key": `: no loop and no switch. At the first
-  // other key it gives its values to `_readRest()`, which goes on from there
-  // in any order. No value is read two times, so no constructor runs two
-  // times for a body that is right.
-
-  String get _draft => '_\$${dto.name}Draft';
-
-  String _draftClass() {
-    return '/// The values of a [${dto.name}] while its JSON is read.\n'
-        'final class $_draft {\n${_declareValues()}}\n';
-  }
-
-  /// `true` when field [i] must have a value. Its `_read` function gives that
-  /// value or gives up, so its type is known, and null means: not read yet.
-  bool _isSure(int i) {
-    DtoField field = dto.fields[i];
-    return !field.maybe &&
-        field.required &&
-        !field.type.nullable &&
-        field.type.kind != DtoKind.any;
-  }
-
-  /// The type of the value of field [i] while the object is read.
-  String _valueType(int i) =>
-      _isSure(i) ? '${dto.fields[i].type.nonNullCode}?' : 'Object?';
-
-  String _declareValues() {
-    return <String>[
-      for (int i = 0; i < _locals.length; i++)
-        '${_valueType(i)} ${_locals[i]}${_isSure(i) ? '' : ' = undefined'};\n',
-    ].join();
-  }
-
-  String _readByAddress() {
-    String name = dto.name;
-    String params = r'JsonBodyReader $reader, DtoState state';
-    StringBuffer out = StringBuffer()
-      ..writeln('@override')
-      ..writeln('$name? readObject($params) {')
-      ..write(_declareValues())
-      ..writeln(r'int $p = $reader.here;')
-      ..writeln(r'int $last = 0;')
-      ..writeln('inOrder: {');
-    if (dto.fields.first.maybe || !dto.fields.first.required) {
-      // the key of each other field has its comma: `{,"b":1}` is not right
-      out.writeln(r'if ($reader.byteAt($p) == 0x2c) $reader.giveUp();');
-    }
-    for (int i = 0; i < dto.fields.length; i++) {
-      DtoField field = dto.fields[i];
-      String comma = i == 0 ? '' : ',';
-      String key = jsonEncode(field.key);
-      List<int> plain = utf8.encode('$comma$key:');
-      List<int> spaced = utf8.encode('${i == 0 ? '' : ', '}$key: ');
-      // `"a":` is also the start of `"a": `, so the long form goes first.
-      // With a comma in front it is not: then the usual form goes first.
-      List<List<int>> forms = i == 0
-          ? <List<int>>[spaced, plain]
-          : <List<int>>[plain, spaced];
-      bool optional = field.maybe || !field.required;
-      if (optional) out.writeln(r'{ int $key = $p;');
-      out.writeln(
-        'if (${_isAt(forms[0])}) { \$p += ${forms[0].length}; } '
-        'else if (${_isAt(forms[1])}) { \$p += ${forms[1].length}; }'
-        '${optional ? '' : ' else { break inOrder; }'}',
-      );
-      if (optional) out.writeln(r'if ($p != $key) {');
-      _valueAt(out, i, _locals[i]);
-      out.writeln('\$last = ${i + 1};');
-      if (optional) out.writeln('} }');
-    }
-    String values = _locals.map((String c) => ', $c').join();
-    String draftValues = _locals.map((String c) => '..$c = $c').join();
-    String args = <String>[
-      for (int i = 0; i < _locals.length; i++)
-        ', ${_valueType(i)} ${_locals[i]}',
-    ].join();
     out
-      ..writeln(r'if ($reader.byteAt($p) != 0x7d) break inOrder;')
-      ..writeln(r'$reader.here = $p + 1;')
-      ..writeln('return _make(\$reader, state$values);')
-      ..writeln('}')
-      ..writeln('return _readRest(\$reader, state, \$last, \$p$values);')
-      ..writeln('}')
-      ..writeln()
-      ..writeln('/// Reads the other keys, in any order. [\$last] is the index')
-      ..writeln('/// of the key before [\$p] plus 1.')
-      ..writeln('static $name? _readRest($params, int \$last, int \$p$args) {')
-      // made here and not in `readObject()`: the compiler then knows the
-      // object, and the loop is 5% faster
-      ..writeln('$_draft \$o = $_draft()$draftValues;')
-      ..writeln(r'JsonKeys $keys = _jsonKeys;')
-      ..writeln(r'$p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);')
-      ..writeln(r'loop: while ($p != 0) {')
-      ..writeln(r'switch ($keys.after($last)) {');
-    for (int i = 0; i < dto.fields.length; i++) {
-      List<int> key = utf8.encode('${jsonEncode(dto.fields[i].key)}:');
-      out
-        ..writeln('case $i:')
-        ..writeln('if (${_isAt(key)}) {')
-        ..writeln('int \$at = \$reader.spaceAt(\$p + ${key.length});');
-      _valueAt(
-        out,
-        i,
-        '\$o.${_locals[i]}',
-        at: r'$at',
-        // the next key here and not at one place for all: 4% faster
-        then:
-            '\$last = ${i + 1}; \$p = \$reader.nextAt(\$p); '
-            r'if ($p == 0) break loop; continue loop;',
-        // a call in each case makes all of them slower, so the code after
-        // the switch reads a value that is not in the usual form
-        other: dto.fields[i].type.nullable,
-      );
-      out.writeln('}');
-    }
-    out
-      ..writeln('}')
-      ..writeln(r'int $key = $reader.otherKey($keys, $last, $p);')
-      ..writeln(r'switch ($key) {');
-    for (int i = 0; i < dto.fields.length; i++) {
-      out
-        ..writeln('case $i:')
-        ..writeln('\$o.${_locals[i]} = _read$i(\$reader, state);');
-    }
-    out
-      ..writeln('default:')
-      ..writeln(_unknownKey)
-      ..writeln('}')
-      ..writeln(r'if ($key >= 0) $last = $key + 1;')
-      ..writeln(r'$p = $reader.nextAt($reader.here);')
-      ..writeln('}')
-      ..writeln(
-        'return _make(\$reader, state'
-        '${_locals.map((String c) => ', \$o.$c').join()});',
-      )
-      ..writeln('}')
-      ..writeln();
-    for (int i = 0; i < dto.fields.length; i++) {
-      StringBuffer read = StringBuffer();
-      _readField(read, i);
-      String c = _locals[i];
-      String type = 'Object?';
-      if (_isSure(i)) {
-        type = dto.fields[i].type.nonNullCode;
-        read.writeln('if ($c == null || $c is Undefined) \$reader.giveUp();');
-      }
-      out
-        ..writeln('static $type _read$i($params) {')
-        ..writeln(_withPath('Object? $c;\n$read'))
-        ..writeln('return $c${_isSure(i) ? ' as $type' : ''};')
-        ..writeln('}')
-        ..writeln();
-    }
-    out
-      // with the values of `readObject()` most of its checks go away
-      ..writeln("@pragma('vm:prefer-inline')")
-      ..writeln(
-        'static $name? _make($params${_locals.map((String c) => ', Object? $c').join()}) {',
-      )
-      ..write(_withPath(_makeObject()))
+      ..writeln('return ${dto.name}(${_arguments()});')
       ..writeln('}');
-    return out.toString();
-  }
-
-  /// The condition that the bytes at `$p` are [bytes], 8 at a time.
-  static String _isAt(List<int> bytes) {
-    int length = bytes.length;
-    if (length < 8) {
-      String mask = '0x${'ff' * length}';
-      return '(\$reader.wordAt(\$p) & $mask) == '
-          '${JsonBlock._word(bytes, 0, length)}';
-    }
-    return <String>[
-      for (int i = 0; i < length; i += 8)
-        // the last 8 bytes: a few of them a second time
-        if (min(i, length - 8) case int at)
-          '\$reader.wordAt(\$p${at == 0 ? '' : ' + $at'}) == '
-              '${JsonBlock._word(bytes, at, 8)}',
-    ].join(' && ');
-  }
-
-  /// Statements that set [target] to the value of field [i] at the address
-  /// [at], and `$p` to its end, with [then] after that.
-  ///
-  /// A value in the usual form is read here, any other one by the `_read`
-  /// function of the field. With no [other], `$p` then stays as it is and
-  /// the code goes on with no [then].
-  void _valueAt(
-    StringBuffer out,
-    int i,
-    String target, {
-    String at = r'$p',
-    String then = '',
-    bool other = true,
-  }) {
-    DtoField field = dto.fields[i];
-    DtoType type = field.type;
-    bool isPlain(DtoType type) =>
-        type.kind == DtoKind.string &&
-        !field.trim &&
-        !dto.trim &&
-        field.textCase == 0;
-    String call =
-        '\$reader.here = $at; $target = _read$i(\$reader, state); '
-        '\$p = \$reader.here; $then';
-    String end = other ? ' else { $call }' : '';
-    if (type.kind == DtoKind.integer) {
-      out.writeln(
-        '{ int \$value = \$reader.integerAt($at); '
-        'if (\$reader.to != 0) '
-        '{ $target = \$value; \$p = \$reader.to; $then }$end }',
-      );
-    } else if (isPlain(type)) {
-      // an empty text is a missing value
-      out.writeln(
-        'if (\$reader.byteAt($at) == 0x22 && \$reader.byteAt($at + 1) != 0x22) '
-        '{ $target = \$reader.textAt($at + 1); \$p = \$reader.to; $then }$end',
-      );
-    } else if (type.kind == DtoKind.boolean) {
-      // `true` or `false`
-      out.writeln(
-        '{ int \$value = \$reader.wordAt($at); '
-        'bool \$yes = (\$value & 0xffffffff) == 0x65757274; '
-        'if (\$yes || (\$value & 0xffffffffff) == 0x65736c6166) '
-        '{ $target = \$yes; \$p = $at + (\$yes ? 4 : 5); $then }$end }',
-      );
-    } else if (type.kind == DtoKind.dto) {
-      out.writeln(
-        'if (\$reader.byteAt($at) == 0x7b) { \$reader.enter($at + 1); '
-        '$target = \$reader.object(${_ref(type)}, state) '
-        'as ${type.nonNullCode}; \$p = \$reader.here; $then }$end',
-      );
-    } else if (type.kind == DtoKind.list &&
-        !type.item!.nullable &&
-        isPlain(type.item!)) {
-      out.writeln(
-        '{ List<String> \$list = \$reader.textsAt($at); '
-        'if (\$reader.to != 0) '
-        '{ $target = \$list; \$p = \$reader.to; $then }$end }',
-      );
-    } else if (type.kind == DtoKind.list &&
-        !type.item!.nullable &&
-        type.item!.kind == DtoKind.dto) {
-      DtoType item = type.item!;
-      out.writeln(
-        'if (\$reader.byteAt($at) == 0x5b) { '
-        'List<${item.code}> \$list = <${item.code}>[]; '
-        '\$p = \$reader.spaceAt($at + 1); '
-        'if (\$reader.byteAt(\$p) != 0x5d) { while (true) { '
-        'if (\$reader.byteAt(\$p) != 0x7b) \$reader.giveUp(); '
-        '\$reader.enter(\$p + 1); '
-        '\$list.add(\$reader.object(${_ref(item)}, state) as ${item.code}); '
-        '\$p = \$reader.spaceAt(\$reader.here); '
-        'if (\$reader.byteAt(\$p) != 0x2c) break; '
-        '\$p = \$reader.spaceAt(\$p + 1); } '
-        'if (\$reader.byteAt(\$p) != 0x5d) \$reader.giveUp(); } '
-        '\$p++; $target = \$list; $then }$end',
-      );
-    } else {
-      out.writeln(call);
-    }
+    String code = '$out';
+    // the path is for issues: only the root DTO keeps them
+    String path = RegExp(r'\bpath\b').hasMatch(code)
+        ? 'const List<Object> path = <Object>[];\n'
+        : '';
+    return '@override\n'
+        '${dto.name}? readObject(JsonBodyReader \$reader, DtoState state) {\n'
+        '$path$code';
   }
 
   /// Statements that set [target] to the next value of the body, as
@@ -990,13 +684,6 @@ class DtoWriter {
     return cast;
   }
 
-  /// The local [name] with the path of the items, when [code] uses it.
-  static String _itemPath(String name, String path, String key, String code) {
-    return RegExp('\\b$name\\b').hasMatch(code)
-        ? 'List<Object> $name = <Object>[...$path, $key];\n'
-        : '';
-  }
-
   /// Statements that set [target] from [raw]: the typed value,
   /// `undefined`, `null` or `invalid`.
   void _conv(
@@ -1071,9 +758,15 @@ class DtoWriter {
         String o = 'o$depth';
         String i = 'i$depth';
         String x = 'x$depth';
-        StringBuffer each = StringBuffer();
+        out
+          ..writeln('${set}state.list($args);')
+          ..writeln('if ($target is List) {')
+          ..write(_countIssues(depth))
+          ..writeln('List<Object> $q = <Object>[...$path, $key];')
+          ..writeln('List<${item.code}> $o = <${item.code}>[];')
+          ..writeln('for (int $i = 0; $i < $target.length; $i++) {');
         _conv(
-          each,
+          out,
           field,
           item,
           '$target[$i]',
@@ -1084,7 +777,7 @@ class DtoWriter {
           declare: true,
         );
         _add(
-          each,
+          out,
           item,
           x,
           q,
@@ -1092,14 +785,6 @@ class DtoWriter {
           '$o.add($x as ${item.code});',
           '$o.add(null);',
         );
-        out
-          ..writeln('${set}state.list($args);')
-          ..writeln('if ($target is List) {')
-          ..write(_countIssues(depth))
-          ..write(_itemPath(q, path, key, '$each'))
-          ..writeln('List<${item.code}> $o = <${item.code}>[];')
-          ..writeln('for (int $i = 0; $i < $target.length; $i++) {')
-          ..write(each);
         out
           ..writeln('}')
           ..writeln(_badOr(depth, target, o))
@@ -1111,9 +796,18 @@ class DtoWriter {
         String k = 'k$depth';
         String x = 'x$depth';
         String entry = 'n$depth';
-        StringBuffer each = StringBuffer();
+        out
+          ..writeln('${set}state.object($args);')
+          ..writeln('if ($target is Map) {')
+          ..write(_countIssues(depth))
+          ..writeln('List<Object> $q = <Object>[...$path, $key];')
+          ..writeln('Map<String, ${item.code}> $o = <String, ${item.code}>{};')
+          ..writeln(
+            'for (MapEntry<dynamic, dynamic> $entry in $target.entries) {',
+          )
+          ..writeln("String $k = '\${$entry.key}';");
         _conv(
-          each,
+          out,
           field,
           item,
           '$entry.value',
@@ -1124,7 +818,7 @@ class DtoWriter {
           declare: true,
         );
         _add(
-          each,
+          out,
           item,
           x,
           q,
@@ -1132,17 +826,6 @@ class DtoWriter {
           '$o[$k] = $x as ${item.code};',
           '$o[$k] = null;',
         );
-        out
-          ..writeln('${set}state.object($args);')
-          ..writeln('if ($target is Map) {')
-          ..write(_countIssues(depth))
-          ..write(_itemPath(q, path, key, '$each'))
-          ..writeln('Map<String, ${item.code}> $o = <String, ${item.code}>{};')
-          ..writeln(
-            'for (MapEntry<dynamic, dynamic> $entry in $target.entries) {',
-          )
-          ..writeln("String $k = '\${$entry.key}';")
-          ..write(each);
         out
           ..writeln('}')
           ..writeln(_badOr(depth, target, o))
