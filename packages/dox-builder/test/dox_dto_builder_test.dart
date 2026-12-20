@@ -1849,6 +1849,12 @@ class JsonKeys {}
           expect(out, contains(r'default:$reader.giveUp();'));
           expect(out, contains(r'if(id==null)$reader.giveUp();'));
           expect(out, contains(r'finalclass_$ADraft{int?id;}'));
+          // not an override of Object.hashCode
+          out = await read(
+            '@Dto() class A { @override final int hashCode; '
+            'const A({required this.hashCode}); }',
+          );
+          expect(out, contains(r'finalclass_$ADraft{int?hashCodeValue;}'));
         });
 
         test('an older dox_core gets the old code', () async {

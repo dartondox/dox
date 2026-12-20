@@ -160,6 +160,9 @@ class DtoWriter {
     r'$list',
     r'$value',
     r'$yes',
+    // the fields are members of the draft class too, and `int? hashCode` is
+    // not a correct override
+    'hashCode',
     'num',
     'int',
     'double',

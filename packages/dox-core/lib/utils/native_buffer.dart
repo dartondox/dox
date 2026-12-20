@@ -6,6 +6,9 @@ import 'package:ffi/ffi.dart';
 /// Memory outside the heap of Dart. It does not move, so the JSON encoder
 /// and the JSON body reader use it 8 bytes at a time by its address, with no
 /// bounds check. It is free again when nothing uses [bytes].
+///
+/// They read and write 8 bytes at any address, also one that is not a
+/// multiple of 8. arm64 and x64, the CPUs that Dox supports, permit this.
 final class NativeBuffer {
   NativeBuffer(int size) : this._(malloc<Uint8>(size), size);
 
