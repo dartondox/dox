@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fixed: on macOS, only one isolate got the clients of a port. macOS gives all the clients of a port with `SO_REUSEPORT` to one socket. Now the servers of one process on a port use one listening socket, as on Windows. Each new client goes to one of these servers. With `maxConnections`, a client goes to a server that has room. Linux and Windows do not change.
+
 ## 0.0.7
 
 - Faster: answers with `compress: true`. The server adds the header `vary: Accept-Encoding` to each answer that it can compress. Before, the server copied all the default headers for each of these answers, and could not use its cached head. Now these answers share one copy.

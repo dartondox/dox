@@ -1,5 +1,5 @@
-// One port, many isolates: SO_REUSEPORT on Linux and macOS, one shared
-// listening socket on Windows (see SharedListener).
+// One port, many isolates: SO_REUSEPORT on Linux, one shared listening
+// socket on macOS (see dupListener) and Windows (see SharedListener).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -57,9 +57,6 @@ Future<List<String>> burst(
   }
 }
 
-/// BSD SO_REUSEPORT gives all clients of a port to one socket
-final bool spreads = !Platform.isMacOS;
-
 Future<void> spreadAndClose({required bool groups}) async {
   int port = await freePort();
   List<Worker> workers = <Worker>[];
@@ -69,7 +66,7 @@ Future<void> spreadAndClose({required bool groups}) async {
   List<String> ids = await burst(port, 64, 'a', workers);
   expect(ids, hasLength(64));
   expect(ids.toSet().difference(<String>{'w0', 'w1', 'w2'}), isEmpty);
-  if (spreads) expect(ids.toSet().length, greaterThan(1), reason: '$ids');
+  expect(ids.toSet().length, greaterThan(1), reason: '$ids');
 
   // one closes, the others still serve
   await workers.removeAt(0).close();
@@ -103,6 +100,27 @@ void main() {
   test('one port in many isolate groups', () async {
     await spreadAndClose(groups: true);
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('isolates that bind at the same time all get clients', () async {
+    int port = await freePort();
+    List<Worker> workers = await Future.wait(<Future<Worker>>[
+      for (int i = 0; i < 4; i++) Worker.start(port, 'w$i', maxConnections: 1),
+    ]);
+    // one connection each: a server with a socket of its own would leave
+    // its clients waiting on macOS
+    List<Socket> open = <Socket>[
+      for (int i = 0; i < 4; i++)
+        await Socket.connect(InternetAddress.loopbackIPv4, port),
+    ];
+    Set<String> ids = (await Future.wait(open.map(_keepAlive))).toSet();
+    expect(ids, hasLength(4));
+    for (Socket s in open) {
+      s.destroy();
+    }
+    for (Worker w in workers) {
+      await w.close();
+    }
+  }, skip: Platform.isLinux ? 'SO_REUSEPORT has no shared queue' : false);
 
   test('a server closes, the one of another isolate keeps the port', () async {
     int port = await freePort();
@@ -140,9 +158,9 @@ void main() {
     await server.close(force: true);
   });
 
-  // Linux hashes each client to one socket, also to a full one; macOS
-  // gives all to one socket. Only the shared listener of Windows moves a
-  // client to the isolate that has room.
+  // Linux hashes each client to one socket, also to a full one. Only a
+  // shared listener (macOS, Windows) moves a client to the isolate that
+  // has room.
   test(
     'maxConnections: a full isolate leaves new clients to another one',
     () async {
@@ -163,7 +181,7 @@ void main() {
       await a.close();
       await b.close();
     },
-    skip: Platform.isWindows ? false : 'SO_REUSEPORT has no shared queue',
+    skip: Platform.isLinux ? 'SO_REUSEPORT has no shared queue' : false,
   );
 
   test(
@@ -186,7 +204,7 @@ void main() {
       await a.close();
       await b.close();
     },
-    skip: Platform.isWindows ? false : 'SO_REUSEPORT has no shared queue',
+    skip: Platform.isLinux ? 'SO_REUSEPORT has no shared queue' : false,
   );
 
   test(

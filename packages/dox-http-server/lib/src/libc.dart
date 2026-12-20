@@ -13,6 +13,7 @@
 // pick them. The readiness API (epoll or kqueue) is in poller.dart.
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 /// true on macOS (BSD sockets and kqueue), else Linux
@@ -155,6 +156,22 @@ external int _listen(int fd, int backlog);
   isLeaf: true,
 )
 external int _getsockname(int fd, Pointer<Uint8> address, Pointer<Uint32> len);
+
+@Native<Int32 Function(Int32, Int32, Int32, Pointer<Uint8>, Pointer<Uint32>)>(
+  symbol: 'getsockopt',
+  isLeaf: true,
+)
+external int _getsockopt(
+  int fd,
+  int level,
+  int name,
+  Pointer<Uint8> value,
+  Pointer<Uint32> length,
+);
+
+/// No leaf call: it can wait for another isolate, which may need a GC.
+@Native<Int32 Function(Int32, Int32)>(symbol: 'flock')
+external int _flock(int fd, int operation);
 
 @Native<Int32 Function(Int32, Pointer<Uint8>, Pointer<Uint32>, Int32)>(
   symbol: 'accept4',
@@ -300,6 +317,54 @@ void nonBlocking(int fd) {
 }
 
 final Uint8List _one = Uint8List(4)..[0] = 1;
+
+/// macOS: a new fd of the listening socket that another isolate of this
+/// process has on [address] (a sockaddr), or -1. It must have
+/// SO_REUSEPORT: a socket without it does not share its port.
+/// ponytail: looks at the first 65536 fds (some ms, only at a bind).
+int dupListener(Uint8List address) {
+  Uint8List name = Uint8List(128);
+  Uint8List info = Uint8List(256);
+  Uint32List size = Uint32List(1);
+  for (int fd = 0; fd < 65536; fd++) {
+    size[0] = name.length;
+    if (_getsockname(fd, name.address, size.address) < 0) continue;
+    if (size[0] != address.length) continue;
+    bool same = true;
+    for (int i = 0; i < address.length && same; i++) {
+      same = name[i] == address[i];
+    }
+    if (!same) continue;
+    // TCP_CONNECTION_INFO: its first byte is the state, 1 is LISTEN (an
+    // accepted client has the same address). macOS has no SO_ACCEPTCONN.
+    size[0] = info.length;
+    if (_getsockopt(fd, ipprotoTcp, 0x106, info.address, size.address) < 0 ||
+        info[0] != 1) {
+      continue;
+    }
+    size[0] = 4;
+    info.fillRange(0, 4, 0);
+    if (_getsockopt(fd, solSocket, soReusePort, info.address, size.address) <
+            0 ||
+        ByteData.sublistView(info).getUint32(0, Endian.host) == 0) {
+      continue;
+    }
+    return _fcntl(fd, 67, 0); // F_DUPFD_CLOEXEC
+  }
+  return -1;
+}
+
+/// macOS: runs [body] while no other isolate runs one. The lock is on the
+/// executable file: all isolates can open it, and no file is left behind.
+T locked<T>(T Function() body) {
+  int fd = openFile(Platform.resolvedExecutable)?.fd ?? -1;
+  if (fd >= 0) _flock(fd, 2); // LOCK_EX
+  try {
+    return body();
+  } finally {
+    if (fd >= 0) close(fd); // and unlocks
+  }
+}
 
 /// A new client, non-blocking: its fd, or -1 and [errno].
 int accept(int fd, Uint8List address, Uint32List len) {
