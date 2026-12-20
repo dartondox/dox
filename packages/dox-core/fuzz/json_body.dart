@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 
 import '../test/dtos/body.dto.dart';
+import '../test/dtos/json_values.dto.dart';
 import '../test/dtos/nested.dto.dart';
 import 'src/fuzz_target.dart';
 
@@ -28,6 +29,7 @@ class JsonBodyTarget extends FuzzTarget {
     $BodyBlankDto,
     $CreateOrderDto,
     $SignUpDto,
+    $JsonValuesDto,
   ];
 
   @override
@@ -50,6 +52,14 @@ class JsonBodyTarget extends FuzzTarget {
         '"Shoes","quantity":2},{"name":"Socks","quantity":1}],"x":[true]}',
     '{"password":"12345678","password_confirmation":"1234567x",'
         '"starts_at":"2026-01-02","ends_at":"2026-01-01"}',
+    '{"text":"abc","whole":1234567,"number":1.5,"decimal":2,"yes":true,'
+        '"any":{"a":[]},"texts":["a","long text 12345"],"wholes":[1,-2],'
+        '"list":[null],"map":{"k":1},"inner":{"whole":-0},"inners":[{}]}',
+    '{"text": "a text of 22 characters", "whole": 12, "yes": false, '
+        '"inner": {"text": null, "texts": []}, "inners": [{"yes": true}, {}]}',
+    '{"inners":[{"yes":true,"text":"\\ud83d\\ude00 é"}],"yes" :false,'
+        '"new":[{"text":1}],"te\\u0078t":"b","text":"c","whole":7}',
+    '{\n  "yes": true,\n  "whole": 5,\n  "texts": [\n    "a",\n    "b"\n  ]\n}',
   ];
 
   @override

@@ -1,3 +1,8 @@
+## Unreleased
+
+- Faster: the `readObject()` code of a `@Dto` first tries the keys in the order of the DTO fields, with no loop. At the first different key, it continues with a loop and keeps the values that it has. The checks, the rules and the error messages do not change. The builder makes this code only when the file of the DTO imports a dox_core that has the new methods of `JsonBodyReader`. With an older dox_core, the builder makes the same code as before.
+- Fixed: the generated code of a DTO with a `List<dynamic>` field had a local variable with no use.
+
 ## 3.2.7
 
 - Faster: a `@Dto` gets `readObject()`, which reads a JSON request body with no map. The builder makes this code only when the file of the DTO imports a dox_core that has `JsonBodyReader`. With an older dox_core, the builder makes the same code as before.
