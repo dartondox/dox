@@ -1,6 +1,7 @@
 ## Unreleased
 
-- Fixed: a server with 3 or more ports could write past the end of a small block of native memory. This occurred when 3 or more events came at the same time, for example requests on 3 ports. The process could then stop with an error such as `free(): invalid size`. An app with 1 port was not affected on Linux and macOS. Windows was not affected. All versions before this one have this error.
+- Fixed: on Linux and macOS, an app with 3 or more ports in one isolate could write past the end of a small block of native memory. This occurred when requests came on 3 or more ports at the same time. The process could then stop with an error such as `free(): invalid size`. An app with 1 or 2 ports was not affected. Windows was not affected. All versions before this one have this error.
+- Fixed: with `compress: true`, the server could use memory that was already free. This occurred only after the system refused memory for a larger gzip buffer. Now the server keeps the old buffer until it has the new one.
 
 ## 0.0.8
 
