@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.7
 
 - Faster: a `@Dto` gets `readObject()`, which reads a JSON request body with no map. The builder makes this code only when the file of the DTO imports a dox_core that has `JsonBodyReader`. With an older dox_core, the builder makes the same code as before.
 - These DTOs do not get `readObject()`, and Dox reads them from the map as before:
