@@ -1,4 +1,4 @@
-## Unreleased
+## 0.0.8
 
 - Fixed: on macOS, only one isolate got the clients of a port. macOS gives all the clients of a port with `SO_REUSEPORT` to one socket. Now the servers of one process on a port use one listening socket, as on Windows. Each new client goes to one of these servers. With `maxConnections`, a client goes to a server that has room. Linux and Windows do not change.
 
