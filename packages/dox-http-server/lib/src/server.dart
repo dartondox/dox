@@ -94,7 +94,7 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// Linux, macOS and Windows: other systems throw an [UnsupportedError].
   /// On macOS, BSD `SO_REUSEPORT` gives all clients to one socket. So the
   /// servers of one process on a port use one listening socket, and each
-  /// new client goes to one of them.
+  /// new client goes to one of them: all must use [tls], or all not.
   /// Windows has no `SO_REUSEPORT`. The servers of one process on a port
   /// use one listening socket, and each new client goes to one of them.
   /// These servers must all use [tls], or all not use it. If not, the

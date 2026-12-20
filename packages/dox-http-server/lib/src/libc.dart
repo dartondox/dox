@@ -319,39 +319,50 @@ void nonBlocking(int fd) {
 final Uint8List _one = Uint8List(4)..[0] = 1;
 
 /// macOS: a new fd of the listening socket that another isolate of this
-/// process has on [address] (a sockaddr), or -1. It must have
-/// SO_REUSEPORT: a socket without it does not share its port.
+/// process has on [address] (a sockaddr), or -1.
 /// ponytail: looks at the first 65536 fds (some ms, only at a bind).
 int dupListener(Uint8List address) {
-  Uint8List name = Uint8List(128);
-  Uint8List info = Uint8List(256);
-  Uint32List size = Uint32List(1);
   for (int fd = 0; fd < 65536; fd++) {
-    size[0] = name.length;
-    if (_getsockname(fd, name.address, size.address) < 0) continue;
-    if (size[0] != address.length) continue;
-    bool same = true;
-    for (int i = 0; i < address.length && same; i++) {
-      same = name[i] == address[i];
-    }
-    if (!same) continue;
-    // TCP_CONNECTION_INFO: its first byte is the state, 1 is LISTEN (an
-    // accepted client has the same address). macOS has no SO_ACCEPTCONN.
-    size[0] = info.length;
-    if (_getsockopt(fd, ipprotoTcp, 0x106, info.address, size.address) < 0 ||
-        info[0] != 1) {
-      continue;
-    }
-    size[0] = 4;
-    info.fillRange(0, 4, 0);
-    if (_getsockopt(fd, solSocket, soReusePort, info.address, size.address) <
-            0 ||
-        ByteData.sublistView(info).getUint32(0, Endian.host) == 0) {
-      continue;
-    }
-    return _fcntl(fd, 67, 0); // F_DUPFD_CLOEXEC
+    if (!_hasAddress(fd, address)) continue;
+    // the checks are on the new fd: another isolate can close [fd] at any
+    // time, and its number can then be another file
+    int copy = _fcntl(fd, 67, 0); // F_DUPFD_CLOEXEC
+    if (copy < 0) continue;
+    if (_hasAddress(copy, address) && _canShare(copy)) return copy;
+    close(copy);
   }
   return -1;
+}
+
+bool _hasAddress(int fd, Uint8List address) {
+  Uint8List name = Uint8List(128);
+  Uint32List size = Uint32List(1)..[0] = name.length;
+  if (_getsockname(fd, name.address, size.address) < 0) return false;
+  if (size[0] != address.length) return false;
+  for (int i = 0; i < address.length; i++) {
+    if (name[i] != address[i]) return false;
+  }
+  return true;
+}
+
+/// True for a socket that listens, has SO_REUSEPORT (without it, a socket
+/// does not share its port) and does not block: an accept on a blocking
+/// socket of other code would stop the isolate.
+bool _canShare(int fd) {
+  if (_fcntl(fd, 3, 0) & 0x4 == 0) return false; // F_GETFL, O_NONBLOCK
+  // TCP_CONNECTION_INFO: its first byte is the state, 1 is LISTEN (an
+  // accepted client has the same address). macOS has no SO_ACCEPTCONN.
+  Uint8List info = Uint8List(256);
+  Uint32List size = Uint32List(1)..[0] = info.length;
+  if (_getsockopt(fd, ipprotoTcp, 0x106, info.address, size.address) < 0 ||
+      info[0] != 1) {
+    return false;
+  }
+  Uint8List reuse = Uint8List(4);
+  size[0] = 4;
+  return _getsockopt(fd, solSocket, soReusePort, reuse.address, size.address) ==
+          0 &&
+      reuse.any((int b) => b != 0);
 }
 
 /// macOS: runs [body] while no other isolate runs one. The lock is on the

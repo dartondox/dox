@@ -2,12 +2,19 @@
 // socket on macOS (see dupListener) and Windows (see SharedListener).
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
+import 'package:dox_http_server/src/libc.dart' as c;
 import 'package:test/test.dart';
 
 import 'shared_port_worker.dart';
+
+/// a blocking socket, like one of other code in the process
+@Native<Int32 Function(Int32, Int32, Int32)>(symbol: 'socket')
+external int _blockingSocket(int domain, int type, int protocol);
 
 /// one request on a new connection: the body (the id of the server)
 Future<String> get(
@@ -121,6 +128,31 @@ void main() {
       await w.close();
     }
   }, skip: Platform.isLinux ? 'SO_REUSEPORT has no shared queue' : false);
+
+  test('a blocking listener of other code is not shared', () async {
+    int port = await freePort();
+    Uint8List address = Uint8List(16);
+    ByteData d = ByteData.sublistView(address);
+    c.setFamily(d, c.afInet, 16);
+    d.setUint16(2, port);
+    address.setRange(4, 8, <int>[127, 0, 0, 1]);
+    bool shares(int fd) {
+      Uint8List one = Uint8List(4)..[0] = 1;
+      expect(c.setsockopt(fd, c.solSocket, c.soReusePort, one), 0);
+      expect(c.bind(fd, address, 16), 0);
+      // bound, but it does not listen yet
+      expect(c.dupListener(address), -1);
+      expect(c.listen(fd, 16), 0);
+      int copy = c.dupListener(address);
+      if (copy >= 0) c.closeSocket(copy);
+      c.closeSocket(fd);
+      return copy >= 0;
+    }
+
+    expect(shares(c.socket(c.afInet)), isTrue);
+    // an accept on it would stop the isolate
+    expect(shares(_blockingSocket(c.afInet, 1, 0)), isFalse);
+  }, skip: Platform.isMacOS ? false : 'only macOS looks for a listener');
 
   test('a server closes, the one of another isolate keeps the port', () async {
     int port = await freePort();
