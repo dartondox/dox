@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../utils/start_http_server.dart';
 import 'requirements/handler.dart';
 import '../utils/test_app_key.dart';
+
+final DoxHttpClient httpClient = DoxHttpClient();
 
 AppConfig streamConfig = AppConfig(
   appKey: testAppKey,
@@ -123,6 +125,7 @@ void main() {
     });
 
     tearDownAll(() async {
+      httpClient.close();
       await Dox().server.close();
       Directory storage = Directory(
         '${Directory.current.path}/storage/stream-test',
@@ -142,9 +145,13 @@ void main() {
     });
 
     test('urlencoded body is parsed', () async {
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/echo'),
-        body: <String, String>{'name': 'dox', 'q': 'a b'},
+        headers: <String, String>{
+          'content-type': 'application/x-www-form-urlencoded; charset=utf-8',
+        },
+        body: Uri(queryParameters: <String, String>{'name': 'dox', 'q': 'a b'})
+            .query,
       );
       expect(jsonDecode(res.body), <String, dynamic>{
         'name': 'dox',
@@ -246,13 +253,15 @@ void main() {
     });
 
     test('stream response is piped', () async {
-      http.Response res = await http.get(Uri.parse('$baseUrl/stream'));
+      DoxHttpClientResponse res = await httpClient.get(
+        Uri.parse('$baseUrl/stream'),
+      );
       expect(res.statusCode, 200);
       expect(res.body.split(',').length, 101);
     });
 
     test('json response has Content-Length', () async {
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/echo'),
         headers: <String, String>{'content-type': 'application/json'},
         body: '{"a":"ü"}',
@@ -263,14 +272,14 @@ void main() {
 
     test('file response with Content-Length, type and Range', () async {
       Uri url = Uri.parse('$baseUrl/file');
-      http.Response full = await http.get(url);
+      DoxHttpClientResponse full = await httpClient.get(url);
       expect(full.statusCode, 200);
       expect(full.body, '0123456789abcdefghij');
       expect(full.headers['content-length'], '20');
       expect(full.headers['content-type'], startsWith('text/plain'));
       expect(full.headers['accept-ranges'], 'bytes');
 
-      http.Response part = await http.get(
+      DoxHttpClientResponse part = await httpClient.get(
         url,
         headers: <String, String>{'range': 'bytes=2-5'},
       );
@@ -278,19 +287,19 @@ void main() {
       expect(part.body, '2345');
       expect(part.headers['content-range'], 'bytes 2-5/20');
 
-      http.Response tail = await http.get(
+      DoxHttpClientResponse tail = await httpClient.get(
         url,
         headers: <String, String>{'range': 'bytes=-3'},
       );
       expect(tail.body, 'hij');
 
-      http.Response open = await http.get(
+      DoxHttpClientResponse open = await httpClient.get(
         url,
         headers: <String, String>{'range': 'bytes=18-'},
       );
       expect(open.body, 'ij');
 
-      http.Response bad = await http.get(
+      DoxHttpClientResponse bad = await httpClient.get(
         url,
         headers: <String, String>{'range': 'bytes=50-60'},
       );
@@ -299,17 +308,17 @@ void main() {
 
       // numbers too big for an int: 416 for a start, whole file for a suffix
       String huge = '99999999999999999999';
-      http.Response bigStart = await http.get(
+      DoxHttpClientResponse bigStart = await httpClient.get(
         url,
         headers: <String, String>{'range': 'bytes=$huge-'},
       );
       expect(bigStart.statusCode, 416);
-      http.Response bigEnd = await http.get(
+      DoxHttpClientResponse bigEnd = await httpClient.get(
         url,
         headers: <String, String>{'range': 'bytes=18-$huge'},
       );
       expect(bigEnd.body, 'ij');
-      http.Response bigTail = await http.get(
+      DoxHttpClientResponse bigTail = await httpClient.get(
         url,
         headers: <String, String>{'range': 'bytes=-$huge'},
       );
@@ -318,14 +327,14 @@ void main() {
 
     test('If-Range with a strong ETag keeps the Range', () async {
       Uri url = Uri.parse('$baseUrl/file-etag');
-      http.Response part = await http.get(
+      DoxHttpClientResponse part = await httpClient.get(
         url,
         headers: <String, String>{'range': 'bytes=0-1', 'if-range': '"v1"'},
       );
       expect(part.statusCode, 206);
       expect(part.body, '01');
       for (String ifRange in <String>['"v2"', 'W/"v1"']) {
-        http.Response full = await http.get(
+        DoxHttpClientResponse full = await httpClient.get(
           url,
           headers: <String, String>{'range': 'bytes=0-1', 'if-range': ifRange},
         );
@@ -335,7 +344,7 @@ void main() {
     });
 
     test('trusted proxy: X-Forwarded-For and X-Forwarded-Proto', () async {
-      http.Response res = await http.get(
+      DoxHttpClientResponse res = await httpClient.get(
         Uri.parse('$baseUrl/ip'),
         headers: <String, String>{
           'x-forwarded-for': '6.6.6.6, 1.2.3.4',
@@ -347,7 +356,9 @@ void main() {
         'scheme': 'https',
       });
 
-      http.Response plain = await http.get(Uri.parse('$baseUrl/ip'));
+      DoxHttpClientResponse plain = await httpClient.get(
+        Uri.parse('$baseUrl/ip'),
+      );
       expect(jsonDecode(plain.body)['scheme'], 'http');
     });
 

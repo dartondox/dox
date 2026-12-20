@@ -1,13 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/testing.dart';
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:dox_migration/dox_migration.dart';
 import 'package:dox_orm/dox_orm.dart';
 import 'package:dox_queue/dox_queue.dart';
 import 'package:dox_scheduler/dox_scheduler.dart';
-import 'package:http/http.dart' as http;
 import 'package:my_app/app/dtos/login_user/login_user.dto.dart';
 import 'package:my_app/config/app.dart';
 import 'package:my_app/config/database.dart';
@@ -227,13 +228,30 @@ void main() {
 
   group('file-upload.md', () {
     Future<TestResponse> upload(List<int> bytes, String name) async {
-      http.MultipartRequest req =
-          http.MultipartRequest('POST', client.baseUri.resolve('/api/upload'))
-            ..files.add(
-              http.MultipartFile.fromBytes('image', bytes, filename: name),
-            );
-      http.Response res = await http.Response.fromStream(await req.send());
-      return TestResponse(res.statusCode, res.headers, res.bodyBytes);
+      String boundary = 'dox-guides-boundary';
+      BytesBuilder body = BytesBuilder();
+      body.add(
+        utf8.encode(
+          '--$boundary\r\n'
+          'content-disposition: form-data; name="image"; filename="$name"\r\n'
+          'content-type: application/octet-stream\r\n\r\n',
+        ),
+      );
+      body.add(bytes);
+      body.add(utf8.encode('\r\n--$boundary--\r\n'));
+      DoxHttpClient uploader = DoxHttpClient();
+      try {
+        DoxHttpClientResponse res = await uploader.post(
+          client.baseUri.resolve('/api/upload'),
+          headers: <String, String>{
+            'content-type': 'multipart/form-data; boundary=$boundary',
+          },
+          bodyBytes: body.toBytes(),
+        );
+        return TestResponse(res.statusCode, res.headers, res.bodyBytes);
+      } finally {
+        uploader.close();
+      }
     }
 
     test('upload a PNG and get it back', () async {

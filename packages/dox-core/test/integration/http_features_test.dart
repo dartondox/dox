@@ -1,11 +1,14 @@
 import 'dart:convert';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
+import '../utils/multipart.dart';
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
+
+final DoxHttpClient httpClient = DoxHttpClient();
 
 final String appKey = testAppKey;
 const String oldKey = 'zP0q8xN2mVb7Lc4Rt6Yw1Ks3Hd9Fg5Ja';
@@ -56,25 +59,26 @@ void main() {
   });
 
   tearDownAll(() async {
+    httpClient.close();
     await Dox().server.close();
   });
 
   group('405 |', () {
     test('a path with routes for other methods gives 405 and Allow', () async {
-      http.Response res = await http.put(url('/feat/items'));
+      DoxHttpClientResponse res = await httpClient.put(url('/feat/items'));
       expect(res.statusCode, 405);
       expect(res.headers['allow'], 'GET, POST, HEAD');
       expect(jsonDecode(res.body)['code'], 'method_not_allowed');
     });
 
     test('a param route counts too', () async {
-      http.Response res = await http.get(url('/feat/items/5'));
+      DoxHttpClientResponse res = await httpClient.get(url('/feat/items/5'));
       expect(res.statusCode, 405);
       expect(res.headers['allow'], 'DELETE');
     });
 
     test('a path with no route is still 404', () async {
-      http.Response res = await http.put(url('/feat/nothing'));
+      DoxHttpClientResponse res = await httpClient.put(url('/feat/nothing'));
       expect(res.statusCode, 404);
       expect(res.headers['allow'], isNull);
     });
@@ -82,25 +86,27 @@ void main() {
 
   group('abort and HttpStatusException |', () {
     test('abort(403) gives the default code and message', () async {
-      http.Response res = await http.get(url('/feat/abort'));
+      DoxHttpClientResponse res = await httpClient.get(url('/feat/abort'));
       expect(res.statusCode, 403);
       expect(res.body, '{"code":"forbidden","message":"Forbidden"}');
     });
 
     test('abort with a message', () async {
-      http.Response res = await http.get(url('/feat/abort-text'));
+      DoxHttpClientResponse res = await httpClient.get(url('/feat/abort-text'));
       expect(res.statusCode, 409);
       expect(res.body, '{"code":"conflict","message":"The email is taken"}');
     });
 
     test('headers are sent', () async {
-      http.Response res = await http.get(url('/feat/unavailable'));
+      DoxHttpClientResponse res = await httpClient.get(
+        url('/feat/unavailable'),
+      );
       expect(res.statusCode, 503);
       expect(res.headers['retry-after'], '60');
     });
 
     test('ForbiddenHttpException', () async {
-      http.Response res = await http.get(url('/feat/forbidden'));
+      DoxHttpClientResponse res = await httpClient.get(url('/feat/forbidden'));
       expect(res.statusCode, 403);
       expect(res.body, '{"code":"forbidden","message":"Not your post"}');
     });
@@ -108,7 +114,7 @@ void main() {
 
   group('form arrays |', () {
     test('urlencoded body nests bracket keys', () async {
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         url('/feat/input'),
         headers: <String, String>{
           'content-type': 'application/x-www-form-urlencoded',
@@ -124,20 +130,30 @@ void main() {
     });
 
     test('multipart body nests bracket keys', () async {
-      http.MultipartRequest req = http.MultipartRequest(
-        'POST',
+      MultipartForm form = MultipartForm();
+      form.addField('address[city]', 'Mandalay');
+      form.addFile(
+        'tags[]',
+        utf8.encode('one'),
+        contentType: 'text/plain; charset=utf-8',
+      );
+      form.addFile(
+        'tags[]',
+        utf8.encode('two'),
+        contentType: 'text/plain; charset=utf-8',
+      );
+      DoxHttpClientResponse res = await httpClient.post(
         url('/feat/input'),
-      )..fields['address[city]'] = 'Mandalay';
-      req.files.add(http.MultipartFile.fromString('tags[]', 'one'));
-      req.files.add(http.MultipartFile.fromString('tags[]', 'two'));
-      http.Response res = await http.Response.fromStream(await req.send());
+        headers: form.headers,
+        bodyBytes: form.bytes,
+      );
       Map<String, dynamic> body = jsonDecode(res.body) as Map<String, dynamic>;
       expect(body['city'], 'Mandalay');
       expect((body['tags'] as List<dynamic>).length, 2);
     });
 
     test('query string nests bracket keys', () async {
-      http.Response res = await http.get(
+      DoxHttpClientResponse res = await httpClient.get(
         url('/feat/query?tags[]=a&tags[]=b&q=1&q=2'),
       );
       expect(res.body, '{"tags":["a","b"],"q":"2"}');
@@ -157,7 +173,7 @@ void main() {
 
     test('a cookie made with an old key is still read', () async {
       for (String key in <String>[appKey, oldKey]) {
-        http.Response res = await http.get(
+        DoxHttpClientResponse res = await httpClient.get(
           url('/feat/cookie'),
           headers: <String, String>{'cookie': cookieFor(key)},
         );
@@ -166,7 +182,7 @@ void main() {
     });
 
     test('a cookie made with an unknown key gives null', () async {
-      http.Response res = await http.get(
+      DoxHttpClientResponse res = await httpClient.get(
         url('/feat/cookie'),
         headers: <String, String>{
           'cookie': cookieFor('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),

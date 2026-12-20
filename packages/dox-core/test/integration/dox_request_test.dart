@@ -3,11 +3,14 @@ import 'dart:convert';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/http_request_body.dart'
     show debugBodyMapMade;
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
+import '../utils/multipart.dart';
 import '../utils/start_http_server.dart';
 import 'requirements/config/app.dart';
+
+final DoxHttpClient httpClient = DoxHttpClient();
 
 String get baseUrl => 'http://localhost:${Dox().server.httpServer.port}';
 
@@ -18,6 +21,7 @@ void main() {
     });
 
     tearDownAll(() async {
+      httpClient.close();
       await Dox().server.close();
     });
     test('dox request', () async {
@@ -43,7 +47,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/with_headers/1');
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         url,
         headers: <String, String>{
           'content-type': 'application/json',
@@ -67,7 +71,8 @@ void main() {
       expect(jsond['is_json'], true);
       expect(jsond['is_form_data'], false);
       expect(jsond['host'].toString().contains('localhost'), true);
-      expect(jsond['ip'], '127.0.0.1');
+      // DoxHttpClient may connect to localhost over IPv6
+      expect(jsond['ip'], anyOf('127.0.0.1', '::1'));
       expect(res.statusCode, 200);
       expect(res.headers['x-key'], 'ABCD');
     });
@@ -99,7 +104,7 @@ void main() {
         'list[]=1&list[]=2',
       ];
       for (String query in queries) {
-        http.Response res = await http.get(
+        DoxHttpClientResponse res = await httpClient.get(
           Uri.parse('$baseUrl/query_map?$query'),
         );
         Map<String, dynamic> want = query.contains('[')
@@ -124,7 +129,7 @@ void main() {
           'all_m': req.all()['m'],
         };
       });
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/query_body?m=2&q=7'),
         headers: <String, String>{'content-type': 'application/json'},
         body: jsonEncode(<String, dynamic>{'m': 1}),
@@ -155,7 +160,7 @@ void main() {
           'all_late': req.all()['late'],
         };
       });
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/query_change?m=2'),
         headers: <String, String>{'content-type': 'application/json'},
         body: jsonEncode(<String, dynamic>{'m': 1}),
@@ -184,7 +189,11 @@ void main() {
         Map<String, String> headers,
         String body,
       ) async {
-        http.Response res = await http.post(url, headers: headers, body: body);
+        DoxHttpClientResponse res = await httpClient.post(
+          url,
+          headers: headers,
+          body: body,
+        );
         return jsonDecode(res.body) as Map<String, dynamic>;
       }
 
@@ -201,7 +210,7 @@ void main() {
       // a JSON content type with an empty body is no body
       expect((await kindOf(json, ''))['kind'], 'none');
       // no body and no content type
-      http.Response res = await http.post(url);
+      DoxHttpClientResponse res = await httpClient.post(url);
       expect(jsonDecode(res.body)['kind'], 'none');
     });
 
@@ -218,14 +227,14 @@ void main() {
         return response(<String, dynamic>{'all': req.all()['k']});
       });
       Uri url = Uri.parse('$baseUrl/lazy_body');
-      await http.get(url);
+      await httpClient.get(url);
       Map<String, dynamic> first = <String, dynamic>{...seen};
       expect(first['made_before'], false);
       expect(first['made_after'], true);
       expect(first['read'], 'v');
       // req.add keeps the map when it adds one key
       expect(first['same'], true);
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
       expect(jsonDecode(res.body)['all'], 'v');
       expect(seen['made_before'], false);
       expect(maps.length, 2);
@@ -253,7 +262,7 @@ void main() {
         purpose: KeyDerivation.cookie,
       );
 
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/get_cookies'),
         headers: <String, String>{
           'cookie':
@@ -284,7 +293,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/request/add/merge');
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         url,
         headers: <String, String>{'content-type': 'application/json'},
         body: jsonEncode(<String, String>{'title': 'hello'}),
@@ -301,7 +310,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/request/add/merge');
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         url,
         headers: <String, String>{'content-type': 'application/json'},
         body: jsonEncode(<String, String>{'title': 'hello'}),
@@ -316,7 +325,7 @@ void main() {
             k: req.integer(k, 5),
         };
       });
-      http.Response res = await http.get(
+      DoxHttpClientResponse res = await httpClient.get(
         Uri.parse(
           '$baseUrl/request/integers?a=007&b=-4&c=1.9&d=%2012&'
           'e=99999999999999999&f=x&g=',
@@ -370,7 +379,7 @@ void main() {
         };
       });
 
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/request/helpers?q=3'),
         headers: <String, String>{'content-type': 'application/json'},
         body: jsonEncode(<String, dynamic>{
@@ -448,7 +457,7 @@ void main() {
         };
       });
 
-      http.Response res = await http.get(
+      DoxHttpClientResponse res = await httpClient.get(
         Uri.parse('$baseUrl/admin/users/5?tab=info'),
         headers: <String, String>{'authorization': 'Bearer abc.123'},
       );
@@ -463,7 +472,7 @@ void main() {
       expect(j['route_not'], false);
       expect(j['token'], 'abc.123');
 
-      res = await http.get(
+      res = await httpClient.get(
         Uri.parse('$baseUrl/no-name'),
         headers: <String, String>{'authorization': 'Basic abc'},
       );
@@ -482,19 +491,14 @@ void main() {
         };
       });
 
-      http.MultipartRequest request = http.MultipartRequest(
-        'POST',
+      MultipartForm form = MultipartForm();
+      form.addField('name', 'dox');
+      form.addFile('photo', <int>[1, 2, 3], filename: 'a.png');
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/request/file'),
+        headers: form.headers,
+        bodyBytes: form.bytes,
       );
-      request.fields['name'] = 'dox';
-      request.files.add(
-        http.MultipartFile.fromBytes('photo', <int>[
-          1,
-          2,
-          3,
-        ], filename: 'a.png'),
-      );
-      http.Response res = await http.Response.fromStream(await request.send());
       Map<String, dynamic> j = jsonDecode(res.body);
       expect(j['file'], 'a.png');
       expect(j['has'], true);
@@ -510,7 +514,7 @@ void main() {
           'big_body': req.integer('big_body', 5),
         };
       });
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse(
           '$baseUrl/request/integer-bad?nan=NaN&inf=Infinity&big=1e400',
         ),
@@ -531,7 +535,9 @@ void main() {
         req.uri = Uri.parse('/bad-escape/%ff');
         return <String, dynamic>{'is': req.pathIs('bad-escape/*')};
       });
-      http.Response res = await http.get(Uri.parse('$baseUrl/bad-escape'));
+      DoxHttpClientResponse res = await httpClient.get(
+        Uri.parse('$baseUrl/bad-escape'),
+      );
       expect(res.statusCode, 200);
       expect(jsonDecode(res.body)['is'], false);
     });
@@ -544,7 +550,9 @@ void main() {
         req.uri = _RawPathUri('/bad-percent/%zz');
         return <String, dynamic>{'bare': bare, 'bad': req.pathIs('*')};
       });
-      http.Response res = await http.get(Uri.parse('$baseUrl/bad-percent'));
+      DoxHttpClientResponse res = await httpClient.get(
+        Uri.parse('$baseUrl/bad-percent'),
+      );
       expect(res.statusCode, 200);
       expect(jsonDecode(res.body), <String, dynamic>{
         'bare': false,
@@ -567,7 +575,9 @@ void main() {
       Route.get('/admin/settings', check);
 
       Future<Map<String, dynamic>> get(String path) async {
-        http.Response res = await http.get(Uri.parse('$baseUrl$path'));
+        DoxHttpClientResponse res = await httpClient.get(
+          Uri.parse('$baseUrl$path'),
+        );
         expect(res.statusCode, 200, reason: path);
         return jsonDecode(res.body);
       }
@@ -606,16 +616,18 @@ void main() {
           'plus': req.pathIs('files/a+b*'),
         };
       });
-      http.Response res = await http.get(Uri.parse('$baseUrl/files/a.b'));
+      DoxHttpClientResponse res = await httpClient.get(
+        Uri.parse('$baseUrl/files/a.b'),
+      );
       expect(jsonDecode(res.body), <String, dynamic>{
         'dot': true,
         'plus': false,
       });
-      res = await http.get(Uri.parse('$baseUrl/files/axb'));
+      res = await httpClient.get(Uri.parse('$baseUrl/files/axb'));
       expect(jsonDecode(res.body)['dot'], false);
-      res = await http.get(Uri.parse('$baseUrl/files/a+b.txt'));
+      res = await httpClient.get(Uri.parse('$baseUrl/files/a+b.txt'));
       expect(jsonDecode(res.body)['plus'], true);
-      res = await http.get(Uri.parse('$baseUrl/files/aab'));
+      res = await httpClient.get(Uri.parse('$baseUrl/files/aab'));
       expect(jsonDecode(res.body)['plus'], false);
     });
   });

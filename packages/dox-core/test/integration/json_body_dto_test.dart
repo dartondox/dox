@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../dtos/body.dto.dart';
@@ -9,10 +9,12 @@ import '../dtos/custom.dto.dart';
 import '../utils/start_http_server.dart';
 import 'requirements/config/app.dart';
 
+final DoxHttpClient httpClient = DoxHttpClient();
+
 const String _valid = '{"name":"Ann","count":2,"price":1,"words":["a"]}';
 
-Future<http.Response> _post(String path, String body) {
-  return http.post(
+Future<DoxHttpClientResponse> _post(String path, String body) {
+  return httpClient.post(
     Uri.parse('http://localhost:${Dox().server.httpServer.port}$path'),
     headers: <String, String>{'Content-Type': 'application/json'},
     body: body,
@@ -55,10 +57,13 @@ void main() {
     Route.post('/post', (CreatePost dto) => dto.slug);
   });
 
-  tearDownAll(() => Dox().server.close());
+  tearDownAll(() async {
+    httpClient.close();
+    await Dox().server.close();
+  });
 
   test('req.body still works after the DTO read the bytes', () async {
-    http.Response res = await _post('/after', _valid);
+    DoxHttpClientResponse res = await _post('/after', _valid);
     expect(jsonDecode(res.body), <String, dynamic>{
       'dto': 'Ann',
       'body': 'Ann',
@@ -68,12 +73,12 @@ void main() {
   });
 
   test('the DTO sees a change that a middleware made in req.body', () async {
-    http.Response res = await _post('/changed', _valid);
+    DoxHttpClientResponse res = await _post('/changed', _valid);
     expect(jsonDecode(res.body), <String, dynamic>{'name': 'Changed'});
   });
 
   test('input(), has() and all() parse a body that is not read yet', () async {
-    http.Response res = await _post('/input', _valid);
+    DoxHttpClientResponse res = await _post('/input', _valid);
     expect(jsonDecode(res.body), <String, dynamic>{
       'input': 'Ann',
       'has': true,
@@ -83,7 +88,7 @@ void main() {
 
   test('bad JSON is a 400, also after a right object', () async {
     for (String body in <String>['{"name":', '$_valid x']) {
-      http.Response res = await _post('/all', body);
+      DoxHttpClientResponse res = await _post('/all', body);
       expect(res.statusCode, 400);
       expect(res.body, contains('The body is not valid JSON'));
     }
@@ -96,7 +101,7 @@ void main() {
   });
 
   test('errors keep the order of the fields, not of the body', () async {
-    http.Response res = await _post(
+    DoxHttpClientResponse res = await _post(
       '/all',
       '{"tags":[{"children":[]},{"name":"too long"}],"price":"x","name":1}',
     );
@@ -120,7 +125,10 @@ void main() {
     Even.calls = 0;
     expect((await _post('/all', _valid)).statusCode, 200);
     expect(Even.calls, 1);
-    http.Response res = await _post('/all', _valid.replaceFirst('2', '3'));
+    DoxHttpClientResponse res = await _post(
+      '/all',
+      _valid.replaceFirst('2', '3'),
+    );
     expect(jsonDecode(res.body), <String, dynamic>{
       'count': 'The total must be even',
     });

@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
 import 'requirements/config/app.dart';
+
+final DoxHttpClient httpClient = DoxHttpClient();
 
 void main() {
   const String boundary = 'XBOUNDARY';
@@ -26,17 +29,18 @@ void main() {
   });
 
   tearDownAll(() async {
+    httpClient.close();
     await Dox().server.close();
   });
 
-  Future<http.Response> send(String body) {
-    return http
+  Future<DoxHttpClientResponse> send(String body) {
+    return httpClient
         .post(
           Uri.parse('${baseUrl()}/bad-part'),
           headers: <String, String>{
             'content-type': 'multipart/form-data; boundary=$boundary',
           },
-          body: body.codeUnits,
+          bodyBytes: Uint8List.fromList(body.codeUnits),
         )
         .timeout(const Duration(seconds: 5));
   }
@@ -63,7 +67,7 @@ void main() {
 
   for (MapEntry<String, String> entry in bodies.entries) {
     test('${entry.key} gives 400', () async {
-      http.Response res = await send(entry.value);
+      DoxHttpClientResponse res = await send(entry.value);
       expect(res.statusCode, 400, reason: res.body);
     });
   }
@@ -78,14 +82,14 @@ void main() {
   ]) {
     test('no parts, then ${body.length} bytes with text after the end mark: '
         'an empty body', () async {
-      http.Response res = await send(body);
+      DoxHttpClientResponse res = await send(body);
       expect(res.statusCode, 200, reason: res.body);
       expect(res.body, 'ok {}');
     });
   }
 
   test('text after the end mark of a body with parts is fine', () async {
-    http.Response res = await send(
+    DoxHttpClientResponse res = await send(
       '${part('Content-Disposition: form-data; name="a"')}more text',
     );
     expect(res.statusCode, 200);
@@ -93,7 +97,7 @@ void main() {
   });
 
   test('the server still answers', () async {
-    http.Response res = await send(
+    DoxHttpClientResponse res = await send(
       part('Content-Disposition: form-data; name="a"'),
     );
     expect(res.statusCode, 200);
