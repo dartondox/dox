@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fixed: a server with 3 or more ports could write past the end of a small block of native memory. This occurred when 3 or more events came at the same time, for example requests on 3 ports. The process could then stop with an error such as `free(): invalid size`. An app with 1 port was not affected on Linux and macOS. Windows was not affected. All versions before this one have this error.
+
 ## 0.0.8
 
 - Fixed: on macOS, only one isolate got the clients of a port. macOS gives all the clients of a port with `SO_REUSEPORT` to one socket. Now the servers of one process on a port use one listening socket, as on Windows. Each new client goes to one of these servers. With `maxConnections`, a client goes to a server that has room. Linux and Windows do not change.
