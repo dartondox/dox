@@ -3,6 +3,9 @@
 - Faster: Dox reads a JSON request body into a `@Dto` in less time. In a test with a list of 50 DTOs (7.7 KB), a server handled approximately two times the requests. The gain is largest when the keys are in the order of the DTO fields. One space after `:` and `,` does not make it slower. To get this, update dox_builder and run `dart run build_runner build` again. The code from an older dox_builder continues to work.
 - Faster: the JSON encoder. In a test with a list of 50 DTOs, it used approximately 40% less time. The output does not change. You do not have to run build_runner for this.
 - Faster: `JSON.stringify` uses the Dox encoder. In a test, it used approximately one third of the time for plain text, and 40% less time for text with many non-ASCII characters. The output does not change. With `CoreFlags.sdkJsonEncoder`, it uses the encoder of the Dart SDK.
+- Faster: Dox makes the UTF-8 bytes of a text response in less time. In a test, plain text of 1 KB used approximately one quarter of the time, and Chinese or Japanese text used 40% less time. The output does not change.
+- Faster: Dox reads the text of a urlencoded form, of a multipart field and of `JSON.stringify` in less time. In a test, text of 1 KB used one half to one fifth of the time. Text of less than 32 bytes uses the decoder of the Dart SDK, as before. The text and the errors do not change.
+- Changed: each isolate also keeps one native buffer for these texts. Dox does not keep a buffer of more than 1 MB. The data of the last text stays in memory until the next text replaces it.
 - Changed: each isolate keeps one native buffer for the JSON body and one for the JSON output, and uses them again. Dox does not keep a body buffer of more than 1 MB. The data of the last body stays in memory until the next body replaces it.
 - New: more methods in `JsonBodyReader` and `JsonKeys` for the generated code. Do not use them in an app.
 - New dependency: `ffi`.

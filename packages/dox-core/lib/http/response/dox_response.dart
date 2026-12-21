@@ -1,10 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_response_handler.dart';
 import 'package:dox_core/http/request/trusted_proxy.dart';
+import 'package:dox_core/utils/dox_utf8.dart';
 import 'package:mime/mime.dart';
 
 class DoxResponse {
@@ -98,7 +98,7 @@ class DoxResponse {
   dynamic getContent() {
     Uint8List? bytes = _textBytes;
     if (bytes == null) return _contentData;
-    return _decoded ??= utf8.decode(bytes, allowMalformed: true);
+    return _decoded ??= DoxUtf8.decode(bytes, allowMalformed: true);
   }
 
   /// The body as UTF-8 bytes: the bytes of [contentBytes], or a `String`

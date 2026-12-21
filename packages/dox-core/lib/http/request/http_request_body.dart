@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -6,6 +5,7 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_input.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
 import 'package:dox_core/server/dox_server.dart';
+import 'package:dox_core/utils/dox_utf8.dart';
 
 /// What kind of body a request has.
 enum BodyKind {
@@ -264,7 +264,7 @@ class HttpBody {
     if (_moreFieldsThan(bytes, Dox().config.maxFormFields)) {
       tooManyFields(request);
     }
-    String text = utf8.decode(bytes, allowMalformed: true);
+    String text = DoxUtf8.decode(bytes, allowMalformed: true);
     Map<String, dynamic> map = <String, dynamic>{};
     try {
       map = Uri.splitQueryString(text);

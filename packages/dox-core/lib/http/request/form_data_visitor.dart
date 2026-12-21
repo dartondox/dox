@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/http_request_body.dart';
 import 'package:dox_core/http/request/upload_temp_files.dart';
+import 'package:dox_core/utils/dox_utf8.dart';
 import 'package:mime/mime.dart';
 import 'package:string_scanner/string_scanner.dart';
 
@@ -173,7 +174,7 @@ class FormDataVisitor {
       if (_inMemory > memoryLimit) throw PayloadTooLargeException();
       buffer.add(chunk);
     }
-    return _utf8.convert(buffer.takeBytes());
+    return DoxUtf8.decode(buffer.takeBytes(), allowMalformed: true);
   }
 
   /// keep small files in memory. once a file passes
@@ -345,8 +346,6 @@ class FormDataVisitor {
     }
     if (error != null) Error.throwWithStackTrace(error!, stackTrace!);
   }
-
-  static const Utf8Decoder _utf8 = Utf8Decoder(allowMalformed: true);
 
   /// reference from `shelf_multipart` package
   /// https://pub.dev/packages/shelf_multipart
