@@ -179,8 +179,7 @@ void main() {
                 pieces[random.nextInt(pieces.length)],
             ].join() +
             (random.nextInt(5) > 0 ? '\r\n--B--\r\n' : '');
-        // the usual reader takes this end mark for the end of the body, but
-        // its parser does not, and it waits for ever
+        // the usual reader refuses an end mark right after the headers
         if (text.contains('\r\n\r\n--B--')) continue;
         Uint8List bytes = utf8.encode(text);
         if (random.nextInt(6) == 0) {

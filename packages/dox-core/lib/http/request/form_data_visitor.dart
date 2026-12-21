@@ -104,9 +104,7 @@ class FormDataVisitor {
         );
       },
       (Object error, StackTrace stackTrace) {
-        if (!_failed.isCompleted) {
-          _failed.completeError(_badBody(error), stackTrace);
-        }
+        _fail(_badBody(error), stackTrace);
       },
     );
     return done.future;
@@ -260,19 +258,13 @@ class FormDataVisitor {
   /// body has no parts, the parser stops at the first byte after the end
   /// mark and never ends, so the request would wait for ever.
   Stream<List<int>> _watch(Stream<List<int>> source) async* {
-    /// the end mark can be split between two chunks, so the last bytes of
-    /// the chunk before are kept.
-
-    /// the body start counts as after a line break
-    List<int> carry = const <int>[0x0D, 0x0A];
     bool closed = false;
     try {
       /// `await for`, not `yield*`: yield* forwards errors without throwing
       await for (List<int> chunk in source) {
         if (closed) continue;
-        int end = _closingEnd(carry, chunk);
+        int end = _closingEnd(chunk);
         if (end < 0) {
-          carry = _lastOf(carry, chunk);
           yield chunk;
           continue;
         }
@@ -282,42 +274,74 @@ class FormDataVisitor {
         /// the line break that ends the mark, for the parser
         yield const <int>[0x0D, 0x0A];
       }
-      if (!closed && !_failed.isCompleted) {
-        _failed.completeError(
+      if (!closed) {
+        _fail(
           BadRequestException(message: 'Multipart body is cut'),
           StackTrace.current,
         );
       }
+      _ended = true;
+      _failStuckRead();
     } catch (error, stackTrace) {
-      if (!_failed.isCompleted) _failed.completeError(error, stackTrace);
+      _fail(error, stackTrace);
       rethrow;
     }
   }
 
-  /// where the end mark ends in [chunk], when [carry] then [chunk] hold
-  /// it. -1 when they do not.
-  int _closingEnd(List<int> carry, List<int> chunk) {
-    List<int> mark = _closing;
-    int total = carry.length + chunk.length;
-    int first = mark.first;
-    int at(int i) => i < carry.length ? carry[i] : chunk[i - carry.length];
-    for (int i = 0; i + mark.length <= total; i++) {
-      if (at(i) != first) continue;
-      int j = 1;
-      while (j < mark.length && at(i + j) == mark[j]) {
-        j++;
-      }
-      if (j == mark.length) return i + mark.length - carry.length;
-    }
-    return -1;
+  void _fail(Object error, StackTrace stackTrace) {
+    if (!_failed.isCompleted) _failed.completeError(error, stackTrace);
   }
 
-  /// the last `mark.length - 1` bytes of [carry] then [chunk]
-  List<int> _lastOf(List<int> carry, List<int> chunk) {
-    int keep = _closing.length - 1;
-    if (chunk.length >= keep) return chunk.sublist(chunk.length - keep);
-    List<int> all = <int>[...carry, ...chunk];
-    return all.length <= keep ? all : all.sublist(all.length - keep);
+  /// true when the parser got the whole body
+  bool _ended = false;
+
+  /// the reads of [_guard] so far, and true while one waits
+  int _reads = 0;
+  bool _reading = false;
+
+  /// Fail a read that can never end. When the end mark comes right after
+  /// the headers of a part, [_watch] takes it as the end, but the parser
+  /// takes it as text of the part and never ends the part.
+  /// After [_ended] the parser holds all that a read can get, and gives it
+  /// in microtasks. A timer runs after them, so a read that still waits
+  /// then gets nothing.
+  void _failStuckRead() {
+    if (!_reading) return;
+    int read = _reads;
+    Timer.run(() {
+      if (_reading && _reads == read) {
+        _fail(
+          BadRequestException(message: 'Multipart body is not valid'),
+          StackTrace.current,
+        );
+      }
+    });
+  }
+
+  /// how many bytes of [_closing] match so far. It stays between the
+  /// chunks, because the end mark can be split. It starts at 2: the body
+  /// start counts as after a line break.
+  int _matched = 2;
+
+  /// where the end mark ends in [chunk], -1 when it does not. Spaces and
+  /// tabs before the last `--` are fine, as in the parser: it ends there
+  /// too, and never reads the bytes after its end.
+  int _closingEnd(List<int> chunk) {
+    List<int> mark = _closing;
+    int dashes = mark.length - 2;
+    int matched = _matched;
+    for (int i = 0; i < chunk.length; i++) {
+      int byte = chunk[i];
+      if (byte == mark[matched]) {
+        if (++matched == mark.length) return i + 1;
+      } else if (matched != dashes || (byte != 0x20 && byte != 0x09)) {
+        /// the mark has a CR only at its start, so a new match can only
+        /// start at this byte
+        matched = byte == 0x0D ? 1 : 0;
+      }
+    }
+    _matched = matched;
+    return -1;
   }
 
   /// read a part (or the parts), but stop with the body error if the
@@ -338,10 +362,18 @@ class FormDataVisitor {
         )
         .ignore();
     try {
-      while (await iterator.moveNext()) {
+      while (true) {
+        _reads++;
+        _reading = true;
+        Future<bool> next = iterator.moveNext();
+        if (_ended) _failStuckRead();
+        bool more = await next;
+        _reading = false;
+        if (!more) break;
         yield iterator.current;
       }
     } finally {
+      _reading = false;
       await iterator.cancel();
     }
     if (error != null) Error.throwWithStackTrace(error!, stackTrace!);

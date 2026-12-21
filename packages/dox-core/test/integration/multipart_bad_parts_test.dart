@@ -59,6 +59,9 @@ void main() {
     'text after the params': part('Content-Disposition: form-data; name="a" x'),
     'no disposition type': part('Content-Disposition: ; name="a"'),
     'text after the boundary': '--${boundary}xx\r\n\r\n',
+    'the end mark right after the headers':
+        '--$boundary\r\nContent-Disposition: form-data; name="a"\r\n\r\n'
+        '--$boundary--\r\n',
     'a header line with no colon': part('Content-Disposition'),
     'a header value that is not UTF-8': part(
       'Content-Disposition: form-data; name="a\xff"',
