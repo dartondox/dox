@@ -253,6 +253,7 @@ class AppConfig {
   /// waits this long for open requests to finish. Then it closes the rest,
   /// runs `shutdown()` of every provider and exits. Default 8 seconds. Keep it
   /// below the kill timeout of your platform (docker stop: 10 seconds).
+  /// Under `dox serve` it is at most 3 seconds.
   final Duration shutdownTimeout;
 
   /// Turns on the `Origin` check for every `Route.websocket` route.

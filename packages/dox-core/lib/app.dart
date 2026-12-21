@@ -354,7 +354,7 @@ class Dox {
         }
       }
     }
-    _watchSignals();
+    if (!LiveServer.handlesSignals) _watchSignals();
     LiveServer.serving();
   }
 
@@ -376,7 +376,7 @@ class Dox {
         } catch (error) {
           // a group that serves already ends its requests and runs the
           // `shutdown()` of its providers
-          await groups.stopServing(config.shutdownTimeout);
+          await groups.stopServing(_drainTime);
           // the bus of this isolate stays: the app may listen on it
           groups.killIsolates(now: true);
           if (error is! IsolateSpawnException) rethrow;
@@ -454,7 +454,7 @@ class Dox {
     _cancelSignals();
     try {
       await Future.wait(<Future<void>>[
-        _spawner.stopAll(config.shutdownTimeout),
+        _spawner.stopAll(_drainTime),
         stopIsolate(),
       ]);
       // close the bus again: `killAll` closes it while the providers of the
@@ -467,6 +467,9 @@ class Dox {
     }
   }
 
+  /// How long open requests may take at a stop.
+  Duration get _drainTime => LiveServer.drainTime(config.shutdownTimeout);
+
   /// [stop] for this isolate only. Internal: each isolate runs it.
   Future<void> stopIsolate() async {
     try {
@@ -478,7 +481,7 @@ class Dox {
   }
 
   Future<void> _stopIsolate() async {
-    await DoxServer().shutdown(config.shutdownTimeout);
+    await DoxServer().shutdown(_drainTime);
     for (DoxProvider provider in doxProviders) {
       try {
         await provider.shutdown();

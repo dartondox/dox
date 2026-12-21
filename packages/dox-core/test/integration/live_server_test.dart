@@ -46,6 +46,12 @@ class LiveRouter extends Router {
       await Future<void>.delayed(const Duration(milliseconds: 600));
       return version;
     });
+    Route.get('/events', (DoxRequest req) {
+      return Stream<String>.periodic(
+        const Duration(milliseconds: 100),
+        (int i) => 'data: $i\n\n',
+      );
+    });
     Route.websocket('ws', (WebSocket socket, DoxRequest req) {
       socket.listen(socket.add);
     });
@@ -60,6 +66,7 @@ Future<void> appMain(List<String> args) async {
   String version = File(args[1]).readAsStringSync();
   if (version == 'no server') return;
   if (version == 'hangs') await Future<void>.delayed(const Duration(days: 1));
+  LiveServer.drainLimit = const Duration(seconds: 1);
   Dox().initialize(
     AppConfig(
       appKey: 'live-server-test-key-32-chars-00',
@@ -175,16 +182,69 @@ void main() {
     expect(await live.start(), contains('the server did not start'));
     expect(await _versions(), <String>{'one'});
 
-    LiveServer.startTimeout = const Duration(seconds: 1);
+    // it starts for a long time: newer code replaces it
     _version.writeAsStringSync('hangs');
-    expect(await live.start(), contains('did not start in time'));
-    LiveServer.startTimeout = const Duration(seconds: 30);
+    Future<String?> hangs = live.start();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(await _versions(), <String>{'one'});
+    live.cancel();
+    expect(await hangs, contains('newer code'));
     expect(await _versions(), <String>{'one'});
 
     _version.writeAsStringSync('two');
     expect(await live.start(), isNull);
     await live.stopOld();
     expect(await _versions(), <String>{'two'});
+  });
+
+  test('an open stream is cut, then the providers shut down', () async {
+    LiveServer live = server('groups');
+    addTearDown(live.stop);
+    expect(await live.start(), isNull);
+    await _started(2);
+    Socket client = await Socket.connect('127.0.0.1', _port);
+    Completer<void> first = Completer<void>();
+    Completer<void> end = Completer<void>();
+    client.listen(
+      (List<int> _) {
+        if (!first.isCompleted) first.complete();
+      },
+      onDone: end.complete,
+      onError: (Object _) => end.complete(),
+    );
+    client.write('GET /events HTTP/1.1\r\nHost: x\r\n\r\n');
+    await first.future;
+
+    _version.writeAsStringSync('two');
+    expect(await live.start(), isNull);
+    await _started(4);
+    Stopwatch watch = Stopwatch()..start();
+    await live.stopOld();
+    // `drainLimit` of appMain, and not the 8 seconds of the config
+    expect(watch.elapsed, lessThan(const Duration(seconds: 4)));
+    expect(_count('shutdown'), 2);
+    await end.future.timeout(const Duration(seconds: 1));
+    client.destroy();
+  });
+
+  test('a stop ends an app whose isolate is not there yet', () async {
+    LiveServer live = server('one');
+    expect(await live.start(), isNull);
+    unawaited(live.start());
+    // `start` is at its spawn now
+    await Future<void>.value();
+    await live.stop().timeout(const Duration(seconds: 10));
+    await expectLater(_get('/version'), throwsA(anything));
+  });
+
+  test('drainTime is the shorter limit', () {
+    Duration second = const Duration(seconds: 1);
+    addTearDown(() => LiveServer.drainLimit = null);
+    LiveServer.drainLimit = null;
+    expect(LiveServer.drainTime(second * 8), second * 8);
+    LiveServer.drainLimit = second * 3;
+    expect(LiveServer.drainTime(second * 8), second * 3);
+    expect(LiveServer.drainTime(second), second);
   });
 
   test('an open WebSocket gets a close when a new run takes over', () async {

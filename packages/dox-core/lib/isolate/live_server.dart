@@ -39,12 +39,31 @@ class LiveServer {
   /// start.
   static const String stopMethod = 'ext.dox.live.stop';
 
-  /// The most time for `main()` of the app to start the server.
-  static Duration startTimeout = const Duration(seconds: 30);
+  /// The service extension that stops an app that did not serve yet,
+  /// because newer code is there. The call of [startMethod] then gives an
+  /// error.
+  static const String cancelMethod = 'ext.dox.live.cancel';
 
-  /// The most time for open requests and `shutdown()` of the providers.
-  /// It is the time that `dox serve` gives a server before a restart.
-  static Duration stopTimeout = const Duration(seconds: 5);
+  /// The most time for the open requests ([drainLimit]) and for
+  /// `shutdown()` of the providers together. Then the app is killed.
+  static Duration stopTimeout = const Duration(seconds: 7);
+
+  /// The most time for open requests under `dox serve`, null without it.
+  /// It is short: a developer waits for it, and an open event stream never
+  /// ends on its own.
+  static Duration? drainLimit = Platform.environment['DOX_SERVE'] == '1'
+      ? const Duration(seconds: 3)
+      : null;
+
+  /// How long open requests may take at a stop: [timeout] of the config, or
+  /// [drainLimit] when that is shorter.
+  static Duration drainTime(Duration timeout) {
+    Duration? limit = drainLimit;
+    return limit == null || timeout < limit ? timeout : limit;
+  }
+
+  /// How long a change waits for the first start of the app.
+  static const Duration _firstLimit = Duration(seconds: 3);
 
   /// In the isolate that runs the app: where it says that it serves
   static SendPort? _supervisor;
@@ -60,6 +79,9 @@ class LiveServer {
   /// the app that serves, and the one before it until it stopped
   _LiveApp? _app;
   _LiveApp? _old;
+
+  /// the app that starts now and does not serve yet
+  _LiveApp? _starting;
 
   /// the first start, a change must wait for it
   Future<String?>? _first;
@@ -78,10 +100,17 @@ class LiveServer {
     LiveServer live = LiveServer(main, args);
     registerExtension(startMethod, live._onStart);
     registerExtension(stopMethod, live._onStop);
+    registerExtension(cancelMethod, live._onCancel);
+    live._watchSignals();
     live._first = live.start();
     String? error = await live._first;
     if (error != null) _LiveApp.crash(error);
   }
+
+  /// True in the isolate of the app that a [LiveServer] runs. Its first
+  /// isolate handles SIGTERM and SIGINT, also for an app that just starts or
+  /// stops.
+  static bool get handlesSignals => _supervisor != null;
 
   /// `startServer()` calls it when the server listens. It does nothing
   /// when the app does not run in a [LiveServer].
@@ -100,11 +129,13 @@ class LiveServer {
   /// Runs the app in a new isolate and waits until it serves: from
   /// [kernel], or the code of this group when it is null. Gives the error
   /// when it does not serve. Then nothing of it runs any more, and the app
-  /// that serves now goes on.
+  /// that serves now goes on. There is no time limit: an app can need
+  /// minutes to start, and only the developer knows if it hangs.
   Future<String?> start([Uri? kernel]) async {
     await stopOld();
-    _LiveApp app = _LiveApp();
-    String? error = await app.start(this, kernel, startTimeout);
+    _LiveApp app = _starting = _LiveApp();
+    String? error = await app.start(this, kernel);
+    _starting = null;
     if (error != null) {
       await app.stop(stopTimeout);
       return error;
@@ -123,20 +154,69 @@ class LiveServer {
     await old?.stop(stopTimeout);
   }
 
-  /// Stops every app.
+  /// Stops the app that starts now, so [start] gives an error.
+  void cancel() => _starting?.cancel();
+
+  /// Stops every app, also one that just starts.
   Future<void> stop() async {
-    await stopOld();
-    _old = _app;
-    _app = null;
-    await stopOld();
+    List<_LiveApp> apps = <_LiveApp>[?_old, ?_app, ?_starting];
+    _old = _app = null;
+    await Future.wait(<Future<void>>[
+      for (_LiveApp app in apps) app.stop(stopTimeout),
+    ]);
+  }
+
+  final List<StreamSubscription<ProcessSignal>> _signals =
+      <StreamSubscription<ProcessSignal>>[];
+
+  void _watchSignals() {
+    for (ProcessSignal signal in <ProcessSignal>[
+      ProcessSignal.sigint,
+      // Windows can not watch SIGTERM
+      if (!Platform.isWindows) ProcessSignal.sigterm,
+    ]) {
+      _signals.add(signal.watch().listen(_onSignal));
+    }
+  }
+
+  Future<void> _onSignal(ProcessSignal signal) async {
+    // the next signal does the default, it ends the process
+    for (StreamSubscription<ProcessSignal> watch in _signals) {
+      unawaited(watch.cancel());
+    }
+    stdout.writeln('[server] $signal: stopping, open requests can finish');
+    await stop();
+    exit(0);
   }
 
   Future<ServiceExtensionResponse> _onStart(
     String method,
     Map<String, String> parameters,
   ) async {
-    await _first;
+    // Its error does not matter here: it ends the process
+    await _first?.timeout(_firstLimit, onTimeout: _nothing);
+    // Nothing serves yet, so nothing is lost when `dox serve` restarts the
+    // process. This one may hold a lock, eg. for a migration.
+    if (_app == null) return _failed('the app did not serve yet');
     return _answer(await start(Uri.file(parameters['kernel']!)));
+  }
+
+  static String? _nothing() => null;
+
+  /// An error of the call itself: `dox serve` restarts the process.
+  ServiceExtensionResponse _failed(String why) {
+    return ServiceExtensionResponse.error(
+      ServiceExtensionResponse.extensionError,
+      why,
+    );
+  }
+
+  Future<ServiceExtensionResponse> _onCancel(
+    String method,
+    Map<String, String> parameters,
+  ) async {
+    cancel();
+    return _answer(null);
   }
 
   Future<ServiceExtensionResponse> _onStop(
@@ -192,28 +272,25 @@ class _LiveApp {
   /// Completes with null when the app serves, or with the error.
   final Completer<String?> served = Completer<String?>();
 
-  Isolate? _isolate;
+  Future<Isolate>? _isolate;
   SendPort? _stop;
   bool _stopping = false;
 
   /// Starts `main()` of [server] and waits until it serves. Gives the error
   /// when it does not.
-  Future<String?> start(LiveServer server, Uri? kernel, Duration limit) async {
+  Future<String?> start(LiveServer server, Uri? kernel) async {
     _events.listen(_onEvent);
     try {
-      _isolate = await _spawn(server, kernel);
+      await (_isolate = _spawn(server, kernel));
     } on IsolateSpawnException catch (error) {
       _events.close();
       _gone.complete();
       return error.message;
     }
-    Timer timer = Timer(limit, _late);
-    String? error = await served.future;
-    timer.cancel();
-    return error;
+    return served.future;
   }
 
-  void _late() => _failed('the server did not start in time');
+  void cancel() => _failed('newer code replaced it');
 
   /// An error does not end the isolate: it still has to stop the isolates
   /// and providers that it started.
@@ -269,8 +346,20 @@ class _LiveApp {
     exit(255);
   }
 
-  Future<void> stop(Duration timeout) async {
+  Future<void>? _stopped;
+
+  /// A second call waits for the first one.
+  Future<void> stop(Duration timeout) => _stopped ??= _end(timeout);
+
+  Future<void> _end(Duration timeout) async {
     _stopping = true;
+    Isolate? isolate;
+    try {
+      // a stop can come before the isolate is there
+      isolate = await _isolate;
+    } on IsolateSpawnException {
+      return;
+    }
     SendPort? stop = _stop;
     if (stop != null && !_gone.isCompleted) {
       ReceivePort reply = ReceivePort();
@@ -279,7 +368,7 @@ class _LiveApp {
           .timeout(timeout, onTimeout: _nothing);
       reply.close();
     }
-    _isolate?.kill(priority: Isolate.immediate);
+    isolate?.kill(priority: Isolate.immediate);
     await _gone.future;
   }
 
