@@ -7,6 +7,9 @@ import 'package:test/test.dart';
 
 int _bitsOf(double value) => (ByteData(8)..setFloat64(0, value)).getInt64(0);
 
+/// the bits of the fraction of a double
+const int _fraction = (1 << 52) - 1;
+
 /// [text] as the JSON reader and `double.parse` read it, bit for bit.
 void _check(String text) {
   Object? got = JsonBodyReader.parse(Uint8List.fromList(text.codeUnits));
@@ -70,6 +73,45 @@ void main() {
         }
         BigInt half = BigInt.from(odd | 1) * BigInt.from(5);
         _check('${half}e-1');
+      }
+    });
+
+    test('rounds up to the next power of 2', () {
+      for (String text in <String>[
+        '9007199254740991.7', '4503599627370495.9', //
+        '1.9999999999999999', '9223372036854775807.0',
+      ]) {
+        _check(text);
+      }
+    });
+
+    // a wrong bit in the table shows only next to a midpoint
+    test('each power: the 19 digits below and above a midpoint', () {
+      Random random = Random(10);
+      for (int q = -64; q <= 64; q++) {
+        BigInt ten = BigInt.from(10).pow(q.abs());
+        for (int i = 0; i < 300; i++) {
+          int digits =
+              1000000000000000000 + random.nextInt(1 << 32) * 1900000000;
+          int bits = _bitsOf(double.parse('${digits}e$q'));
+          // the midpoint above that double is top / bottom
+          BigInt top = BigInt.from((((bits & _fraction) | 1 << 52) << 1) + 1);
+          BigInt bottom = BigInt.one;
+          int shift = (bits >> 52) - 1076;
+          if (shift < 0) {
+            bottom <<= -shift;
+          } else {
+            top <<= shift;
+          }
+          if (q < 0) {
+            top *= ten;
+          } else {
+            bottom *= ten;
+          }
+          BigInt below = top ~/ bottom;
+          _check('${below}e$q');
+          _check('${below + BigInt.one}e$q');
+        }
       }
     });
 
