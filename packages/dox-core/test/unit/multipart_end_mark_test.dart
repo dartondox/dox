@@ -7,7 +7,11 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
 import 'package:dox_core/http/request/http_request_body.dart';
+import 'package:dox_core/http/request/upload_temp_files.dart';
 import 'package:test/test.dart';
+
+/// the temp files are kept by request, so all tests use one
+final _Request _request = _Request();
 
 class _Request implements HttpRequest {
   @override
@@ -23,7 +27,7 @@ Stream<List<int>> _chunks(Uint8List body, int size) async* {
 
 Future<Map<String, dynamic>> _read(String body, int size) async {
   FormDataVisitor visitor = FormDataVisitor(
-    _Request(),
+    _request,
     _chunks(utf8.encode(body), size),
     boundary: 'B',
   );
@@ -60,6 +64,21 @@ void main() {
       });
     }
 
+    /// the parser ends at a mark with spaces, and never reads more
+    for (String space in <String>[' ', '\t', ' ' * 50]) {
+      test('${space.length} spaces in the end mark, then text, '
+          'chunks of $size', () async {
+        expect(await _read('--B$space--\r\nx', size), isEmpty);
+        expect(
+          await _read(
+            '--B\r\n$field"a"\r\n\r\nv\r\n--B$space--\r\nx\r\n--B--\r\n',
+            size,
+          ),
+          <String, dynamic>{'a': 'v'},
+        );
+      });
+    }
+
     test('an empty field and a value that ends with line breaks, '
         'chunks of $size', () async {
       expect(
@@ -87,7 +106,7 @@ void main() {
         body.length,
       ]..sort();
       FormDataVisitor visitor = FormDataVisitor(
-        _Request(),
+        _request,
         // like a request: the limit changes when the chunks arrive
         HttpBody.limit(
           Stream<List<int>>.fromIterable(<List<int>>[
@@ -109,6 +128,8 @@ void main() {
       });
     }
   });
+
+  tearDownAll(() => releaseTempFiles(_request));
 
   test('a big last file is complete', () async {
     String text = 'x' * (3 * 1024 * 1024);

@@ -258,19 +258,13 @@ class FormDataVisitor {
   /// body has no parts, the parser stops at the first byte after the end
   /// mark and never ends, so the request would wait for ever.
   Stream<List<int>> _watch(Stream<List<int>> source) async* {
-    /// the end mark can be split between two chunks, so the last bytes of
-    /// the chunk before are kept.
-
-    /// the body start counts as after a line break
-    List<int> carry = const <int>[0x0D, 0x0A];
     bool closed = false;
     try {
       /// `await for`, not `yield*`: yield* forwards errors without throwing
       await for (List<int> chunk in source) {
         if (closed) continue;
-        int end = _closingEnd(carry, chunk);
+        int end = _closingEnd(chunk);
         if (end < 0) {
-          carry = _lastOf(carry, chunk);
           yield chunk;
           continue;
         }
@@ -324,30 +318,30 @@ class FormDataVisitor {
     });
   }
 
-  /// where the end mark ends in [chunk], when [carry] then [chunk] hold
-  /// it. -1 when they do not.
-  int _closingEnd(List<int> carry, List<int> chunk) {
-    List<int> mark = _closing;
-    int total = carry.length + chunk.length;
-    int first = mark.first;
-    int at(int i) => i < carry.length ? carry[i] : chunk[i - carry.length];
-    for (int i = 0; i + mark.length <= total; i++) {
-      if (at(i) != first) continue;
-      int j = 1;
-      while (j < mark.length && at(i + j) == mark[j]) {
-        j++;
-      }
-      if (j == mark.length) return i + mark.length - carry.length;
-    }
-    return -1;
-  }
+  /// how many bytes of [_closing] match so far. It stays between the
+  /// chunks, because the end mark can be split. It starts at 2: the body
+  /// start counts as after a line break.
+  int _matched = 2;
 
-  /// the last `mark.length - 1` bytes of [carry] then [chunk]
-  List<int> _lastOf(List<int> carry, List<int> chunk) {
-    int keep = _closing.length - 1;
-    if (chunk.length >= keep) return chunk.sublist(chunk.length - keep);
-    List<int> all = <int>[...carry, ...chunk];
-    return all.length <= keep ? all : all.sublist(all.length - keep);
+  /// where the end mark ends in [chunk], -1 when it does not. Spaces and
+  /// tabs before the last `--` are fine, as in the parser: it ends there
+  /// too, and never reads the bytes after its end.
+  int _closingEnd(List<int> chunk) {
+    List<int> mark = _closing;
+    int dashes = mark.length - 2;
+    int matched = _matched;
+    for (int i = 0; i < chunk.length; i++) {
+      int byte = chunk[i];
+      if (byte == mark[matched]) {
+        if (++matched == mark.length) return i + 1;
+      } else if (matched != dashes || (byte != 0x20 && byte != 0x09)) {
+        /// the mark has a CR only at its start, so a new match can only
+        /// start at this byte
+        matched = byte == 0x0D ? 1 : 0;
+      }
+    }
+    _matched = matched;
+    return -1;
   }
 
   /// read a part (or the parts), but stop with the body error if the
