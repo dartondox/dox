@@ -17,6 +17,13 @@ class Processors {
       isLinux: Platform.isLinux,
     );
   }
+
+  /// The isolates of an app that sets no number: one for each CPU, or 1
+  /// under `dox serve`. One is enough for one developer, and it starts
+  /// faster and uses less memory. `dox serve` sets `DOX_SERVE`.
+  static int get defaultIsolates {
+    return Platform.environment['DOX_SERVE'] == '1' ? 1 : available;
+  }
 }
 
 /// Does the work for [Processors]. Not exported from dox_core.

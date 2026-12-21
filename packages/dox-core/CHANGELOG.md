@@ -11,6 +11,8 @@
 - Changed: a route that casts `req.response` to `NativeResponse`, or uses `NativeWebSocket.upgrade`, needs `DOX_SERVER=native`. For a WebSocket, use `Route.websocket` or `upgradeWebSocket`, which operate on each server.
 - If your build computer has no access to GitHub and your app uses `AppConfig.tls`, set `lib_path` for `dox_http_server` too. Refer to the README of `dox_http_server`.
 - New: `BuiltInServer.doxHttpServer`.
+- New: with a dox CLI later than 3.2.5, `dox serve` shows a saved change with no restart of the server. The new code starts next to the old code, on the same port. Then the old code completes its open requests and stops. Windows continues to use a restart.
+- Changed: with `dox serve`, an app that does not set its number of isolates uses one isolate. To use more, set `totalIsolate` in `AppConfig`. In the starter app, set `APP_TOTAL_ISOLATE`. Production does not change.
 - Fixed: with `dox_http_server`, `req.ip()` gave `unknown` when the first call came after the connection closed, for example in `terminate`.
 - Fixed: a multipart request waited for ever when the end mark of the body came immediately after the headers of a part. It now gets `400`.
 - Fixed: a multipart request waited for ever when the end mark had a space or a tab before the last `--` and more text came after it. Dox now reads this mark as the end of the body.

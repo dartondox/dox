@@ -64,7 +64,8 @@ class AppConfig {
   /// Default: the env var `APP_HOST`, else all interfaces (IPv6 and IPv4).
   final String? host;
 
-  /// Isolates that serve HTTP. Default: `Processors.available`.
+  /// Isolates that serve HTTP. Default: `Processors.available`, and 1
+  /// under `dox serve`.
   final int totalIsolate;
   final ResponseHandlerInterface? responseHandler;
 
@@ -252,6 +253,7 @@ class AppConfig {
   /// waits this long for open requests to finish. Then it closes the rest,
   /// runs `shutdown()` of every provider and exits. Default 8 seconds. Keep it
   /// below the kill timeout of your platform (docker stop: 10 seconds).
+  /// Under `dox serve` it is at most 3 seconds.
   final Duration shutdownTimeout;
 
   /// Turns on the `Origin` check for every `Route.websocket` route.
@@ -356,7 +358,7 @@ class AppConfig {
     this.strict = const StrictConfig(),
     this.htmlErrors = false,
     this.errorPage = defaultErrorPage,
-  }) : totalIsolate = totalIsolate ?? Processors.available;
+  }) : totalIsolate = totalIsolate ?? Processors.defaultIsolates;
 }
 
 class CORSConfig {
