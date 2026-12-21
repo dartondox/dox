@@ -55,7 +55,7 @@ final class SmallMultipart {
     if (!_has(0, _mark, 2) || !_lineEnd(n - 2)) return false;
     int at = n;
     while (true) {
-      if (parts.length == maxParts) return false;
+      if (parts.length >= maxParts) return false;
       if (!_has(at, _name)) return false;
       at += _name.length;
       int end = _quoted(at);
