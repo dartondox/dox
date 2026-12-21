@@ -25,13 +25,14 @@ import '../sdk_json/sdk/json_util.dart' as json_util;
 void main() {
   group('the JSON tests of the Dart SDK |', () {
     setUp(() {
-      Counts.read = Counts.dto = Counts.written = 0;
+      Counts.read = Counts.dto = Counts.parsed = Counts.written = 0;
     });
 
     test('json_test', () {
       json.main();
       expect(Counts.read, greaterThan(5000));
       expect(Counts.dto, greaterThan(5000));
+      expect(Counts.parsed, greaterThan(5000));
     });
 
     test('json_lib_test', () {

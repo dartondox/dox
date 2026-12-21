@@ -25,6 +25,9 @@ abstract final class Counts {
   /// the bodies that the code of [JsonValues] read
   static int dto = 0;
 
+  /// the values that `JsonBodyReader.parse` read
+  static int parsed = 0;
+
   /// the values that the encoder of Dox wrote
   static int written = 0;
 }
@@ -70,11 +73,40 @@ abstract final class OwnReader {
         );
       }
     }
+    _checkParse(bytes, want, bad);
     _checkDto(bytes);
     if (bad != null) throw bad;
     if (typed == null) return want;
     Counts.read++;
     return typed.$1;
+  }
+
+  /// `JsonBodyReader.parse` and `JSON.parse` of the bytes give the value of
+  /// the SDK, and `JSON.parse` gives its error.
+  static void _checkParse(Uint8List bytes, Object? want, FormatException? bad) {
+    Object? got;
+    try {
+      got = JsonBodyReader.parse(bytes);
+      if (bad != null) throw StateError('parse took bad JSON: $bytes');
+      if (show(got) != show(want)) {
+        throw StateError('parse: ${show(got)}, sdk: ${show(want)}, for $bytes');
+      }
+      Counts.parsed++;
+    } on FormatException {
+      // the SDK reads it
+    }
+    try {
+      got = JSON.parse(bytes);
+    } on FormatException catch (error) {
+      if (bad == null || error.message != bad.message) rethrow;
+      return;
+    }
+    if (bad != null) throw StateError('JSON.parse took bad JSON: $bytes');
+    if (show(got) != show(want)) {
+      throw StateError(
+        'JSON.parse: ${show(got)}, sdk: ${show(want)}, for $bytes',
+      );
+    }
   }
 
   /// [json] as the one field of a body, or null when the reader gave up.

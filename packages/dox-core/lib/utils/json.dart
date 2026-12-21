@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
 import 'package:dox_core/app.dart';
+import 'package:dox_core/utils/json_body_reader.dart';
 import 'package:dox_core/utils/json_bytes_encoder.dart';
 import 'package:dox_validation/dox_validation.dart' show DtoSchema;
 
@@ -165,7 +166,14 @@ class JSON {
       return jsonDecode(input);
     }
     if (input is List<int>) {
-      return _jsonUtf8Decoder.convert(input);
+      Uint8List bytes = input is Uint8List ? input : Uint8List.fromList(input);
+      try {
+        return JsonBodyReader.parse(bytes);
+      } on FormatException {
+        // bad JSON, or a form the reader leaves to the SDK: the SDK
+        // decoder gives the value or the error
+        return _jsonUtf8Decoder.convert(bytes);
+      }
     }
     throw ArgumentError.value(
       input,
