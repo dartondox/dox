@@ -35,6 +35,7 @@ These packages ship a skill:
 | `dox_view` | `dox-view-guide` | HTML pages with `.dox.html` templates, layouts, components, forms with CSRF |
 | `dox_inertia` | `dox-inertia-guide` | Inertia.js pages with React, Vue or Svelte, shared props, Vite and SSR |
 | `dox_mcp` | `dox-mcp-guide` | an MCP server: tools, a route with auth, sessions, OAuth sign-in |
+| `dox_telescope` | `dox-telescope-guide`, `dox-telescope-debug` | the setup of the debug dashboard, and how to debug with the recorded requests, queries, errors and traces |
 | `dox_grpc` | `dox-grpc-guide` | gRPC services: the `.proto` file, the service class, status codes, deadlines |
 | `dox_graphql` | `dox-graphql-guide` | a GraphQL API from annotations and ORM models, auth and limits |
 | `ioredis` | `ioredis-guide` | Redis connections, commands, pipelines, transactions, pub/sub |
