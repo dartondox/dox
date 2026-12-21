@@ -6,10 +6,10 @@ import 'package:dox_core/http/http_request_handler.dart';
 import 'package:dox_core/http/request/trusted_proxy.dart';
 import 'package:dox_core/utils/log_buffer.dart';
 import 'package:dox_core/server/adapter/io_server_adapter.dart';
-import 'package:dox_core/server/adapter/native_server_adapter.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_core/utils/dox_utf8.dart';
 import 'package:dox_core/utils/strict_mode.dart';
+import 'package:dox_http_native/dox_http_native.dart' show NativeHttpServer;
 
 class DoxServer {
   /// register singleton
@@ -17,9 +17,9 @@ class DoxServer {
   factory DoxServer() => _singleton;
   DoxServer._internal();
 
-  /// the http server: a `NativeHttpServer` (dox_http_native, Rust owns
-  /// the sockets, the default), or the server of the `ServerAdapter` of
-  /// `startServer(server:)`. All have the `dart:io` `HttpServer` API.
+  /// the http server: a `DoxHttpServer` (dox_http_server, the default), or
+  /// the server of the `ServerAdapter` of `startServer(server:)`. All have
+  /// the `dart:io` `HttpServer` API.
   late HttpServer httpServer;
 
   /// the server of [listen], null before it and after a close
@@ -31,8 +31,8 @@ class DoxServer {
 
   /// The server work of this isolate: the adapter of the type of the
   /// server. [listen] sets it, before the first request. Before that (eg.
-  /// a request object in a unit test) it is the native one.
-  static ServerAdapter adapter = const NativeServerAdapter();
+  /// a request object in a unit test) it is the one of dox_http_server.
+  static ServerAdapter adapter = BuiltInServer.doxHttpServer;
 
   /// true when a response may set its content length: the server does not
   /// gzip (a server gzips only when no length is set). [listen] sets it
@@ -60,7 +60,7 @@ class DoxServer {
     if (server.runtimeType == IoServerAdapter && http2) {
       throw ArgumentError(
         'The dart:io server (BuiltInServer.ioHttpServer) has no HTTP/2. '
-            'Remove AppConfig.http2 and PortConfig.http2, or use the native '
+            'Remove AppConfig.http2 and PortConfig.http2, or use the default '
             'server',
         'http2',
       );
@@ -110,7 +110,7 @@ class DoxServer {
   /// `tls` of that port. The returned server is the one of [port].
   ///
   /// [server] opens each port, see `Dox().startServer(server:)`. Default:
-  /// the native server.
+  /// dox_http_server.
   Future<HttpServer> listen(
     int port, {
     Object? address,
@@ -122,6 +122,12 @@ class DoxServer {
     AppConfig config = Dox().config;
     checkPorts(port, additionalPorts, ports);
     checkBinder(server, config);
+
+    /// Load the library with AES-GCM now, in each isolate, also when
+    /// another server serves. `dart run` uses a temp copy of it, which can
+    /// be gone before the first cookie is sealed. A library that does not
+    /// load gives its error at the first use.
+    NativeHttpServer.isAvailable;
     HttpServer main = await _bind(
       server,
       port,
@@ -210,7 +216,7 @@ class DoxServer {
       12,
       'compressLevel',
     );
-    ServerAdapter adapter = server ?? const NativeServerAdapter();
+    ServerAdapter adapter = server ?? ServerAdapters.standard;
     return adapter.bind(
       port,
       address,

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dox_annotation/server.dart';
 import 'package:dox_core/server/adapter/io_server_adapter.dart';
 import 'package:dox_core/server/adapter/native_server_adapter.dart';
+import 'package:dox_http_server/dox_http_server.dart' show DoxServerAdapter;
 
 /// Opens the HTTP server of one port, for [CustomServer].
 /// [address] is `AppConfig.host` (or `APP_HOST`), null for all interfaces.
@@ -18,8 +19,14 @@ typedef ServerBinder = Future<HttpServer> Function(int port, Object? address);
 /// await Dox().startServer(server: BuiltInServer.ioHttpServer);
 /// ```
 abstract final class BuiltInServer {
+  /// dox_http_server: written in Dart, on the thread of the isolate.
+  /// HTTP/1.1, HTTP/2, TLS, WebSocket, file sending by the system. The
+  /// default of `startServer()`.
+  static const ServerAdapter doxHttpServer = DoxServerAdapter();
+
   /// dox_http_native: Rust owns the sockets. HTTP/1.1, HTTP/2, TLS,
-  /// WebSocket, native file sending. The default of `startServer()`.
+  /// WebSocket, native file sending. The env var `DOX_SERVER=native`
+  /// makes it the default.
   static const ServerAdapter nativeHttpServer = NativeServerAdapter();
 
   /// The `dart:io` `HttpServer` of the Dart SDK: HTTP/1.1, TLS,

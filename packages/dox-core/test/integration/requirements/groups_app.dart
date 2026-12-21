@@ -6,7 +6,6 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/dox_isolate_groups.dart';
 import 'package:dox_core/middleware/rate_limit_counter.dart';
 import 'package:dox_core/session/session_memory_store.dart';
-import 'package:dox_http_native/dox_http_native.dart' show NativeHttpServer;
 
 import '../../utils/backend.dart';
 
@@ -31,10 +30,6 @@ Future<HttpServer> recordingBinder(int port, Object? address) {
 /// The primary isolate prints what it sees from the other isolates:
 /// `ready`, `size`, `pongs`, `boot` and `session` lines.
 void main() async {
-  // load the native library now: a dart:io server does not, and the
-  // temp copy that `dart run` made can be gone before the first cookie
-  // is sealed (AES-GCM is native)
-  NativeHttpServer.ensureAvailable();
   // GROUPS_BROKEN: an app where `main()` of an isolate group does not
   // reach `startServer()`: `1` ends, `hang` waits for ever
   String broken = Platform.environment['GROUPS_BROKEN'] ?? '';

@@ -16,6 +16,8 @@ dependency_overrides:
     path: ../../packages/dox-core
   dox_http_native:
     path: ../../../dox-http-native/packages/dox-http-native
+  dox_http_server:
+    path: ../../packages/dox-http-server
   dox_mailer:
     path: ../../../dox-mailer
   dox_migration:

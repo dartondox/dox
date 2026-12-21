@@ -193,12 +193,13 @@ class Dox {
 
   /// Start the server, in every isolate.
   ///
-  /// [server] is the HTTP server. Default: the native server
-  /// (dox_http_native, [BuiltInServer.nativeHttpServer]).
+  /// [server] is the HTTP server. Default: dox_http_server, written in
+  /// Dart ([BuiltInServer.doxHttpServer]). The env var `DOX_SERVER=native`
+  /// changes the default to the native server (dox_http_native,
+  /// [BuiltInServer.nativeHttpServer]).
   /// [BuiltInServer.ioHttpServer] is the `dart:io` server of the Dart
-  /// SDK, with no package to add (no HTTP/2). A server
-  /// package gives its own [ServerAdapter], eg. `DoxHttpServer.binder` of
-  /// dox_http_server (add the package to the app first). Dox opens each
+  /// SDK (no HTTP/2). A server
+  /// package can give its own [ServerAdapter]. Dox opens each
   /// port with it and the settings of `AppConfig`: body limits,
   /// timeouts, `maxConnections`, `compress`, `http2`, `tls`, and the
   /// `http2` and `tls` of each port of `AppConfig.ports`.
@@ -227,7 +228,7 @@ class Dox {
   /// ```
   /// await Dox().startServer();
   /// await Dox().startServer(server: BuiltInServer.ioHttpServer);
-  /// await Dox().startServer(server: DoxHttpServer.binder);
+  /// await Dox().startServer(server: BuiltInServer.nativeHttpServer);
   /// await Dox().startServer(
   ///   server: CustomServer(
   ///     (int port, Object? address) => HttpServer.bind(

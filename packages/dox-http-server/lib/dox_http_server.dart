@@ -1,6 +1,6 @@
 /// Pure Dart HTTP server on epoll (Linux), kqueue (macOS) or WSAPoll
 /// (Windows), through dart:ffi.
-/// It has the `dart:io` [HttpServer] API. Prototype.
+/// It has the `dart:io` [HttpServer] API. The default server of Dox.
 library;
 
 import 'dart:io' show HttpServer;
