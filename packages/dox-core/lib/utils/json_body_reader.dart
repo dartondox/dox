@@ -3,6 +3,7 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/utils/json_double.dart';
 import 'package:dox_core/utils/native_buffer.dart';
 
 /// Makes a DTO from the bytes of a JSON body, with no `Map` in between.
@@ -398,14 +399,42 @@ final class JsonBodyReader {
         return negative ? -result : result;
       }
     }
+    return _longNumber(start, value, whole + part, part, power: power);
+  }
+
+  /// [number] for the forms that one division can not make. [_p] is after
+  /// the digits, and [value] is right for 19 [digits] at most.
+  @pragma('vm:never-inline')
+  num _longNumber(
+    int start,
+    int value,
+    int digits,
+    int part, {
+    required bool power,
+  }) {
+    int exponent = 0;
     if (power) {
-      c = _b[++_p];
+      int c = _b[++_p];
       if (c == 0x2b || c == 0x2d) _p++;
+      int from = _p;
       _skipDigits();
+      // a longer one is out of the table
+      if (_p - from > 3) digits = 20;
+      for (int i = from; digits <= 19 && i < _p; i++) {
+        exponent = exponent * 10 + _b[i] - 0x30;
+      }
+      if (c == 0x2d) exponent = -exponent;
     }
+    exponent -= part;
     // a fraction or a power is a double, as in the SDK decoder; a long
     // whole number can be an int or a double, so the SDK reads it
-    num result = power || part > 0
+    bool isDouble = power || part > 0;
+    if (isDouble && digits <= 19 && value != 0 && JsonDouble.takes(exponent)) {
+      bool negative = _b[start] == 0x2d;
+      double? exact = JsonDouble.of(value, exponent, negative: negative);
+      if (exact != null) return exact;
+    }
+    num result = isDouble
         ? double.parse(String.fromCharCodes(_b, start, _p))
         : _sdk.convert(Uint8List.sublistView(_b, start, _p)) as num;
     if (!result.isFinite) giveUp();
