@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/testing.dart';
@@ -228,30 +227,15 @@ void main() {
 
   group('file-upload.md', () {
     Future<TestResponse> upload(List<int> bytes, String name) async {
-      String boundary = 'dox-guides-boundary';
-      BytesBuilder body = BytesBuilder();
-      body.add(
-        utf8.encode(
-          '--$boundary\r\n'
-          'content-disposition: form-data; name="image"; filename="$name"\r\n'
-          'content-type: application/octet-stream\r\n\r\n',
-        ),
+      DoxHttpMultipartRequest req =
+          DoxHttpMultipartRequest('POST', client.baseUri.resolve('/api/upload'))
+            ..files.add(
+              DoxHttpMultipartFile.fromBytes('image', bytes, filename: name),
+            );
+      DoxHttpClientResponse res = await DoxHttpClientResponse.fromStream(
+        await req.send(),
       );
-      body.add(bytes);
-      body.add(utf8.encode('\r\n--$boundary--\r\n'));
-      DoxHttpClient uploader = DoxHttpClient();
-      try {
-        DoxHttpClientResponse res = await uploader.post(
-          client.baseUri.resolve('/api/upload'),
-          headers: <String, String>{
-            'content-type': 'multipart/form-data; boundary=$boundary',
-          },
-          bodyBytes: body.toBytes(),
-        );
-        return TestResponse(res.statusCode, res.headers, res.bodyBytes);
-      } finally {
-        uploader.close();
-      }
+      return TestResponse(res.statusCode, res.headers, res.bodyBytes);
     }
 
     test('upload a PNG and get it back', () async {

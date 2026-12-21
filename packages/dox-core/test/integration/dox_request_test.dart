@@ -6,7 +6,6 @@ import 'package:dox_core/http/request/http_request_body.dart'
 import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
-import '../utils/multipart.dart';
 import '../utils/start_http_server.dart';
 import 'requirements/config/app.dart';
 
@@ -491,13 +490,20 @@ void main() {
         };
       });
 
-      MultipartForm form = MultipartForm();
-      form.addField('name', 'dox');
-      form.addFile('photo', <int>[1, 2, 3], filename: 'a.png');
-      DoxHttpClientResponse res = await httpClient.post(
+      DoxHttpMultipartRequest req = DoxHttpMultipartRequest(
+        'POST',
         Uri.parse('$baseUrl/request/file'),
-        headers: form.headers,
-        bodyBytes: form.bytes,
+      );
+      req.fields['name'] = 'dox';
+      req.files.add(
+        DoxHttpMultipartFile.fromBytes('photo', <int>[
+          1,
+          2,
+          3,
+        ], filename: 'a.png'),
+      );
+      DoxHttpClientResponse res = await DoxHttpClientResponse.fromStream(
+        await req.send(),
       );
       Map<String, dynamic> j = jsonDecode(res.body);
       expect(j['file'], 'a.png');

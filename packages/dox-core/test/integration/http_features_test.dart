@@ -4,7 +4,6 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
-import '../utils/multipart.dart';
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
 
@@ -130,22 +129,15 @@ void main() {
     });
 
     test('multipart body nests bracket keys', () async {
-      MultipartForm form = MultipartForm();
-      form.addField('address[city]', 'Mandalay');
-      form.addFile(
-        'tags[]',
-        utf8.encode('one'),
-        contentType: 'text/plain; charset=utf-8',
-      );
-      form.addFile(
-        'tags[]',
-        utf8.encode('two'),
-        contentType: 'text/plain; charset=utf-8',
-      );
-      DoxHttpClientResponse res = await httpClient.post(
+      DoxHttpMultipartRequest req = DoxHttpMultipartRequest(
+        'POST',
         url('/feat/input'),
-        headers: form.headers,
-        bodyBytes: form.bytes,
+      );
+      req.fields['address[city]'] = 'Mandalay';
+      req.files.add(DoxHttpMultipartFile.fromString('tags[]', 'one'));
+      req.files.add(DoxHttpMultipartFile.fromString('tags[]', 'two'));
+      DoxHttpClientResponse res = await DoxHttpClientResponse.fromStream(
+        await req.send(),
       );
       Map<String, dynamic> body = jsonDecode(res.body) as Map<String, dynamic>;
       expect(body['city'], 'Mandalay');

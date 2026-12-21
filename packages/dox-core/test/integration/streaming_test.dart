@@ -147,11 +147,7 @@ void main() {
     test('urlencoded body is parsed', () async {
       DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/echo'),
-        headers: <String, String>{
-          'content-type': 'application/x-www-form-urlencoded; charset=utf-8',
-        },
-        body: Uri(queryParameters: <String, String>{'name': 'dox', 'q': 'a b'})
-            .query,
+        body: <String, String>{'name': 'dox', 'q': 'a b'},
       );
       expect(jsonDecode(res.body), <String, dynamic>{
         'name': 'dox',

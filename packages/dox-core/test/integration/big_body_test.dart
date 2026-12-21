@@ -6,7 +6,6 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
-import '../utils/multipart.dart';
 import '../utils/test_app_key.dart';
 import '../utils/backend.dart';
 
@@ -90,13 +89,16 @@ void main() {
 
       test('a multipart upload over 1 MiB is parsed', () async {
         List<int> data = List<int>.generate(1500000, (int i) => (i * 7) & 0xff);
-        MultipartForm form = MultipartForm();
-        form.addField('name', 'doxie');
-        form.addFile('photo', data, filename: 'a.bin');
-        DoxHttpClientResponse res = await httpClient.post(
+        DoxHttpMultipartRequest req = DoxHttpMultipartRequest(
+          'POST',
           Uri.parse('$base/form'),
-          headers: form.headers,
-          bodyBytes: form.bytes,
+        );
+        req.fields['name'] = 'doxie';
+        req.files.add(
+          DoxHttpMultipartFile.fromBytes('photo', data, filename: 'a.bin'),
+        );
+        DoxHttpClientResponse res = await DoxHttpClientResponse.fromStream(
+          await req.send(),
         );
         Map<String, dynamic> got = jsonDecode(res.body) as Map<String, dynamic>;
         int sum = data.fold<int>(0, (int a, int b) => (a + b) & 0xffffff);

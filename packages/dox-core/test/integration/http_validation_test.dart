@@ -8,7 +8,6 @@ import 'package:test/test.dart';
 import '../dtos/files.dto.dart';
 import '../dtos/nested.dto.dart';
 import '../dtos/rules.dto.dart';
-import '../utils/multipart.dart';
 import '../utils/start_http_server.dart';
 import 'requirements/config/app.dart';
 
@@ -204,16 +203,11 @@ void main() {
     test('form data is text, converted', () async {
       DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/users'),
-        headers: <String, String>{
-          'content-type': 'application/x-www-form-urlencoded; charset=utf-8',
+        body: <String, String>{
+          'name': 'Ann',
+          'email': 'ann@dox.dev',
+          'age': '30',
         },
-        body: Uri(
-          queryParameters: <String, String>{
-            'name': 'Ann',
-            'email': 'ann@dox.dev',
-            'age': '30',
-          },
-        ).query,
       );
       expect(res.statusCode, 200);
       expect(json(res), <String, dynamic>{'name': 'Ann', 'age': 30});
@@ -300,14 +294,23 @@ void main() {
     });
 
     test('multipart: files and text', () async {
-      MultipartForm form = MultipartForm();
-      form.addField('title', 'me');
-      form.addFile('avatar', png, filename: 'me.png');
-      form.addFile('documents[]', utf8.encode('%PDF-1.7'), filename: 'a.pdf');
-      DoxHttpClientResponse res = await httpClient.post(
+      DoxHttpMultipartRequest req = DoxHttpMultipartRequest(
+        'POST',
         Uri.parse('$baseUrl/upload'),
-        headers: form.headers,
-        bodyBytes: form.bytes,
+      );
+      req.fields['title'] = 'me';
+      req.files.add(
+        DoxHttpMultipartFile.fromBytes('avatar', png, filename: 'me.png'),
+      );
+      req.files.add(
+        DoxHttpMultipartFile.fromBytes(
+          'documents[]',
+          utf8.encode('%PDF-1.7'),
+          filename: 'a.pdf',
+        ),
+      );
+      DoxHttpClientResponse res = await DoxHttpClientResponse.fromStream(
+        await req.send(),
       );
       expect(res.statusCode, 200);
       expect(json(res), <String, dynamic>{
@@ -318,16 +321,19 @@ void main() {
     });
 
     test('multipart: a file with the wrong bytes', () async {
-      MultipartForm form = MultipartForm();
-      form.addFile(
-        'avatar',
-        utf8.encode('<svg onload="x"/>'),
-        filename: 'me.png',
-      );
-      DoxHttpClientResponse res = await httpClient.post(
+      DoxHttpMultipartRequest req = DoxHttpMultipartRequest(
+        'POST',
         Uri.parse('$baseUrl/upload'),
-        headers: form.headers,
-        bodyBytes: form.bytes,
+      );
+      req.files.add(
+        DoxHttpMultipartFile.fromBytes(
+          'avatar',
+          utf8.encode('<svg onload="x"/>'),
+          filename: 'me.png',
+        ),
+      );
+      DoxHttpClientResponse res = await DoxHttpClientResponse.fromStream(
+        await req.send(),
       );
       expect(res.statusCode, 422);
       expect(json(res), <String, dynamic>{
