@@ -222,6 +222,7 @@ nav:
   - Packages:
     - packages/validation.md
     - packages/openapi.md
+    - packages/api-client.md
     - packages/socketio.md
     - packages/pdf-lib.md
     - packages/pdfme.md
