@@ -6,22 +6,22 @@ icon: lucide/cpu
 
 Dox runs your app on many isolates (threads) at once, so it can use every CPU core.
 
-Each isolate runs its own [native server](native-server.md) on the same port, and the operating system spreads the connections between them:
+Each isolate runs its own [HTTP server](http-server.md) on the same port, and the connections go to the different isolates:
 
-<div class="dox-fan" role="group" aria-label="One port, one native server and one isolate per CPU">
-  <div class="dox-fan__top"><strong>Port 3000</strong><span>the OS spreads the connections</span></div>
+<div class="dox-fan" role="group" aria-label="One port, one HTTP server and one isolate per CPU">
+  <div class="dox-fan__top"><strong>Port 3000</strong><span>each connection goes to one isolate</span></div>
   <div class="dox-fan__cols">
     <ol>
-      <li><strong>Rust acceptor</strong></li>
+      <li><strong>HTTP server</strong></li>
       <li><strong>Isolate 1, main</strong><span>own memory cache</span></li>
       <li data-via="crash: the process exits"><strong>Supervisor</strong><span>restarts the process: Docker, systemd</span></li>
     </ol>
     <ol>
-      <li><strong>Rust acceptor</strong></li>
+      <li><strong>HTTP server</strong></li>
       <li><strong>Isolate 2</strong><span>own memory cache</span><em>crash: started again after 1 second</em></li>
     </ol>
     <ol>
-      <li><strong>Rust acceptor</strong></li>
+      <li><strong>HTTP server</strong></li>
       <li><strong>Isolate N</strong><span>own memory cache</span><em>crash: started again after 1 second</em></li>
     </ol>
   </div>
@@ -29,7 +29,7 @@ Each isolate runs its own [native server](native-server.md) on the same port, an
 
 ## Setup
 
-Dox starts one isolate per CPU the process may use. In a container, it uses the CPU limit, and a quota rounds up: 1.5 CPUs gives 2 isolates. On Windows only one isolate serves HTTP.
+Dox starts one isolate per CPU the process may use. In a container, it uses the CPU limit, and a quota rounds up: 1.5 CPUs gives 2 isolates. With `DOX_SERVER=native` on Windows, only one isolate serves HTTP.
 
 To change the number, set `totalIsolate` in the app config. A new app reads it from `APP_TOTAL_ISOLATE`:
 
@@ -130,5 +130,5 @@ If the first isolate dies, the process exits with a non-zero code. Let a supervi
 ## Next steps
 
 - [Providers](providers.md): code that runs in each isolate at start.
-- [Native server](native-server.md): the HTTP server in each isolate.
+- [HTTP server](http-server.md): the HTTP server in each isolate.
 - [Deployment](deployment.md): run the app on a server.

@@ -36,7 +36,8 @@ The result is in `build/bundle/`:
 ```text
 build/bundle/
   bin/server                         the AOT binary
-  lib/dox_http_native-linux-*.so     the native HTTP server
+  lib/dox_http_server-linux-*.so     TLS and gzip for the HTTP server
+  lib/dox_http_native-linux-*.so     the native HTTP server (DOX_SERVER=native)
   lib/dox_postgres_native-linux-*.so the native Postgres driver
   lib/dox_mysql_native-linux-*.so    the native MySQL driver
   lib/libsqlite3.so                  SQLite
@@ -232,10 +233,10 @@ Migrating: 2023_07_16_131937700_create_users_table
 Migrated: 2023_07_16_131937700_create_users_table
 Migrating: 2026_10_22_205345_create_posts_table
 Migrated: 2026_10_22_205345_create_posts_table
-{"timestamp":"...","status":"info","message":"Server started at http://127.0.0.1:3000 with 2 isolate (native)","logger":{"name":"dox"},"source":"server"}
+{"timestamp":"...","status":"info","message":"Server started at http://127.0.0.1:3000 with 2 isolate (DoxHttpServer)","logger":{"name":"dox"},"source":"server"}
 ```
 
-`(native)` means the native HTTP server loaded.
+`(DoxHttpServer)` is the name of the server. With `DOX_SERVER=native`, it is `(NativeHttpServer)`.
 
 From your machine, make sure that the app port is closed:
 
@@ -274,4 +275,4 @@ A restart takes about one second, and Caddy waits for the app. For an update wit
 - [Deployment](../digging-deeper/deployment.md): `dox build`, nginx and many processes.
 - [Environments](environments.md): config per environment and `APP_KEY`.
 - [Docker](docker.md): the app and Postgres in Docker Compose.
-- [Native server](../digging-deeper/native-server.md): the native HTTP server.
+- [HTTP server](../digging-deeper/http-server.md): the default HTTP server.

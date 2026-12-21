@@ -535,8 +535,8 @@ Future<void> main() async {
 }
 ```
 
-- `io.listen(port)` starts a native server on its own port. Run it in its own small program, like `bin/socket.dart`, behind the same proxy as the HTTP server.
-- `io.attach(httpServer)` uses a server you already have: a `NativeHttpServer` or a `dart:io` one.
+- `io.listen(port)` starts a native server (`dox_http_native`) on its own port. Run it in its own small program, like `bin/socket.dart`, behind the same proxy as the HTTP server.
+- `io.attach(httpServer)` uses a server you already have: a `DoxHttpServer`, a `NativeHttpServer` or a `dart:io` one.
 - In your own server, call `io.handle(request)` when `io.matches(request)` is true.
 - `io.on('connection', (Socket socket) {...})` handles the default namespace `/` with no class. `io.sockets` is that namespace.
 - `io.use(SocketAuth(findUser).handle)` logs users in on the default namespace.

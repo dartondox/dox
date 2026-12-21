@@ -62,7 +62,7 @@ The Release workflow (`.github/workflows/publish.yaml`) publishes one package to
 The full guide is [RELEASING.md](https://github.com/dartondox/dox/blob/main/RELEASING.md) in the repo. In short, for each package that changed:
 
 1. Run `bin/bump.sh <package> <version>`. It sets the version of that package only. Raise the constraint of a newer sibling by hand. Then close the Unreleased section of its `CHANGELOG.md`.
-2. Merge the release PR, then push the tag `<package>-v<version>`. This publishes that package to pub.dev. Release in dependency order: `dox_annotation`, `dox_cache`, `dox_builder`, `dox_core`.
+2. Merge the release PR, then push the tag `<package>-v<version>`. This publishes that package to pub.dev. Release in dependency order: `dox_annotation`, `dox_cache`, `dox_builder`, `dox_http_server`, `dox_core`.
 3. Release the matching `dox-sample` template.
 
 A fix in the builder needs only a `dox_builder` release. Many packages are in other repos. See [Packages in other repos](#packages-in-other-repos) and [Native packages](#native-packages).
@@ -143,6 +143,14 @@ To work on one of them and Dox together:
 The apps in `examples/` use these clones, so clone them before you run an example. In the other repo, a `pubspec_overrides.yaml` that points to `../dox/packages/...` uses your local Dox packages.
 
 Each of these repos has its own version. To release one, push a `v<version>` tag in that repo.
+
+## The HTTP server
+
+The default server, `dox_http_server`, is in this repo, in `packages/dox-http-server`. It is Dart code, so you do not need Rust or a C compiler to change it.
+
+Its TLS and gzip library (`libdox_tls`) comes ready-built. To build the library yourself, run `tool/build_tls.sh` in the package, or `tool/build_tls.ps1` on Windows. The build hook then uses your build from `build/tls/`.
+
+To run the tests of `dox_core` on the native server, set `DOX_TEST_SERVER=native`. For the `dart:io` server, set `DOX_TEST_SERVER=io`.
 
 ## Native packages
 

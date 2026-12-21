@@ -144,6 +144,8 @@ With 4 isolates, HTTP/1.1 and HTTP/2 both do approximately 630,000 requests a se
 
 ## Without Dox
 
+With `dox_http_server` on its own, set `server.http2 = true` and `server.maxConcurrentStreams`. See [HTTP server](http-server.md#without-dox).
+
 With the [native server](native-server.md) on its own, give the same options to `NativeHttpServer.bind`. `http2ResetBurst` and `http2ResetRate` limit the resets of one connection. Raise them behind a proxy that sends many cancels:
 
 ```dart
@@ -159,5 +161,5 @@ NativeHttpServer server = await NativeHttpServer.bind(
 ## Next steps
 
 - [gRPC](grpc.md): gRPC services on the same server.
-- [Native server](native-server.md): the server below Dox.
+- [HTTP server](http-server.md): the server below Dox.
 - [Deployment](deployment.md): HTTPS with or without a proxy.

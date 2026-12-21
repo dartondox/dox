@@ -1,6 +1,6 @@
 ---
 title: Getting Started
-description: Dox is a fast web backend framework for Dart. Routing, an ORM, migrations, typed validation, auth and a CLI, on a native HTTP server.
+description: Dox is a fast web backend framework for Dart. Routing, an ORM, migrations, typed validation, auth and a CLI, with its own HTTP server.
 hide:
   - toc
 ---
@@ -98,8 +98,9 @@ Your app uses every CPU core and ships as one small native binary.
 
 </div>
 
-The speed comes from the native server. It runs on the isolate's own thread,
-so a request never waits for another thread. See
+The speed comes from the HTTP server. It runs on the isolate's own thread,
+so a request never waits for another thread. These numbers are from the native
+server (`DOX_SERVER=native`). See
 [Performance](digging-deeper/performance.md) for every route and how it was run.
 
 ## What you get
@@ -108,7 +109,7 @@ so a request never waits for another thread. See
 
 -   :material-lightning-bolt: **Fast by default**
 
-    A native HTTP server, one isolate per CPU core and streamed bodies.
+    Its own HTTP server, one isolate per CPU core and streamed bodies.
     `dox build` makes one native binary. See [Performance](digging-deeper/performance.md).
 
 -   :material-database-outline: **ORM and query builder**

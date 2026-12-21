@@ -8,7 +8,7 @@ This page lists known problems, with the text you see, the cause and the fix.
 
 ## The native HTTP library did not load
 
-Symptom: The app stops at start with this error:
+Symptom: With `DOX_SERVER=native`, the app stops at start with this error. With the default server, the error comes at the first encrypted cookie:
 
 ```
 Unsupported operation: dox_http_native did not load: <reason>.
@@ -56,17 +56,17 @@ dox_mysql_native did not load: <reason>.
 
 The fix is the same as above, with the `dox-postgres-native` or `dox-mysql-native` repo.
 
-See [Native server](../digging-deeper/native-server.md), [Postgres native](../database/postgres-native.md) and [MySQL native](../database/mysql-native.md).
+See [Native server](../digging-deeper/native-server.md#where-the-library-comes-from), [Postgres native](../database/postgres-native.md) and [MySQL native](../database/mysql-native.md).
 
 ## Port already in use
 
 Symptom: At start:
 
 ```
-SocketException: dox_http_native: bind failed (<code>) (OS Error: errno = <errno>), port = 3000
+SocketException: dox_http_server: bind failed (OS Error: errno = <errno>), port = 3000
 ```
 
-The `errno` is `48` on macOS and `98` on Linux.
+The `errno` is `48` on macOS and `98` on Linux. With `DOX_SERVER=native`, the text starts with `SocketException: dox_http_native: bind failed`.
 
 Cause: Another process listens on the port, like an old `bin/server.dart` or a second copy of the app.
 
@@ -78,6 +78,41 @@ kill <pid>
 ```
 
 Or set `APP_PORT=3001` in `.env`.
+
+## The TLS library is not there
+
+Symptom: An app with `AppConfig.tls` stops at start with this error:
+
+```
+TlsException: dox_http_server: no TLS library (libdox_tls.so). Build it with tool/build_tls.sh, or set the lib_path user define of dox_http_server in the root pubspec.yaml.
+```
+
+Cause: The default server uses the library `libdox_tls` for TLS. The build hook did not get it. Common reasons:
+
+- The build computer has no access to GitHub.
+- There is no ready-built library for your OS and CPU.
+- You compiled with `dart compile exe`. It does not run build hooks.
+
+Fix: Do one of these:
+
+1. Build with `dox build` on a computer that has access to GitHub.
+2. Set `lib_path` in the root `pubspec.yaml`. See [Set the path of the library](../digging-deeper/http-server.md#set-the-path-of-the-library).
+
+## A health check gets 400
+
+Symptom: After an upgrade to Dox 3.3, a health check or a script gets `400`, and your code does not run.
+
+Cause: The default server refuses an HTTP/1.1 request with no `Host` header. It also refuses a `Host` with incorrect characters, a path with `\`, and a `CONNECT` request.
+
+Fix: Add a `Host` header to the request. See [HTTP server](../digging-deeper/http-server.md#limits).
+
+## `dart pub upgrade` keeps the old `dox_core`
+
+Symptom: After `dart pub upgrade`, the app does not get `dox_core` 3.3.
+
+Cause: The `pubspec.yaml` of your app has the line `dox_http_server: ^0.0.x`. `dox_core` 3.3 needs `dox_http_server` 0.1.0 or later.
+
+Fix: Remove the line, or change it to `^0.1.0`. Then run `dart pub upgrade` again.
 
 ## build_runner: conflicting outputs
 

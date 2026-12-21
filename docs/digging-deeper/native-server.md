@@ -4,11 +4,21 @@ icon: lucide/server
 
 # Native server
 
-Dox runs on a native HTTP server from the package `dox_http_native`: Rust owns the sockets and parses HTTP, and all your code stays in Dart.
+`dox_http_native` is the second HTTP server of Dox. Rust owns the sockets and parses HTTP, and all your code stays in Dart.
+
+The default server is [`dox_http_server`](http-server.md). Use the native server when you want to go back to the server of Dox 3.2, or when your code needs `NativeResponse` or `NativeWebSocket`.
 
 ## Setup
 
-Every Dox app uses the native server, and you do not need Rust. The package gets a ready-built library for your system when you build the app. See [Performance](performance.md) for the numbers.
+Set the environment variable `DOX_SERVER=native`. You do not change your code:
+
+```bash
+DOX_SERVER=native ./bin/server
+```
+
+The start log then ends with `(NativeHttpServer)`. To select the server in code, see [Select a server](http-server.md#select-a-server).
+
+`dox_core` brings the package, and you do not need Rust. The package gets a ready-built library for your system when you build the app.
 
 Build with `dox build` or `dart build cli`. `dart compile exe` does not run build hooks, so the app has no library. See [Deployment](deployment.md).
 
@@ -27,13 +37,15 @@ Build with `dox build` or `dart build cli`. `dart compile exe` does not run buil
 
 These are the defaults of `AppConfig`, where you can change them. See [App config](../reference/app-config.md).
 
+The native server ignores `minBodyRate` and `tlsHandshakesPerTick`. Only the native server uses `fileThreads`. See [Differences between the two servers](http-server.md#differences-between-the-two-servers).
+
 ## Writing handlers
 
 The server has the same API as the `dart:io` `HttpServer`, so code for `dart:io` keeps working. Each isolate runs the server on its own thread, so a slow synchronous handler blocks all the sockets of its isolate. An `await` gives the isolate back.
 
 ## When the library does not load
 
-Dox stops at start and the error says why and how to fix it:
+With `DOX_SERVER=native`, Dox stops at start and the error says why and how to fix it:
 
 ```
 Unsupported operation: dox_http_native did not load: <reason>.
@@ -48,7 +60,9 @@ The native server also speaks HTTP/2 (h2c) on the same port, with `http2: true`.
 
 ## WebSocket
 
-`NativeWebSocket.upgrade(request)` gives a `dart:io` `WebSocket`. Your route, middleware and the `Origin` check run first, and a normal answer (like 403) refuses the upgrade:
+`Route.websocket` and `upgradeWebSocket` operate on each server. Use them when you can. See [WebSocket routes](../the-basic/routing.md#websocket-routes).
+
+`NativeWebSocket.upgrade(request)` operates only on the native server. It gives a `dart:io` `WebSocket`. Your route, middleware and the `Origin` check run first, and a normal answer (like 403) refuses the upgrade:
 
 ```dart
 if (NativeWebSocket.isUpgradeRequest(request)) {
@@ -86,7 +100,7 @@ A streamed response with a `contentLength` must send exactly that many bytes, or
 
 ### Checking the response state
 
-Cast `req.response` to `NativeResponse` to read its state. `headSent` is true when the status and headers went out, so no error page can go out after it. `isGone` is true when the client left, and `gone` completes when it leaves:
+Cast `req.response` to `NativeResponse` to read its state. This cast operates only on the native server. `headSent` is true when the status and headers went out, so no error page can go out after it. `isGone` is true when the client left, and `gone` completes when it leaves:
 
 ```dart
 NativeResponse res = req.response as NativeResponse;
@@ -214,6 +228,7 @@ To use your local copy in the Dox repo, see [Contribute](../community/contribute
 
 ## Next steps
 
+- [HTTP server](http-server.md): the default server.
 - [HTTP/2](http2.md): turn on HTTP/2.
 - [Performance](performance.md): the benchmark numbers.
 - [Isolate](isolate.md): one server per CPU core.

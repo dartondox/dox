@@ -1,5 +1,5 @@
 site_name: "DOX"
-site_description: "Dox is a fast web backend framework for Dart: routing, an ORM, migrations, typed validation, auth and a CLI, on a native HTTP server."
+site_description: "Dox is a fast web backend framework for Dart: routing, an ORM, migrations, typed validation, auth and a CLI, with its own HTTP server."
 repo_url: https://github.com/dartondox/dox
 edit_uri: edit/main/docs/
 # The site root. mike adds the version folder itself. canonical_version
@@ -178,6 +178,7 @@ nav:
     - digging-deeper/dox-cli.md
     - digging-deeper/package-commands.md
     - digging-deeper/deployment.md
+    - digging-deeper/http-server.md
     - digging-deeper/native-server.md
     - digging-deeper/performance.md
     - digging-deeper/performance-mistakes.md

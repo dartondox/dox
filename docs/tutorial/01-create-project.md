@@ -46,7 +46,7 @@ It runs the code generator and the server. It hot reloads your code in `lib/app/
 The first start is slower, because it compiles the SQLite library and runs the migrations of the template. At the end you see this log line:
 
 ```text
-[server] Server started at http://[::]:3000 with 8 isolate (native)
+[server] Server started at http://[::]:3000 with 8 isolate (DoxHttpServer)
 ```
 
 The number of isolates is the number of CPU cores on your machine.

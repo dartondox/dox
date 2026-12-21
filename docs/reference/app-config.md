@@ -54,8 +54,10 @@ AppConfig appConfig = AppConfig(
 | `maxMultipartSize` | `int` | 100 MB | The biggest multipart body in bytes, for file uploads. A bigger body gets 413. |
 | `maxFormFields` | `int` | 1000 | The most fields of a urlencoded body, and the most parts of a multipart body. A body with more gets 413, and the connection closes. |
 | `bodyTimeout` | `Duration` | 120 seconds | A client that sends no body bytes for this time gets 408. |
-| `idleTimeout` | `Duration` | 30 seconds | Dox closes a keep-alive connection with no new request for this time. See [Behind a load balancer](../digging-deeper/deployment.md#behind-a-load-balancer). |
-| `maxConnections` | `int?` | no limit | The most open connections for each isolate and each port. See [Native server](../digging-deeper/native-server.md#security-notes). |
+| `minBodyRate` | `int` | 240 | The minimum average speed of a request body, in bytes in each second. A slower body gets 408. `0` stops the check. The native server ignores it. |
+| `minBodyRateGrace` | `Duration` | 10 seconds | The time at the start of a body that `minBodyRate` does not check. |
+| `idleTimeout` | `Duration` | 30 seconds | Dox closes a keep-alive connection with no new request for this time. The default server also closes a connection when the client does not read its answer for this time. See [Behind a load balancer](../digging-deeper/deployment.md#behind-a-load-balancer). |
+| `maxConnections` | `int?` | no limit | The most open connections for each isolate and each port. See [Security notes](../digging-deeper/native-server.md#security-notes). |
 | `shutdownTimeout` | `Duration` | 8 seconds | The time that open requests get to finish when the server stops. See [Graceful shutdown](../digging-deeper/deployment.md#graceful-shutdown). |
 
 ## HTTPS and HTTP/2
@@ -65,6 +67,7 @@ AppConfig appConfig = AppConfig(
 | `tls` | `TlsOptions?` | none | The certificate file and the key file for HTTPS. See [HTTPS without a proxy](../digging-deeper/deployment.md#https-without-a-proxy). |
 | `http2` | `bool` | false | Accept HTTP/2 on the same port. See [HTTP/2](../digging-deeper/http2.md). |
 | `maxConcurrentStreams` | `int` | 250 | The most open requests on one HTTP/2 connection. |
+| `tlsHandshakesPerTick` | `int` | 8 | The maximum number of costly TLS handshake steps in one turn of the event loop of each isolate. Thus many new TLS clients do not stop the connected clients. The native server ignores it. |
 
 ## Behind a proxy
 
@@ -78,7 +81,7 @@ AppConfig appConfig = AppConfig(
 | --- | --- | --- | --- |
 | `compress` | `bool` | false | gzip the responses. See [gzip](../digging-deeper/performance.md#gzip). |
 | `compressLevel` | `int` | 1 | The gzip level, from 1 (fast) to 12 (small). |
-| `fileThreads` | `int` | 4 | The most threads that read static files from the disk, from 1 to 64. See [Static files](../guides/static-files.md). |
+| `fileThreads` | `int` | 4 | The most threads that read static files from the disk, from 1 to 64. It has an effect only with `DOX_SERVER=native`. See [Static files](../guides/static-files.md). |
 | `responseHandler` | `ResponseHandlerInterface?` | none | A class that can change each response before Dox sends it. See [Custom errors](../guides/custom-errors.md). |
 
 ## Routing and requests

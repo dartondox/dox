@@ -99,12 +99,12 @@ CMD ["/app/bin/server"]
 
 Delete the `public` lines if your app has no `public` folder.
 
-The image has no copy of `libgcc_s.so.1`. The native libraries do not need it from `dox_http_native` 3.2.4, `dox_postgres_native` 3.2.2 and `dox_mysql_native` 3.2.2. With an older version, Dox stops at start with `dox_http_native did not load`. Run `dart pub upgrade` to get the new versions.
+The image has no copy of `libgcc_s.so.1`. The native libraries do not need it from `dox_http_native` 3.2.4, `dox_postgres_native` 3.2.2 and `dox_mysql_native` 3.2.2. With an older version, the error `dox_http_native did not load` shows. Run `dart pub upgrade` to get the new versions.
 
-When the container starts, the start log must end with `(native)`:
+When the container starts, the start log must end with the name of the server:
 
 ```text
-[server] Server started at http://[::]:3000 with 8 isolate (native)
+[server] Server started at http://[::]:3000 with 8 isolate (DoxHttpServer)
 ```
 
 !!! warning "`dox build`, not `dart compile exe`"

@@ -73,7 +73,7 @@ Compiles the app to a native binary for production, in `build/bundle`. It runs b
 | `build/bundle/bin/server` | the native binary, no Dart SDK needed |
 | `build/bundle/bin/queue` | the queue worker, when `bin/queue.dart` exists |
 | `build/bundle/bin/schedule` | the scheduler, when `bin/schedule.dart` exists |
-| `build/bundle/lib/` | native libraries from build hooks (SQLite, `dox_http_native`, ...) |
+| `build/bundle/lib/` | native libraries from build hooks (SQLite, `dox_http_server`, `dox_http_native`, ...) |
 | `build/bundle/db/` | your migrations and seeders. SQLite files are not copied. |
 | `build/bundle/.env.example` | copy it to `.env` or set real env vars |
 
