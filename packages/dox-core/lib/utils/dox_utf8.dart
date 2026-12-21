@@ -8,8 +8,9 @@ import 'package:dox_core/utils/native_buffer.dart';
 /// as `utf8.encode` and `utf8.decode`. It reads and writes 8 bytes at a time
 /// in a [NativeBuffer] that it uses again.
 ///
-/// Do not use it for secrets (a password, a decrypted text): the text stays
-/// in the buffer until another one goes over it.
+/// A text stays in the buffer until another one goes over it. That is no
+/// more than what the server buffers do with a request body (a login form),
+/// but do not use it for keys, hashes and decrypted text.
 final class DoxUtf8 {
   DoxUtf8._() {
     _use(_startSize);
@@ -19,9 +20,9 @@ final class DoxUtf8 {
 
   static const int _startSize = 8192;
 
-  /// A bigger buffer is dropped after the call, so one large text does not
-  /// hold its memory for the life of the isolate.
-  static const int _keepSize = 1 << 20;
+  /// A text that needs a bigger buffer goes to the SDK. Native memory is
+  /// free only after a garbage collection, so big buffers would pile up.
+  static const int _maxSize = 1 << 20;
 
   /// the top bit of each byte: it is set in a byte that is not ASCII
   static const int _tops = 0x8080808080808080;
@@ -35,26 +36,22 @@ final class DoxUtf8 {
     _base = memory.address;
   }
 
-  /// Makes room for [size] bytes. What is in the buffer is lost.
+  /// Makes room for [size] bytes. What is in the buffer is lost when it
+  /// grows. False when [size] is over [_maxSize].
   @pragma('vm:prefer-inline')
-  void _reserve(int size) {
-    if (size > _bytes.length) _grow(size);
-  }
+  bool _reserve(int size) => size <= _bytes.length || _grow(size);
 
-  /// A buffer that is kept grows in steps of 2 times, so texts that get
-  /// longer do not each make a new one.
+  /// The buffer grows in steps of 2 times, so texts that get longer do not
+  /// each make a new one.
   @pragma('vm:never-inline')
-  void _grow(int size) {
+  bool _grow(int size) {
+    if (size > _maxSize) return false;
     int next = _bytes.length;
-    while (next < size && next < _keepSize) {
+    while (next < size) {
       next *= 2;
     }
-    _use(next < size ? size : next);
-  }
-
-  @pragma('vm:prefer-inline')
-  void _dropLarge() {
-    if (_bytes.length > _keepSize) _use(_startSize);
+    _use(next);
+    return true;
   }
 
   @pragma('vm:prefer-inline')
@@ -84,7 +81,11 @@ final class DoxUtf8 {
       }
       return out;
     }
-    _reserve(n + 8);
+    if (n >= _asciiVm) {
+      Uint8List? out = _asciiByVm(text, n);
+      if (out != null) return out;
+    }
+    if (!_reserve(n + 8)) return utf8.encode(text);
     int to = _base;
     int last = n - 8;
     for (int i = 0; i < last; i += 8) {
@@ -98,10 +99,132 @@ final class DoxUtf8 {
     return _copy(n);
   }
 
-  Uint8List _copy(int length) {
-    Uint8List out = _bytes.sublist(0, length);
-    _dropLarge();
-    return out;
+  Uint8List _copy(int length) => _bytes.sublist(0, length);
+
+  /// From these lengths, the VM copies the text out of the Dart heap. Its
+  /// calls cost more than the loops here for a shorter text.
+  static const int _asciiVm = 512;
+  static const int _utf16Vm = 256;
+
+  /// [text] when all of it is ASCII, copied by the VM, else null.
+  @pragma('vm:never-inline')
+  Uint8List? _asciiByVm(String text, int n) {
+    _VmStrings? vm = _vm;
+    if (vm == null || !_reserve(n)) return null;
+    // most text that is not ASCII shows it early
+    for (int i = 0; i < 64; i += 8) {
+      if (_word8(text, i) < 0) return null;
+    }
+    if (!vm.isOneByte(text) || vm.utf8Length(text) != n) return null;
+    vm.copyUtf8(text, _base, n);
+    return _copy(n);
+  }
+
+  /// [text], which has a unit over U+00FF, from its UTF-16. Null when the
+  /// program can not do it, or when the text is too big for the buffer.
+  @pragma('vm:never-inline')
+  Uint8List? _encodeUtf16(String text, int n) {
+    _VmStrings? vm = _vm;
+    // The units go to the end of the buffer and the bytes to its start. A
+    // unit makes 3 bytes at most, so a write never reaches a unit that is
+    // not read: 3 * i <= n + 2 * i.
+    if (vm == null || !_reserve(n * 3 + 32)) return null;
+    int units = (_base + n + 23) & ~7;
+    vm.copyUtf16(text, units, n);
+    return _copy(_fromUtf16(units, units + n * 2, _base) - _base);
+  }
+
+  /// the top bits of 4 units: all 0 in ASCII
+  static const int _notAscii = 0xFF80FF80FF80FF80 - (1 << 64);
+  static const int _top5 = 0xF800F800F800F800 - (1 << 64);
+  static const int _surrogate = 0xD800D800D800D800 - (1 << 64);
+  static const int _carry = 0x7C007C007C007C00;
+  static const int _lanes = 0x8000800080008000 - (1 << 64);
+
+  /// Writes the units from [p] to [end] as UTF-8 at [q]. Gives the end.
+  static int _fromUtf16(int p, int end, int q) {
+    while (p + 8 <= end) {
+      int w = _get8(p);
+      if (w & _notAscii == 0) {
+        w = (w | w >>> 8) & 0x0000FFFF0000FFFF;
+        _put4(q, w | w >>> 16);
+        p += 8;
+        q += 4;
+        continue;
+      }
+      // 4 units of 3 bytes each: U+0800 and up, and no surrogate
+      int t = w & _top5;
+      if (((t >>> 1) + _carry) & (((t ^ _surrogate) >>> 1) + _carry) & _lanes ==
+          _lanes) {
+        _put8(q, _three(w & 0xFFFF) | _three(w >>> 16 & 0xFFFF) << 24);
+        _put8(q + 6, _three(w >>> 32 & 0xFFFF) | _three(w >>> 48) << 24);
+        p += 8;
+        q += 12;
+        continue;
+      }
+      // one unit at a time, for the length of these 4
+      int stop = p + 8;
+      while (p < stop) {
+        int c = Pointer<Uint16>.fromAddress(p).value;
+        p += 2;
+        if (c & 0xFC00 == 0xD800 && p < end) {
+          int low = Pointer<Uint16>.fromAddress(p).value;
+          if (low & 0xFC00 == 0xDC00) {
+            p += 2;
+            _put4(q, _four(c, low));
+            q += 4;
+            continue;
+          }
+        }
+        q = _one(c, q);
+      }
+    }
+    while (p < end) {
+      int c = Pointer<Uint16>.fromAddress(p).value;
+      p += 2;
+      if (c & 0xFC00 == 0xD800 && p < end) {
+        int low = Pointer<Uint16>.fromAddress(p).value;
+        if (low & 0xFC00 == 0xDC00) {
+          p += 2;
+          _put4(q, _four(c, low));
+          q += 4;
+          continue;
+        }
+      }
+      q = _one(c, q);
+    }
+    return q;
+  }
+
+  /// Writes [c], which is no half of a whole pair. Gives the end.
+  @pragma('vm:prefer-inline')
+  static int _one(int c, int q) {
+    if (c < 0x80) {
+      Pointer<Uint8>.fromAddress(q).value = c;
+      return q + 1;
+    }
+    if (c < 0x800) {
+      _put2(q, 0x80C0 | (c >> 6) | ((c & 0x3F) << 8));
+      return q + 2;
+    }
+    _put4(q, _three(c & 0xF800 == 0xD800 ? 0xFFFD : c));
+    return q + 3;
+  }
+
+  /// the 3 bytes of [c], the first one lowest
+  @pragma('vm:prefer-inline')
+  static int _three(int c) =>
+      0x8080E0 | (c >>> 12) | ((c >>> 6 & 0x3F) << 8) | ((c & 0x3F) << 16);
+
+  /// the 4 bytes of a surrogate pair
+  @pragma('vm:prefer-inline')
+  static int _four(int high, int low) {
+    int r = 0x10000 + ((high & 0x3FF) << 10) + (low & 0x3FF);
+    return 0x808080F0 |
+        (r >> 18) |
+        ((r >> 12 & 0x3F) << 8) |
+        ((r >> 6 & 0x3F) << 16) |
+        ((r & 0x3F) << 24);
   }
 
   /// -1 when one of the 8 units is not ASCII
@@ -132,9 +255,19 @@ final class DoxUtf8 {
   @pragma('vm:unsafe:no-bounds-checks')
   Uint8List _encodeRest(String text, int i) {
     int n = text.length;
+    if (n >= _utf16Vm) {
+      int at = i;
+      while (text.codeUnitAt(at) < 0x80) {
+        at++;
+      }
+      if (text.codeUnitAt(at) > 0xFF) {
+        Uint8List? out = _encodeUtf16(text, n);
+        if (out != null) return out;
+      }
+    }
     int need = i + (n - i) * 3 + 8;
     Uint8List old = _bytes;
-    _reserve(need);
+    if (!_reserve(need)) return utf8.encode(text);
     if (!identical(old, _bytes)) _bytes.setRange(0, i, old);
     int at = _base + i;
     bool ascii = false;
@@ -196,19 +329,19 @@ final class DoxUtf8 {
   /// From this size, text is tested for ASCII before it is copied.
   static const int _long = 256;
 
-  /// The function of the VM that makes a string from UTF-16. It is part of
-  /// the public C API of Dart. `String.fromCharCodes` looks at each unit
-  /// through an interface call first, and is 8 to 15 times slower. Null when
-  /// the program does not have it: such text then goes to the SDK.
-  static final Object Function(Pointer<Uint16>, int)? _newString = _lookup();
+  /// Null when the program does not have the functions: then the SDK does
+  /// the work that needs them.
+  static _VmStrings? _vm = _VmStrings.find();
 
-  static Object Function(Pointer<Uint16>, int)? _lookup() {
-    DynamicLibrary vm = DynamicLibrary.executable();
-    if (!vm.providesSymbol('Dart_NewStringFromUTF16')) return null;
-    return vm.lookupFunction<
-      Handle Function(Pointer<Uint16>, IntPtr),
-      Object Function(Pointer<Uint16>, int)
-    >('Dart_NewStringFromUTF16');
+  /// For tests: runs [body] as in a program without the functions.
+  static void debugWithoutVm(void Function() body) {
+    _VmStrings? vm = _vm;
+    _vm = null;
+    try {
+      body();
+    } finally {
+      _vm = vm;
+    }
   }
 
   /// The text of the UTF-8 [codeUnits]. A BOM at the start is left out.
@@ -269,7 +402,7 @@ final class DoxUtf8 {
     int narrow = (n + 23) & ~7;
     int out = narrow * 2;
     int size = out + n * 2 + 32;
-    _reserve(size);
+    if (!_reserve(size)) return _sdk(b, allowMalformed);
     _bytes.setRange(0, n, b);
     int base = _base;
     int end = base + n;
@@ -302,16 +435,11 @@ final class DoxUtf8 {
     }
     if (p >= end) {
       o -= p - end;
-      String text = String.fromCharCodes(_bytes, narrow, o - base);
-      _dropLarge();
-      return text;
+      return String.fromCharCodes(_bytes, narrow, o - base);
     }
     // a character over U+00FF, or a bad one: the string needs UTF-16
-    Object Function(Pointer<Uint16>, int)? newString = _newString;
-    if (newString == null) {
-      _dropLarge();
-      return utf8.decode(b, allowMalformed: allowMalformed);
-    }
+    _VmStrings? vm = _vm;
+    if (vm == null) return _sdk(b, allowMalformed);
     // widen what is done, and go on
     for (int a = start; a < o; a += 8) {
       int w = _get8(a);
@@ -365,7 +493,6 @@ final class DoxUtf8 {
         }
         if (!allowMalformed) {
           _badAt = p - base;
-          _dropLarge();
           return null;
         }
         _put2(q, 0xFFFD);
@@ -375,11 +502,12 @@ final class DoxUtf8 {
     }
     // the last word can hold zeros from after the input
     if (p > end) q -= (p - end) * 2;
-    Pointer<Uint16> units = Pointer<Uint16>.fromAddress(base + out);
-    String text = newString(units, (q - base - out) >> 1) as String;
-    _dropLarge();
-    return text;
+    return vm.newString(base + out, (q - base - out) >> 1);
   }
+
+  @pragma('vm:never-inline')
+  static String _sdk(Uint8List b, bool allowMalformed) =>
+      utf8.decode(b, allowMalformed: allowMalformed);
 
   /// The bytes that one U+FFFD stands for: the start of a character that
   /// could be right, or 1.
@@ -394,4 +522,100 @@ final class DoxUtf8 {
     if (a < 0xF0) return 2;
     return w >> 16 & 0xC0 == 0x80 ? 3 : 2;
   }
+}
+
+/// Functions of the VM that copy a string to native memory and back. They
+/// are part of the public C API of Dart. The code of the SDK goes one unit
+/// at a time, and `String.fromCharCodes` looks at each UTF-16 unit through
+/// an interface call first, so it is 8 to 15 times slower.
+final class _VmStrings {
+  _VmStrings._(DynamicLibrary vm)
+    : _properties = vm
+          .lookupFunction<
+            Handle Function(
+              Handle,
+              Pointer<IntPtr>,
+              Pointer<IntPtr>,
+              Pointer<Pointer<Void>>,
+            ),
+            Object? Function(
+              String,
+              Pointer<IntPtr>,
+              Pointer<IntPtr>,
+              Pointer<Pointer<Void>>,
+            )
+          >(_names[0]),
+      _utf8Length = vm
+          .lookupFunction<
+            Handle Function(Handle, Pointer<IntPtr>),
+            Object? Function(String, Pointer<IntPtr>)
+          >(_names[1]),
+      _copyUtf8 = vm
+          .lookupFunction<
+            Handle Function(Handle, Pointer<Uint8>, IntPtr),
+            Object? Function(String, Pointer<Uint8>, int)
+          >(_names[2]),
+      _toUtf16 = vm
+          .lookupFunction<
+            Handle Function(Handle, Pointer<Uint16>, Pointer<IntPtr>),
+            Object? Function(String, Pointer<Uint16>, Pointer<IntPtr>)
+          >(_names[3]),
+      _newString = vm
+          .lookupFunction<
+            Handle Function(Pointer<Uint16>, IntPtr),
+            Object Function(Pointer<Uint16>, int)
+          >(_names[4]);
+
+  static const List<String> _names = <String>[
+    'Dart_StringGetProperties',
+    'Dart_StringUTF8Length',
+    'Dart_CopyUTF8EncodingOfString',
+    'Dart_StringToUTF16',
+    'Dart_NewStringFromUTF16',
+  ];
+
+  static _VmStrings? find() {
+    DynamicLibrary vm = DynamicLibrary.executable();
+    return _names.every(vm.providesSymbol) ? _VmStrings._(vm) : null;
+  }
+
+  final Object? Function(
+    String,
+    Pointer<IntPtr>,
+    Pointer<IntPtr>,
+    Pointer<Pointer<Void>>,
+  )
+  _properties;
+  final Object? Function(String, Pointer<IntPtr>) _utf8Length;
+  final Object? Function(String, Pointer<Uint8>, int) _copyUtf8;
+  final Object? Function(String, Pointer<Uint16>, Pointer<IntPtr>) _toUtf16;
+  final Object Function(Pointer<Uint16>, int) _newString;
+
+  /// 3 numbers that the functions write
+  final NativeBuffer _out = NativeBuffer(24);
+  late final Pointer<IntPtr> _first = Pointer<IntPtr>.fromAddress(_out.address);
+  late final Pointer<IntPtr> _second = _first + 1;
+  late final Pointer<Pointer<Void>> _third = (_first + 2).cast();
+
+  /// true when all of [text] is at most U+00FF, so the VM holds it in bytes
+  bool isOneByte(String text) {
+    _properties(text, _first, _second, _third);
+    return _first.value == 1;
+  }
+
+  int utf8Length(String text) {
+    _utf8Length(text, _first);
+    return _first.value;
+  }
+
+  void copyUtf8(String text, int to, int length) =>
+      _copyUtf8(text, Pointer<Uint8>.fromAddress(to), length);
+
+  void copyUtf16(String text, int to, int length) {
+    _first.value = length;
+    _toUtf16(text, Pointer<Uint16>.fromAddress(to), _first);
+  }
+
+  String newString(int units, int length) =>
+      _newString(Pointer<Uint16>.fromAddress(units), length) as String;
 }

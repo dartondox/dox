@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_input.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
+import 'package:dox_core/http/request/small_multipart.dart';
+import 'package:dox_core/http/request/url_encoded.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/dox_utf8.dart';
 
@@ -203,16 +205,18 @@ class HttpBody {
     );
   }
 
-  /// The body, when it can be made with no wait: a JSON or urlencoded body
+  /// The body, when it can be made with no wait: a JSON or a form body
   /// on the native server (it holds the whole body already, up to 1 MiB),
   /// or a body type that Dox does not read. null when it needs [read]
-  /// (dart:io, a bigger body that streams, or multipart). Throws 413 like
-  /// [read].
+  /// (dart:io, a bigger body that streams, or a multipart body of an
+  /// unusual form). Throws 413 like [read].
   static RequestBody? readNow(HttpRequest request, ContentType contentType) {
     bool json = HttpBody.isJson(contentType);
     bool urlEncoded = !json && HttpBody.isUrlEncoded(contentType);
     if (!json && !urlEncoded) {
-      if (HttpBody.isFormData(contentType)) return null;
+      if (HttpBody.isFormData(contentType)) {
+        return _smallMultipart(request, contentType);
+      }
       return RequestBody(<String, dynamic>{}, kind: BodyKind.other);
     }
     Uint8List? bytes = _heldBody(request);
@@ -223,6 +227,34 @@ class HttpBody {
     return json
         ? _json(bytes, _UnreadJson(request, null))
         : _urlEncoded(request, bytes);
+  }
+
+  /// A multipart body that the server holds already, or null when
+  /// [FormDataVisitor] must read it.
+  static RequestBody? _smallMultipart(
+    HttpRequest request,
+    ContentType contentType,
+  ) {
+    Uint8List? bytes = _heldBody(request);
+    if (bytes == null) return null;
+    int max = Dox().config.maxMultipartSize;
+    _checkContentLength(request, max);
+    if (bytes.length > max ||
+        bytes.length > Dox().config.maxBodySize ||
+        bytes.length > multipartMemoryLimit) {
+      return null;
+    }
+    SmallMultipart? form = SmallMultipart.parse(
+      bytes,
+      contentType.parameters['boundary'],
+      maxParts: Dox().config.maxFormFields,
+    );
+    if (form == null) return null;
+    return RequestBody(
+      const FormInput().nested(form.inputs, () => form.parts),
+      kind: BodyKind.multipart,
+      parts: form.parts,
+    );
   }
 
   /// the whole body when the server holds it already (native, or the pure
@@ -265,11 +297,14 @@ class HttpBody {
       tooManyFields(request);
     }
     String text = DoxUtf8.decode(bytes, allowMalformed: true);
-    Map<String, dynamic> map = <String, dynamic>{};
-    try {
-      map = Uri.splitQueryString(text);
-    } catch (err) {
-      /// bad percent encoding: an empty body
+    Map<String, dynamic>? map = UrlEncoded.parse(bytes);
+    if (map == null) {
+      try {
+        map = Uri.splitQueryString(text);
+      } catch (err) {
+        /// bad percent encoding: an empty body
+        map = <String, dynamic>{};
+      }
     }
     map = const FormInput().nested(map, () => const FormInput().pairs(text));
     return RequestBody(map, kind: BodyKind.urlEncoded, text: text);
