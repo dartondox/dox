@@ -1035,6 +1035,62 @@ void main() {
     );
   });
 
+  test('graceful close answers clients that wait for an accept', () async {
+    handler = (HttpRequest req) async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      req.response.write('done ${req.uri.path}');
+      await req.response.close();
+    };
+    // Blocking sockets: the server gets no turn between these and close()
+    List<RawSynchronousSocket> clients = <RawSynchronousSocket>[
+      for (int i = 0; i < 20; i++)
+        RawSynchronousSocket.connectSync(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        )..writeFromSync(latin1.encode('GET /$i HTTP/1.1\r\nHost: a\r\n\r\n')),
+    ];
+    await server.close();
+    for (int i = 0; i < clients.length; i++) {
+      String out = latin1.decode(clients[i].readSync(4096)!);
+      expect(out, endsWith('done /$i'));
+      clients[i].closeSync();
+    }
+  });
+
+  test('graceful close answers a client that sends a bit later', () async {
+    handler = (HttpRequest req) async {
+      req.response.write('done');
+      await req.response.close();
+    };
+    Socket client = await Socket.connect(
+      InternetAddress.loopbackIPv4,
+      server.port,
+    );
+    Future<List<List<int>>> out = client.toList();
+    Future<void> closed = server.close();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    client.write('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
+    String text = latin1.decode(
+      (await out).expand((List<int> p) => p).toList(),
+    );
+    expect(text, contains('connection: close'));
+    expect(text, endsWith('done'));
+    client.destroy();
+    await closed.timeout(const Duration(seconds: 1));
+  });
+
+  test('graceful close does not wait for a client that sent nothing', () async {
+    RawSynchronousSocket silent = RawSynchronousSocket.connectSync(
+      InternetAddress.loopbackIPv4,
+      server.port,
+    );
+    Stopwatch watch = Stopwatch()..start();
+    await server.close();
+    expect(watch.elapsed, lessThan(const Duration(milliseconds: 500)));
+    expect(silent.readSync(10) ?? <int>[], isEmpty);
+    silent.closeSync();
+  });
+
   test('force close ends open answers', () async {
     Completer<void> started = Completer<void>();
     late HttpResponse res;

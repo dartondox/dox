@@ -1180,6 +1180,12 @@ class DoxHttpServer extends Stream<HttpRequest>
   @override
   Future<void> close({bool force = false}) async {
     if (_closed) return;
+    if (_accepting && !force && !closing) {
+      // not inside a handler: it may run while a connection is being read
+      await null;
+      if (!closing) _takeWaiting();
+      if (_closed) return;
+    }
     if (!closing) {
       closing = true;
       _poller.remove(_listenFd);
@@ -1197,20 +1203,54 @@ class DoxHttpServer extends Stream<HttpRequest>
       _accepting = false;
       _drained = Completer<void>();
     }
+    bool waits = false;
     for (Connection conn in List<Connection>.of(_conns.values)) {
-      if (force || conn.isIdle) {
-        conn.destroy();
-      } else if (conn.detached == null) {
-        conn.ws?.goingAway();
-        conn.h2?.goAway();
+      if (!force && conn.isIdle && now - conn.lastActive < _lastReadMs) {
+        // its request may be on its way
+        waits = true;
+      } else {
+        _end(conn, force: force);
       }
     }
+    if (waits) Timer(const Duration(milliseconds: _lastReadMs), _endWaiting);
     if (_conns.isEmpty) {
       _shutdown();
     } else if (_conns.length == detached) {
       _drainedNow();
     }
     await _drained!.future;
+  }
+
+  /// A graceful close ends a connection with no request this long after its
+  /// connect or its last answer.
+  static const int _lastReadMs = 100;
+
+  /// The time of [_lastReadMs] is over. A connection that got its request
+  /// closes after the answer.
+  void _endWaiting() {
+    if (_closed) return;
+    for (Connection conn in List<Connection>.of(_conns.values)) {
+      _end(conn);
+    }
+  }
+
+  void _end(Connection conn, {bool force = false}) {
+    if (force || conn.isIdle) {
+      conn.destroy();
+    } else if (conn.detached == null) {
+      conn.ws?.goingAway();
+      conn.h2?.goAway();
+    }
+  }
+
+  /// The last turn before the listener closes. The kernel resets the
+  /// clients that still wait in its queue then, and a connection that closes
+  /// with a request that was not read. So read all of them now.
+  void _takeWaiting() {
+    _tick();
+    // no budget: a connection that is not read is lost
+    _dispatched = -1 << 32;
+    if (!_closed) _accept();
   }
 
   void _shutdown() {
