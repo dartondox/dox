@@ -73,7 +73,13 @@ mixin Timeouts
     if (socket != null) return !socket.holding;
     DoxDetachedSocket? raw = detached;
     if (raw != null) return !raw.holding;
-    if (unsent > outCap) return false;
+    // one check for the usual case of few unsent bytes. Between requests
+    // the lower limit counts.
+    int held = unsent;
+    if (held > pipelineCap &&
+        (held > outCap || h2 == null && _req == null && !_inBody)) {
+      return false;
+    }
     if (h2 != null) return true;
     DoxHttpRequest? req = _req;
     if (_inBody) return req == null || _collecting != null || req.wantsBody;

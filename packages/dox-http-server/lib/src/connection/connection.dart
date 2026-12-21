@@ -77,6 +77,12 @@ const int lingerSlots = 256;
 /// server hold its answers with no end.
 const int outCap = 1 << 20;
 
+/// Over this many unsent bytes the next pipelined request waits. Much
+/// less than [outCap], which is for one answer that streams: a client that
+/// sends requests and reads no answers would hold 1 MiB for each
+/// connection. One send takes approximately this much.
+const int pipelineCap = 64 * 1024;
+
 /// a WebSocket whose writes make no progress this long is dropped
 const int wsStallMs = 30 * 1000;
 
@@ -649,7 +655,7 @@ class Connection
         !_closeAfter &&
         _pendingLen > 0 &&
         !_lingering &&
-        unsent <= outCap) {
+        unsent <= pipelineCap) {
       _parseAndKeep(_pending, _pendingLen);
       if (destroyed) return;
     } else if (_inBody && _pendingLen > 0) {
@@ -679,7 +685,7 @@ class Connection
     if (after < before) {
       _wroteAt = server.now;
       // room again: the requests that wait are parsed
-      if (before > outCap && after <= outCap && _pendingLen > 0) {
+      if (before > pipelineCap && after <= pipelineCap && _pendingLen > 0) {
         server.markDirty(this);
       }
     }

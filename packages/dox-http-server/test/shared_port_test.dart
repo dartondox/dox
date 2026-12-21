@@ -125,16 +125,19 @@ Future<void> crashOne({required bool groups}) async {
     ids.add(await id.future.timeout(const Duration(seconds: 20)));
     gone.add(done.future);
   }
-  expect(ids, contains('w0'));
-  workers.removeAt(0).crash();
+  // one isolate can get all the clients: crash one that has some
+  String dead = ids.first;
+  Worker crashed = workers.firstWhere((Worker w) => w.id == dead);
+  workers.remove(crashed);
+  crashed.crash();
   await Future.wait(<Future<void>>[
     for (int i = 0; i < open.length; i++)
-      if (ids[i] == 'w0') gone[i],
+      if (ids[i] == dead) gone[i],
   ]).timeout(const Duration(seconds: 20));
 
   List<String> after = await burst(port, 64, 'c', workers);
   expect(after, hasLength(64));
-  expect(after, isNot(contains('w0')));
+  expect(after, isNot(contains(dead)));
   for (Worker w in workers) {
     await w.close();
   }

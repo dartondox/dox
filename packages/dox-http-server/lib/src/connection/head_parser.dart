@@ -112,7 +112,7 @@ mixin HeadParser on OutBuffer, BodyReader, AnswerWriter {
       }
       // one request at a time: the next waits for this answer, and for
       // room in the out buffer
-      if (_req != null || at >= end || unsent > outCap) return at;
+      if (_req != null || at >= end || unsent > pipelineCap) return at;
       // the handler upgraded at once: the bytes after the upgrade request
       // are frames, never a next request
       socket = ws;
