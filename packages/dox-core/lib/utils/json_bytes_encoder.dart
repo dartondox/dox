@@ -489,7 +489,7 @@ class JsonBytesEncoder implements JsonBlockWriter {
     _owner = owner;
     _badKey = false;
     map.forEach(_entry);
-    // the map that this one is in had no bad key
+    // the map that this one is in had no bad key: after one, it writes nothing
     bool bad = _badKey;
     _badKey = false;
     if (bad) {
@@ -510,6 +510,8 @@ class JsonBytesEncoder implements JsonBlockWriter {
       if (_badKey) return;
       if (key is! String) {
         _badKey = true;
+        // each entry after it then comes to the check above
+        _guess = null;
         return;
       }
       shape = _otherKey(key);
@@ -540,6 +542,12 @@ class JsonBytesEncoder implements JsonBlockWriter {
   /// The shape with [key] after the last one, or [JsonShapes.off].
   @pragma('vm:never-inline')
   JsonShape _otherKey(String key) {
+    // the same key in another `String`, for example from `jsonDecode`
+    JsonShape? guess = _guess;
+    if (guess != null && guess.key == key) {
+      guess.key = key;
+      return guess;
+    }
     JsonShape at = _shape;
     JsonShape? next = _shapes.after(at, key);
     if (next == null) return JsonShapes.off;

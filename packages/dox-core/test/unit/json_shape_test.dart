@@ -188,6 +188,42 @@ void main() {
     },
   );
 
+  test('a known key with a map after a bad key does not hide the bad key', () {
+    Map<String, Object?> good = <String, Object?>{
+      'id': 1,
+      'user': <String, int>{'n': 1},
+    };
+    for (Map<Object, Object?> bad in <Map<Object, Object?>>[
+      <Object, Object?>{
+        'id': 1,
+        7: 'x',
+        'user': <String, int>{'n': 1},
+      },
+      <Object, Object?>{
+        7: 'x',
+        'id': <String, int>{'n': 1},
+      },
+    ]) {
+      for (Object? value in <Object?>[
+        bad,
+        <Object?>[good, bad, good],
+      ]) {
+        expect(utf8.decode(JSON.bytes(good)), jsonEncode(good));
+        expect(
+          () => JSON.bytes(value),
+          throwsA(isA<JsonUnsupportedObjectError>()),
+        );
+      }
+    }
+  });
+
+  test('rows with other String objects as keys give the same text', () {
+    String text = '[{"id":1,"a longer name":2},{"id":3,"a longer name":4}]';
+    for (int i = 0; i < 3; i++) {
+      expect(utf8.decode(JSON.bytes(jsonDecode(text))), text);
+    }
+  });
+
   test('a toJson that makes maps does not change the row around it', () {
     for (int i = 0; i < 3; i++) {
       Map<String, Object?> row = <String, Object?>{
