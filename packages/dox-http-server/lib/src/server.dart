@@ -12,6 +12,7 @@ import 'package:dox_http_server/src/dox_adapter.dart';
 import 'package:dox_http_server/src/headers.dart';
 import 'package:dox_http_server/src/libc.dart' as c;
 import 'package:dox_http_server/src/listener.dart';
+import 'package:dox_http_server/src/open_fds.dart';
 import 'package:dox_http_server/src/poller.dart';
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/tls.dart';
@@ -59,12 +60,7 @@ class DoxHttpServer extends Stream<HttpRequest>
        _listener = listener {
     _waker = listener == null
         ? Waker(_poller.fd, _wake)
-        : Waker(
-            _poller.fd,
-            _wake,
-            listen: listener.wakerEvent(),
-            onListen: _wakeListen,
-          );
+        : Waker(_poller.fd, _wake, listener: listener, onListen: _wakeListen);
   }
 
   /// Opens [port] with SO_REUSEPORT, so each isolate can bind its own
@@ -221,6 +217,9 @@ class DoxHttpServer extends Stream<HttpRequest>
     server._h2Flag = flag;
     server._poller.set(fd, c.epollIn, add: true, select: listener == null);
     server._waker.arm();
+    if (listener == null) OpenFds.add(fd);
+    if (!c.isWindows) OpenFds.add(poller.fd);
+    await server._waker.ready;
     return server;
   }
 
@@ -265,6 +264,7 @@ class DoxHttpServer extends Stream<HttpRequest>
           return (fd: shared, port: port);
         }
       }
+      _keepAlive(fd);
       if (c.bind(fd, addr, length) < 0 || c.listen(fd, backlog) < 0) {
         throw _error('bind', ip, port);
       }
@@ -275,6 +275,22 @@ class DoxHttpServer extends Stream<HttpRequest>
       rethrow;
     }
     return (fd: fd, port: d.getUint16(2));
+  }
+
+  static final Uint8List _one = Uint8List(4)..[0] = 1;
+  static final Uint8List _sixty = Uint8List(4)..[0] = 60;
+
+  /// After 60 s with no traffic, the OS asks if the client is still there.
+  /// It closes the socket after 6 probes with no answer, 10 s apart. Else a
+  /// client that lost its network with an open WebSocket or event stream
+  /// stays for ever. Linux copies all of it from the listening socket to
+  /// each client, macOS all but the 60 s. On Windows each client gets it.
+  /// An error only means no keep-alive.
+  static void _keepAlive(int fd) {
+    c.setsockopt(fd, c.solSocket, c.soKeepAlive, _one);
+    c.setsockopt(fd, c.ipprotoTcp, c.tcpKeepIdle, _sixty);
+    c.setsockopt(fd, c.ipprotoTcp, c.tcpKeepInterval, Uint8List(4)..[0] = 10);
+    c.setsockopt(fd, c.ipprotoTcp, c.tcpKeepCount, Uint8List(4)..[0] = 6);
   }
 
   static void _check(int rc) {
@@ -969,8 +985,9 @@ class DoxHttpServer extends Stream<HttpRequest>
         }
         return; // EAGAIN, or a client that left (ECONNABORTED)
       }
-      Uint8List one = Uint8List(4)..[0] = 1;
-      c.setsockopt(fd, c.ipprotoTcp, c.tcpNoDelay, one);
+      c.setsockopt(fd, c.ipprotoTcp, c.tcpNoDelay, _one);
+      if (c.isMac) c.setsockopt(fd, c.ipprotoTcp, c.tcpKeepIdle, _sixty);
+      if (c.isWindows) _keepAlive(fd);
       Uint8List peer = _peerAddress();
       Connection conn = Connection(this, fd, peer, now);
       if (_slot != nullptr && _slot.value != _seen) _catchUp();
@@ -1153,6 +1170,7 @@ class DoxHttpServer extends Stream<HttpRequest>
         c.closeSocket(_listenFd);
       } else {
         _waker.accepting = false;
+        _waker.released();
         listener.release();
         // a tick that took an accept wake finds no listener now
         listener.giveBack();

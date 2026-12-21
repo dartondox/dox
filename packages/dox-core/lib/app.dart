@@ -250,6 +250,10 @@ class Dox {
       await GroupWorker.run(group, server);
       return;
     }
+
+    /// Read `DOX_SERVER` here, once: all isolates get this server, also one
+    /// that starts again later.
+    server ??= ServerAdapters.standard;
     _totalIsolate ??= Dox().config.totalIsolate;
     int isolatesToSpawn = _totalIsolate!;
 

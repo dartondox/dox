@@ -112,6 +112,12 @@ final class DoxServerAdapter extends ServerAdapter {
       ? (req.connection.server.tls == null ? 'http' : 'https')
       : null;
 
+  /// also after the connection closed, when `connectionInfo` is null
+  @override
+  InternetAddress? remoteAddress(HttpRequest req) => req is DoxHttpRequest
+      ? req.connection.remoteAddress
+      : super.remoteAddress(req);
+
   @override
   Uint8List? heldBody(HttpRequest req) =>
       req is DoxHttpRequest ? req.fullBody : null;

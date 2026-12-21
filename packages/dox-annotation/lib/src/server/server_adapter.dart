@@ -251,6 +251,12 @@ abstract class ServerAdapter {
   /// request of another server
   String? scheme(HttpRequest req);
 
+  /// The address of the client of [req], or of the proxy in front. A
+  /// server can also give it after the connection closed: an access log
+  /// runs after the answer.
+  InternetAddress? remoteAddress(HttpRequest req) =>
+      req.connectionInfo?.remoteAddress;
+
   /// the whole body when the server holds it already, else null: it
   /// streams
   Uint8List? heldBody(HttpRequest req);

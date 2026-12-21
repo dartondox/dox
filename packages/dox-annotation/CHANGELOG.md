@@ -1,5 +1,6 @@
 ## Unreleased
 
+- New: `ServerAdapter.remoteAddress(req)` gives the address of the client. The default uses `connectionInfo`. A server can also give the address after the connection closed.
 - New: `ServerAdapter.textCodec` and the class `TextCodec`. A server with a native library can give Dox functions that change text to UTF-8 and back, and one that finds out if text is ASCII. The default is null: Dox then uses its Dart code.
 
 ## 3.2.3

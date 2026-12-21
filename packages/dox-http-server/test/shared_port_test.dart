@@ -94,6 +94,52 @@ Future<void> spreadAndClose({required bool groups}) async {
   await again.close(force: true);
 }
 
+/// An isolate dies with no close: its clients are closed, and every new
+/// client gets an answer from another isolate.
+Future<void> crashOne({required bool groups}) async {
+  int port = await freePort();
+  List<Worker> workers = <Worker>[
+    for (int i = 0; i < 3; i++) await Worker.start(port, 'w$i', groups: groups),
+  ];
+  List<Socket> open = <Socket>[];
+  List<String> ids = <String>[];
+  List<Future<void>> gone = <Future<void>>[];
+  for (int i = 0; i < 40; i++) {
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, port);
+    addTearDown(s.destroy);
+    s.write('GET /?work=2 HTTP/1.1\r\nHost: x\r\n\r\n');
+    Completer<String> id = Completer<String>();
+    Completer<void> done = Completer<void>();
+    void end([Object? _]) {
+      if (!done.isCompleted) done.complete();
+    }
+
+    s.listen(
+      (Uint8List b) {
+        if (!id.isCompleted) id.complete(latin1.decode(b).split('\r\n').last);
+      },
+      onDone: end,
+      onError: end,
+    );
+    open.add(s);
+    ids.add(await id.future.timeout(const Duration(seconds: 20)));
+    gone.add(done.future);
+  }
+  expect(ids, contains('w0'));
+  workers.removeAt(0).crash();
+  await Future.wait(<Future<void>>[
+    for (int i = 0; i < open.length; i++)
+      if (ids[i] == 'w0') gone[i],
+  ]).timeout(const Duration(seconds: 20));
+
+  List<String> after = await burst(port, 64, 'c', workers);
+  expect(after, hasLength(64));
+  expect(after, isNot(contains('w0')));
+  for (Worker w in workers) {
+    await w.close();
+  }
+}
+
 void _answerMain(HttpRequest req) {
   req.response.write('main');
   req.response.close();
@@ -107,6 +153,42 @@ void main() {
   test('one port in many isolate groups', () async {
     await spreadAndClose(groups: true);
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('an isolate that dies leaves no client behind', () async {
+    await crashOne(groups: false);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('an isolate group that dies leaves no client behind', () async {
+    await crashOne(groups: true);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('Linux: a client has TCP keep-alive', () async {
+    DoxHttpServer server = await DoxHttpServer.bind(0);
+    addTearDown(() => server.close(force: true));
+    server.listen(_answerMain);
+    Socket s = await Socket.connect('127.0.0.1', server.port);
+    addTearDown(s.destroy);
+    s.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n');
+    await s.first;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    String hex(int port) =>
+        port.toRadixString(16).toUpperCase().padLeft(4, '0');
+    // the server side of the connection: local port, client port, and the
+    // timer (02: keep-alive)
+    List<String> line =
+        <String>[
+              ...File('/proc/net/tcp6').readAsLinesSync(),
+              ...File('/proc/net/tcp').readAsLinesSync(),
+            ]
+            .firstWhere((String l) {
+              List<String> f = l.trim().split(RegExp(' +'));
+              return f[1].endsWith(':${hex(server.port)}') &&
+                  f[2].endsWith(':${hex(s.port)}');
+            })
+            .trim()
+            .split(RegExp(' +'));
+    expect(line[5], startsWith('02:'));
+  }, testOn: 'linux');
 
   test('isolates that bind at the same time all get clients', () async {
     int port = await freePort();

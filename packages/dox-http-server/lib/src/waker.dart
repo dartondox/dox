@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io' show sleep;
 import 'dart:isolate';
 
 import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_http_server/src/listener.dart';
+import 'package:dox_http_server/src/open_fds.dart';
 import 'package:dox_http_server/src/poller.dart';
 import 'package:ffi/ffi.dart';
 
@@ -23,14 +26,19 @@ import 'package:ffi/ffi.dart';
 /// A blocked FFI call does not hold a VM mutator slot (checked: 12 helpers
 /// blocked in native, 4 more isolates still ran at full speed).
 ///
-/// Windows: with a [listen] event (a shared listener, see
-/// `SharedListener`) the armed helper also waits on it while the server
-/// takes clients ([accepting]), and a wake from it calls [onListen].
+/// The helper outlives the server isolate. When that one dies (an uncaught
+/// error, a kill), the helper sees it within a second and closes its
+/// sockets ([OpenFds]). The OS would keep them open until the process ends,
+/// and Linux would give new clients to the listening socket of the dead one.
+///
+/// Windows: with a [SharedListener] the armed helper also waits on it while
+/// the server takes clients ([accepting]), and a wake from it calls
+/// [onListen].
 class Waker {
   Waker(
     this._inner,
     void Function() onWake, {
-    int listen = 0,
+    SharedListener? listener,
     void Function()? onListen,
   }) {
     if (c.isWindows) {
@@ -41,19 +49,26 @@ class Waker {
       // more events
       _arm = c.createEvent(nullptr, 0, 0, nullptr);
       _stopEvent = c.createEvent(nullptr, 1, 0, nullptr);
-      if (listen != 0) _accepting = calloc<Int32>()..value = 1;
-      Isolate.spawn(
+      if (listener != null) _accepting = calloc<Int32>(2)..value = 1;
+      // one table for all servers of the isolate, but a helper for each
+      // server: only one gets it. ponytail: when that server closes first,
+      // the sockets of the others stay open after a crash.
+      _hasTable = !_tableTaken;
+      _tableTaken = true;
+      _spawnWaker(
         _waitWindows,
         _Args(
           _inner,
           _stopEvent,
           _port.sendPort,
           arm: _arm,
-          listen: listen,
+          listen: listener?.wakerEvent() ?? 0,
           accepting: _accepting.address,
+          listener: listener?.parts,
+          fds: _hasTable ? OpenFds.address : 0,
         ),
-        debugName: 'dox_http_server waker',
-      ).ignore();
+        _ready,
+      );
       return;
     }
     _shared = _SharedWaker.join(_inner, onWake);
@@ -62,6 +77,10 @@ class Waker {
   final int _inner;
   int _arm = 0;
   int _stopEvent = 0;
+
+  /// Windows: a helper of this isolate has the table of [OpenFds]
+  static bool _tableTaken = false;
+  bool _hasTable = false;
   late final void Function() _onWake;
   late final void Function() _onListen;
 
@@ -77,8 +96,34 @@ class Waker {
     _accepting.value = value ? 1 : 0;
   }
 
+  /// Windows: the server left its shared listener
+  void released() {
+    if (!_stopped && _accepting != nullptr) _accepting[1] = 1;
+  }
+
+  /// Done when the helper watches this isolate: from then on it closes the
+  /// sockets when this isolate dies.
+  Future<void> get ready => c.isWindows ? _ready.future : _shared.ready.future;
+  final Completer<void> _ready = Completer<void>();
+
+  static void _spawnWaker(
+    void Function(_Args) entry,
+    _Args args,
+    Completer<void> ready,
+  ) {
+    Isolate.spawn(entry, args, debugName: 'dox_http_server waker').then(
+      (Isolate _) {},
+      onError: (Object _) {
+        // no helper: `ready` must still end
+        if (!ready.isCompleted) ready.complete();
+      },
+    );
+  }
+
   void _onWindows(Object? listen) {
-    if (listen == true) {
+    if (listen == _watching) {
+      if (!_ready.isCompleted) _ready.complete();
+    } else if (listen == true) {
       _onListen();
     } else {
       _onWake();
@@ -107,21 +152,26 @@ class Waker {
     _stopped = true;
     if (c.isWindows) {
       c.setWinEvent(_stopEvent);
+      if (_hasTable) _tableTaken = false;
       _port.close();
+      if (!_ready.isCompleted) _ready.complete();
     } else {
       _shared.leave(_inner);
     }
   }
 
-  static void _wait(_Args args) {
+  static Future<void> _wait(_Args args) async {
     Pointer<Uint8> buf = pollerBuffer();
     int errors = 0;
+    _Owner owner = _Owner(args);
     try {
-      while (true) {
+      while (!owner.dead) {
         // ponytail: back in Dart once a second, so the VM can end this
         // isolate at exit (an isolate blocked in native never checks in,
         // and the process would hang). Costs one idle thread wake a second.
         int n = Poller.waitBlocking(args.outer, buf);
+        // no wake came: see if the server isolate ended (then none comes)
+        if (n <= 0) await owner.look();
         if (n < 0) {
           // EINTR: a signal (the JIT profiler sends ~1000 a second). Only
           // the stop event ends the waker; other errors (a fd that is
@@ -136,7 +186,9 @@ class Waker {
           args.port.send(id);
         }
       }
+      OpenFds.closeAll(args.fds);
     } finally {
+      owner.close();
       calloc.free(buf);
       c.close(args.outer);
       if (!c.isMac) c.close(args.stop);
@@ -147,12 +199,13 @@ class Waker {
   /// event since its last poll), post one message, and again. With a
   /// shared listener, armed, also the accept event (while the server
   /// takes clients) and a new arm (the flag changed).
-  static void _waitWindows(_Args args) {
+  static Future<void> _waitWindows(_Args args) async {
     Pointer<IntPtr> h = calloc<IntPtr>(4);
     Pointer<Int32> accepting = Pointer<Int32>.fromAddress(args.accepting);
+    _Owner owner = _Owner(args);
     try {
       int armed = 0; // 0: wait for an arm, 1: wait for the server's event
-      while (true) {
+      while (!owner.dead) {
         int n = 2;
         h[0] = armed == 0 ? args.arm : args.outer;
         h[1] = args.stop;
@@ -174,6 +227,7 @@ class Waker {
           sleep(const Duration(milliseconds: 50));
           continue;
         }
+        if (r == _waitTimeout) await owner.look();
         if (r != 0) continue; // timeout, or a new arm while armed
         if (armed == 0) {
           armed = 1;
@@ -182,7 +236,15 @@ class Waker {
           args.port.send(null);
         }
       }
+      // the shared listener is not in the table: other servers use it
+      if (args.listener != null && accepting[1] == 0) {
+        SharedListener.ofParts(args.listener!)
+          ..release()
+          ..giveBack(close: true);
+      }
+      if (args.fds != 0) OpenFds.closeAll(args.fds);
     } finally {
+      owner.close();
       calloc.free(h);
       c.close(args.arm);
       c.close(args.stop);
@@ -202,17 +264,20 @@ class _SharedWaker {
   _SharedWaker() {
     outer.addStop();
     _port = RawReceivePort(_onMessage, 'dox_http_server');
-    Isolate.spawn(
+    Waker._spawnWaker(
       Waker._wait,
       _Args(outer.fd, outer.stopId, _port.sendPort),
-      debugName: 'dox_http_server waker',
-    ).ignore();
+      ready,
+    );
   }
 
   /// the helper of this isolate (statics are per isolate), or null
   static _SharedWaker? _current;
 
   final Poller outer = Poller();
+
+  /// see [Waker.ready]
+  final Completer<void> ready = Completer<void>();
   late final RawReceivePort _port;
 
   /// the servers' poller fds and their wake calls
@@ -232,14 +297,43 @@ class _SharedWaker {
     if (_wakes.isNotEmpty) return;
     outer.stop();
     _port.close();
+    if (!ready.isCompleted) ready.complete();
     _current = null;
   }
 
   void _onMessage(Object? inner) {
+    if (inner == _watching) {
+      if (!ready.isCompleted) ready.complete();
+      return;
+    }
     // a late message for a closed server finds nothing (or a server that
     // got the same fd: one extra poll, harmless)
     _wakes[inner]?.call();
   }
+}
+
+/// what a helper sends first: it watches the server isolate
+const String _watching = 'watching';
+
+/// WAIT_TIMEOUT
+const int _waitTimeout = 0x102;
+
+/// For the helper: tells when the server isolate ended.
+class _Owner {
+  _Owner(_Args args) {
+    Isolate(args.owner).addOnExitListener(_exit.sendPort);
+    args.port.send(_watching);
+  }
+
+  late final RawReceivePort _exit = RawReceivePort(_onExit);
+  bool dead = false;
+
+  void _onExit(Object? _) => dead = true;
+
+  /// One turn of the event loop: the exit message comes in.
+  Future<void> look() => Future<void>.delayed(Duration.zero);
+
+  void close() => _exit.close();
 }
 
 class _Args {
@@ -250,10 +344,21 @@ class _Args {
     this.arm = 0,
     this.listen = 0,
     this.accepting = 0,
-  });
+    this.listener,
+    int? fds,
+  }) : fds = fds ?? OpenFds.address;
   final int outer;
   final int stop;
   final SendPort port;
+
+  /// the server isolate
+  final SendPort owner = Isolate.current.controlPort;
+
+  /// the table of its sockets (see [OpenFds]), 0 for none
+  final int fds;
+
+  /// Windows: its shared listener
+  final ListenerParts? listener;
 
   /// Windows: the arm event
   final int arm;

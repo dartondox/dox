@@ -59,7 +59,7 @@ class TrustedProxy {
   }
 
   static ({String? ip, String scheme}) _read(HttpRequest req) {
-    String? address = req.connectionInfo?.remoteAddress.address;
+    String? address = DoxServer.adapter.remoteAddress(req)?.address;
     String? remote = address == null ? null : normalize(address);
     String direct = directSchemeOf(req);
     if (remote == null || !_cached.enabled) {

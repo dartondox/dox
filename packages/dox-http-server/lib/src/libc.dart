@@ -16,6 +16,8 @@ import 'dart:ffi';
 import 'dart:io' show Platform;
 import 'dart:typed_data';
 
+import 'package:dox_http_server/src/open_fds.dart';
+
 /// true on macOS (BSD sockets and kqueue), else Linux
 /// true on Windows (Winsock, WSAPoll, Win32 files)
 final bool isWindows =
@@ -37,6 +39,28 @@ final int soReuseAddr = isMac || isWindows ? 4 : 2;
 final int soReusePort = isMac ? 0x200 : 15;
 const int ipprotoTcp = 6;
 const int tcpNoDelay = 1;
+final int soKeepAlive = isMac || isWindows ? 8 : 9;
+
+/// the idle time in seconds before the first keep-alive probe
+final int tcpKeepIdle = isMac
+    ? 0x10
+    : isWindows
+    ? 3
+    : 4;
+
+/// the seconds between two probes
+final int tcpKeepInterval = isMac
+    ? 0x101
+    : isWindows
+    ? 17
+    : 5;
+
+/// the probes with no answer that close the socket
+final int tcpKeepCount = isMac
+    ? 0x102
+    : isWindows
+    ? 16
+    : 6;
 const int ipprotoIpv6 = 41;
 final int ipv6V6Only = isMac || isWindows ? 27 : 26;
 
@@ -379,6 +403,12 @@ T locked<T>(T Function() body) {
 
 /// A new client, non-blocking: its fd, or -1 and [errno].
 int accept(int fd, Uint8List address, Uint32List len) {
+  int client = _acceptOne(fd, address, len);
+  if (client >= 0) OpenFds.add(client);
+  return client;
+}
+
+int _acceptOne(int fd, Uint8List address, Uint32List len) {
   if (isWindows) {
     // non-blocking like the listen socket it came from
     int client = _wsAccept(fd, address.address, len.address);
@@ -628,11 +658,18 @@ int sendNative(int fd, Pointer<Uint8> data, int n) {
 }
 
 /// closes a socket (closesocket on Windows)
-int closeSocket(int fd) => isWindows ? _wsClose(fd) : _close(fd);
+int closeSocket(int fd) {
+  OpenFds.remove(fd);
+  return isWindows ? _wsClose(fd) : _close(fd);
+}
 
 /// closes a file, a poller or an eventfd (CloseHandle on Windows). A
 /// socket closes at once (no SO_LINGER is set), so a leaf call is fine.
-int close(int fd) => isWindows ? _closeHandle(fd) : _close(fd);
+int close(int fd) {
+  if (isWindows) return _closeHandle(fd);
+  OpenFds.remove(fd);
+  return _close(fd);
+}
 
 /// stops the sending side of a socket
 int shutdownWrite(int fd) =>
@@ -687,6 +724,7 @@ final Uint32List _read = Uint32List(1);
   int ms =
       st.getInt64(statMtimeAt, Endian.host) * 1000 +
       st.getInt64(statMtimeAt + 8, Endian.host) ~/ 1000000;
+  OpenFds.add(fd);
   return (fd: fd, size: size, ms: ms);
 }
 

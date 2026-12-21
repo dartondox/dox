@@ -10,7 +10,7 @@ import 'package:dox_http_server/dox_http_server.dart';
 /// args: port, id, then optional: certificate path, key path,
 /// maxConnections ('' for none). Sends its command port (or 'error: ...'
 /// when the bind fails) to [out]. The command 'close' closes the server
-/// and sends 'closed'.
+/// and sends 'closed'. The command 'crash' ends the isolate.
 Future<void> main(List<String> args, SendPort out) async {
   int port = int.parse(args[0]);
   String id = args[1];
@@ -73,6 +73,10 @@ class _Worker {
       );
       return;
     }
+    if (message == 'crash') {
+      // uncaught: the isolate dies with its sockets open
+      Timer.run(() => throw StateError('crash'));
+    }
     if (message != 'close') return;
     await server.close(force: true);
     commands.close();
@@ -83,6 +87,9 @@ class _Worker {
 /// A server in another isolate: [id] answers, [close] closes it.
 class Worker {
   Worker._(this.id, this._replies, this._commands);
+
+  /// the isolate dies of an uncaught error, with no close
+  void crash() => _commands.send('crash');
 
   final String id;
   final StreamIterator<Object?> _replies;
