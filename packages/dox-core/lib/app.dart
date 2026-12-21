@@ -12,6 +12,7 @@ import 'package:dox_core/isolate/group_worker.dart';
 import 'package:dox_core/isolate/isolate_spawner.dart';
 import 'package:dox_core/isolate/live_server.dart';
 import 'package:dox_core/isolate/snapshot_locator.dart';
+import 'package:dox_core/openapi/client/client_generator.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_core/server/dox_server.dart';
@@ -323,6 +324,7 @@ class Dox {
     warnWebSocketOrigin();
     warnCorsCredentials();
     DoxServer().setResponseHandler(config.responseHandler);
+    await IsolateSpawner.parkIfEnded();
     HttpServer httpServer = await DoxServer().listen(
       DoxServer.portFor(config.serverPort),
       address: DoxServer.hostFor(config.host),
@@ -369,9 +371,10 @@ class Dox {
         stderr.writeln(isolateGroupsWarning(_noSnapshot));
       } else {
         IsolateSpawner groups = LiveServer.isolateGroups(snapshot);
+        // before the start: a stop during it must reach these isolates
+        _spawner = groups;
         try {
           await groups.spawn(count);
-          _spawner = groups;
           return true;
         } catch (error) {
           // a group that serves already ends its requests and runs the
@@ -685,14 +688,79 @@ class Dox {
   /// Dox().initialize(appConfig);
   /// await Dox().writeOpenApi('storage/openapi');
   /// ```
-  Future<List<File>> writeOpenApi(String dir) async {
-    addProviders(config.providers);
+  /// [registry] is used only when the app config has no registry in
+  /// `openApi:`. The `dox` command gives it the generated `openApiRegistry`.
+  Future<List<File>> writeOpenApi(
+    String dir, {
+    OpenApiRegistry? registry,
+  }) async {
+    await _registerForDocs();
+    return OpenApiDocument(_docsConfigFor(registry)).write(dir);
+  }
+
+  /// write a typed API client for the app routes into the file [path].
+  /// Flutter and web apps call the routes with it, and a renamed field is
+  /// a compile error there. It has the routes that the OpenAPI docs have.
+  /// ```
+  /// Dox().initialize(appConfig);
+  /// await Dox().writeClient(ClientLanguage.dart, '../app/lib/api.dart');
+  /// await Dox().writeClient(ClientLanguage.typescript, '../web/src/api.ts');
+  /// ```
+  /// [registry] is used only when the app config has no registry in
+  /// `openApi:`. The `dox` command gives it the generated `openApiRegistry`.
+  Future<File> writeClient(
+    ClientLanguage language,
+    String path, {
+    OpenApiRegistry? registry,
+  }) async {
+    await _registerForDocs();
+    OpenApi docs = OpenApiDocument(_docsConfigFor(registry))
+        .build(Route().routes);
+    // through text, so every map in it is a `Map<String, dynamic>`
+    Map<String, dynamic> document = jsonDecode(docs.toJsonString());
+    File file = File(path);
+    await file.parent.create(recursive: true);
+    return file.writeAsString(ClientGenerator(document).generate(language));
+  }
+
+  /// The OpenAPI config of the app, with [registry] when the app has none.
+  /// The config of the app stays as it is.
+  OpenApiConfig _docsConfigFor(OpenApiRegistry? registry) {
+    OpenApiConfig now = config.openApi;
+    if (registry == null || now.registry.operations.isNotEmpty) return now;
+    return OpenApiConfig(
+      enabled: now.enabled,
+      info: now.info,
+      servers: now.servers,
+      securitySchemes: now.securitySchemes,
+      securityByMiddleware: now.securityByMiddleware,
+      registry: registry,
+      ui: now.ui,
+      scalar: now.scalar,
+      pageTitle: now.pageTitle,
+      include: now.include,
+      exclude: now.exclude,
+    );
+  }
+
+  /// the config that [_registerForDocs] registered the routes of
+  AppConfig? _docsConfig;
+
+  /// register the routes, with the ones that a provider adds. A second
+  /// call for the same config does nothing, else each route is there twice.
+  Future<void> _registerForDocs() async {
+    if (identical(_docsConfig, config)) return;
+    // a retry after an error finds the providers of the first try
+    for (DoxProvider provider in config.providers) {
+      if (!doxProviders.contains(provider)) addProvider(provider);
+    }
     _addContainerProviders();
     for (DoxProvider provider in doxProviders) {
       await provider.setup();
     }
     _registerRoute();
-    return OpenApiDocument(config.openApi).write(dir);
+    // last: set before an error, the retry would find no routes
+    _docsConfig = config;
   }
 
   /// register the routes of the app routers and give them, without a
@@ -730,6 +798,8 @@ class Dox {
 
   /// empty the routes, fallbacks, mounts and static folders
   void _clearRoutes() {
+    // the docs routes are gone, so the next docs call registers them again
+    _docsConfig = null;
     Route route = Route();
     route.setRoutes(<RouteData>[]);
     route.setFallbacks(<RouteData>[]);

@@ -88,6 +88,7 @@ export 'server/server_binder.dart'
 export 'interfaces/terminable_middleware.dart';
 
 /// OpenAPI
+export 'openapi/client/client_language.dart';
 export 'openapi/openapi_config.dart';
 export 'openapi/openapi_document.dart';
 

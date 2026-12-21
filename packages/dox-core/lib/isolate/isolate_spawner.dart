@@ -20,6 +20,20 @@ abstract class IsolateSpawner {
   final Map<int, SendPort> sendPorts = <int, SendPort>{};
   bool stopped = false;
 
+  /// True when the app of this isolate is over: nothing may start any
+  /// more. Only `LiveServer` sets it, just before it kills the isolate. An
+  /// isolate that starts after that would serve the old code for ever.
+  static bool ended = false;
+
+  /// Never completes when the app is [ended]. A start that is still on its
+  /// way waits here for the kill.
+  static Future<void> parkIfEnded() async {
+    if (ended) await Completer<void>().future;
+  }
+
+  /// the isolates that the VM starts now: not in [isolates] yet
+  final Set<Future<Isolate>> _starting = <Future<Isolate>>{};
+
   /// wait before a dead isolate is started again,
   /// so a crash loop does not burn the CPU
   Duration restartDelay = const Duration(seconds: 1);
@@ -64,6 +78,14 @@ abstract class IsolateSpawner {
   /// gracefully. The isolates are not killed.
   Future<void> stopServing(Duration timeout) async {
     stopped = true;
+    // `killAll` only knows the isolates that are there
+    for (Future<Isolate> isolate in _starting.toList()) {
+      try {
+        await isolate;
+      } catch (_) {
+        // `spawnOne` throws it
+      }
+    }
     List<Future<void>> waits = <Future<void>>[];
     for (SendPort port in sendPorts.values) {
       ReceivePort reply = ReceivePort();
@@ -118,6 +140,7 @@ abstract class IsolateSpawner {
   /// exits with a non-zero code, and your supervisor (docker, systemd)
   /// restarts it.
   Future<void> spawnOne(int isolateId) async {
+    await parkIfEnded();
     ReceivePort errorPort = ReceivePort();
     ReceivePort exitPort = ReceivePort();
     ReceivePort controlPort = ReceivePort();
@@ -173,14 +196,17 @@ abstract class IsolateSpawner {
       }
     });
 
+    Future<Isolate>? starting;
     try {
-      isolates[isolateId] = await start(
+      starting = start(
         isolateId,
         controlPort.sendPort,
         errorPort.sendPort,
         exitPort.sendPort,
         ports,
       );
+      _starting.add(starting);
+      isolates[isolateId] = await starting;
     } catch (_) {
       for (ReceivePort port in ports) {
         port.close();
@@ -188,6 +214,8 @@ abstract class IsolateSpawner {
       receivePorts.remove(isolateId);
       ready.remove(isolateId);
       rethrow;
+    } finally {
+      _starting.remove(starting);
     }
   }
 }

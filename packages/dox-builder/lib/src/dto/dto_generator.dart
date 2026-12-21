@@ -39,7 +39,7 @@ class DoxDtoGenerator extends Generator {
         AstLoader(buildStep.resolver),
         refPrefix: r'#/$defs/',
       );
-      await types.of(element.thisType, nullable: false);
+      await types.of(element.thisType, nullable: false, toJson: false);
       Map<String, dynamic> schema = <String, dynamic>{
         ...?types.components[dto.name],
       };

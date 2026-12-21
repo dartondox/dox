@@ -20,15 +20,23 @@ abstract class IDoxRequest {
 }
 abstract class IHttpException {}
 class UnAuthorizedException extends IHttpException {}
-class DoxResponse {}
+class DoxResponse {
+  DoxResponse(dynamic data);
+  DoxResponse statusCode(int code) => this;
+  DoxResponse header(String key, dynamic value) => this;
+}
+DoxResponse response([dynamic content]) => DoxResponse(content);
+class StreamFile {}
 class Serializer<T> {
   Serializer(dynamic data);
   Map<String, dynamic> convert(T m) => <String, dynamic>{};
 }
-class Pagination {}
 class Column {
   final String? name;
-  const Column({this.name});
+  final Function? beforeSave;
+  final Function? beforeGet;
+  final Object? cast;
+  const Column({this.name, this.beforeSave, this.beforeGet, this.cast});
 }
 class Computed {
   const Computed();
@@ -149,6 +157,7 @@ class UserSerializer extends Serializer<User> {
 
 const String _controllers = '''
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_orm/dox_orm.dart';
 import 'models.dart';
 
 class UserController {
@@ -253,6 +262,169 @@ class WebRoutes extends Router {
 }
 ''';
 
+const String _orm = '''
+class Pagination<T> {}
+
+abstract class Cast<T> {
+  const Cast();
+}
+class JsonCast extends Cast<dynamic> {
+  const JsonCast();
+}
+class ListCast<E> extends Cast<List<E>> {
+  const ListCast();
+}
+class BoolCast extends Cast<bool> {
+  const BoolCast();
+}
+class EnumCast<E extends Enum> extends Cast<E> {
+  final List<E> values;
+  final bool byIndex;
+  const EnumCast(this.values, {this.byIndex = false});
+}
+''';
+
+/// a page class of another package, with only a `toJson()`
+const String _page = '''
+class CursorPage<T> {
+  String? next;
+  List<T> data = <T>[];
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{'next': next, 'data': data};
+  }
+}
+''';
+
+const String _answers = '''
+import 'dart:io';
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_orm/dox_orm.dart';
+import 'package:dox_orm/page.dart';
+import 'models.dart';
+
+abstract class Store {
+  Map<String, dynamic> read();
+}
+
+class BaseService {
+  Map<String, dynamic> read() => <String, dynamic>{'id': 1};
+}
+
+class OtherService extends BaseService {
+  Map<String, dynamic> read() => <String, dynamic>{'name': 'x'};
+}
+
+class Service {
+  Future<Map<String, dynamic>> login(String name) async {
+    String token = name;
+    if (name.isEmpty) throw Exception('no');
+    return <String, dynamic>{'token': token, 'user': User()};
+  }
+
+  Map<String, dynamic> again() => again();
+}
+
+void change(Map<String, dynamic> data) => data.remove('id');
+
+const int accepted = 202;
+
+@DoxController()
+class AnswerController {
+  AnswerController(this.service, this.store, this.base);
+  final Service service;
+  final Store store;
+  final BaseService base;
+
+  Future<Pagination<User>> page() async => Pagination<User>();
+
+  Pagination<Map<String, dynamic>> rows() => throw Exception();
+
+  Future<Map<String, dynamic>> cursor() async {
+    return (await _cursor()).toJson();
+  }
+
+  Future<CursorPage<User>> _cursor() async => CursorPage<User>();
+
+  Future<DoxResponse> created() async {
+    User user = User();
+    return response(user).statusCode(201).header('a', 'b');
+  }
+
+  DoxResponse constStatus() => response(User()).statusCode(accepted);
+
+  DoxResponse anyStatus(DoxRequest req, int status) {
+    return response(User()).statusCode(status);
+  }
+
+  DoxResponse serialized() {
+    List<User> users = <User>[];
+    return response(UserSerializer(users)).statusCode(201);
+  }
+
+  File file() => File('a');
+
+  Future<StreamFile> stream() async => StreamFile();
+
+  Future<Map<String, dynamic>> login() async {
+    return await service.login('a');
+  }
+
+  @Response(200, Map<String, dynamic>)
+  Future<Map<String, dynamic>> annotated() async => service.login('a');
+
+  Map<String, dynamic> local(DoxRequest req, bool late) {
+    Map<String, dynamic> data = <String, dynamic>{'id': 1};
+    data['note'] = 'text';
+    if (late) data['late'] = true;
+    return data;
+  }
+
+  List<Map<String, dynamic>> items() {
+    List<Map<String, dynamic>> out = <Map<String, dynamic>>[];
+    for (String name in <String>['a']) {
+      out.add(<String, dynamic>{'name': name});
+    }
+    return out;
+  }
+
+  Map<String, dynamic> maybe(DoxRequest req, bool full) {
+    return <String, dynamic>{'id': 1, if (full) 'name': 'a'};
+  }
+
+  Map<String, dynamic> spread(DoxRequest req, Map<String, dynamic> more) {
+    return <String, dynamic>{'id': 1, ...more, 'ok': true};
+  }
+
+  Map<String, dynamic> branches(DoxRequest req, bool a) {
+    if (a) return <String, dynamic>{'a': 1};
+    return <String, dynamic>{'b': 'x'};
+  }
+
+  Map<String, dynamic> escapes() {
+    Map<String, dynamic> data = <String, dynamic>{'id': 1};
+    change(data);
+    return data;
+  }
+
+  Map<String, dynamic> nested() {
+    Map<String, dynamic> data = <String, dynamic>{
+      'user': <String, dynamic>{'name': 'x'},
+    };
+    data['user']['name'] = 1;
+    return data;
+  }
+
+  Map<String, dynamic> abstractCall() => store.read();
+
+  Map<String, dynamic> replaced() => base.read();
+
+  Map<String, dynamic> endless() => service.again();
+
+  Map<String, bool> explicit() => <String, bool>{'ok': true};
+}
+''';
+
 /// like the your-qr app: an `api` router and a web router with the
 /// same paths and the same method names on two controllers, and a
 /// bearer API key middleware
@@ -302,6 +474,330 @@ class WebRouter extends Router {
 }
 ''';
 
+/// answers with a type that is easy to get wrong
+const String _exact = '''
+import 'package:dox_core/dox_core.dart';
+import 'models.dart';
+
+class UserSerializer extends Serializer<User> {
+  UserSerializer(super.data);
+  Map<String, dynamic> convert(User m) => <String, dynamic>{'id': 1};
+}
+
+class ViewerSerializer extends Serializer<User> {
+  ViewerSerializer(this.viewer, List<User> users) : super(users);
+  final User viewer;
+  Map<String, dynamic> convert(User m) => <String, dynamic>{'id': 1};
+}
+
+class RawSerializer extends Serializer<User> {
+  RawSerializer(super.data);
+  Map<String, dynamic> convert(User m) => throw Exception();
+}
+
+class UserService {
+  UserSerializer many(List<User> users) => UserSerializer(users);
+}
+
+enum Level {
+  low(1);
+
+  const Level(this.code);
+  final int code;
+  int toJson() => code;
+}
+
+@Dto()
+class HasLevel {
+  final Level level;
+  const HasLevel({required this.level});
+}
+
+class Pagination<T> {
+  Pagination(this.rows);
+  final List<T> rows;
+  Map<String, dynamic> toJson() => <String, dynamic>{'rows': rows};
+}
+
+class Money {
+  const Money(this.cents);
+  final int cents;
+  String toJson() => '\$cents';
+}
+
+@DoxController()
+class ExactController {
+  final UserService service = UserService();
+  final List<User> users = <User>[];
+
+  UserSerializer one() => UserSerializer(User());
+  UserSerializer maybeOne(DoxRequest req, User? user) => UserSerializer(user);
+  UserSerializer variable() {
+    final UserSerializer s = UserSerializer(users);
+    return s;
+  }
+  UserSerializer called() => service.many(users);
+  Map<String, dynamic> inMap() {
+    final UserSerializer s = UserSerializer(users);
+    return <String, dynamic>{'users': s};
+  }
+  dynamic json() => UserSerializer(users).toJson();
+  UserSerializer unknown(DoxRequest req, dynamic data) => UserSerializer(data);
+  ViewerSerializer viewer() => ViewerSerializer(User(), users);
+  RawSerializer raw() => RawSerializer(User());
+
+  dynamic bare(DoxRequest req, bool none) {
+    if (none) return;
+    return <String, dynamic>{'a': 1};
+  }
+
+  Map<String, dynamic> closure() {
+    return <String, dynamic>{
+      'items': <int>[1].map((int i) {
+        if (i == 1) return <String, dynamic>{'i': i};
+      }).toList(),
+    };
+  }
+
+  dynamic stopped(DoxRequest req, UserService? service) => service?.any();
+
+  dynamic local() {
+    Map<String, dynamic> make() => <String, dynamic>{'id': 1};
+    return make();
+  }
+
+  dynamic notCalled() => local;
+
+  DoxResponse empty() => response('').statusCode(204);
+
+  @Response(204, User)
+  dynamic emptyDoc() => null;
+
+  Level level() => Level.low;
+  HasLevel dtoLevel() => const HasLevel(level: Level.low);
+
+  Pagination<User> ownPage() => Pagination<User>(users);
+
+  Map<String, dynamic> added() {
+    return <String, dynamic>{...ownPage().toJson(), 'price': const Money(1)};
+  }
+}
+
+extension on UserService {
+  dynamic any() => <String, dynamic>{'a': 1};
+}
+''';
+
+/// a package that the app shares with its client
+const String _shared = '''
+class BaseEvent {
+  Map<String, dynamic> toJson() => toMap();
+  Map<String, dynamic> toMap() => <String, dynamic>{'id': 1};
+}
+
+class ClickEvent extends BaseEvent {
+  Map<String, dynamic> toMap() => <String, dynamic>{'id': 'c-1'};
+}
+
+class Plan {
+  Map<String, dynamic> toJson() => <String, dynamic>{'id': 1};
+}
+''';
+
+/// values that the server sends as something else than their Dart type
+const String _sent = '''
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_orm/dox_orm.dart';
+import 'package:shared/shared.dart';
+
+enum Level { low, high }
+
+class CsvCast extends Cast<List<String>> {
+  const CsvCast();
+}
+
+/// not the one of dox_orm
+class BoolCast extends Cast<bool> {
+  const BoolCast();
+}
+
+@Dto()
+class Own {
+  final int id;
+  const Own({required this.id});
+  Map<String, dynamic> toJson() => <String, dynamic>{'id': 'x', 'more': true};
+}
+
+@Dto()
+class Holder {
+  final Own own;
+  const Holder({required this.own});
+}
+
+@DoxModel(timestamps: false)
+class Item {
+  @Column(cast: JsonCast())
+  Map<String, int>? meta;
+
+  @Column(cast: ListCast<String>())
+  List<String>? tags;
+
+  @Column(cast: EnumCast<Level>(Level.values, byIndex: true))
+  Level? place;
+
+  @Column(cast: EnumCast<Level>(Level.values))
+  Level? level;
+
+  @Column()
+  Level? plain;
+
+  @Column()
+  Own? own;
+
+  @Column(cast: CsvCast())
+  List<String>? csv;
+
+  @Column(cast: BoolCast())
+  bool? flag;
+
+  @Column(beforeSave: joined)
+  List<String>? joins;
+
+  static String joined(Map<String, dynamic> map) => '';
+}
+
+@DoxModel(timestamps: false)
+class Over {
+  @Column()
+  int? price;
+  Map<String, dynamic> toJson() => <String, dynamic>{'price': 'x'};
+}
+
+@DoxModel(timestamps: false)
+class Mapped {
+  @Column()
+  int? price;
+  Map<String, dynamic> toMap() => <String, dynamic>{'price': 'x'};
+}
+
+class Writer implements JsonWritable {
+  void writeJson(JsonWriter w) => w.string('x');
+  Map<String, dynamic> toJson() => <String, dynamic>{'id': 1};
+}
+
+class NullSerializer extends Serializer<int?> {
+  NullSerializer(super.data);
+  Map<String, dynamic> convert(int? m) => <String, dynamic>{'v': m};
+}
+
+@DoxController()
+class SentController {
+  Item item() => Item();
+  Own own(DoxRequest req, Own body) => body;
+  Holder holder() => const Holder(own: Own(id: 1));
+  Over over() => Over();
+  Mapped mapped() => Mapped();
+  Writer writer() => Writer();
+  NullSerializer nullItem() => NullSerializer(null);
+
+  BaseEvent event() => BaseEvent();
+  ClickEvent click() => ClickEvent();
+  Plan plan() => Plan();
+
+  Map<String, dynamic> inLoop() {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    for (Map<String, dynamic> x in <Map<String, dynamic>>[m]) {
+      x['a'] = 'x';
+    }
+    return m;
+  }
+
+  Map<String, dynamic> chosen(DoxRequest req, bool yes) {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    Map<String, dynamic> o = yes ? m : <String, dynamic>{};
+    o['a'] = 'x';
+    return m;
+  }
+
+  Map<String, dynamic> orElse(DoxRequest req, Map<String, dynamic>? n) {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    Map<String, dynamic> o = n ?? m;
+    o['a'] = 'x';
+    return m;
+  }
+
+  Map<String, dynamic> inside() {
+    Map<String, dynamic> i = <String, dynamic>{'a': 1};
+    Map<String, dynamic> outer = <String, dynamic>{'in': i};
+    outer['in']['a'] = 'x';
+    return i;
+  }
+
+  Map<String, dynamic> castList() {
+    List<Object> l = <Object>[1];
+    Map<String, dynamic> g = <String, dynamic>{'a': l};
+    (g['a'] as List<Object>).add('s');
+    return <String, dynamic>{'l': l};
+  }
+
+  Map<String, dynamic> readOnly(DoxRequest req, bool yes) {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    Map<String, dynamic> outer = <String, dynamic>{'in': m};
+    outer['b'] = 'x';
+    if (yes) return outer;
+    return <String, dynamic>{'in': m, 'b': 'x'};
+  }
+
+  DoxResponse answered() {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    return response(<String, dynamic>{'in': m, 'b': 'x'});
+  }
+
+  List<dynamic> inClosure() {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    return <int>[1]
+        .map((int i) => <String, dynamic>{'in': m, 'b': 'x'})
+        .toList();
+  }
+}
+''';
+
+/// [count] classes that all point to each other
+String _circle(int count) {
+  StringBuffer out = StringBuffer()
+    ..writeln("import 'package:dox_core/dox_core.dart';")
+    ..writeln('@DoxController()')
+    ..writeln('class CircleController {')
+    ..writeln('  C0 index() => const C0();')
+    ..writeln('  Map<String, dynamic> maps() => map0();');
+  for (int i = 0; i < count; i++) {
+    out.writeln('  Map<String, dynamic> map$i() => <String, dynamic>{');
+    for (int j = 0; j < count; j++) {
+      if (j != i) out.writeln("    'm$j': map$j(),");
+    }
+    out.writeln('  };');
+  }
+  out.writeln('}');
+  for (int i = 0; i < count; i++) {
+    out
+      ..writeln('class C$i {')
+      ..writeln('  const C$i();');
+    for (int j = 0; j < count; j++) {
+      if (j != i) out.writeln('  C$j? get c$j => null;');
+    }
+    out.writeln(
+      "  Map<String, dynamic> toJson() => <String, dynamic>{'id': 1,",
+    );
+    for (int j = 0; j < count; j++) {
+      if (j != i) out.writeln("    'c$j': c$j,");
+    }
+    out
+      ..writeln('  };')
+      ..writeln('}');
+  }
+  return out.toString();
+}
+
 String _annotationFile(String name) {
   return File('../dox-annotation/lib/src/$name').readAsStringSync();
 }
@@ -315,6 +811,7 @@ Future<String> _generate(Map<String, String> sources) async {
 export 'src/dox_model.dart';
 export 'src/openapi_annotation.dart';
 export 'src/serialize.dart';
+export 'src/json_writer.dart';
 ''',
       'dox_annotation|lib/src/dox_model.dart': _annotationFile(
         'dox_model.dart',
@@ -335,6 +832,7 @@ export 'src/serialize.dart';
         'openapi_annotation.dart',
       ),
       'dox_core|lib/dox_core.dart': _core,
+      'dox_orm|lib/dox_orm.dart': _orm,
       ...sources,
     },
     rootPackage: 'a',
@@ -531,7 +1029,8 @@ tags: <String>['User'],'''),
             "responses: <int, ResponseDoc>{200: ResponseDoc(description: "
             "'Successful response', schema: <String, dynamic>{'type': 'object', "
             "'properties': <String, dynamic>{'status': <String, dynamic>{'type': "
-            "'string'}, 'count': <String, dynamic>{'type': 'integer'}}})",
+            "'string'}, 'count': <String, dynamic>{'type': 'integer'}}, "
+            "'required': <dynamic>['status', 'count']})",
           ),
         ),
       );
@@ -1129,5 +1628,454 @@ class UserController {
       expect(result.succeeded, isFalse);
       expect(result.errors.join(), contains('Two classes are named User'));
     });
+
+    group('answers read from the code |', () {
+      late String out;
+
+      setUpAll(() async {
+        out = await _generate(<String, String>{
+          'a|lib/models.dart': _models,
+          'a|lib/answers.dart': _answers,
+          'dox_orm|lib/page.dart': _page,
+        });
+      });
+
+      /// the `responses:` of one method
+      String responses(String method) {
+        int start = out.indexOf("method:'$method'");
+        expect(start, greaterThan(0), reason: method);
+        int from = out.indexOf('responses:', start);
+        int end = out.indexOf('OpenApiOperation(', start);
+        int routes = out.indexOf('routes:<OpenApiRouteBinding>', start);
+        return out.substring(from, end < 0 ? routes : end);
+      }
+
+      String schema(String text, [int status = 200]) {
+        return _flat(
+          "$status: ResponseDoc(description: 'Successful response', "
+          'schema: $text)',
+        ).replaceAll('{', '<String,dynamic>{');
+      }
+
+      String object(String properties, String required, [String more = '']) {
+        return "{'type': 'object', 'properties': {$properties}, "
+            "'required': <dynamic>[$required]$more}";
+      }
+
+      const String user = r"{'\$ref': '#/components/schemas/User'}";
+      const String text = "{'type': 'string'}";
+      const String integer = "{'type': 'integer'}";
+      const String boolean = "{'type': 'boolean'}";
+      const String open = ", 'additionalProperties': true";
+      const String bare = "{'type': 'object'}";
+
+      void has(String method, String expected, [int status = 200]) {
+        expect(
+          responses(method),
+          contains(schema(expected, status)),
+          reason: method,
+        );
+      }
+
+      test('a typed page, a page from toJson() and a bare page', () {
+        has('page', r"{'\$ref': '#/components/schemas/Pagination_User'}");
+        has('rows', r"{'\$ref': '#/components/schemas/Pagination'}");
+        has('cursor', r"{'\$ref': '#/components/schemas/CursorPage_User'}");
+        String page = object(
+          "'next': {'type': <dynamic>['string', 'null']}, "
+              "'data': {'type': 'array', 'items': $user}",
+          "'next', 'data'",
+        );
+        expect(
+          out,
+          contains(
+            _flat("'CursorPage_User': $page")
+                .replaceAll('{', '<String,dynamic>{'),
+          ),
+        );
+      });
+
+      test('response(...) keeps the type and the status', () {
+        has('created', user, 201);
+        expect(responses('created'), isNot(contains('200:')));
+        has('constStatus', user, 202);
+        has(
+          'serialized',
+          "{'type': 'array', 'items': "
+              "${object("'id': $integer, 'name': {'type': <dynamic>['string', 'null']}", "'id', 'name'")}}",
+          201,
+        );
+      });
+
+      test('a file is binary', () {
+        has('file', "{'type': 'string', 'format': 'binary'}");
+        has('stream', "{'type': 'string', 'format': 'binary'}");
+      });
+
+      test('a call is followed, @Response(200, Map) gets the keys', () {
+        String login = object(
+          "'token': $text, 'user': $user",
+          "'token', 'user'",
+        );
+        has('login', login);
+        has('annotated', login);
+      });
+
+      test('writes into a local map and list', () {
+        has(
+          'local',
+          object(
+            "'id': $integer, 'note': $text, 'late': $boolean",
+            "'id', 'note'",
+          ),
+        );
+        has(
+          'items',
+          "{'type': 'array', 'items': ${object("'name': $text", "'name'")}}",
+        );
+      });
+
+      test('keys that are not sure are optional or open', () {
+        has('maybe', object("'id': $integer, 'name': $text", "'id'"));
+        has('spread', object("'id': {}, 'ok': $boolean", "'id', 'ok'", open));
+        has(
+          'branches',
+          "{'anyOf': <dynamic>[${object("'a': $integer", "'a'")}, "
+              "${object("'b': $text", "'b'")}]}",
+        );
+      });
+
+      test('nothing is told when the code is not clear', () {
+        // given to a function that can change it
+        has('escapes', bare);
+        // a nested write: `data['user']['name'] = 1`
+        has('nested', bare);
+        // no body to read
+        has('abstractCall', bare);
+        // the container can give the class that extends it
+        has('replaced', bare);
+        // a loop of calls
+        has('endless', bare);
+        // `Map<String, bool>` is an explicit type
+        has('explicit', "{'type': 'object', 'additionalProperties': $boolean}");
+        // the status is not a constant
+        expect(responses('anyStatus'), isNot(contains('schema')));
+      });
+    });
+
+    group('answers with an exact type |', () {
+      late String out;
+
+      setUpAll(() async {
+        out = await _generate(<String, String>{
+          'a|lib/models.dart': _models,
+          'a|lib/exact.dart': _exact,
+        });
+      });
+
+      const String item =
+          "{'type': 'object', 'properties': {'id': {'type': 'integer'}}, "
+          "'required': <dynamic>['id']}";
+      const String list = "{'type': 'array', 'items': $item}";
+      const String choice =
+          "{'anyOf': <dynamic>[$item, $list, {'type': 'null'}]}";
+
+      /// the `responses:` of [method] are exactly [schema], or a body with
+      /// no schema
+      void has(String method, String? schema, [int status = 200]) {
+        int start = out.indexOf("method:'$method'");
+        expect(start, greaterThan(0), reason: method);
+        String more = schema == null
+            ? ''
+            : ', schema: ${schema.replaceAll('{', '<String,dynamic>{')}';
+        String expected = _flat(
+          'responses: <int, ResponseDoc>{$status: ResponseDoc('
+          "description: 'Successful response'$more)}",
+        );
+        expect(
+          out.substring(out.indexOf('responses:', start)),
+          startsWith(expected),
+          reason: method,
+        );
+      }
+
+      test('a serializer gives an object or a list, as it was made', () {
+        has('one', item);
+        has(
+          'maybeOne',
+          item.replaceFirst("'object'", "<dynamic>['object', 'null']"),
+        );
+        has('variable', list);
+        has('called', list);
+        has(
+          'inMap',
+          "{'type': 'object', 'properties': {'users': $list}, "
+              "'required': <dynamic>['users']}",
+        );
+        has('json', list);
+        has('viewer', list);
+      });
+
+      test('a serializer with data that is not known can be all', () {
+        has('unknown', choice);
+      });
+
+      test('a convert() that can not be read is not the model', () {
+        has('raw', "{'type': 'object'}");
+      });
+
+      test('an answer that can be null says so', () {
+        const String nullable =
+            "{'type': <dynamic>['object', 'null'], "
+            "'properties': {'a': {'type': 'integer'}}, "
+            "'required': <dynamic>['a']}";
+        has('bare', nullable);
+        has('stopped', nullable);
+        has(
+          'closure',
+          "{'type': 'object', 'properties': {'items': {'type': 'array', "
+              "'items': {'type': <dynamic>['object', 'null'], "
+              "'properties': {'i': {'type': 'integer'}}, "
+              "'required': <dynamic>['i']}}}, 'required': <dynamic>['items']}",
+        );
+      });
+
+      test('a function in a function is read when it is called', () {
+        has('local', item);
+        has('notCalled', null);
+      });
+
+      test('a 204 has no body', () {
+        has('empty', null, 204);
+        has('emptyDoc', null, 204);
+      });
+
+      test('an enum gives its toJson(), in a @Dto its name', () {
+        has('level', "{'type': 'integer'}");
+        has('dtoLevel', r"{'\$ref': '#/components/schemas/HasLevel'}");
+        expect(
+          out,
+          contains(
+            _flat("'level': {'type': 'string', 'enum': <dynamic>['low']}")
+                .replaceAll('{', '<String,dynamic>{'),
+          ),
+        );
+      });
+
+      test('an app class named Pagination is read like any class', () {
+        const String rows =
+            r"'rows': {'type': 'array', "
+            r"'items': {'\$ref': '#/components/schemas/User'}}";
+        has('ownPage', r"{'\$ref': '#/components/schemas/Pagination_User'}");
+        expect(
+          out,
+          contains(
+            _flat(
+              "'Pagination_User': {'type': 'object', 'properties': {$rows}, "
+              "'required': <dynamic>['rows']}",
+            ).replaceAll('{', '<String,dynamic>{'),
+          ),
+        );
+        has(
+          'added',
+          "{'type': 'object', 'properties': {$rows, "
+              "'price': {'type': 'string'}}, "
+              "'required': <dynamic>['rows', 'price']}",
+        );
+      });
+    });
+
+    group('answers that are not the Dart type |', () {
+      late String out;
+
+      setUpAll(() async {
+        out = await _generate(<String, String>{
+          'a|lib/sent.dart': _sent,
+          'shared|lib/shared.dart': _shared,
+        });
+      });
+
+      String code(String text) {
+        return _flat(text).replaceAll('{', '<String,dynamic>{');
+      }
+
+      /// the answer of [method] has exactly [schema], or no schema
+      void has(String method, String? schema) {
+        int start = out.indexOf("method:'$method'");
+        expect(start, greaterThan(0), reason: method);
+        String more = schema == null ? '' : ', schema: $schema';
+        expect(
+          out.substring(out.indexOf('responses:', start)),
+          startsWith(
+            code(
+              "responses: <int, ResponseDoc>{200: ResponseDoc("
+              "description: 'Successful response'$more)",
+            ).replaceFirst('<String,dynamic>', ''),
+          ),
+          reason: method,
+        );
+      }
+
+      /// the schema with [name] has exactly [properties]
+      void component(String name, String properties) {
+        expect(out, contains(code("'$name': {'type': 'object', $properties")));
+      }
+
+      const String bare = "{'type': 'object'}";
+
+      test('a column with a cast or a beforeSave', () {
+        has('item', r"{'\$ref': '#/components/schemas/Item'}");
+        const String names =
+            "{'type': <dynamic>['string', 'null'], "
+            "'enum': <dynamic>['low', 'high']}";
+        component(
+          'Item',
+          "'properties': {'id': {'type': 'integer'}, "
+              "'meta': {'type': <dynamic>['object', 'null'], "
+              "'additionalProperties': {'type': 'integer'}}, "
+              "'tags': {'type': <dynamic>['array', 'null'], "
+              "'items': {'type': 'string'}}, "
+              "'place': {'type': <dynamic>['integer', 'null']}, "
+              "'level': $names, 'plain': $names, "
+              r"'own': {'anyOf': <dynamic>["
+              r"{'\$ref': '#/components/schemas/Own_Json'}, "
+              "{'type': 'null'}]}, "
+              "'csv': {}, 'flag': {}, 'joins': {}}",
+        );
+      });
+
+      test('a @Dto or a model with its own JSON', () {
+        has('own', r"{'\$ref': '#/components/schemas/Own_Json'}");
+        component(
+          'Own_Json',
+          "'properties': {'id': {'type': 'string'}, "
+              "'more': {'type': 'boolean'}}, "
+              "'required': <dynamic>['id', 'more']}",
+        );
+        // the request, and a field of another @Dto, use the fields
+        expect(
+          out,
+          contains(code(r"schema: {'\$ref': '#/components/schemas/Own'}")),
+        );
+        component(
+          'Own',
+          "'title': 'Own', 'properties': {'id': {'type': 'integer'}}",
+        );
+        component(
+          'Holder',
+          "'title': 'Holder', "
+              r"'properties': {'own': {'\$ref': '#/components/schemas/Own'}}",
+        );
+        has('over', r"{'\$ref': '#/components/schemas/Over_Json'}");
+        component('Over_Json', "'properties': {'price': {'type': 'string'}}");
+        has('mapped', null);
+      });
+
+      test('a class with a writeJson()', () {
+        has('writer', null);
+      });
+
+      test('a serializer of a type that can be null converts null', () {
+        has(
+          'nullItem',
+          "{'type': 'object', "
+              "'properties': {'v': {'type': <dynamic>['integer', 'null']}}, "
+              "'required': <dynamic>['v']}",
+        );
+      });
+
+      test('a class of a package that another class extends', () {
+        has('event', bare);
+        has('click', bare);
+        has('plan', r"{'\$ref': '#/components/schemas/Plan'}");
+      });
+
+      test('a map that is changed through another name', () {
+        for (String method in <String>[
+          'inLoop',
+          'chosen',
+          'orElse',
+          'inside',
+        ]) {
+          has(method, bare);
+        }
+        has(
+          'castList',
+          "{'type': 'object', 'properties': {'l': {'type': 'array', "
+              "'items': {}}}, 'required': <dynamic>['l']}",
+        );
+      });
+
+      test('a map that is only read through another name keeps its type', () {
+        const String known =
+            "{'type': 'object', 'properties': {'in': {'type': 'object', "
+            "'properties': {'a': {'type': 'integer'}}, "
+            "'required': <dynamic>['a']}, 'b': {'type': 'string'}}, "
+            "'required': <dynamic>['in', 'b']}";
+        has('readOnly', known);
+        has('answered', known);
+        has('inClosure', "{'type': 'array', 'items': $known}");
+      });
+    });
+
+    test('classes that all point to each other build fast', () async {
+      Stopwatch watch = Stopwatch()..start();
+      String out = await _generate(<String, String>{
+        'a|lib/circle.dart': _circle(10),
+      });
+      expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+      expect(out.length, lessThan(200000));
+      for (int i = 0; i < 10; i++) {
+        expect(out, contains("'C$i':<String,dynamic>{'type':'object'"));
+      }
+      expect(
+        out,
+        contains(
+          r"'c9':<String,dynamic>{'anyOf':<dynamic>[<String,dynamic>{"
+          r"'\$ref':'#/components/schemas/C9'},<String,dynamic>{"
+          r"'type':'null'}]}",
+        ),
+      );
+    }, timeout: const Timeout(Duration(seconds: 60)));
+
+    test(
+      'a class that is only found in code does not stop the build',
+      () async {
+        String model(String column) =>
+            '''
+import 'package:dox_core/dox_core.dart';
+@DoxModel()
+class User {
+  @Column()
+  String? $column;
+}
+class Money {
+  Map<String, dynamic> toJson() => <String, dynamic>{'$column': 1};
+}
+''';
+        String out = await _generate(<String, String>{
+          'a|lib/a.dart': model('first'),
+          'a|lib/b.dart': model('second'),
+          'a|lib/c.dart': '''
+import 'package:dox_core/dox_core.dart';
+import 'a.dart' as a;
+import 'b.dart' as b;
+@DoxController()
+class UserController {
+  dynamic hidden() => <String, dynamic>{'user': b.User()};
+  dynamic money() => <Object>[a.Money(), b.Money()];
+  a.User show() => a.User();
+}
+''',
+        });
+        expect(out, contains(_flat("'user': <String,dynamic>{}")));
+        expect(out, contains("'User':<String,dynamic>{"));
+        expect(out, contains("'first':<String,dynamic>{'type'"));
+        expect(out, isNot(contains("'second':<String,dynamic>{'type':<")));
+        // no name, but still the right keys
+        expect(out, isNot(contains("'Money':")));
+        expect(out, contains("'second':<String,dynamic>{'type':'integer'}"));
+      },
+    );
   });
 }

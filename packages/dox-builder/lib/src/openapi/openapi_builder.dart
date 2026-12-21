@@ -7,6 +7,7 @@ import 'package:glob/glob.dart';
 import 'package:source_gen/source_gen.dart';
 
 import '../schema/json_schema_reader.dart';
+import '../schema/subclass_index.dart';
 import '../util.dart';
 import 'annotation_reader.dart';
 import 'controller_reader.dart';
@@ -51,18 +52,23 @@ class DoxOpenApiBuilder implements Builder {
     List<ClassElement> controllers = <ClassElement>[];
     Map<String, SecurityData> security = <String, SecurityData>{};
     Map<String, ClassElement> securityClasses = <String, ClassElement>{};
+    List<LibraryElement> libraries = <LibraryElement>[];
     List<AssetId> ids = await buildStep
         .findAssets(Glob('lib/**.dart'))
         .toList();
     // a stable order, so the file does not change between builds
     ids.sort(_byPath);
+    Set<String> extended = <String>{};
+    Map<String, Set<Uri>> classes = <String, Set<Uri>>{};
     for (AssetId id in ids) {
       if (isGenerated(id)) continue;
       // resolving is slow: first a quick look at the text
       String text = await buildStep.readAsString(id);
+      _addClasses(text, id.uri, classes, extended);
       if (!mayHave(text, _words)) continue;
       if (!await resolver.isLibrary(id)) continue;
       LibraryElement library = await resolver.libraryFor(id);
+      libraries.add(library);
       for (LibraryFragment fragment in library.fragments) {
         // generated parts have no routes
         if (fragment.source.uri.path.endsWith('.g.dart')) continue;
@@ -94,7 +100,12 @@ class DoxOpenApiBuilder implements Builder {
       _checkName(controllerNames, controller, 'controllers');
     }
 
-    JsonSchemaReader types = JsonSchemaReader(AstLoader(resolver));
+    JsonSchemaReader types = JsonSchemaReader(
+      AstLoader(resolver),
+      extended: extended,
+      classes: classes,
+      subclasses: SubclassIndex(libraries),
+    );
     ControllerReader reader = ControllerReader(types);
     List<OperationData> operations = <OperationData>[];
     for (ClassElement controller in controllers) {
@@ -122,6 +133,37 @@ class DoxOpenApiBuilder implements Builder {
     'controller',
     'security',
   ];
+
+  static final RegExp _comment = RegExp(r'//.*');
+  static final RegExp _header = RegExp(r'\b(?:class|mixin|enum)\s[^{;]*');
+  static final RegExp _parents = RegExp(
+    r'\b(?:extends|implements|with|on)\s([^{;]*)',
+  );
+  static final RegExp _name = RegExp(r'\w+');
+  static final RegExp _class = RegExp(r'^(?:mixin\s+)?class\s+(\w+)');
+
+  /// Adds the names of the classes in [text], the code of [file], and the
+  /// names that they extend or implement.
+  ///
+  /// ponytail: text only, so it also finds names that are not a parent,
+  /// like a type argument. That makes the docs less exact, never wrong.
+  void _addClasses(
+    String text,
+    Uri file,
+    Map<String, Set<Uri>> classes,
+    Set<String> extended,
+  ) {
+    String code = text.replaceAll(_comment, '');
+    for (RegExpMatch header in _header.allMatches(code)) {
+      String? name = _class.firstMatch(header.group(0)!)?.group(1);
+      if (name != null) (classes[name] ??= <Uri>{}).add(file);
+      String? parents = _parents.firstMatch(header.group(0)!)?.group(1);
+      if (parents == null) continue;
+      for (RegExpMatch name in _name.allMatches(parents)) {
+        extended.add(name.group(0)!);
+      }
+    }
+  }
 
   /// stop the build when two classes of one kind have one name
   void _checkName(

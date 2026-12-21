@@ -254,6 +254,27 @@ void main() {
     await expectLater(_get('/version'), throwsA(anything));
   });
 
+  for (String mode in <String>['one', 'groups']) {
+    test('a stop at any moment of a start leaves no isolate ($mode)', () async {
+      for (int ms = 0; ms < 80; ms += 2) {
+        LiveServer live = server(mode);
+        Future<String?> start = live.start();
+        await Future<void>.delayed(Duration(milliseconds: ms));
+        // like newer code that comes while this one still starts
+        live.cancel();
+        await start;
+        await live.stop();
+        // an isolate that is left needs some time until it serves
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        await expectLater(
+          _get('/version').timeout(const Duration(seconds: 2)),
+          throwsA(isA<IOException>()),
+          reason: 'stopped after $ms ms',
+        );
+      }
+    }, timeout: const Timeout(Duration(minutes: 2)));
+  }
+
   test('drainTime is the shorter limit', () {
     Duration second = const Duration(seconds: 1);
     addTearDown(() => LiveServer.drainLimit = null);

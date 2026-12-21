@@ -431,7 +431,7 @@ void main() {
       Future<HttpServer> gzip(int port, Object? address) async =>
           (await HttpServer.bind(address, port))..autoCompress = true;
       HttpServer server = await Dox().server.listen(
-        await freePort(),
+        0,
         address: '127.0.0.1',
         server: CustomServer(gzip),
       );
