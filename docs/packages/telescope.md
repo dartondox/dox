@@ -272,6 +272,116 @@ Telescope gives tags to entries, like `status:500`, `slow`, `failed` and `Auth:1
 
 The switch at the bottom of the menu sets the theme: **System**, **Light** or **Dark**.
 
+## Reading entries from the command line
+
+Two commands print the entries as JSON, so a coding agent or a script can read what the app recorded. The app does not have to run, but the database must run. The commands only read, and they use the same database as the [commands that remove entries](#removing-entries-with-a-command).
+
+!!! warning
+    Telescope does not hide the values of SQL queries, the messages of log lines and the messages of exceptions. An agent can send them to its AI provider. Use the commands only on a database that has no data of real users. The commands run only when `APP_ENV` is `development`, `local`, `test` or `testing`.
+
+### Listing entries
+
+With no type, `dox telescope:list` prints the number of entries of each type:
+
+```bash
+dox telescope:list
+```
+
+```json
+{"types":{"requests":42,"queries":310,"exceptions":2}}
+```
+
+Give a type to get its newest entries. The type is the name in the address of its list page, for example `requests`, `queries` or `client-requests`:
+
+```bash
+dox telescope:list exceptions --limit=5
+```
+
+The newest entry is first. Each entry has an `id`:
+
+```json
+{
+  "total": 1,
+  "page": 1,
+  "entries": [
+    {
+      "id": "6c8a...",
+      "type": "exceptions",
+      "label": "error StateError",
+      "detail": "boom",
+      "error": true,
+      "time": "2026-01-05T10:35:26.796Z"
+    }
+  ]
+}
+```
+
+`--limit` is 20 by default, and at most 200. `--page` gives the next entries, and `total` is the number of all entries that match. A new entry shows after `flushInterval`.
+
+### Searching the entries
+
+`--search` takes the same terms as the [search box](#searching) of the dashboard. Put the terms in quotes:
+
+```bash
+dox telescope:list requests --search="status:5*"
+dox telescope:list requests --search="path:/posts slow"
+dox telescope:list jobs --search="status:failed"
+```
+
+### Reading an entry and its trace
+
+Give the `id` of an entry to `dox telescope:show`:
+
+```bash
+dox telescope:show 6c8a...
+```
+
+The output has two keys. `entry` is the entry with its tags and its full `content`. `trace` is all that ran in the same request, job or scheduled task. This example is shortened:
+
+```json
+{
+  "root": {"id": "9f2c...", "type": "requests", "label": "GET /posts",
+    "duration_ms": 48.2},
+  "total_ms": 48.2,
+  "time_ms": {"query": 31.5, "http": 0.0, "redis": 0.0, "app": 16.7},
+  "queries": 7,
+  "errors": 1,
+  "slowest": {"id": "41d0...", "type": "queries",
+    "label": "SELECT comments", "duration_ms": 9.8},
+  "spans": [
+    {"id": "b7e1...", "type": "queries", "label": "SELECT posts",
+      "duration_ms": 1.4, "start_ms": 2.1},
+    {"id": "41d0...", "type": "queries", "label": "SELECT comments",
+      "duration_ms": 30.1, "start_ms": 4.2, "count": 6},
+    {"id": "6c8a...", "type": "exceptions", "label": "error StateError",
+      "detail": "boom", "error": true, "start_ms": 40.3}
+  ]
+}
+```
+
+| Key | Value |
+| --- | --- |
+| `root` | The request, the job or the scheduled task. |
+| `total_ms` | The total time. |
+| `time_ms` | The time in queries, HTTP calls, Redis and the app. |
+| `queries`, `errors` | The number of queries and of errors. |
+| `slowest` | The span with the longest time. |
+| `spans` | One span for each thing that ran, in the order of the start time. |
+| `count` | The query ran this number of times. `duration_ms` is then the total time of the runs. |
+| `spans_left_out` | The trace shows the first 200 spans, and all errors and slow spans. This is the number of the other spans. |
+
+To see the full data of a span, give its `id` to `dox telescope:show`.
+
+### Using the commands with a coding agent
+
+The package has the skill `dox-telescope-debug`, which shows a coding agent how to find the cause of a problem with these commands. [Install the skills](../getting-started/ai-agents.md) in the root folder of your app:
+
+```bash
+dart run skills@ get
+```
+
+Then ask the agent about the problem, for example "Why does GET /posts give a 500?".
+
 ## Hiding secrets
 
 Telescope replaces secret values with `********` before it writes an entry. By default it hides:
