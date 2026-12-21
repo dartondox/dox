@@ -101,9 +101,19 @@ class Waker {
     if (!_stopped && _accepting != nullptr) _accepting[1] = 1;
   }
 
-  /// Done when the helper watches this isolate: from then on it closes the
-  /// sockets when this isolate dies.
-  Future<void> get ready => c.isWindows ? _ready.future : _shared.ready.future;
+  /// Linux and macOS: done when the helper of this isolate runs and watches
+  /// it. A bind opens its socket only then: the helper closes it when the
+  /// isolate dies. Call [release] after the bind.
+  static Future<void> hold() =>
+      c.isWindows ? Future<void>.value() : _SharedWaker.hold();
+
+  static void release() {
+    if (!c.isWindows) _SharedWaker.release();
+  }
+
+  /// Windows: done when the helper watches this isolate. ponytail: an
+  /// isolate that dies in the millisecond before it leaves its socket open.
+  Future<void> get ready => c.isWindows ? _ready.future : Future<void>.value();
   final Completer<void> _ready = Completer<void>();
 
   static void _spawnWaker(
@@ -113,9 +123,9 @@ class Waker {
   ) {
     Isolate.spawn(entry, args, debugName: 'dox_http_server waker').then(
       (Isolate _) {},
-      onError: (Object _) {
-        // no helper: `ready` must still end
-        if (!ready.isCompleted) ready.complete();
+      onError: (Object error, StackTrace stack) {
+        // no helper, no wakes: the bind fails
+        if (!ready.isCompleted) ready.completeError(error, stack);
       },
     );
   }
@@ -165,13 +175,19 @@ class Waker {
     int errors = 0;
     _Owner owner = _Owner(args);
     try {
-      while (!owner.dead) {
+      while (true) {
         // ponytail: back in Dart once a second, so the VM can end this
         // isolate at exit (an isolate blocked in native never checks in,
         // and the process would hang). Costs one idle thread wake a second.
-        int n = Poller.waitBlocking(args.outer, buf);
-        // no wake came: see if the server isolate ended (then none comes)
-        if (n <= 0) await owner.look();
+        bool dead = owner.dead;
+        int n = Poller.waitBlocking(args.outer, buf, now: dead);
+        if (n == 0) {
+          // no wake came: see if the server isolate ended (then none
+          // comes). One more poll after that: a stop that it sent before
+          // means that another helper has the table.
+          if (dead) break;
+          await owner.look();
+        }
         if (n < 0) {
           // EINTR: a signal (the JIT profiler sends ~1000 a second). Only
           // the stop event ends the waker; other errors (a fd that is
@@ -205,7 +221,8 @@ class Waker {
     _Owner owner = _Owner(args);
     try {
       int armed = 0; // 0: wait for an arm, 1: wait for the server's event
-      while (!owner.dead) {
+      while (true) {
+        bool dead = owner.dead;
         int n = 2;
         h[0] = armed == 0 ? args.arm : args.outer;
         h[1] = args.stop;
@@ -214,7 +231,7 @@ class Waker {
           if (accepting.value != 0) h[n++] = args.listen;
         }
         // ponytail: 1 s timeout, so the VM can end this isolate at exit
-        int r = c.waitForObjects(n, h, 0, 1000);
+        int r = c.waitForObjects(n, h, 0, dead ? 0 : 1000);
         if (r == 1) return; // stop
         if (r == 3 && n == 4) {
           // a new client: the auto-reset event woke only this helper
@@ -227,7 +244,10 @@ class Waker {
           sleep(const Duration(milliseconds: 50));
           continue;
         }
-        if (r == _waitTimeout) await owner.look();
+        if (r == _waitTimeout) {
+          if (dead) break; // see _wait
+          await owner.look();
+        }
         if (r != 0) continue; // timeout, or a new arm while armed
         if (armed == 0) {
           armed = 1;
@@ -262,7 +282,12 @@ class Waker {
 /// grows the group's new space from 2 MB to 8 MB.
 class _SharedWaker {
   _SharedWaker() {
-    outer.addStop();
+    try {
+      outer.addStop();
+    } on Object {
+      outer.close();
+      rethrow;
+    }
     _port = RawReceivePort(_onMessage, 'dox_http_server');
     Waker._spawnWaker(
       Waker._wait,
@@ -283,6 +308,30 @@ class _SharedWaker {
   /// the servers' poller fds and their wake calls
   final Map<int, void Function()> _wakes = <int, void Function()>{};
 
+  /// the binds that wait for [ready], or open their socket now
+  int _binds = 0;
+
+  /// ponytail: a helper whose isolate dies before it watches never ends (an
+  /// idle isolate and 2 descriptors, no port).
+  static Future<void> hold() async {
+    _SharedWaker shared = _current ??= _SharedWaker();
+    shared._binds++;
+    try {
+      await shared.ready.future;
+    } on Object {
+      shared._binds--;
+      if (identical(_current, shared)) _current = null;
+      shared._port.close();
+      rethrow;
+    }
+  }
+
+  static void release() {
+    _SharedWaker shared = _current!;
+    shared._binds--;
+    shared._endUnused();
+  }
+
   static _SharedWaker join(int inner, void Function() onWake) {
     _SharedWaker shared = _current ??= _SharedWaker();
     shared._wakes[inner] = onWake;
@@ -294,10 +343,13 @@ class _SharedWaker {
   /// next, which drops it from [outer].
   void leave(int inner) {
     _wakes.remove(inner);
-    if (_wakes.isNotEmpty) return;
+    _endUnused();
+  }
+
+  void _endUnused() {
+    if (_wakes.isNotEmpty || _binds > 0) return;
     outer.stop();
     _port.close();
-    if (!ready.isCompleted) ready.complete();
     _current = null;
   }
 

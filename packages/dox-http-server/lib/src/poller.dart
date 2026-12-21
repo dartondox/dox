@@ -99,6 +99,9 @@ final class Poller {
   int addStop() {
     if (!c.isMac) {
       int efd = c.eventfd(0, c.sockNonBlock | c.sockCloExec);
+      if (efd < 0) {
+        throw StateError('dox_http_server: no eventfd (errno ${c.errno()})');
+      }
       c.setEvent(_change, c.epollIn, efd);
       c.epollCtl(fd, c.epollCtlAdd, efd, _change.address);
       _stopFd = efd;
@@ -131,11 +134,14 @@ final class Poller {
   /// For the waker isolate: waits up to 1 s on poller [fd]. Gives the count
   /// of what came (see [waitedId]), or -1 on an error. Not a leaf call: the
   /// VM runs on while it waits. [buf] is native memory of [bufSize] bytes.
-  static int waitBlocking(int fd, Pointer<Uint8> buf) {
-    if (!c.isMac) return c.epollWaitBlocking(fd, buf, waitMax, 1000);
+  /// With [now] it does not wait.
+  static int waitBlocking(int fd, Pointer<Uint8> buf, {bool now = false}) {
+    if (!c.isMac) {
+      return c.epollWaitBlocking(fd, buf, waitMax, now ? 0 : 1000);
+    }
     // a timespec after the kevents
     Pointer<Int64> second = buf.cast<Int64>() + waitMax * _kevSize ~/ 8;
-    second[0] = 1;
+    second[0] = now ? 0 : 1;
     second[1] = 0;
     return _keventBlocking(fd, nullptr, 0, buf, waitMax, second.cast());
   }

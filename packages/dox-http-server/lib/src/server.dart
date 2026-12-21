@@ -160,66 +160,84 @@ class DoxHttpServer extends Stream<HttpRequest>
       context?.free();
       rethrow;
     }
-    // Windows: the servers of the process on one port share one socket
-    SharedListener? listener;
-    ({int fd, int port}) open;
     try {
-      if (c.isWindows && port != 0) {
-        listener = SharedListener.open(
-          ip,
-          port,
-          backlog,
-          tls != null,
-          _openSocket,
-        );
-        open = (fd: listener.fd, port: listener.port);
-      } else {
-        open = c.isMac && port != 0
-            ? c.locked(() => _openSocket(ip, port, backlog))
-            : _openSocket(ip, port, backlog);
-      }
+      await Waker.hold();
     } catch (_) {
       context?.free();
       rethrow;
     }
-    int fd = open.fd;
-    Poller poller;
+    // from here to the end no await: the socket is in the table of the
+    // helper before the isolate can die
+    DoxHttpServer server;
     try {
-      poller = Poller();
-    } catch (_) {
-      if (listener != null) {
-        listener.release();
-        listener.giveBack(close: true);
-      } else {
-        c.closeSocket(fd);
+      // Windows: the servers of the process on one port share one socket
+      SharedListener? listener;
+      ({int fd, int port}) open;
+      try {
+        if (c.isWindows && port != 0) {
+          listener = SharedListener.open(
+            ip,
+            port,
+            backlog,
+            tls != null,
+            _openSocket,
+          );
+          open = (fd: listener.fd, port: listener.port);
+        } else {
+          open = c.isMac && port != 0
+              ? c.locked(() => _openSocket(ip, port, backlog))
+              : _openSocket(ip, port, backlog);
+        }
+      } catch (_) {
+        context?.free();
+        rethrow;
       }
-      context?.free();
+      int fd = open.fd;
+      Poller poller;
+      try {
+        poller = Poller();
+      } catch (_) {
+        if (listener != null) {
+          listener.release();
+          listener.giveBack(close: true);
+        } else {
+          c.closeSocket(fd);
+        }
+        context?.free();
+        rethrow;
+      }
+      server = DoxHttpServer._(
+        fd,
+        poller,
+        open.port,
+        ip ?? InternetAddress.anyIPv6,
+        maxBodySize: maxBodySize,
+        maxMultipartSize: maxMultipartSize ?? maxBodySize,
+        bodyTimeout: bodyTimeout,
+        idleTimeout: idleTimeout,
+        maxConnections: maxConnections,
+        minBodyRate: minBodyRate,
+        minBodyRateGrace: minBodyRateGrace,
+        listener: listener,
+      );
+      server.tls = tls;
+      server._tls = context;
+      server._slot = slot;
+      server._seen = pem;
+      server._h2Flag = flag;
+      server._poller.set(fd, c.epollIn, add: true, select: listener == null);
+      server._waker.arm();
+      if (listener == null) OpenFds.add(fd);
+      if (!c.isWindows) OpenFds.add(poller.fd);
+    } finally {
+      Waker.release();
+    }
+    try {
+      await server._waker.ready;
+    } catch (_) {
+      await server.close(force: true);
       rethrow;
     }
-    DoxHttpServer server = DoxHttpServer._(
-      fd,
-      poller,
-      open.port,
-      ip ?? InternetAddress.anyIPv6,
-      maxBodySize: maxBodySize,
-      maxMultipartSize: maxMultipartSize ?? maxBodySize,
-      bodyTimeout: bodyTimeout,
-      idleTimeout: idleTimeout,
-      maxConnections: maxConnections,
-      minBodyRate: minBodyRate,
-      minBodyRateGrace: minBodyRateGrace,
-      listener: listener,
-    );
-    server.tls = tls;
-    server._tls = context;
-    server._slot = slot;
-    server._seen = pem;
-    server._h2Flag = flag;
-    server._poller.set(fd, c.epollIn, add: true, select: listener == null);
-    server._waker.arm();
-    if (listener == null) OpenFds.add(fd);
-    if (!c.isWindows) OpenFds.add(poller.fd);
-    await server._waker.ready;
     return server;
   }
 

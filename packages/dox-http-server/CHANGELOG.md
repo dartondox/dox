@@ -2,6 +2,7 @@
 
 - Changed: this is now the default server of Dox. An app with `dox_core` 3.3.0 or later does not have to add this package.
 - Fixed: when a server isolate stopped with an error, its sockets stayed open until the process stopped. On Linux, some of the new clients then got no answer, also after Dox started the isolate again. Now the server closes these sockets in approximately one second.
+- Fixed: on Linux and macOS, the server could read an incorrect error code after a socket call, and then closed a client that had not sent its request yet. Now the server does the call again before it closes the client.
 - Fixed: the server did not set TCP keep-alive. A WebSocket or an event stream stayed open for ever when its client lost the network. Now the system examines a quiet connection after 60 seconds and closes it if the client does not answer.
 - Fixed: the status line of some answers contained the text `Status`, for example `410 Status`. Now it contains the correct name, for example `410 Gone`.
 - New: the native library also has text functions, which use the vector instructions of the CPU (simdutf). The server gives them to Dox with `ServerAdapter.textCodec`, and Dox then changes long text that is not ASCII to UTF-8 and back in less time. Dox also reads long ASCII text in less time. You do not have to change your app. With no library, Dox uses its Dart code. The Linux library is approximately 0.4 MB larger.

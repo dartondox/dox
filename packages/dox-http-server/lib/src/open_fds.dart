@@ -33,6 +33,7 @@ abstract final class OpenFds {
   /// Call it before the close: after it, the OS can give [fd] to another
   /// isolate.
   static void remove(int fd) {
+    if (fd < 0) return;
     int bit = fd >> _shift;
     int word = bit >> 6;
     if (word < _words) _bits[word] &= ~(1 << (bit & 63));
