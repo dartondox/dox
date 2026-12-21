@@ -14,7 +14,7 @@ Each package has its own version, and some packages are in their own repos. See 
 
 | Package | What it does | State | Tests |
 | --- | --- | --- | --- |
-| `dox_core` | Routes, middleware, controllers, request and response, isolates, config, the IoC container, exception handler, sessions, CSRF, rate limit, security headers, health check, test client | Stable | 528 tests in 61 files. CI runs them on the native server. |
+| `dox_core` | Routes, middleware, controllers, request and response, isolates, config, the IoC container, exception handler, sessions, CSRF, rate limit, security headers, health check, test client | Stable | 528 tests in 61 files. CI runs them on the default server. |
 | `dox_orm` | Query builder, models, relations, `whereHas`, scopes, casts, `withCount`, transactions, row locks, many to many writes, polymorphic relations, factories, seeders | Stable | 549 tests in 51 files. CI runs them on Postgres, MariaDB, MySQL 8.4 and SQLite. |
 | `dox_validation` | `@Dto` rules, fluent schemas, JSON Schema, Standard Schema | Stable | 149 tests in 8 files |
 | `dox_builder` | Code generator for models, DTOs, env classes, the container and OpenAPI | Stable | 86 tests in 5 files |
@@ -39,7 +39,8 @@ Each package has its own version, and some packages are in their own repos. See 
 | `dox_mailer` | Email with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark and sendmail, mailables, Markdown mail, notifications | New | 168 tests in 16 files, with a fake SMTP server |
 | [`dox_telescope`](../packages/telescope.md) | Debug dashboard for development: requests, queries, exceptions, logs, jobs, scheduled tasks, cache, mail, Redis and more, with a trace view for each request | New | 209 tests in 22 files, with SQLite, Postgres and MySQL in CI |
 | [`dox_pulse`](../packages/pulse.md) | Queue dashboard and supervisor for production: pending, completed and failed jobs, retries, metrics, tags, balanced worker processes and long-wait alerts | New | 63 tests in 4 files, with SQLite, Postgres and MySQL |
-| `dox_http_native` | Native HTTP/1.1 and WebSocket server in Rust, on the isolate's own thread. Dox has no other server. | New | 65 Dart tests in 4 files, and 32 Rust tests |
+| `dox_http_server` | HTTP/1.1, HTTP/2 and WebSocket server in Dart, on the thread of the isolate. The default server. See [HTTP server](../digging-deeper/http-server.md). | New | 596 tests in 68 files |
+| `dox_http_native` | Native HTTP/1.1 and WebSocket server in Rust, on the isolate's own thread. The server that `DOX_SERVER=native` selects. | New | 65 Dart tests in 4 files, and 32 Rust tests |
 | `dox_postgres_native` | Native Postgres client (Rust tokio-postgres), the Postgres driver. Has TLS (`sslmode`, `sslRootCert`). | New | 41 tests in 7 files, plus the `dox_orm` tests |
 | `dox_mysql_native` | Native MySQL and MariaDB client (Rust mysql_async), the MySQL driver. Has TLS. | New | 30 tests in 2 files, plus the `dox_orm` tests |
 

@@ -52,7 +52,7 @@ Migrating: 2026_10_25_000000000_create_queue_tables
 Migrated: 2026_10_25_000000000_create_queue_tables
 Migrating: 2026_10_22_205345_create_posts_table
 Migrated: 2026_10_22_205345_create_posts_table
-... "message":"Server started at http://[::]:3000 with 8 isolate (native)" ...
+... "message":"Server started at http://[::]:3000 with 8 isolate (DoxHttpServer)" ...
 ```
 
 The migrations run again, because the bundle has a new database file. The binary has the migration list in it.

@@ -19,13 +19,13 @@ Each request takes the same path. The pages in "The basics" follow this order:
   <li markdown="span" class="dox-flow__end">**[Response](../the-basic/response.md)**<span>send the answer</span></li>
 </ol>
 
-Dox has two parts. The native server (`dox_http_native`) owns the sockets and parses HTTP. Your Dart app runs the routes, middleware, DTOs, controllers and the ORM.
+Dox has two parts. The HTTP server (`dox_http_server`) reads the sockets and parses HTTP. Your Dart app runs the routes, middleware, DTOs, controllers and the ORM. The two parts run on the thread of the isolate.
 
 A request goes through these steps:
 
-1. The native server parses the request. A broken request gets 400, headers over 16 KB get 431, and a body over the size limit gets 413.
-2. The native server gives the requests to Dart in a batch.
-3. Dart finds the route by the method, the host and the path. No match gets 404. A CORS preflight gets 204.
+1. The server parses the request. A broken request gets 400, headers over 16 KB get 431, and a body over the size limit gets 413.
+2. The server gives the request to the router.
+3. The router finds the route by the method, the host and the path. No match gets 404. A CORS preflight gets 204.
 4. Dart adds the CORS headers of the route.
 5. Dart reads the body, if the request has a content type.
 6. Dart runs the middleware in this order: global, router, group, route. If a middleware returns a value that is not the request, Dart sends that value as the response.
@@ -33,16 +33,16 @@ A request goes through these steps:
 8. The controller runs and returns a value.
 9. The `responseHandler` of `AppConfig` runs, if you set one.
 10. Dox makes the response: a string is text, a map or model is JSON, and a file is streamed.
-11. Dart gives the answers of the batch back to the native server, which writes them to the socket.
+11. The server writes the answer to the socket.
 
 If a step throws, Dox catches the error. An `IHttpException` gives its own status. Any other error gives 500 and goes to the `report` method of your `ExceptionHandler`.
 
 <div class="dox-seq" style="--lanes:5" role="group" aria-label="The steps of a request, from the client to the controller and back">
-  <div class="dox-seq__head"><strong>Client</strong><strong>Native server</strong><strong>Dart isolate</strong><strong>Middleware</strong><strong>Controller</strong></div>
+  <div class="dox-seq__head"><strong>Client</strong><strong>HTTP server</strong><strong>Dart isolate</strong><strong>Middleware</strong><strong>Controller</strong></div>
   <ol>
     <li style="--a:1;--b:2">TCP connection, HTTP request</li>
     <li style="--a:2" class="dox-seq__self">parse request, check size limits</li>
-    <li style="--a:2;--b:3">batch of requests (one message)</li>
+    <li style="--a:2;--b:3">the request</li>
     <li style="--a:3" class="dox-seq__self">router: method, host, path</li>
     <li style="--a:3" class="dox-seq__self">CORS headers, read body</li>
     <li style="--a:3;--b:4">global, router, group, route middleware</li>
@@ -51,7 +51,7 @@ If a step throws, Dox catches the error. An `IHttpException` gives its own statu
     <li style="--a:3;--b:5">call with typed parameters</li>
     <li style="--a:3;--b:5" class="dox-seq__back dox-seq__reply">return value</li>
     <li style="--a:3" class="dox-seq__self">response handler, build the response</li>
-    <li style="--a:2;--b:3" class="dox-seq__back">batch of answers (one call)</li>
+    <li style="--a:2;--b:3" class="dox-seq__back">the answer</li>
     <li style="--a:1;--b:2" class="dox-seq__back">bytes</li>
   </ol>
 </div>
@@ -76,13 +76,13 @@ An **isolate** is like a thread with its own memory. Dox starts one isolate for 
 
 Each isolate runs its own HTTP server on the same port:
 
-| System | Native server |
+| System | How the isolates share the port |
 | --- | --- |
-| Linux | one socket per isolate (`SO_REUSEPORT`) |
+| Linux | one socket for each isolate (`SO_REUSEPORT`) |
 | macOS | the isolates share one socket |
-| Windows | only one isolate serves HTTP |
+| Windows | the isolates share one socket |
 
-See [Native server](../digging-deeper/native-server.md#how-it-works).
+With `DOX_SERVER=native`, only one isolate serves HTTP on Windows. See [HTTP server](../digging-deeper/http-server.md#how-it-works).
 
 ### What each isolate gets
 

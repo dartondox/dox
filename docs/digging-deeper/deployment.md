@@ -125,7 +125,9 @@ A small app can run the jobs and the schedule inside the server, with `QueueConf
 
 ## HTTPS without a proxy
 
-Dox can serve HTTPS itself, so a small server needs no proxy for TLS. The TLS work is in Rust (rustls), in the [native server](native-server.md). TLS is off by default.
+Dox can serve HTTPS itself, so a small server needs no proxy for TLS. The [HTTP server](http-server.md) does the TLS work with a ready-built BoringSSL library. With `DOX_SERVER=native`, the native server uses rustls. TLS is off by default.
+
+The build gets the library from GitHub. If your build computer has no access to GitHub, see [Set the path of the library](http-server.md#set-the-path-of-the-library).
 
 Use a proxy when you also want gzip, automatic certificates or more than one app on a server. See [HTTPS: put a proxy in front](#https-put-a-proxy-in-front).
 

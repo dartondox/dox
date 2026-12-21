@@ -48,7 +48,7 @@ For a 6.7 kB JSON body:
 | 1 (default) | 13.5 µs | 1,421 bytes |
 | 6 | 32.6 µs | 1,270 bytes |
 
-Use a low level when the server CPU is the limit, as for most APIs. Use a higher level when the network is slow and the bodies are big. The client reads every level the same way. Levels 10 to 12 are slow and use 9 MB of memory each. One thread gzips all answers of a server, so a slow level makes the other gzipped answers wait.
+Use a low level when the server CPU is the limit, as for most APIs. Use a higher level when the network is slow and the bodies are big. The client reads every level the same way. Levels 10 to 12 are slow and use 9 MB of memory each. The default server does gzip on the thread of the isolate, so a slow level makes the other answers of that isolate wait.
 
 ## Logging
 
@@ -85,6 +85,8 @@ To write the JSON of a class by hand, see [Write the JSON yourself](../the-basic
 ## Benchmark
 
 This benchmark uses the rules of [the-benchmarker/web-frameworks](https://github.com/the-benchmarker/web-frameworks). Each server answers `GET /` (empty body), `GET /user/:id` (the id) and `POST /user` (empty body). "Dox server only" is `dox_http_native` with no framework.
+
+These numbers are from 2026-11-22, on the native server (`dox_http_native`). It was the only server then. The default server is now [`dox_http_server`](http-server.md), and these tests did not measure it.
 
 It measures only the HTTP stack. A real app spends most of its time on the database and your own code. See [App benchmark](#app-benchmark).
 
@@ -186,7 +188,7 @@ The other two routes at 256 connections:
 
 ### Why it is fast
 
-The server runs on the thread of the isolate, so a request never waits for another thread to wake up. See [Native server](native-server.md#how-it-works). A profile with `perf` (4 server cores, 64 connections):
+The server runs on the thread of the isolate, so a request never waits for another thread to wake up. This is true for the two servers. See [HTTP server](http-server.md#how-it-works). A profile of the native server with `perf` (4 server cores, 64 connections):
 
 | | Dox | Bun |
 | --- | ---: | ---: |
