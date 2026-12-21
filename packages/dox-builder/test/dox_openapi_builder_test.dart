@@ -33,7 +33,10 @@ class Serializer<T> {
 }
 class Column {
   final String? name;
-  const Column({this.name});
+  final Function? beforeSave;
+  final Function? beforeGet;
+  final Object? cast;
+  const Column({this.name, this.beforeSave, this.beforeGet, this.cast});
 }
 class Computed {
   const Computed();
@@ -259,7 +262,27 @@ class WebRoutes extends Router {
 }
 ''';
 
-const String _orm = 'class Pagination<T> {}';
+const String _orm = '''
+class Pagination<T> {}
+
+abstract class Cast<T> {
+  const Cast();
+}
+class JsonCast extends Cast<dynamic> {
+  const JsonCast();
+}
+class ListCast<E> extends Cast<List<E>> {
+  const ListCast();
+}
+class BoolCast extends Cast<bool> {
+  const BoolCast();
+}
+class EnumCast<E extends Enum> extends Cast<E> {
+  final List<E> values;
+  final bool byIndex;
+  const EnumCast(this.values, {this.byIndex = false});
+}
+''';
 
 /// a page class of another package, with only a `toJson()`
 const String _page = '''
@@ -565,6 +588,180 @@ extension on UserService {
 }
 ''';
 
+/// a package that the app shares with its client
+const String _shared = '''
+class BaseEvent {
+  Map<String, dynamic> toJson() => toMap();
+  Map<String, dynamic> toMap() => <String, dynamic>{'id': 1};
+}
+
+class ClickEvent extends BaseEvent {
+  Map<String, dynamic> toMap() => <String, dynamic>{'id': 'c-1'};
+}
+
+class Plan {
+  Map<String, dynamic> toJson() => <String, dynamic>{'id': 1};
+}
+''';
+
+/// values that the server sends as something else than their Dart type
+const String _sent = '''
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_orm/dox_orm.dart';
+import 'package:shared/shared.dart';
+
+enum Level { low, high }
+
+class CsvCast extends Cast<List<String>> {
+  const CsvCast();
+}
+
+/// not the one of dox_orm
+class BoolCast extends Cast<bool> {
+  const BoolCast();
+}
+
+@Dto()
+class Own {
+  final int id;
+  const Own({required this.id});
+  Map<String, dynamic> toJson() => <String, dynamic>{'id': 'x', 'more': true};
+}
+
+@Dto()
+class Holder {
+  final Own own;
+  const Holder({required this.own});
+}
+
+@DoxModel(timestamps: false)
+class Item {
+  @Column(cast: JsonCast())
+  Map<String, int>? meta;
+
+  @Column(cast: ListCast<String>())
+  List<String>? tags;
+
+  @Column(cast: EnumCast<Level>(Level.values, byIndex: true))
+  Level? place;
+
+  @Column(cast: EnumCast<Level>(Level.values))
+  Level? level;
+
+  @Column()
+  Level? plain;
+
+  @Column()
+  Own? own;
+
+  @Column(cast: CsvCast())
+  List<String>? csv;
+
+  @Column(cast: BoolCast())
+  bool? flag;
+
+  @Column(beforeSave: joined)
+  List<String>? joins;
+
+  static String joined(Map<String, dynamic> map) => '';
+}
+
+@DoxModel(timestamps: false)
+class Over {
+  @Column()
+  int? price;
+  Map<String, dynamic> toJson() => <String, dynamic>{'price': 'x'};
+}
+
+@DoxModel(timestamps: false)
+class Mapped {
+  @Column()
+  int? price;
+  Map<String, dynamic> toMap() => <String, dynamic>{'price': 'x'};
+}
+
+class Writer implements JsonWritable {
+  void writeJson(JsonWriter w) => w.string('x');
+  Map<String, dynamic> toJson() => <String, dynamic>{'id': 1};
+}
+
+class NullSerializer extends Serializer<int?> {
+  NullSerializer(super.data);
+  Map<String, dynamic> convert(int? m) => <String, dynamic>{'v': m};
+}
+
+@DoxController()
+class SentController {
+  Item item() => Item();
+  Own own(DoxRequest req, Own body) => body;
+  Holder holder() => const Holder(own: Own(id: 1));
+  Over over() => Over();
+  Mapped mapped() => Mapped();
+  Writer writer() => Writer();
+  NullSerializer nullItem() => NullSerializer(null);
+
+  BaseEvent event() => BaseEvent();
+  ClickEvent click() => ClickEvent();
+  Plan plan() => Plan();
+
+  Map<String, dynamic> inLoop() {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    for (Map<String, dynamic> x in <Map<String, dynamic>>[m]) {
+      x['a'] = 'x';
+    }
+    return m;
+  }
+
+  Map<String, dynamic> chosen(DoxRequest req, bool yes) {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    Map<String, dynamic> o = yes ? m : <String, dynamic>{};
+    o['a'] = 'x';
+    return m;
+  }
+
+  Map<String, dynamic> orElse(DoxRequest req, Map<String, dynamic>? n) {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    Map<String, dynamic> o = n ?? m;
+    o['a'] = 'x';
+    return m;
+  }
+
+  Map<String, dynamic> inside() {
+    Map<String, dynamic> i = <String, dynamic>{'a': 1};
+    Map<String, dynamic> outer = <String, dynamic>{'in': i};
+    outer['in']['a'] = 'x';
+    return i;
+  }
+
+  Map<String, dynamic> castList() {
+    List<Object> l = <Object>[1];
+    Map<String, dynamic> g = <String, dynamic>{'a': l};
+    (g['a'] as List<Object>).add('s');
+    return <String, dynamic>{'l': l};
+  }
+
+  Map<String, dynamic> readOnly(DoxRequest req, bool yes) {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    Map<String, dynamic> outer = <String, dynamic>{'in': m};
+    outer['b'] = 'x';
+    if (yes) return outer;
+    return <String, dynamic>{'in': m, 'b': 'x'};
+  }
+
+  DoxResponse answered() {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    return response(<String, dynamic>{'in': m, 'b': 'x'});
+  }
+
+  List<dynamic> inClosure() {
+    Map<String, dynamic> m = <String, dynamic>{'a': 1};
+    return <int>[1]
+        .map((int i) => <String, dynamic>{'in': m, 'b': 'x'})
+        .toList();
+  }
+}
+''';
+
 /// [count] classes that all point to each other
 String _circle(int count) {
   StringBuffer out = StringBuffer()
@@ -614,6 +811,7 @@ Future<String> _generate(Map<String, String> sources) async {
 export 'src/dox_model.dart';
 export 'src/openapi_annotation.dart';
 export 'src/serialize.dart';
+export 'src/json_writer.dart';
 ''',
       'dox_annotation|lib/src/dox_model.dart': _annotationFile(
         'dox_model.dart',
@@ -1684,6 +1882,139 @@ class UserController {
               "'price': {'type': 'string'}}, "
               "'required': <dynamic>['rows', 'price']}",
         );
+      });
+    });
+
+    group('answers that are not the Dart type |', () {
+      late String out;
+
+      setUpAll(() async {
+        out = await _generate(<String, String>{
+          'a|lib/sent.dart': _sent,
+          'shared|lib/shared.dart': _shared,
+        });
+      });
+
+      String code(String text) {
+        return _flat(text).replaceAll('{', '<String,dynamic>{');
+      }
+
+      /// the answer of [method] has exactly [schema], or no schema
+      void has(String method, String? schema) {
+        int start = out.indexOf("method:'$method'");
+        expect(start, greaterThan(0), reason: method);
+        String more = schema == null ? '' : ', schema: $schema';
+        expect(
+          out.substring(out.indexOf('responses:', start)),
+          startsWith(
+            code(
+              "responses: <int, ResponseDoc>{200: ResponseDoc("
+              "description: 'Successful response'$more)",
+            ).replaceFirst('<String,dynamic>', ''),
+          ),
+          reason: method,
+        );
+      }
+
+      /// the schema with [name] has exactly [properties]
+      void component(String name, String properties) {
+        expect(out, contains(code("'$name': {'type': 'object', $properties")));
+      }
+
+      const String bare = "{'type': 'object'}";
+
+      test('a column with a cast or a beforeSave', () {
+        has('item', r"{'\$ref': '#/components/schemas/Item'}");
+        const String names =
+            "{'type': <dynamic>['string', 'null'], "
+            "'enum': <dynamic>['low', 'high']}";
+        component(
+          'Item',
+          "'properties': {'id': {'type': 'integer'}, "
+              "'meta': {'type': <dynamic>['object', 'null'], "
+              "'additionalProperties': {'type': 'integer'}}, "
+              "'tags': {'type': <dynamic>['array', 'null'], "
+              "'items': {'type': 'string'}}, "
+              "'place': {'type': <dynamic>['integer', 'null']}, "
+              "'level': $names, 'plain': $names, "
+              r"'own': {'anyOf': <dynamic>["
+              r"{'\$ref': '#/components/schemas/Own_Json'}, "
+              "{'type': 'null'}]}, "
+              "'csv': {}, 'flag': {}, 'joins': {}}",
+        );
+      });
+
+      test('a @Dto or a model with its own JSON', () {
+        has('own', r"{'\$ref': '#/components/schemas/Own_Json'}");
+        component(
+          'Own_Json',
+          "'properties': {'id': {'type': 'string'}, "
+              "'more': {'type': 'boolean'}}, "
+              "'required': <dynamic>['id', 'more']}",
+        );
+        // the request, and a field of another @Dto, use the fields
+        expect(
+          out,
+          contains(code(r"schema: {'\$ref': '#/components/schemas/Own'}")),
+        );
+        component(
+          'Own',
+          "'title': 'Own', 'properties': {'id': {'type': 'integer'}}",
+        );
+        component(
+          'Holder',
+          "'title': 'Holder', "
+              r"'properties': {'own': {'\$ref': '#/components/schemas/Own'}}",
+        );
+        has('over', r"{'\$ref': '#/components/schemas/Over_Json'}");
+        component('Over_Json', "'properties': {'price': {'type': 'string'}}");
+        has('mapped', null);
+      });
+
+      test('a class with a writeJson()', () {
+        has('writer', null);
+      });
+
+      test('a serializer of a type that can be null converts null', () {
+        has(
+          'nullItem',
+          "{'type': 'object', "
+              "'properties': {'v': {'type': <dynamic>['integer', 'null']}}, "
+              "'required': <dynamic>['v']}",
+        );
+      });
+
+      test('a class of a package that another class extends', () {
+        has('event', bare);
+        has('click', bare);
+        has('plan', r"{'\$ref': '#/components/schemas/Plan'}");
+      });
+
+      test('a map that is changed through another name', () {
+        for (String method in <String>[
+          'inLoop',
+          'chosen',
+          'orElse',
+          'inside',
+        ]) {
+          has(method, bare);
+        }
+        has(
+          'castList',
+          "{'type': 'object', 'properties': {'l': {'type': 'array', "
+              "'items': {}}}, 'required': <dynamic>['l']}",
+        );
+      });
+
+      test('a map that is only read through another name keeps its type', () {
+        const String known =
+            "{'type': 'object', 'properties': {'in': {'type': 'object', "
+            "'properties': {'a': {'type': 'integer'}}, "
+            "'required': <dynamic>['a']}, 'b': {'type': 'string'}}, "
+            "'required': <dynamic>['in', 'b']}";
+        has('readOnly', known);
+        has('answered', known);
+        has('inClosure', "{'type': 'array', 'items': $known}");
       });
     });
 

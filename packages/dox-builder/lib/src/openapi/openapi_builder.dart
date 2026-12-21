@@ -7,6 +7,7 @@ import 'package:glob/glob.dart';
 import 'package:source_gen/source_gen.dart';
 
 import '../schema/json_schema_reader.dart';
+import '../schema/subclass_index.dart';
 import '../util.dart';
 import 'annotation_reader.dart';
 import 'controller_reader.dart';
@@ -51,6 +52,7 @@ class DoxOpenApiBuilder implements Builder {
     List<ClassElement> controllers = <ClassElement>[];
     Map<String, SecurityData> security = <String, SecurityData>{};
     Map<String, ClassElement> securityClasses = <String, ClassElement>{};
+    List<LibraryElement> libraries = <LibraryElement>[];
     List<AssetId> ids = await buildStep
         .findAssets(Glob('lib/**.dart'))
         .toList();
@@ -66,6 +68,7 @@ class DoxOpenApiBuilder implements Builder {
       if (!mayHave(text, _words)) continue;
       if (!await resolver.isLibrary(id)) continue;
       LibraryElement library = await resolver.libraryFor(id);
+      libraries.add(library);
       for (LibraryFragment fragment in library.fragments) {
         // generated parts have no routes
         if (fragment.source.uri.path.endsWith('.g.dart')) continue;
@@ -101,6 +104,7 @@ class DoxOpenApiBuilder implements Builder {
       AstLoader(resolver),
       extended: extended,
       classes: classes,
+      subclasses: SubclassIndex(libraries),
     );
     ControllerReader reader = ControllerReader(types);
     List<OperationData> operations = <OperationData>[];

@@ -1,5 +1,6 @@
 import 'package:analyzer/dart/constant/value.dart';
 import 'package:analyzer/dart/element/element.dart';
+import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
 
 import '../openapi/annotation_reader.dart';
@@ -67,9 +68,11 @@ class ModelSchema {
           ? toSnakeCase(field.displayName)
           : column?.getField('name')?.toStringValue() ??
                 toSnakeCase(field.displayName);
-      // a class with a `cast` is saved and sent as something else
       properties[key] =
-          await types.of(field.type, toJson: relation) ?? <String, dynamic>{};
+          (relation
+              ? await types.of(field.type)
+              : await _column(field, column!, types)) ??
+          <String, dynamic>{};
     }
     bool timestamps = options?.getField('timestamps')?.toBoolValue() ?? true;
     for (String name in <String>['createdAt', 'updatedAt']) {
@@ -104,6 +107,73 @@ class ModelSchema {
       'description': ?doc,
       'properties': properties,
     };
+  }
+
+  /// What `toJson()` gives for a column, or null when it is not known. A
+  /// `cast` or a `beforeSave` can make any other value of the field.
+  Future<Map<String, dynamic>?> _column(
+    FieldElement field,
+    DartObject column,
+    JsonSchemaReader types,
+  ) async {
+    if (_isSet(column, 'beforeSave')) return null;
+    // the model builder does not use the cast with a `beforeGet`
+    if (_isSet(column, 'beforeGet')) return types.of(field.type);
+    DartObject? cast = column.getField('cast');
+    if (cast == null || cast.isNull) {
+      // an enum column gets an `EnumCast`, which gives the name
+      return types.of(field.type, toJson: field.type.element is! EnumElement);
+    }
+    Element? kind = cast.type?.element;
+    if (!'${kind?.library?.uri}'.startsWith('package:dox_orm/')) return null;
+    switch (kind?.displayName) {
+      case 'JsonCast' || 'ListCast' || 'BoolCast':
+        // these give the value of the field as it is
+        return types.of(field.type);
+      case 'EnumCast':
+        if (cast.getField('byIndex')?.toBoolValue() ?? true) {
+          Map<String, dynamic> index = <String, dynamic>{'type': 'integer'};
+          return field.type.nullabilitySuffix == NullabilitySuffix.question
+              ? types.orNull(index)
+              : index;
+        }
+        return types.of(field.type, toJson: false);
+    }
+    return null;
+  }
+
+  bool _isSet(DartObject column, String name) {
+    DartObject? value = column.getField(name);
+    return value != null && !value.isNull;
+  }
+
+  /// The members of a model that change its JSON.
+  static const List<String> _jsonMembers = <String>[
+    'toJson',
+    'toMap',
+    'columnsToMap',
+    'convertToMap',
+    'setComputedValues',
+    'writeJson',
+  ];
+
+  /// true when the code of the app, and not the generated code or dox_orm,
+  /// has a member of [model] that changes its JSON: [only] this one, or
+  /// any.
+  bool changesJson(InterfaceElement model, [String? only]) {
+    for (String name in only == null ? _jsonMembers : <String>[only]) {
+      Element? owner = model.thisType
+          .lookUpMethod(name, model.library)
+          ?.enclosingElement;
+      if (owner == null) continue;
+      bool made =
+          '${owner.library?.uri}'.startsWith('package:dox_orm/') ||
+          '${owner.firstFragment.libraryFragment?.source.uri}'.endsWith(
+            '.g.dart',
+          );
+      if (!made) return true;
+    }
+    return false;
   }
 
   bool _isRelation(FieldElement field) {

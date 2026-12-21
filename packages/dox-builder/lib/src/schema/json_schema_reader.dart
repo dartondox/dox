@@ -8,9 +8,11 @@ import 'package:source_gen/source_gen.dart';
 
 import '../dto/dto_model.dart';
 import '../openapi/annotation_reader.dart';
+import '../util.dart';
 import 'dto_schema.dart';
 import 'json_shape.dart';
 import 'model_schema.dart';
+import 'subclass_index.dart';
 import 'value_reader.dart';
 
 /// Gives the resolved AST of an element, for example a method body.
@@ -77,6 +79,7 @@ class JsonSchemaReader {
     this.refPrefix = '#/components/schemas/',
     this.extended = const <String>{},
     this.classes = const <String, Set<Uri>>{},
+    this.subclasses,
   });
 
   final AstLoader ast;
@@ -116,8 +119,15 @@ class JsonSchemaReader {
   /// [ValueReader.extended].
   final Set<String> extended;
 
+  /// The same for the classes of packages.
+  final SubclassIndex? subclasses;
+
   /// Reads the code of a value when its type does not tell enough.
-  late final ValueReader values = ValueReader(this, extended: extended);
+  late final ValueReader values = ValueReader(
+    this,
+    extended: extended,
+    subclasses: subclasses,
+  );
 
   /// Where a `$ref` points: `#/components/schemas/` for OpenAPI,
   /// `#/$defs/` for the JSON Schema of one DTO.
@@ -138,13 +148,14 @@ class JsonSchemaReader {
   /// (`dynamic`, `Object`, `DoxResponse`, ...).
   /// `Future<T>` gives the schema of `T`. When [nullable] is true,
   /// `T?` allows `null` too. An app class with a `toJson()` gives what
-  /// that method returns, unless [toJson] is false. An enum gives its
-  /// names when [toJson] is false or [enumNames] is true.
+  /// that method returns, unless [toJson] is false. With [asField], it is
+  /// a field of a `@Dto` or a `@Serialize()` class: they write the name of
+  /// an enum and the fields of a `@Dto`, and do not call `toJson()`.
   Future<Map<String, dynamic>?> of(
     DartType type, {
     bool nullable = true,
     bool toJson = true,
-    bool enumNames = false,
+    bool asField = false,
   }) async {
     DartType real = values.real(type);
     if (real is! InterfaceType) return null;
@@ -153,13 +164,13 @@ class JsonSchemaReader {
         real.typeArguments.first,
         nullable: nullable,
         toJson: toJson,
-        enumNames: enumNames,
+        asField: asField,
       );
     }
     Map<String, dynamic>? schema = await _interface(
       real,
       toJson,
-      enumNames || !toJson,
+      asField || !toJson,
     );
     if (schema == null) return null;
     bool isNullable = real.nullabilitySuffix == NullabilitySuffix.question;
@@ -234,7 +245,7 @@ class JsonSchemaReader {
   Future<Map<String, dynamic>?> _interface(
     InterfaceType type,
     bool toJson,
-    bool enumNames,
+    bool asField,
   ) async {
     InterfaceElement element = type.element;
     String name = element.displayName;
@@ -254,7 +265,7 @@ class JsonSchemaReader {
       Map<String, dynamic>? items = await of(
         type.typeArguments.first,
         toJson: toJson,
-        enumNames: enumNames,
+        asField: asField,
       );
       return <String, dynamic>{
         'type': 'array',
@@ -265,15 +276,18 @@ class JsonSchemaReader {
       Map<String, dynamic>? values = await of(
         type.typeArguments.last,
         toJson: toJson,
-        enumNames: enumNames,
+        asField: asField,
       );
       return <String, dynamic>{
         'type': 'object',
         'additionalProperties': ?values,
       };
     }
+    bool isModel = model.isModel(element);
+    // the server calls `writeJson()`, which is not read here
+    if (!asField && !isModel && writesItself(type)) return null;
     if (element is EnumElement) {
-      if (!enumNames && type.lookUpMethod('toJson', element.library) != null) {
+      if (!asField && type.lookUpMethod('toJson', element.library) != null) {
         return values.toJson(type);
       }
       List<String> names = <String>[];
@@ -287,10 +301,15 @@ class JsonSchemaReader {
     }
     if (element is! ClassElement) return null;
     if (dto.isDto(element)) {
-      return _component(name, element, _dtoKind);
+      return !asField && hasMethod(element, 'toJson')
+          ? _object(type, suffix: '_Json')
+          : _component(name, element, _dtoKind);
     }
-    if (model.isModel(element)) {
-      return _component(name, element, _modelKind);
+    if (isModel) {
+      if (!asField && model.changesJson(element, 'writeJson')) return null;
+      return !asField && model.changesJson(element)
+          ? _object(type, suffix: '_Json')
+          : _component(name, element, _modelKind);
     }
     if (_plain.plainProblem(element) == null) {
       return _component(name, element, _plainKind);
@@ -319,11 +338,19 @@ class JsonSchemaReader {
   DartType? serializedType(InterfaceType type) {
     InterfaceType? parent = _supertype(type, 'Serializer');
     if (parent == null || !_isFrom(parent.element, 'dox_core')) return null;
+    if (writesItself(type)) return null;
     Element? owner = type
         .lookUpMethod('toJson', type.element.library)
         ?.enclosingElement;
     if (owner != null && owner != parent.element) return null;
     return parent.typeArguments.firstOrNull;
+  }
+
+  /// true for a class with a `writeJson()`: the server calls it, and not
+  /// `toJson()`.
+  bool writesItself(InterfaceType type) {
+    InterfaceType? parent = _supertype(type, 'JsonWritable');
+    return parent != null && _isFrom(parent.element, 'dox_annotation');
   }
 
   /// true when a class that is found by reading code can have [name] in
@@ -358,8 +385,12 @@ class JsonSchemaReader {
 
   /// The schema of the JSON of a class with a `toJson()`. An object is
   /// read once and gets a name: `Box<Post?>` is `Box_PostOrNull`. So
-  /// classes that point to each other do not loop.
-  Future<Map<String, dynamic>?> _object(InterfaceType type) async {
+  /// classes that point to each other do not loop. A `@Dto` or a model
+  /// with its own `toJson()` gets a [suffix]: its fields have the name.
+  Future<Map<String, dynamic>?> _object(
+    InterfaceType type, {
+    String suffix = '',
+  }) async {
     if (type.lookUpMethod('toJson', type.element.library) == null) return null;
     InterfaceType key = type.element.instantiate(
       typeArguments: type.typeArguments,
@@ -368,9 +399,11 @@ class JsonSchemaReader {
     if (_inline.containsKey(key)) return _inline[key];
     String text = key.getDisplayString().replaceAll('?', 'OrNull');
     if (text.length > _maxName) return null;
-    String name = <String>[
-      for (RegExpMatch word in _word.allMatches(text)) word.group(0)!,
-    ].join('_');
+    String name =
+        <String>[
+          for (RegExpMatch word in _word.allMatches(text)) word.group(0)!,
+        ].join('_') +
+        suffix;
     if (_owners[name] == key) {
       if (components[name]!.isEmpty) _early.add(name);
       return ref(name);
@@ -442,7 +475,7 @@ class JsonSchemaReader {
     List<String> required = <String>[];
     for (DtoField field in _plain.readPlain(element, <String>[]).fields) {
       properties[field.key] =
-          await of(field.element.type, enumNames: true) ?? <String, dynamic>{};
+          await of(field.element.type, asField: true) ?? <String, dynamic>{};
       required.add(field.key);
     }
     return <String, dynamic>{

@@ -10,6 +10,7 @@ import '../openapi/ast_finders.dart';
 import 'json_schema_reader.dart';
 import 'json_shape.dart';
 import 'local_reader.dart';
+import 'subclass_index.dart';
 
 /// Finds the JSON Schema of a value from the code that makes it.
 ///
@@ -21,7 +22,7 @@ import 'local_reader.dart';
 /// uses the static type. A method is read once for the same type
 /// arguments, so the work grows with the code and not with the calls.
 class ValueReader {
-  ValueReader(this.types, {this.extended = const <String>{}});
+  ValueReader(this.types, {this.extended = const <String>{}, this.subclasses});
 
   final JsonSchemaReader types;
 
@@ -29,6 +30,9 @@ class ValueReader {
   /// container can give the other class at runtime, so the body of a
   /// method of these is not used.
   final Set<String> extended;
+
+  /// The same for the classes of packages.
+  final SubclassIndex? subclasses;
 
   /// how many local variables are followed, one inside the other
   static const int _maxDepth = 6;
@@ -250,9 +254,12 @@ class ValueReader {
     if (given == null) return null;
     DartType data = real(given);
     if (data is DynamicType) return null;
-    if (data.isDartCoreNull) return JsonShape.nullType;
     // the same checks as the constructor of `Serializer`
     TypeSystem system = type.element.library.typeSystem;
+    if (system.isSubtypeOf(data, item)) {
+      return types.serialized(type, exact: true);
+    }
+    if (data.isDartCoreNull) return JsonShape.nullType;
     DartType value = system.promoteToNonNull(data);
     bool one = system.isSubtypeOf(value, item);
     bool many =
@@ -713,8 +720,13 @@ class ValueReader {
     if (call.exact || call.element.isStatic || owner is! InterfaceElement) {
       return false;
     }
-    return extended.contains(owner.displayName) ||
-        extended.contains(call.receiver?.element.displayName);
+    return _isExtended(owner) || _isExtended(call.receiver?.element);
+  }
+
+  bool _isExtended(InterfaceElement? element) {
+    if (element == null) return false;
+    return extended.contains(element.displayName) ||
+        (subclasses?.hasSubclass(element) ?? false);
   }
 
   /// what the type parameters are in the code of [call]
