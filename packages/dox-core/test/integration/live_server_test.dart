@@ -1,0 +1,183 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/isolate/live_server.dart';
+import 'package:test/test.dart';
+
+/// how the next `main()` starts. The app reads it from a file, like code
+/// that a hot reload changed.
+late File _version;
+
+/// the providers write one folder here for each `setup` and `shutdown`: two
+/// isolates that add a line to one file at the same time can lose a line
+late Directory _log;
+
+late int _port;
+
+/// a static that is made once, like most config
+final int madeAt = DateTime.now().microsecondsSinceEpoch;
+
+class LiveProvider extends DoxProvider {
+  LiveProvider(this.log);
+
+  final String log;
+
+  void _write(String what) {
+    Directory(log).createTempSync('$what-');
+  }
+
+  @override
+  Future<void> setup() async => _write('setup');
+
+  @override
+  Future<void> shutdown() async => _write('shutdown');
+}
+
+class LiveRouter extends Router {
+  LiveRouter(this.version);
+
+  final String version;
+
+  @override
+  void register() {
+    Route.get('/version', (DoxRequest req) => '$version $madeAt');
+    Route.get('/slow', (DoxRequest req) async {
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      return version;
+    });
+    // no controller parameter has this type: the start fails
+    if (version == 'broken') Route.get('/broken', (Stopwatch watch) => '');
+  }
+}
+
+/// `main()` of an app. [args]: the port, the version file, the log folder and
+/// if each isolate runs `main()`.
+Future<void> appMain(List<String> args) async {
+  String version = File(args[1]).readAsStringSync();
+  if (version == 'no server') return;
+  Dox().initialize(
+    AppConfig(
+      appKey: 'live-server-test-key-32-chars-00',
+      serverPort: int.parse(args[0]),
+      host: '127.0.0.1',
+      totalIsolate: 2,
+      flags: CoreFlags(isolateGroups: args[3] == 'groups'),
+      routers: <Router>[LiveRouter(version)],
+      providers: <DoxProvider>[LiveProvider(args[2])],
+    ),
+  );
+  await Dox().startServer();
+}
+
+Future<String> _get(String path) async {
+  HttpClient client = HttpClient();
+  try {
+    HttpClientRequest request = await client.get('127.0.0.1', _port, path);
+    HttpClientResponse response = await request.close();
+    return await response.transform(systemEncoding.decoder).join();
+  } finally {
+    client.close();
+  }
+}
+
+/// the versions of 40 answers
+Future<Set<String>> _versions() async {
+  return <String>{
+    for (int i = 0; i < 40; i++) (await _get('/version')).split(' ').first,
+  };
+}
+
+int _count(String what) {
+  return _log
+      .listSync()
+      .where((FileSystemEntity e) => e.path.contains('/$what-'))
+      .length;
+}
+
+/// waits until [setups] isolates started: a run serves when its first
+/// isolate does, the second one can come a bit later
+Future<void> _started(int setups) async {
+  for (int i = 0; i < 100 && _count('setup') < setups; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+  expect(_count('setup'), setups);
+  // from setup() to a server that can stop
+  await Future<void>.delayed(const Duration(milliseconds: 500));
+}
+
+void main() {
+  late Directory dir;
+
+  setUp(() async {
+    dir = Directory.systemTemp.createTempSync('dox_live_');
+    _version = File('${dir.path}/version')..writeAsStringSync('one');
+    _log = Directory('${dir.path}/log')..createSync();
+    ServerSocket free = await ServerSocket.bind('127.0.0.1', 0);
+    _port = free.port;
+    await free.close();
+  });
+
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  LiveServer server(String mode) {
+    return LiveServer(appMain, <String>[
+      '$_port',
+      _version.path,
+      _log.path,
+      mode,
+    ]);
+  }
+
+  for (String mode in <String>['one', 'groups']) {
+    test('a new run takes over with new statics ($mode)', () async {
+      LiveServer first = server(mode);
+      LiveServer second = server(mode);
+      addTearDown(first.stop);
+      addTearDown(second.stop);
+      expect(await first.start(), isNull);
+      await _started(2);
+      expect(await _versions(), <String>{'one'});
+      String madeBefore = (await _get('/version')).split(' ').last;
+
+      // a request that is open when the new run takes over ends on the old
+      Future<String> open = _get('/slow');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      _version.writeAsStringSync('two');
+      expect(await second.start(), isNull);
+      await first.stop();
+      expect(await open, 'one');
+      expect(await _versions(), <String>{'two'});
+      expect((await _get('/version')).split(' ').last, isNot(madeBefore));
+
+      // 2 isolates each: all of the first run shut down, once
+      await _started(4);
+      expect(_count('shutdown'), 2);
+
+      await second.stop();
+      expect(_count('shutdown'), 4);
+      await expectLater(_get('/version'), throwsA(isA<SocketException>()));
+    });
+  }
+
+  test('a run that does not start leaves the old one alone', () async {
+    LiveServer first = server('one');
+    LiveServer second = server('one');
+    addTearDown(first.stop);
+    addTearDown(second.stop);
+    expect(await first.start(), isNull);
+
+    _version.writeAsStringSync('broken');
+    expect(await second.start(), contains('Stopwatch is not known'));
+    expect(await _versions(), <String>{'one'});
+
+    _version.writeAsStringSync('no server');
+    expect(await second.start(), contains('the server did not start'));
+    expect(await _versions(), <String>{'one'});
+
+    _version.writeAsStringSync('two');
+    expect(await second.start(), isNull);
+    await first.stop();
+    expect(await _versions(), <String>{'two'});
+  });
+}

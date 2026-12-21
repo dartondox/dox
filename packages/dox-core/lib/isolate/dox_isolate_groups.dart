@@ -102,6 +102,15 @@ class DoxIsolateGroups extends IsolateSpawner {
       Dox().isolateCount,
       hello.sendPort.nativePort,
     );
+    return launch(identity, error, exit);
+  }
+
+  /// starts the isolate [identity] in its own isolate group
+  Future<Isolate> launch(
+    GroupIdentity identity,
+    SendPort error,
+    SendPort exit,
+  ) {
     return Isolate.spawnUri(
       snapshot,
       <String>[],

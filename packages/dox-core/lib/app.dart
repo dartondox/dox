@@ -7,10 +7,10 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_static_handler.dart';
 import 'package:dox_core/isolate/compute_pool.dart';
 import 'package:dox_core/isolate/dox_isolate.dart';
-import 'package:dox_core/isolate/dox_isolate_groups.dart';
 import 'package:dox_core/isolate/group_identity.dart';
 import 'package:dox_core/isolate/group_worker.dart';
 import 'package:dox_core/isolate/isolate_spawner.dart';
+import 'package:dox_core/isolate/live_server.dart';
 import 'package:dox_core/isolate/snapshot_locator.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
@@ -355,6 +355,7 @@ class Dox {
       }
     }
     _watchSignals();
+    LiveServer.serving();
   }
 
   /// Start the isolates 2 to [count]. With `CoreFlags.isolateGroups`
@@ -367,7 +368,7 @@ class Dox {
       if (snapshot == null) {
         stderr.writeln(isolateGroupsWarning(_noSnapshot));
       } else {
-        IsolateSpawner groups = DoxIsolateGroups(snapshot);
+        IsolateSpawner groups = LiveServer.isolateGroups(snapshot);
         try {
           await groups.spawn(count);
           _spawner = groups;
