@@ -324,6 +324,7 @@ class Dox {
     warnWebSocketOrigin();
     warnCorsCredentials();
     DoxServer().setResponseHandler(config.responseHandler);
+    await IsolateSpawner.parkIfEnded();
     HttpServer httpServer = await DoxServer().listen(
       DoxServer.portFor(config.serverPort),
       address: DoxServer.hostFor(config.host),
@@ -370,9 +371,10 @@ class Dox {
         stderr.writeln(isolateGroupsWarning(_noSnapshot));
       } else {
         IsolateSpawner groups = LiveServer.isolateGroups(snapshot);
+        // before the start: a stop during it must reach these isolates
+        _spawner = groups;
         try {
           await groups.spawn(count);
-          _spawner = groups;
           return true;
         } catch (error) {
           // a group that serves already ends its requests and runs the

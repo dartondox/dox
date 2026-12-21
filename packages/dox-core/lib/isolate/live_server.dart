@@ -7,6 +7,7 @@ import 'dart:isolate';
 import 'package:dox_core/app.dart';
 import 'package:dox_core/isolate/dox_isolate_groups.dart';
 import 'package:dox_core/isolate/group_identity.dart';
+import 'package:dox_core/isolate/isolate_spawner.dart';
 
 /// Runs the app of `dox serve`, so a saved file goes live with no restart
 /// of the process.
@@ -245,6 +246,7 @@ class LiveServer {
   }
 
   static Future<void> _stopApp(SendPort reply) async {
+    IsolateSpawner.ended = true;
     try {
       await Dox().stop();
     } finally {
@@ -274,7 +276,7 @@ class _LiveApp {
   final Completer<String?> served = Completer<String?>();
 
   Future<Isolate>? _isolate;
-  SendPort? _stop;
+  final Completer<SendPort> _stop = Completer<SendPort>();
   bool _stopping = false;
 
   /// Starts `main()` of [server] and waits until it serves. Gives the error
@@ -319,7 +321,7 @@ class _LiveApp {
 
   void _onEvent(Object? event) {
     if (event is SendPort) {
-      _stop = event;
+      _stop.complete(event);
     } else if (event == true) {
       if (!served.isCompleted) served.complete(null);
     } else if (event is List<Object?>) {
@@ -361,14 +363,13 @@ class _LiveApp {
     } on IsolateSpawnException {
       return;
     }
-    SendPort? stop = _stop;
-    if (stop != null && !_gone.isCompleted) {
-      ReceivePort reply = ReceivePort();
-      stop.send(reply.sendPort);
-      await Future.any(<Future<Object?>>[reply.first, _gone.future])
-          .timeout(timeout, onTimeout: _nothing);
-      reply.close();
-    }
+    ReceivePort reply = ReceivePort();
+    // The port comes first, before `main()`. Without this wait the kill can
+    // hit an app that starts its other isolates now, and those stay.
+    unawaited(_stop.future.then((SendPort stop) => stop.send(reply.sendPort)));
+    await Future.any(<Future<Object?>>[reply.first, _gone.future])
+        .timeout(timeout, onTimeout: _nothing);
+    reply.close();
     isolate?.kill(priority: Isolate.immediate);
     await _gone.future;
   }
