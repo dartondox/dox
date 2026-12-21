@@ -973,8 +973,15 @@ class DoxHttpServer extends Stream<HttpRequest>
   final Uint8List _peer = Uint8List(128);
   final Uint32List _peerLen = Uint32List(1);
 
+  /// The last accept of a graceful close ends at this time of [_clock]. 0
+  /// for every other accept.
+  int _acceptUntil = 0;
+
   void _accept() {
     while (_accepting && !closing) {
+      if (_acceptUntil != 0 && _clock.elapsedMilliseconds >= _acceptUntil) {
+        return;
+      }
       int? max = maxConnections;
       if (max != null && _conns.length >= max) {
         // new clients wait in the listen queue of the kernel
@@ -1205,8 +1212,10 @@ class DoxHttpServer extends Stream<HttpRequest>
     }
     bool waits = false;
     for (Connection conn in List<Connection>.of(_conns.values)) {
-      if (!force && conn.isIdle && now - conn.lastActive < _lastReadMs) {
-        // its request may be on its way
+      if (!force &&
+          conn.isIdle &&
+          (conn.readyEvents != 0 || now - conn.lastActive < _lastReadMs)) {
+        // its request is there, or may be on its way
         waits = true;
       } else {
         _end(conn, force: force);
@@ -1245,8 +1254,11 @@ class DoxHttpServer extends Stream<HttpRequest>
 
   /// The last turn before the listener closes. The kernel resets the
   /// clients that still wait in its queue then, and a connection that closes
-  /// with a request that was not read. So read all of them now.
+  /// with a request that was not read. So read them now, for at most
+  /// [_lastReadMs]: on a busy server new clients come faster than it reads
+  /// them, and no timer (eg. for a forced close) runs before this ends.
   void _takeWaiting() {
+    _acceptUntil = _clock.elapsedMilliseconds + _lastReadMs;
     _tick();
     // no budget: a connection that is not read is lost
     _dispatched = -1 << 32;

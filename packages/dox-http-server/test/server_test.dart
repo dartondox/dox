@@ -1057,6 +1057,51 @@ void main() {
     }
   });
 
+  test('the last accept of a graceful close has a time limit', () async {
+    // 100 clients of 10 ms each: more work than the last accept may do. No
+    // timer runs before it ends, so a forced close could not come through.
+    int handled = 0;
+    handler = (HttpRequest req) async {
+      handled++;
+      Stopwatch busy = Stopwatch()..start();
+      while (busy.elapsedMilliseconds < 10) {}
+      await req.response.close();
+    };
+    List<RawSynchronousSocket> clients = <RawSynchronousSocket>[
+      for (int i = 0; i < 100; i++)
+        RawSynchronousSocket.connectSync(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        )..writeFromSync(latin1.encode('GET / HTTP/1.1\r\nHost: a\r\n\r\n')),
+    ];
+    Future<void> closed = server.close();
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(handled, inInclusiveRange(1, 50));
+    await server.close(force: true);
+    await closed.timeout(const Duration(seconds: 1));
+    for (RawSynchronousSocket client in clients) {
+      client.closeSync();
+    }
+  });
+
+  test('a WebSocket upgrade during a graceful close gets 1001', () async {
+    Completer<void> started = Completer<void>();
+    handler = (HttpRequest req) async {
+      started.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      (await DoxWebSocket.upgrade(req as DoxHttpRequest)).listen((_) {});
+    };
+    Future<WebSocket> connecting = WebSocket.connect(
+      'ws://127.0.0.1:${server.port}/',
+    );
+    await started.future;
+    Future<void> closed = server.close();
+    WebSocket client = await connecting;
+    await client.drain<void>().timeout(const Duration(seconds: 2));
+    expect(client.closeCode, WebSocketStatus.goingAway);
+    await closed.timeout(const Duration(seconds: 2));
+  });
+
   test('graceful close answers a client that sends a bit later', () async {
     handler = (HttpRequest req) async {
       req.response.write('done');

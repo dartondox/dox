@@ -348,6 +348,8 @@ class Connection
     _req = null;
     if (_held != 0) _releaseBody();
     ws = socket;
+    // the close of the server came before the upgrade and did not see it
+    if (server.closing) socket.goingAway();
     server.markDirty(this);
   }
 

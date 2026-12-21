@@ -227,6 +227,23 @@ void main() {
     client.destroy();
   });
 
+  test('a stop waits for the old run that still ends its requests', () async {
+    LiveServer live = server('one');
+    addTearDown(live.stop);
+    expect(await live.start(), isNull);
+    await _started(2);
+    Future<String> open = _get('/slow');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    _version.writeAsStringSync('two');
+    expect(await live.start(), isNull);
+    await _started(4);
+    // `/slow` can be over by now: one more, on a connection of the old run
+    unawaited(live.stopOld());
+    await live.stop();
+    expect(await open, 'one');
+    expect(_count('shutdown'), 4);
+  });
+
   test('a stop ends an app whose isolate is not there yet', () async {
     LiveServer live = server('one');
     expect(await live.start(), isNull);

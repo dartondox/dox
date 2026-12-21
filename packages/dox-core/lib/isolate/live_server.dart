@@ -150,8 +150,9 @@ class LiveServer {
   /// killed.
   Future<void> stopOld() async {
     _LiveApp? old = _old;
-    _old = null;
     await old?.stop(stopTimeout);
+    // only now: a Ctrl+C during the stop must wait for it too
+    if (identical(_old, old)) _old = null;
   }
 
   /// Stops the app that starts now, so [start] gives an error.
