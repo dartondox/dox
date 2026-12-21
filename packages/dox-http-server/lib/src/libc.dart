@@ -16,6 +16,8 @@ import 'dart:ffi';
 import 'dart:io' show Platform;
 import 'dart:typed_data';
 
+import 'package:dox_http_server/src/open_fds.dart';
+
 /// true on macOS (BSD sockets and kqueue), else Linux
 /// true on Windows (Winsock, WSAPoll, Win32 files)
 final bool isWindows =
@@ -37,6 +39,28 @@ final int soReuseAddr = isMac || isWindows ? 4 : 2;
 final int soReusePort = isMac ? 0x200 : 15;
 const int ipprotoTcp = 6;
 const int tcpNoDelay = 1;
+final int soKeepAlive = isMac || isWindows ? 8 : 9;
+
+/// the idle time in seconds before the first keep-alive probe
+final int tcpKeepIdle = isMac
+    ? 0x10
+    : isWindows
+    ? 3
+    : 4;
+
+/// the seconds between two probes
+final int tcpKeepInterval = isMac
+    ? 0x101
+    : isWindows
+    ? 17
+    : 5;
+
+/// the probes with no answer that close the socket
+final int tcpKeepCount = isMac
+    ? 0x102
+    : isWindows
+    ? 16
+    : 6;
 const int ipprotoIpv6 = 41;
 final int ipv6V6Only = isMac || isWindows ? 27 : 26;
 
@@ -281,6 +305,15 @@ final Int64List _sent = Int64List(1);
 /// no byte comes to Dart. The bytes sent (0: end of file), or -1 and
 /// [errno]. Moves offset[0] on.
 int sendfile(int out, int file, Int64List offset, int count) {
+  int sent = _sendfile(out, file, offset, count);
+  if (sent < 0 && _odd()) {
+    sent = _sendfile(out, file, offset, count);
+    if (sent < 0) _odd(again: true);
+  }
+  return sent;
+}
+
+int _sendfile(int out, int file, Int64List offset, int count) {
   if (!isMac) return _sendfileLinux(out, file, offset.address, count);
   _sent[0] = count;
   int rc = _sendfileMac(file, out, offset[0], _sent.address, nullptr, 0);
@@ -379,6 +412,12 @@ T locked<T>(T Function() body) {
 
 /// A new client, non-blocking: its fd, or -1 and [errno].
 int accept(int fd, Uint8List address, Uint32List len) {
+  int client = _acceptOne(fd, address, len);
+  if (client >= 0) OpenFds.add(client);
+  return client;
+}
+
+int _acceptOne(int fd, Uint8List address, Uint32List len) {
   if (isWindows) {
     // non-blocking like the listen socket it came from
     int client = _wsAccept(fd, address.address, len.address);
@@ -439,21 +478,38 @@ external Pointer<Int32> _errnoLocation();
 @Native<Pointer<Int32> Function()>(symbol: '__error', isLeaf: true)
 external Pointer<Int32> _errorMac();
 
-/// errno of the last failed call. Read it right after the call: leaf calls
-/// do not leave Dart, so nothing in between sets it. (Not cached: errno is
-/// per thread, and an isolate may move to another thread.) Windows: the
-/// error of a failed [recv], [send], [sendNative] or [accept] was read and
-/// checked by that call (see [_wsFailed]); else WSAGetLastError.
+/// errno of the last failed call. Read it right after the call. The error
+/// of a failed [recv], [send], [sendNative] or [sendfile] (Windows: also
+/// [accept]) was read and checked by that call (see [_odd] and
+/// [_wsFailed]). For the other calls VM code between the call and the read
+/// can change it, so use it only for a message, or where a wrong value
+/// does no harm.
 int errno() {
-  if (!isWindows) return (isMac ? _errorMac() : _errnoLocation()).value;
-  int saved = _wsSaved;
-  if (saved < 0) return _wsaGetLastError();
-  _wsSaved = -1;
+  int saved = _saved;
+  if (saved < 0) return isWindows ? _wsaGetLastError() : _errnoNow();
+  _saved = -1;
   return saved;
 }
 
-/// Windows: the checked error of the last failed socket call, -1 for none
-int _wsSaved = -1;
+/// the checked error of the last failed socket call, -1 for none
+int _saved = -1;
+
+/// not cached: errno is per thread, and an isolate may move to another one
+int _errnoNow() => (isMac ? _errorMac() : _errnoLocation()).value;
+
+/// Linux and macOS: a call that can say "not now" failed. True when the
+/// error is another one: do the call again and ask with [again].
+///
+/// The VM does not keep errno: a symbol lookup or a safepoint between the
+/// call and the read can change it. The server then closed clients that had
+/// only not sent yet (EAGAIN read as EINVAL). A second call gives the same
+/// answer: "not now", or the socket is still broken.
+bool _odd({bool again = false}) {
+  int err = _errnoNow();
+  if (!again && err != eAgain && err != eIntr) return true;
+  _saved = err;
+  return false;
+}
 
 /// WSAPOLLFD for [_wsFailed]
 final Uint8List _probe = Uint8List(16);
@@ -486,7 +542,7 @@ void _wsFailed(int fd) {
       err = 10054; // WSAECONNRESET: the real code is lost
     }
   }
-  _wsSaved = err;
+  _saved = err;
 }
 
 @Native<Int32 Function(Pointer<Uint8>, Pointer<Uint8>, Int32)>(symbol: 'setenv')
@@ -605,7 +661,14 @@ int getsockname(int fd, Uint8List address, Uint32List len) => isWindows
 
 /// bytes read into buf[0, n) (0: end of stream), or -1 and [errno]
 int recv(int fd, Uint8List buf, int n) {
-  if (!isWindows) return _recv(fd, buf.address, n, 0);
+  if (!isWindows) {
+    int got = _recv(fd, buf.address, n, 0);
+    if (got < 0 && _odd()) {
+      got = _recv(fd, buf.address, n, 0);
+      if (got < 0) _odd(again: true);
+    }
+    return got;
+  }
   int got = _wsRecv(fd, buf.address, n, 0);
   if (got < 0) _wsFailed(fd);
   return got;
@@ -613,7 +676,14 @@ int recv(int fd, Uint8List buf, int n) {
 
 /// bytes of [data] sent, or -1 and [errno]
 int send(int fd, Uint8List data) {
-  if (!isWindows) return _send(fd, data.address, data.length, msgNoSignal);
+  if (!isWindows) {
+    int sent = _send(fd, data.address, data.length, msgNoSignal);
+    if (sent < 0 && _odd()) {
+      sent = _send(fd, data.address, data.length, msgNoSignal);
+      if (sent < 0) _odd(again: true);
+    }
+    return sent;
+  }
   int sent = _wsSend(fd, data.address, data.length, 0);
   if (sent < 0) _wsFailed(fd);
   return sent;
@@ -621,18 +691,32 @@ int send(int fd, Uint8List data) {
 
 /// [send] of native memory
 int sendNative(int fd, Pointer<Uint8> data, int n) {
-  if (!isWindows) return _send(fd, data, n, msgNoSignal);
+  if (!isWindows) {
+    int sent = _send(fd, data, n, msgNoSignal);
+    if (sent < 0 && _odd()) {
+      sent = _send(fd, data, n, msgNoSignal);
+      if (sent < 0) _odd(again: true);
+    }
+    return sent;
+  }
   int sent = _wsSend(fd, data, n, 0);
   if (sent < 0) _wsFailed(fd);
   return sent;
 }
 
 /// closes a socket (closesocket on Windows)
-int closeSocket(int fd) => isWindows ? _wsClose(fd) : _close(fd);
+int closeSocket(int fd) {
+  OpenFds.remove(fd);
+  return isWindows ? _wsClose(fd) : _close(fd);
+}
 
 /// closes a file, a poller or an eventfd (CloseHandle on Windows). A
 /// socket closes at once (no SO_LINGER is set), so a leaf call is fine.
-int close(int fd) => isWindows ? _closeHandle(fd) : _close(fd);
+int close(int fd) {
+  if (isWindows) return _closeHandle(fd);
+  OpenFds.remove(fd);
+  return _close(fd);
+}
 
 /// stops the sending side of a socket
 int shutdownWrite(int fd) =>
@@ -687,6 +771,7 @@ final Uint32List _read = Uint32List(1);
   int ms =
       st.getInt64(statMtimeAt, Endian.host) * 1000 +
       st.getInt64(statMtimeAt + 8, Endian.host) ~/ 1000000;
+  OpenFds.add(fd);
   return (fd: fd, size: size, ms: ms);
 }
 

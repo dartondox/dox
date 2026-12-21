@@ -1,5 +1,18 @@
 ## Unreleased
 
+- Changed: `dox_http_server`, the server in Dart, is now the default server. You do not have to change your code or your deployment. To go back to the native server (`dox_http_native`), set the environment variable `DOX_SERVER=native`. A server in `startServer(server:)` always has priority.
+- If the `pubspec.yaml` of your app contains `dox_http_server: ^0.0.x`, remove that line or change it to `^0.1.0`. If you do not, `dart pub upgrade` keeps the older version of `dox_core`.
+- Changed: with the new default server, on Windows, the app uses all its isolates. With the native server, it uses one.
+- Changed: `AppConfig.minBodyRate` and `tlsHandshakesPerTick` now have an effect by default, because the native server ignores them. A client that sends a request body at an average of less than 240 bytes in each second gets `408`. The check starts after the first 10 seconds. To stop the check, set `minBodyRate: 0`.
+- Changed: `AppConfig.fileThreads` has an effect only with `DOX_SERVER=native`.
+- Changed: the new default server refuses more incorrect requests with `400`, before your code runs. These are an HTTP/1.1 request with no `Host` header, a `Host` with incorrect characters, a path with `\`, and a `CONNECT` request. If your health check does not send a `Host` header, add one.
+- Changed: the new default server closes a connection when the client does not read its answer for the time in `idleTimeout` (30 seconds by default). To let a client stop a download for a longer time, increase `idleTimeout`.
+- Changed: when the request bodies in memory use more than 256 MB in one isolate, the new default server gives `503` to the next request with a body.
+- Changed: a route that casts `req.response` to `NativeResponse`, or uses `NativeWebSocket.upgrade`, needs `DOX_SERVER=native`. For a WebSocket, use `Route.websocket` or `upgradeWebSocket`, which operate on each server.
+- If your build computer has no access to GitHub and your app uses `AppConfig.tls`, set `lib_path` for `dox_http_server` too. Refer to the README of `dox_http_server`.
+- New: `BuiltInServer.doxHttpServer`.
+- Fixed: with `dox_http_server`, `req.ip()` gave `unknown` when the first call came after the connection closed, for example in `terminate`.
+- New dependency: `dox_http_server`.
 - Faster: Dox reads a JSON request body into a `@Dto` in less time. In a test with a list of 50 DTOs (7.7 KB), a server handled approximately two times the requests. The gain is largest when the keys are in the order of the DTO fields. One space after `:` and `,` does not make it slower. To get this, update dox_builder and run `dart run build_runner build` again. The code from an older dox_builder continues to work.
 - Faster: the JSON encoder. In a test with a list of 50 DTOs, it used approximately 40% less time. The output does not change. You do not have to run build_runner for this.
 - Faster: `JSON.stringify` uses the Dox encoder. In a test, it used approximately one third of the time for plain text, and 40% less time for text with many non-ASCII characters. The output does not change. With `CoreFlags.sdkJsonEncoder`, it uses the encoder of the Dart SDK.

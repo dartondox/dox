@@ -221,6 +221,28 @@ void main() {
     expect(out, endsWith('hello world'));
   });
 
+  test('each usual status has its name in the status line', () async {
+    int status = 0;
+    handler = (HttpRequest req) async {
+      req.response.statusCode = status;
+      await req.response.close();
+    };
+    for ((int, String) one in <(int, String)>[
+      (402, 'Payment Required'),
+      (410, 'Gone'),
+      (412, 'Precondition Failed'),
+      (418, "I'm a teapot"),
+      (451, 'Unavailable For Legal Reasons'),
+      (504, 'Gateway Timeout'),
+    ]) {
+      status = one.$1;
+      expect(
+        await raw('GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'),
+        startsWith('HTTP/1.1 ${one.$1} ${one.$2}\r\n'),
+      );
+    }
+  });
+
   test('bad requests', () async {
     expect(await raw('GARBAGE\r\n\r\n'), startsWith('HTTP/1.1 400'));
     expect(

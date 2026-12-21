@@ -3,6 +3,15 @@ import 'dart:io';
 
 import 'package:dox_http_server/src/libc.dart' as c;
 
+typedef ListenerParts = ({
+  int fd,
+  int port,
+  String key,
+  int view,
+  int mapping,
+  int event,
+});
+
 /// Windows: one listening socket for all servers of the process on one
 /// address and port. Windows has no `SO_REUSEPORT`, but a SOCKET is valid
 /// in every thread of the process, so each isolate (also in other isolate
@@ -20,6 +29,17 @@ import 'package:dox_http_server/src/libc.dart' as c;
 /// makes exactly one server create the socket. The last server to close
 /// closes the socket and that handle.
 final class SharedListener {
+  /// the listener of an isolate that ended, for its waker
+  SharedListener.ofParts(ListenerParts parts)
+    : this._(
+        parts.fd,
+        parts.port,
+        parts.key,
+        Pointer<Int64>.fromAddress(parts.view),
+        parts.mapping,
+        parts.event,
+      );
+
   SharedListener._(
     this.fd,
     this.port,
@@ -47,6 +67,16 @@ final class SharedListener {
 
   /// this server's handle to the accept event
   final int event;
+
+  /// what [SharedListener.ofParts] needs, for another isolate
+  ListenerParts get parts => (
+    fd: fd,
+    port: port,
+    key: _key,
+    view: _view.address,
+    mapping: _mapping,
+    event: event,
+  );
 
   /// a new handle to the accept event, for the waker (it closes it)
   int wakerEvent() => c.namedEvent('${_key}_accept');
@@ -137,8 +167,7 @@ final class SharedListener {
   }
 
   /// This server stops taking clients: the last one closes the socket.
-  /// An isolate that ends with no close never counts down: the port stays
-  /// bound until the process ends.
+  /// For an isolate that ends with no close, its waker does it.
   void release() {
     if (_view == nullptr) return;
     int mutex = c.lock(_lockName());

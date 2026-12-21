@@ -8,6 +8,8 @@ import 'package:dox_core/server/adapter/native_server_adapter.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_http_native/dox_http_native.dart';
+import 'package:dox_http_server/dox_http_server.dart'
+    show DoxHttpServer, DoxServerAdapter;
 import 'package:test/test.dart';
 
 import '../utils/backend.dart';
@@ -141,6 +143,11 @@ void main() {
   group('the adapter that serves |', () {
     Map<String, (ServerAdapter, Matcher, Matcher)> cases =
         <String, (ServerAdapter, Matcher, Matcher)>{
+          'BuiltInServer.doxHttpServer': (
+            BuiltInServer.doxHttpServer,
+            isA<DoxHttpServer>(),
+            isA<DoxServerAdapter>(),
+          ),
           'BuiltInServer.nativeHttpServer': (
             BuiltInServer.nativeHttpServer,
             isA<NativeHttpServer>(),
@@ -176,6 +183,52 @@ void main() {
         expect(await _ping(server.port), 'pong');
       });
     }
+  });
+
+  group('the server of startServer() with no `server` |', () {
+    Map<String, String> before = Env().env;
+    tearDown(() => Env().env = before);
+
+    Map<String, Matcher> cases = <String, Matcher>{
+      '': isA<DoxHttpServer>(),
+      'dox': isA<DoxHttpServer>(),
+      ' Native ': isA<NativeHttpServer>(),
+    };
+    for (MapEntry<String, Matcher> one in cases.entries) {
+      test('DOX_SERVER="${one.key}"', () async {
+        Env().env = <String, String>{'DOX_SERVER': one.key};
+        Dox().initialize(_config());
+        HttpServer server = await Dox().server.listen(0, address: '127.0.0.1');
+        expect(server, one.value);
+        expect(await _ping(server.port), 'pong');
+      });
+    }
+
+    test('a bad DOX_SERVER stops the start and names the values', () async {
+      Env().env = <String, String>{'DOX_SERVER': 'nativ'};
+      Dox().initialize(_config());
+      await expectLater(
+        Dox().startServer(),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError e) => '$e',
+            'text',
+            allOf(contains('DOX_SERVER'), contains('must be dox or native')),
+          ),
+        ),
+      );
+    });
+
+    test('a server in startServer(server:) wins over DOX_SERVER', () async {
+      Env().env = <String, String>{'DOX_SERVER': 'native'};
+      Dox().initialize(_config());
+      HttpServer server = await Dox().server.listen(
+        0,
+        address: '127.0.0.1',
+        server: BuiltInServer.doxHttpServer,
+      );
+      expect(server, isA<DoxHttpServer>());
+    });
   });
 
   test('a CustomServer of a server that names its adapter gets that '
@@ -326,6 +379,7 @@ void main() {
     test('the adapters of the servers take them', () {
       AppConfig config = _config(tls: tls, http2: true);
       DoxServer.checkBinder(null, config);
+      DoxServer.checkBinder(BuiltInServer.doxHttpServer, config);
       DoxServer.checkBinder(BuiltInServer.nativeHttpServer, config);
       DoxServer.checkBinder(const _SettingsAdapter(), config);
       expect(() => DoxServer.checkBinder(dartIo, config), throwsArgumentError);

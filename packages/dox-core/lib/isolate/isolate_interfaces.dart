@@ -45,7 +45,7 @@ class IsolateSpawnParameter {
   /// `Env.flags` from it before it reads `.env`.
   final bool envExpand;
 
-  /// the server of `startServer(server:)`, null for the native server
+  /// the server of `startServer(server:)`, null for the default one
   final ServerAdapter? server;
 
   const IsolateSpawnParameter(

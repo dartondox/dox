@@ -99,15 +99,10 @@ jobs:
   # - vars: env vars for `dart test`.
   # - services: containers to start (redis).
   # - tls: true to build the TLS library of dox_http_server first.
-  # - when: folders that trigger the entry, instead of `packages`.
-  # - setup: a script to run before `pub get`.
   # - group: the job that runs it (`unit`).
-  # The server is native (dox_http_native). Its build hook downloads a
-  # ready-built library. The dox-core suite also runs on plain dart:io
+  # The dox-core suite runs on the default server (dox_http_server), on
+  # dox_http_native (DOX_TEST_SERVER=native) and on plain dart:io
   # (DOX_TEST_SERVER=io, read in packages/dox-core/test/utils/backend.dart).
-  # dox_core does not depend on dox_http_server. "core on dox_http_server"
-  # adds it for that job only (ci/use-dox-http-server.sh) and runs the
-  # suite on it (DOX_TEST_SERVER=dox), when dox_http_server changes.
   # The database packages (dox_orm, dox_migration, dox_cache_database) and
   # their database tests live in dartondox/dox-orm. dox_auth, dox_openapi, dox_validation,
   # dox_socketio, dox_storage and the dox CLI have their own repos too.
@@ -170,9 +165,6 @@ jobs:
           restore-keys: pub-${{ runner.os }}-
       # CI only: the sqlite3 hook uses the runner's SQLite, no download.
       - run: ci/system-sqlite.sh pubspec.yaml
-      - name: Setup
-        if: matrix.entry.setup
-        run: ${{ matrix.entry.setup }}
       - run: ci/pub-get-retry.sh
       - name: Wait for services
         if: matrix.entry.services
@@ -291,8 +283,8 @@ jobs:
           TEMPLATE_VERSION: v3.x
 
   # The Autobahn WebSocket test suite against a Dox app with an echo
-  # route (ci/autobahn.sh). dox_http_native comes from its clone, like in
-  # the template job, so a native WebSocket change is tested here too.
+  # route on the default server (ci/autobahn.sh). The repo of
+  # dox_http_native runs the suite on the native server.
   autobahn:
     needs: changes
     if: needs.changes.outputs.code == 'true'
