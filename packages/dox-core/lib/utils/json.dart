@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
 import 'package:dox_core/app.dart';
+import 'package:dox_core/utils/dox_utf8.dart';
 import 'package:dox_core/utils/json_body_reader.dart';
 import 'package:dox_core/utils/json_bytes_encoder.dart';
 import 'package:dox_validation/dox_validation.dart' show DtoSchema;
@@ -124,7 +125,7 @@ class JSON {
     // encoder; the view is decoded before the buffer is given back
     Uint8List view = _jsonBytesEncoder.convertView(value);
     try {
-      return utf8.decode(view);
+      return DoxUtf8.decode(view);
     } finally {
       giveBackJsonBytes(view);
     }

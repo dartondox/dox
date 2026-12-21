@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request_state.dart';
 import 'package:dox_core/server/dox_server.dart';
+import 'package:dox_core/utils/dox_utf8.dart';
 import 'package:dox_core/utils/json.dart' show giveBackJsonBytes, jsonBytesView;
 
 dynamic httpResponseHandler(dynamic payload, HttpRequest request) {
@@ -85,20 +86,8 @@ void _guardActiveFile(HttpResponse res, ContentType type) {
   }
 }
 
-/// [text] as UTF-8 bytes. Same bytes as `utf8.encode`. An ASCII text is
-/// written straight into a list of the right size. `utf8.encode` first
-/// makes a list 3 times the text length, then copies the used part.
-Uint8List utf8Bytes(String text) {
-  int length = text.length;
-  for (int i = 0; i < length; i++) {
-    if (text.codeUnitAt(i) > 0x7F) return utf8.encode(text);
-  }
-  Uint8List out = Uint8List(length);
-  for (int i = 0; i < length; i++) {
-    out[i] = text.codeUnitAt(i);
-  }
-  return out;
-}
+/// [text] as UTF-8 bytes. Same bytes as `utf8.encode`.
+Uint8List utf8Bytes(String text) => DoxUtf8.encode(text);
 
 /// [payload] as JSON bytes, like the response sends it
 List<int> encodeJson(dynamic payload) => JSON.bytes(payload);
@@ -213,7 +202,7 @@ void responseDataHandler(dynamic payload, HttpRequest request) {
     Encoding encoding = res.encoding;
     bytes = encoding is Utf8Codec
         ? payload.bytes
-        : encoding.encode(utf8.decode(payload.bytes, allowMalformed: true));
+        : encoding.encode(DoxUtf8.decode(payload.bytes, allowMalformed: true));
   } else if (payload is JsonBytes) {
     bytes = payload.bytes;
     res.headers.contentType = ContentType.json;
