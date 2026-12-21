@@ -10,6 +10,9 @@ class DartClientWriter {
   final ClientModel model;
   final StringBuffer _out = StringBuffer();
 
+  /// the classes that an answer has
+  Set<String> _answered = <String>{};
+
   String write() {
     _out
       ..writeln('// GENERATED CODE - DO NOT MODIFY BY HAND')
@@ -40,6 +43,7 @@ class DartClientWriter {
     }
     _out.writeln('}');
     model.groups.forEach(_group);
+    _answered = model.answered();
     model.objects.values.forEach(_object);
     model.choices.values.forEach(_choice);
     _out
@@ -142,8 +146,11 @@ class DartClientWriter {
     fields.forEach((ClientField field, String key) {
       _out.writeln('    ${field.required ? 'required ' : ''}this.$key,');
     });
+    bool read = !model.hasFile(ClientType(ClientKind.object, name: name));
+    bool raw = read && _answered.contains(name);
+    if (raw) _out.writeln('    this.json = const <String, dynamic>{},');
     _out.writeln('  });');
-    if (!model.hasFile(ClientType(ClientKind.object, name: name))) {
+    if (read) {
       _out
         ..writeln()
         ..writeln('  factory $name.fromJson(Map<String, dynamic> json) {')
@@ -156,6 +163,7 @@ class DartClientWriter {
         }
         _out.writeln('      $key: $value,');
       });
+      if (raw) _out.writeln('      json: json,');
       _out
         ..writeln('    );')
         ..writeln('  }');
@@ -167,6 +175,13 @@ class DartClientWriter {
       if (_isPatch(object, field)) type = 'ApiValue<$type>?';
       _out.writeln('  final $type $key;');
     });
+    if (raw) {
+      _out
+        ..writeln()
+        ..writeln('  /// The JSON of the answer, with the keys that this class')
+        ..writeln('  /// has no field for. It is not part of [toJson].')
+        ..writeln('  final Map<String, dynamic> json;');
+    }
     _out
       ..writeln()
       ..writeln('  Map<String, dynamic> toJson() {')
@@ -203,23 +218,41 @@ class DartClientWriter {
 
   void _choice(ClientType choice) {
     ClientNames names = ClientNames(ClientWords.choices);
+    String type = choice.name;
+    List<String> items = <String>[
+      for (String value in choice.values)
+        '  ${names.unique(ClientNames.camel(value))}(${_text(value)})',
+    ];
+    // after the values, so a value `unknown` keeps its name
+    String unknown = names.unique('unknown');
     _out
       ..writeln()
-      ..writeln('enum ${choice.name} {')
+      ..writeln('enum $type {')
+      ..writeln('${items.join(',\n')},')
       ..writeln(
-        '${<String>[for (String value in choice.values) '  ${names.unique(ClientNames.camel(value))}(${_text(value)})'].join(',\n')};',
+        '  /// A value that this client does not know: the server has a',
       )
+      ..writeln('  /// newer one. It can not be sent.')
+      ..writeln('  $unknown(null);')
       ..writeln()
-      ..writeln('  const ${choice.name}(this.value);')
+      ..writeln('  const $type(this._value);')
+      ..writeln()
+      ..writeln('  final String? _value;')
       ..writeln()
       ..writeln('  /// The text in the JSON.')
-      ..writeln('  final String value;')
+      ..writeln('  String get value {')
+      ..writeln('    final String? text = _value;')
+      ..writeln(
+        "    if (text == null) throw ArgumentError('$type.$unknown is not sent');",
+      )
+      ..writeln('    return text;')
+      ..writeln('  }')
       ..writeln()
-      ..writeln('  static ${choice.name} parse(Object? value) {')
-      ..writeln('    for (final ${choice.name} item in values) {')
-      ..writeln('      if (item.value == value) return item;')
+      ..writeln('  static $type parse(Object? value) {')
+      ..writeln('    for (final $type item in values) {')
+      ..writeln('      if (item._value == value) return item;')
       ..writeln('    }')
-      ..writeln("    throw FormatException('Not a ${choice.name}: \$value');")
+      ..writeln('    return $unknown;')
       ..writeln('  }')
       ..writeln('}');
   }

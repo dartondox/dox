@@ -620,4 +620,69 @@ void _regressions() {
     expect(_dart(doc), contains('Future<Object?> two()'));
     expect(_ts(doc), contains('Promise<Record<string, unknown>>'));
   });
+
+  test('a class of an answer keeps the whole JSON', () {
+    Map<String, dynamic> doc = _app(
+      <String, dynamic>{
+        '/a': _get('RawController.one', <String, dynamic>{
+          '200': _json(<String, dynamic>{r'$ref': '${_refs}Shown'}),
+        }),
+        '/b': <String, dynamic>{
+          'post': <String, dynamic>{
+            'operationId': 'RawController.two',
+            'requestBody': <String, dynamic>{
+              'content': <String, dynamic>{
+                'application/json': <String, dynamic>{
+                  'schema': <String, dynamic>{r'$ref': '${_refs}Sent'},
+                },
+              },
+            },
+            'responses': <String, dynamic>{'204': <String, dynamic>{}},
+          },
+        },
+      },
+      <String, dynamic>{
+        // a field `json` keeps working
+        'Shown': _obj(<String, dynamic>{'json': _text, 'id': _text}),
+        'Sent': _obj(<String, dynamic>{'id': _text}),
+      },
+    );
+    String code = _dart(doc);
+    expect(code, contains('this.json = const <String, dynamic>{},'));
+    expect(code, contains('final Map<String, dynamic> json;'));
+    expect(code, contains('json: json,'));
+    expect(code, contains('jsonValue: json[\'json\'] as String,'));
+    expect(code, contains('final String jsonValue;'));
+    // the raw JSON is not sent
+    expect(RegExp(r"'json':").hasMatch(code), isTrue);
+    expect(
+      code,
+      isNot(contains('json: json,\n    );\n  }\n\n  final String id')),
+    );
+    String sent = code.substring(code.indexOf('class Sent {'));
+    expect(
+      sent.substring(0, sent.indexOf('\n}\n')),
+      isNot(contains('dynamic> json;')),
+    );
+    // TypeScript objects have every key
+    expect(_ts(doc), isNot(contains('this.json')));
+  });
+
+  test('an enum value that the client does not know is not an error', () {
+    Map<String, dynamic> doc = _app(<String, dynamic>{
+      '/a': _get('EnumController.one', <String, dynamic>{
+        '200': _json(<String, dynamic>{
+          'type': 'string',
+          'enum': <String>['red', 'unknown'],
+        }),
+      }),
+    });
+    String code = _dart(doc);
+    expect(code, contains('unknown2(null);'));
+    expect(code, contains('return unknown2;'));
+    expect(code, contains('unknown(\'unknown\'),'));
+    expect(code, contains('is not sent'));
+    expect(code, isNot(contains('throw FormatException')));
+    expect(_dart(_document), contains('unknown(null);'));
+  });
 }

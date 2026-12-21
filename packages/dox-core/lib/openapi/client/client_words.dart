@@ -77,6 +77,7 @@ class ClientWords {
     'constructor',
     'fromJson',
     'hashCode',
+    'json',
     'noSuchMethod',
     'runtimeType',
     'toJson',

@@ -136,6 +136,31 @@ class ClientModel {
   /// The choices by class name.
   final Map<String, ClientType> choices = <String, ClientType>{};
 
+  /// The names of the classes that an answer has, also inside another class.
+  Set<String> answered() {
+    Set<String> seen = <String>{};
+    void visit(ClientType? type) {
+      if (type == null) return;
+      ClientObject? object = type.kind == ClientKind.object
+          ? objects[type.name]
+          : null;
+      if (object != null && seen.add(type.name)) {
+        for (ClientField field in object.fields) {
+          visit(field.type);
+        }
+      }
+      visit(type.item);
+      type.options.forEach(visit);
+    }
+
+    for (ClientGroup group in groups) {
+      for (ClientOperation op in group.operations) {
+        visit(op.answer);
+      }
+    }
+    return seen;
+  }
+
   /// True when the value is, or has, an uploaded or downloaded file. A class
   /// can hold itself, so [seen] has the classes that were looked at.
   bool hasFile(ClientType type, [Set<String>? seen]) {

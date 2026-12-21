@@ -5,10 +5,15 @@ import 'package:test/test.dart';
 
 import '../utils/test_app_key.dart';
 
+class PingController {
+  String index() => 'pong';
+}
+
 class _Router extends Router {
   @override
   void register() {
     Route.get('ping', (DoxRequest req) => 'pong');
+    Route.get('pong', PingController().index);
   }
 }
 
@@ -71,5 +76,28 @@ void main() {
     Dox().initialize(config);
     expect(await write(), contains('getPing'));
     expect(RegExp('getPing').allMatches(await write()), hasLength(1));
+  });
+
+  test('the registry of the call is used when the app has none', () async {
+    const OpenApiRegistry registry = OpenApiRegistry(
+      operations: <OpenApiOperation>[
+        OpenApiOperation(
+          controller: 'PingController',
+          method: 'index',
+          summary: 'Ping it',
+        ),
+      ],
+      routes: <OpenApiRouteBinding>[
+        OpenApiRouteBinding('GET', 'pong', 'PingController.index'),
+      ],
+    );
+    await Dox().writeClient(ClientLanguage.dart, file.path, registry: registry);
+    expect(await file.readAsString(), contains('/// Ping it'));
+    // the config of the app is the same, and the next call has no registry
+    expect(Dox().config.openApi.registry.operations, isEmpty);
+    expect(await write(), isNot(contains('/// Ping it')));
+    // the same for the OpenAPI files
+    List<File> files = await Dox().writeOpenApi(dir.path, registry: registry);
+    expect(await files.first.readAsString(), contains('Ping it'));
   });
 }

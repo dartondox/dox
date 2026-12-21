@@ -686,9 +686,14 @@ class Dox {
   /// Dox().initialize(appConfig);
   /// await Dox().writeOpenApi('storage/openapi');
   /// ```
-  Future<List<File>> writeOpenApi(String dir) async {
+  /// [registry] is used only when the app config has no registry in
+  /// `openApi:`. The `dox` command gives it the generated `openApiRegistry`.
+  Future<List<File>> writeOpenApi(
+    String dir, {
+    OpenApiRegistry? registry,
+  }) async {
     await _registerForDocs();
-    return OpenApiDocument(config.openApi).write(dir);
+    return OpenApiDocument(_docsConfigFor(registry)).write(dir);
   }
 
   /// write a typed API client for the app routes into the file [path].
@@ -699,14 +704,41 @@ class Dox {
   /// await Dox().writeClient(ClientLanguage.dart, '../app/lib/api.dart');
   /// await Dox().writeClient(ClientLanguage.typescript, '../web/src/api.ts');
   /// ```
-  Future<File> writeClient(ClientLanguage language, String path) async {
+  /// [registry] is used only when the app config has no registry in
+  /// `openApi:`. The `dox` command gives it the generated `openApiRegistry`.
+  Future<File> writeClient(
+    ClientLanguage language,
+    String path, {
+    OpenApiRegistry? registry,
+  }) async {
     await _registerForDocs();
-    OpenApi docs = OpenApiDocument(config.openApi).build(Route().routes);
+    OpenApi docs = OpenApiDocument(_docsConfigFor(registry))
+        .build(Route().routes);
     // through text, so every map in it is a `Map<String, dynamic>`
     Map<String, dynamic> document = jsonDecode(docs.toJsonString());
     File file = File(path);
     await file.parent.create(recursive: true);
     return file.writeAsString(ClientGenerator(document).generate(language));
+  }
+
+  /// The OpenAPI config of the app, with [registry] when the app has none.
+  /// The config of the app stays as it is.
+  OpenApiConfig _docsConfigFor(OpenApiRegistry? registry) {
+    OpenApiConfig now = config.openApi;
+    if (registry == null || now.registry.operations.isNotEmpty) return now;
+    return OpenApiConfig(
+      enabled: now.enabled,
+      info: now.info,
+      servers: now.servers,
+      securitySchemes: now.securitySchemes,
+      securityByMiddleware: now.securityByMiddleware,
+      registry: registry,
+      ui: now.ui,
+      scalar: now.scalar,
+      pageTitle: now.pageTitle,
+      include: now.include,
+      exclude: now.exclude,
+    );
   }
 
   /// the config that [_registerForDocs] registered the routes of
