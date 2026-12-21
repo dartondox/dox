@@ -34,6 +34,9 @@ class MultipartTarget extends AsyncFuzzTarget {
       'Content-Disposition: form-data; name="q\\"uote"; filename=b.bin\r\n'
           'Content-Type: application/octet-stream\r\n\r\n\x00\x01\x02',
     ]),
+    // an empty field: two bytes less, and the end mark is right after the
+    // headers of the part
+    _body(<String>['Content-Disposition: form-data; name="a"\r\n\r\n']),
   ];
 
   static Uint8List _body(List<String> parts) {

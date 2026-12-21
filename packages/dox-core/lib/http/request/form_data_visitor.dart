@@ -104,9 +104,7 @@ class FormDataVisitor {
         );
       },
       (Object error, StackTrace stackTrace) {
-        if (!_failed.isCompleted) {
-          _failed.completeError(_badBody(error), stackTrace);
-        }
+        _fail(_badBody(error), stackTrace);
       },
     );
     return done.future;
@@ -282,16 +280,48 @@ class FormDataVisitor {
         /// the line break that ends the mark, for the parser
         yield const <int>[0x0D, 0x0A];
       }
-      if (!closed && !_failed.isCompleted) {
-        _failed.completeError(
+      if (!closed) {
+        _fail(
           BadRequestException(message: 'Multipart body is cut'),
           StackTrace.current,
         );
       }
+      _ended = true;
+      _failStuckRead();
     } catch (error, stackTrace) {
-      if (!_failed.isCompleted) _failed.completeError(error, stackTrace);
+      _fail(error, stackTrace);
       rethrow;
     }
+  }
+
+  void _fail(Object error, StackTrace stackTrace) {
+    if (!_failed.isCompleted) _failed.completeError(error, stackTrace);
+  }
+
+  /// true when the parser got the whole body
+  bool _ended = false;
+
+  /// the reads of [_guard] so far, and true while one waits
+  int _reads = 0;
+  bool _reading = false;
+
+  /// Fail a read that can never end. When the end mark comes right after
+  /// the headers of a part, [_watch] takes it as the end, but the parser
+  /// takes it as text of the part and never ends the part.
+  /// After [_ended] the parser holds all that a read can get, and gives it
+  /// in microtasks. A timer runs after them, so a read that still waits
+  /// then gets nothing.
+  void _failStuckRead() {
+    if (!_reading) return;
+    int read = _reads;
+    Timer.run(() {
+      if (_reading && _reads == read) {
+        _fail(
+          BadRequestException(message: 'Multipart body is not valid'),
+          StackTrace.current,
+        );
+      }
+    });
   }
 
   /// where the end mark ends in [chunk], when [carry] then [chunk] hold
@@ -338,10 +368,18 @@ class FormDataVisitor {
         )
         .ignore();
     try {
-      while (await iterator.moveNext()) {
+      while (true) {
+        _reads++;
+        _reading = true;
+        Future<bool> next = iterator.moveNext();
+        if (_ended) _failStuckRead();
+        bool more = await next;
+        _reading = false;
+        if (!more) break;
         yield iterator.current;
       }
     } finally {
+      _reading = false;
       await iterator.cancel();
     }
     if (error != null) Error.throwWithStackTrace(error!, stackTrace!);

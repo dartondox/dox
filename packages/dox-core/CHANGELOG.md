@@ -12,6 +12,7 @@
 - If your build computer has no access to GitHub and your app uses `AppConfig.tls`, set `lib_path` for `dox_http_server` too. Refer to the README of `dox_http_server`.
 - New: `BuiltInServer.doxHttpServer`.
 - Fixed: with `dox_http_server`, `req.ip()` gave `unknown` when the first call came after the connection closed, for example in `terminate`.
+- Fixed: a multipart request waited for ever when the end mark of the body came immediately after the headers of a part. It now gets `400`.
 - New dependency: `dox_http_server`.
 - Faster: Dox reads a JSON request body into a `@Dto` in less time. In a test with a list of 50 DTOs (7.7 KB), a server handled approximately two times the requests. The gain is largest when the keys are in the order of the DTO fields. One space after `:` and `,` does not make it slower. To get this, update dox_builder and run `dart run build_runner build` again. The code from an older dox_builder continues to work.
 - Faster: the JSON encoder. In a test with a list of 50 DTOs, it used approximately 40% less time. The output does not change. You do not have to run build_runner for this.
