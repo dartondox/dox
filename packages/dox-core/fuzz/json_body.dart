@@ -68,6 +68,7 @@ class JsonBodyTarget extends FuzzTarget {
     Uint8List bytes = input.codeUnits.every((int c) => c < 0x100)
         ? Uint8List.fromList(input.codeUnits)
         : utf8.encode(input);
+    checkParse(bytes);
     for (DtoSchema<Object> schema in schemas) {
       String? fast = readFast(bytes, schema);
       if (fast == null) continue;
@@ -76,6 +77,18 @@ class JsonBodyTarget extends FuzzTarget {
         throw StateError('${schema.name}: $fast, from the map: $map');
       }
     }
+  }
+
+  /// The maps of the fast reader, against the decoder of the SDK.
+  static void checkParse(Uint8List bytes) {
+    Object? own;
+    try {
+      own = JsonBodyReader.parse(bytes);
+    } on FormatException {
+      return;
+    }
+    Object? sdk = utf8.decoder.fuse(json.decoder).convert(bytes);
+    if ('$own' != '$sdk') throw StateError('parse: $own, the SDK: $sdk');
   }
 
   /// The result of the fast reader, or null when it gave up.

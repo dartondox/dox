@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/utils/json_double.dart';
+import 'package:dox_core/utils/json_shape.dart';
 import 'package:dox_core/utils/native_buffer.dart';
 
 /// Makes a DTO from the bytes of a JSON body, with no `Map` in between.
@@ -161,28 +162,159 @@ final class JsonBodyReader {
 
   /// Any value, with maps and lists of its own.
   Object? tree() {
-    int c = _next();
-    if (c == 0x7b) {
-      _p++;
+    Object? result = _treeAt(spaceAt(here), _shapes.root);
+    here = to;
+    return result;
+  }
+
+  /// the shapes of the objects in the bodies of this isolate
+  static final JsonShapes _allShapes = JsonShapes();
+  final JsonShapes _shapes = _allShapes;
+
+  /// The value at [a]. [to] is after it. [owner] is the key that it belongs
+  /// to.
+  Object? _treeAt(int a, JsonShape owner) {
+    int c = byteAt(a);
+    if (c == 0x22) return textAt(a + 1);
+    if (c == 0x7b || c == 0x5b) {
       if (++_depth > _maxDepth) giveUp();
-      Map<String, dynamic> map = <String, dynamic>{};
-      for (String? key = firstText(); key != null; key = nextText()) {
-        map[key] = tree();
-      }
-      return map;
+      a = spaceAt(a + 1);
+      Object result = c == 0x7b ? _mapAt(a, owner) : _listAt(a, owner);
+      _depth--;
+      return result;
     }
-    if (c == 0x5b) {
-      _p++;
-      if (++_depth > _maxDepth) giveUp();
-      List<dynamic> list = <dynamic>[];
-      for (bool more = firstItem(); more; more = nextItem()) {
-        list.add(tree());
-      }
-      return list;
+    if (c == 0x74 || c == 0x66 || c == 0x6e) {
+      here = a;
+      _literal();
+      to = here;
+      return c == 0x6e ? null : c == 0x74;
     }
-    if (c == 0x22) return string();
-    if (c == 0x74 || c == 0x66 || c == 0x6e) return boolean();
-    return number();
+    int value = integerAt(a);
+    if (to != 0) {
+      c = byteAt(to);
+      // not `1.5`, `1e3` and `-0`, which are doubles
+      if (c != 0x2e && c != 0x65 && c != 0x45 && (value != 0 || to == a + 1)) {
+        return value;
+      }
+    }
+    here = a;
+    num? other = number();
+    to = here;
+    return other;
+  }
+
+  /// The values of the maps that are not complete: the ones of an inner map
+  /// come after the ones of the outer one.
+  List<Object?> _stack = const <Object?>[];
+  int _top = 0;
+
+  @pragma('vm:prefer-inline')
+  void _push(Object? value) {
+    if (_top == _stack.length) _growStack();
+    _stack[_top++] = value;
+  }
+
+  @pragma('vm:never-inline')
+  void _growStack() {
+    _stack = List<Object?>.filled(_top == 0 ? 32 : _top * 2, null)
+      ..setRange(0, _top, _stack);
+  }
+
+  /// The list with its first item, or its `]`, at [a].
+  List<dynamic> _listAt(int a, JsonShape owner) {
+    if (byteAt(a) == 0x5d) {
+      to = a + 1;
+      return <dynamic>[];
+    }
+    List<dynamic> list = <dynamic>[];
+    while (true) {
+      list.add(_treeAt(a, owner));
+      a = to;
+      int c = byteAt(a);
+      if (c != 0x2c) {
+        a = spaceAt(a);
+        c = byteAt(a);
+        if (c == 0x5d) break;
+        if (c != 0x2c) giveUp();
+      }
+      a = spaceAt(a + 1);
+    }
+    to = a + 1;
+    return list;
+  }
+
+  /// The map with its first key, or its `}`, at [a].
+  Map<String, dynamic> _mapAt(int a, JsonShape owner) {
+    if (byteAt(a) == 0x7d) {
+      to = a + 1;
+      return <String, dynamic>{};
+    }
+    JsonShape shape = _shapes.root;
+    int from = _top;
+    JsonShape? guess = owner.inner;
+    bool first = true;
+    while (true) {
+      int value = guess == null ? 0 : guess.match(a);
+      JsonShape next;
+      if (value != 0) {
+        next = guess!;
+        value = spaceAt(value);
+      } else {
+        String key = _keyAt(a);
+        value = _colonAt(to);
+        JsonShape? other = _shapes.after(shape, key);
+        if (other == null) {
+          // the shape has the keys before this one
+          Map<String, dynamic> map = first
+              ? <String, dynamic>{}
+              : shape.toMap(_stack, from);
+          _top = from;
+          map[key] = _treeAt(value, _shapes.root);
+          a = nextAt(to);
+          if (a != 0) return _restAt(a, map);
+          to = here;
+          return map;
+        }
+        next = other;
+        if (first) owner.inner = next;
+      }
+      first = false;
+      shape = next;
+      _push(_treeAt(value, shape));
+      a = nextAt(to);
+      if (a == 0) break;
+      guess = shape.next;
+    }
+    to = here;
+    Map<String, dynamic> map = shape.toMap(_stack, from);
+    _top = from;
+    return map;
+  }
+
+  /// The keys from [a] on go into [map] one by one.
+  Map<String, dynamic> _restAt(int a, Map<String, dynamic> map) {
+    while (a != 0) {
+      String key = _keyAt(a);
+      map[key] = _treeAt(_colonAt(to), _shapes.root);
+      a = nextAt(to);
+    }
+    to = here;
+    return map;
+  }
+
+  /// The key with its quote at [a].
+  @pragma('vm:prefer-inline')
+  String _keyAt(int a) {
+    if (byteAt(a) != 0x22) giveUp();
+    return textAt(a + 1);
+  }
+
+  /// The value after the colon that comes after [a].
+  @pragma('vm:prefer-inline')
+  int _colonAt(int a) {
+    a = spaceAt(a);
+    if (byteAt(a) != 0x3a) giveUp();
+    return spaceAt(a + 1);
   }
 
   /// This body needs the map path.

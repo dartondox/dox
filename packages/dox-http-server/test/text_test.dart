@@ -35,6 +35,22 @@ void main() {
     expect(codec, isNotNull);
   });
 
+  test('isAscii finds a byte over 0x7F at every place', () {
+    for (int n in <int>[0, 1, 7, 16, 63, 1023, 1024, 1025, 3000]) {
+      // a part of a list that starts at an odd place
+      Uint8List all = Uint8List(n + 5)..fillRange(0, n + 5, 0xFF);
+      Uint8List bytes = Uint8List.sublistView(all, 3, 3 + n)
+        ..fillRange(0, n, 0x7F);
+      expect(codec!.isAscii(bytes), isTrue);
+      expect(codec.isAscii(bytes.asUnmodifiableView()), isTrue);
+      for (int i = 0; i < n; i++) {
+        bytes[i] = 0x80;
+        expect(codec.isAscii(bytes), isFalse, reason: '$i of $n');
+        bytes[i] = 0;
+      }
+    }
+  });
+
   test('random text gives the result of dart:convert', () {
     Pointer<Uint8> from = malloc<Uint8>(_room);
     Pointer<Uint8> to = malloc<Uint8>(_room);

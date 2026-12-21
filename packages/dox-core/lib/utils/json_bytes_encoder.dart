@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
 import 'package:dox_core/utils/json_block_writer.dart';
+import 'package:dox_core/utils/json_shape.dart';
 import 'package:dox_core/utils/native_buffer.dart';
 
 /// Encodes a value to JSON as UTF-8 bytes, in one pass, into one buffer.
@@ -108,7 +109,8 @@ class JsonBytesEncoder implements JsonBlockWriter {
   bool _busy = false;
 
   /// the lists, maps and objects that are open now, to find a cycle
-  final List<Object?> _seen = <Object?>[];
+  List<Object?> _open = List<Object?>.filled(16, null);
+  int _level = 0;
 
   /// [value] as JSON bytes.
   ///
@@ -159,7 +161,11 @@ class JsonBytesEncoder implements JsonBlockWriter {
       return Uint8List.sublistView(_buffer, 0, _length);
     } finally {
       _busy = false;
-      _seen.clear();
+      // an error left them open
+      if (_level > 0) {
+        _open.fillRange(0, _level, null);
+        _level = 0;
+      }
       // the result keeps the large buffer until it is not used any more
       if (_buffer.length > _keepSize) {
         _use(_startSize);
@@ -185,29 +191,61 @@ class JsonBytesEncoder implements JsonBlockWriter {
     _buffer.setRange(0, _length, old);
   }
 
-  void _checkCycle(Object? object) {
-    for (int i = 0; i < _seen.length; i++) {
-      if (identical(object, _seen[i])) throw JsonCyclicError(object);
+  /// Opens [object], or throws when it is open already.
+  void _enter(Object object) {
+    List<Object?> open = _open;
+    int level = _level;
+    for (int i = 0; i < level; i++) {
+      if (identical(object, open[i])) throw JsonCyclicError(object);
     }
-    _seen.add(object);
+    if (level == open.length) {
+      open = _open = List<Object?>.filled(level * 2, null)
+        ..setRange(0, level, open);
+    }
+    open[level] = object;
+    _level = level + 1;
   }
 
-  /// Writes any value. A value that is not a JSON value goes to
-  /// [_toEncodable] first.
-  void _writeObject(Object? object) {
-    if (_writeJsonValue(object)) return;
-    _checkCycle(object);
+  @pragma('vm:prefer-inline')
+  void _leave() => _open[--_level] = null;
+
+  void _writeObject(Object? object) => _write(object, _shapes.root);
+
+  /// Writes any value. [owner] is the key of the map that it belongs to.
+  @pragma('vm:prefer-inline')
+  void _write(Object? object, JsonShape owner) {
+    if (object is String) {
+      int at = _length;
+      room(at);
+      _put8(_base + at, _quote);
+      // putText() makes the room for the quote
+      at = putText(at + 1, object);
+      _put8(_base + at, _quote);
+      _length = at + 1;
+    } else if (object is int) {
+      room(_length);
+      _length = putInt(_length, object);
+    } else if (!_writeJsonValue(object, owner)) {
+      _writeCustom(object!);
+    }
+  }
+
+  /// Writes a value that is not a JSON value: it goes to [_toEncodable].
+  void _writeCustom(Object object) {
+    _enter(object);
     try {
       if (object is JsonWritable) {
         // the object writes its fields itself: no map is made
         object.writeJson(this);
-      } else if (_writerOf?.call(object!) case JsonObjectWriter writer) {
-        writer.writeObject(object!, this);
+      } else if (_writerOf?.call(object) case JsonObjectWriter writer) {
+        writer.writeObject(object, this);
       } else {
         dynamic custom = _toEncodable(object);
-        if (!_writeJsonValue(custom)) throw JsonUnsupportedObjectError(object);
+        if (!_writeJsonValue(custom, _shapes.root)) {
+          throw JsonUnsupportedObjectError(object);
+        }
       }
-      _seen.removeLast();
+      _leave();
     } catch (error) {
       throw JsonUnsupportedObjectError(object, cause: error);
     }
@@ -230,9 +268,7 @@ class JsonBytesEncoder implements JsonBlockWriter {
     }
     _reserve(1);
     if (comma) _buffer[_length++] = _comma;
-    _writeString(key);
-    _reserve(1);
-    _buffer[_length++] = _colon;
+    _writeKey(key);
   }
 
   @override
@@ -358,10 +394,44 @@ class JsonBytesEncoder implements JsonBlockWriter {
     _length = at + run.length;
   }
 
+  /// Writes one byte. The slack must have room for 8.
+  @pragma('vm:prefer-inline')
+  void _byte(int byte) => _put8(_base + _length++, byte);
+
   /// Writes a number, a `String`, a `bool`, `null`, a `List` or a `Map`.
   /// Returns false for any other value, and for a map with a key that is
   /// not a `String`.
-  bool _writeJsonValue(Object? object) {
+  @pragma('vm:never-inline')
+  bool _writeJsonValue(Object? object, JsonShape owner) {
+    if (object is bool) {
+      room(_length);
+      _put8(_base + _length, object ? 0x65757274 : 0x65736c6166);
+      _length += object ? 4 : 5;
+      return true;
+    }
+    if (object == null) {
+      room(_length);
+      _put8(_base + _length, 0x6c6c756e);
+      _length += 4;
+      return true;
+    }
+    if (object is Map) {
+      _enter(object);
+      bool done = _writeMap(object, owner);
+      _leave();
+      return done;
+    }
+    if (object is List) {
+      _enter(object);
+      _writeList(object, owner);
+      _leave();
+      return true;
+    }
+    if (object is double) {
+      if (!object.isFinite) return false;
+      _writeAscii(object.toString());
+      return true;
+    }
     if (object is String) {
       _writeString(object);
       return true;
@@ -370,52 +440,38 @@ class JsonBytesEncoder implements JsonBlockWriter {
       _writeInt(object);
       return true;
     }
-    if (object is double) {
-      if (!object.isFinite) return false;
-      _writeAscii(object.toString());
-      return true;
-    }
-    if (identical(object, true)) {
-      _writeAscii('true');
-      return true;
-    }
-    if (identical(object, false)) {
-      _writeAscii('false');
-      return true;
-    }
-    if (object == null) {
-      _writeAscii('null');
-      return true;
-    }
-    if (object is List) {
-      _checkCycle(object);
-      _writeList(object);
-      _seen.removeLast();
-      return true;
-    }
-    if (object is Map) {
-      _checkCycle(object);
-      bool done = _writeMap(object);
-      _seen.removeLast();
-      return done;
-    }
     return false;
   }
 
-  void _writeList(List<Object?> list) {
-    _reserve(2);
-    _buffer[_length++] = 0x5B;
+  void _writeList(List<Object?> list, JsonShape owner) {
+    room(_length);
+    _byte(0x5B);
     int count = list.length;
     for (int i = 0; i < count; i++) {
-      if (i > 0) {
-        _reserve(1);
-        _buffer[_length++] = _comma;
-      }
-      _writeObject(list[i]);
+      _write(list[i], owner);
+      room(_length);
+      _byte(_comma);
     }
-    _reserve(1);
-    _buffer[_length++] = 0x5D;
+    // the `]` goes over the last comma
+    if (count > 0) _length--;
+    _byte(0x5D);
   }
+
+  /// the shapes of the maps that this isolate writes
+  static final JsonShapes _allShapes = JsonShapes();
+  final JsonShapes _shapes = _allShapes;
+
+  /// The map that is written now: its keys up to the last one, the key that
+  /// most likely comes next, and the key that the map belongs to.
+  JsonShape _shape = JsonShapes.off;
+  JsonShape? _guess;
+  JsonShape _owner = JsonShapes.off;
+
+  /// true after a key that is not a `String`
+  bool _badKey = false;
+
+  /// one closure for all maps
+  late final void Function(Object? key, Object? value) _entry = _writeEntry;
 
   /// Returns false when a key is not a `String`.
   ///
@@ -424,38 +480,85 @@ class JsonBytesEncoder implements JsonBlockWriter {
   /// so after a bad key the other entries are skipped. The part of the
   /// map that is already in the buffer is then taken out again: the caller
   /// writes what `toEncodable` gives for the map in its place.
-  bool _writeMap(Map<Object?, Object?> map) {
+  bool _writeMap(Map<Object?, Object?> map, JsonShape owner) {
     int start = _length;
-    _reserve(2);
-    _buffer[_length++] = 0x7B;
-    bool first = true;
-    bool stringKeys = true;
-    map.forEach((Object? key, Object? value) {
-      if (!stringKeys) return;
-      if (key is! String) {
-        stringKeys = false;
-        return;
-      }
-      if (key.length <= _cacheKeyLength) {
-        // a map has the hash code of its keys already, so this is a read
-        _writeCachedKey(key, key.hashCode & (_cacheSize - 1), !first);
-      } else {
-        _reserve(1);
-        if (!first) _buffer[_length++] = _comma;
-        _writeString(key);
-        _reserve(1);
-        _buffer[_length++] = _colon;
-      }
-      first = false;
-      _writeObject(value);
-    });
-    if (!stringKeys) {
+    room(start);
+    _byte(0x7B);
+    _shape = _shapes.root;
+    _guess = owner.inner;
+    _owner = owner;
+    _badKey = false;
+    map.forEach(_entry);
+    // the map that this one is in had no bad key
+    bool bad = _badKey;
+    _badKey = false;
+    if (bad) {
       _length = start;
       return false;
     }
-    _reserve(1);
-    _buffer[_length++] = 0x7D;
+    // each entry has a comma after it. The `}` goes over the last one.
+    if (_length > start + 1) _length--;
+    _byte(0x7D);
     return true;
+  }
+
+  /// Writes `"key":value,`. The maps in [value] use the fields of the map
+  /// too, so they are set again after it.
+  void _writeEntry(Object? key, Object? value) {
+    JsonShape? shape = _guess;
+    if (shape == null || !identical(shape.key, key)) {
+      if (_badKey) return;
+      if (key is! String) {
+        _badKey = true;
+        return;
+      }
+      shape = _otherKey(key);
+    }
+    int size = shape.size;
+    if (size != 0) {
+      room(_length);
+      int to = _base + _length;
+      _put8(to, shape.word0);
+      if (size > 8) {
+        _put8(to + 8, shape.word1);
+        if (size > 16) {
+          _put8(to + 16, shape.word2);
+          _put8(to + 24, shape.word3);
+        }
+      }
+      _length += size;
+    } else {
+      _writeKey(key as String);
+    }
+    _write(value, shape.count == 0 ? _shapes.root : shape);
+    _shape = shape;
+    _guess = shape.next;
+    room(_length);
+    _byte(_comma);
+  }
+
+  /// The shape with [key] after the last one, or [JsonShapes.off].
+  @pragma('vm:never-inline')
+  JsonShape _otherKey(String key) {
+    JsonShape at = _shape;
+    JsonShape? next = _shapes.after(at, key);
+    if (next == null) return JsonShapes.off;
+    next.key = key;
+    if (at.count == 0) _owner.inner = next;
+    return next;
+  }
+
+  /// Writes a key that is in no shape, or not in its words.
+  @pragma('vm:never-inline')
+  void _writeKey(String key) {
+    if (key.length <= _cacheKeyLength) {
+      // a map has the hash code of its keys already, so this is a read
+      _writeCachedKey(key, key.hashCode & (_cacheSize - 1), false);
+      return;
+    }
+    _writeString(key);
+    _reserve(1);
+    _buffer[_length++] = _colon;
   }
 
   /// Writes `"key":` with the place [slot] of the key cache, after a comma

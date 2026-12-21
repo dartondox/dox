@@ -83,7 +83,7 @@ final class ServerSettings {
 /// has a native library can give them to Dox (see
 /// [ServerAdapter.textCodec]).
 ///
-/// Each one takes the address of the input, its length in units, and the
+/// Each convert function takes the address of the input, its length in units, and the
 /// address of the output, which must have room for the longest result (3
 /// bytes for a UTF-16 unit, one unit for a byte). It gives the length of the
 /// result, or 0 when the input is not valid, or does not fit the encoding.
@@ -92,11 +92,15 @@ final class TextCodec {
     required this.utf16ToUtf8,
     required this.utf8ToUtf16,
     required this.utf8ToLatin1,
+    required this.isAscii,
   });
 
   final int Function(int from, int length, int to) utf16ToUtf8;
   final int Function(int from, int length, int to) utf8ToUtf16;
   final int Function(int from, int length, int to) utf8ToLatin1;
+
+  /// True when each byte is under 0x80.
+  final bool Function(Uint8List bytes) isAscii;
 }
 
 /// A file the server opened, to send with no byte through Dart (eg.

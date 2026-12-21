@@ -120,6 +120,18 @@ void main() {
     }
   });
 
+  test('long plain text with a few accents encodes like the SDK', () {
+    for (int n in <int>[511, 512, 513, 5000, 400000, 600000]) {
+      for (int at in <int>[0, 63, 64, 65, n ~/ 2, n - 2, n - 1]) {
+        for (String accents in <String>['é', 'ÿ\u0080ä', '日', '\uD800']) {
+          String text = '${'a' * at}$accents${'b' * (n - at)}';
+          expect(DoxUtf8.encode(text), utf8.encode(text), reason: '$at of $n');
+        }
+      }
+      expect(DoxUtf8.encode('a' * n), utf8.encode('a' * n));
+    }
+  });
+
   test('a BOM is left out one time, at the start only', () {
     String bom = '\uFEFF';
     String text = '$bom$bom${'text ' * 10}$bom';

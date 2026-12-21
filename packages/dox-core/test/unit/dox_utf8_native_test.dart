@@ -53,6 +53,13 @@ class _Codec {
     return text.length;
   }
 
+  int asciiCalls = 0;
+
+  bool isAscii(Uint8List bytes) {
+    asciiCalls++;
+    return bytes.every((int byte) => byte < 0x80);
+  }
+
   int utf8ToLatin1(int from, int length, int to) {
     String? text = _text(from, length);
     if (text == null || text.codeUnits.any((int c) => c > 0xFF)) return _no(to);
@@ -72,6 +79,7 @@ void main() {
       utf16ToUtf8: codec.utf16ToUtf8,
       utf8ToUtf16: codec.utf8ToUtf16,
       utf8ToLatin1: codec.utf8ToLatin1,
+      isAscii: codec.isAscii,
     );
     Random random = Random(7);
     List<String> pieces = <String>[
@@ -107,5 +115,6 @@ void main() {
     }
     expect(codec.calls, greaterThan(10000));
     expect(codec.refused, greaterThan(1000));
+    expect(codec.asciiCalls, greaterThan(1000));
   });
 }
