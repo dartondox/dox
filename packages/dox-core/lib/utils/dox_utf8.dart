@@ -107,16 +107,28 @@ final class DoxUtf8 {
   static const int _asciiVm = 512;
   static const int _utf16Vm = 256;
 
-  /// [text] when all of it is ASCII, copied by the VM, else null.
+  /// [text], which is ASCII or nearly so, copied by the VM. Null for other
+  /// text.
   @pragma('vm:never-inline')
   Uint8List? _asciiByVm(String text, int n) {
     _VmStrings? vm = _vm;
     if (vm == null || !_reserve(n)) return null;
-    // most text that is not ASCII shows it early
-    for (int i = 0; i < 64; i += 8) {
-      if (_word8(text, i) < 0) return null;
+    // The VM is slow with many accents. 16 places in the text show them, also
+    // after a plain start (the head of an HTML page).
+    int step = (n - 8) ~/ 15;
+    for (int i = 0; i <= 15; i++) {
+      if (_word8(text, i * step) < 0) return null;
     }
-    if (!vm.isOneByte(text) || vm.utf8Length(text) != n) return null;
+    if (!vm.isOneByte(text)) return null;
+    if (_reserve(n * 2)) {
+      // The VM reads the text for its length too, so do not ask before. The
+      // text takes 2 bytes for each character at most. When all of it is
+      // ASCII, the byte after it does not change: no UTF-8 has an 0xFF.
+      _bytes[n] = 0xFF;
+      vm.copyUtf8(text, _base, n * 2);
+      return _copy(_bytes[n] == 0xFF ? n : vm.utf8Length(text));
+    }
+    if (vm.utf8Length(text) != n) return null;
     vm.copyUtf8(text, _base, n);
     return _copy(n);
   }
@@ -456,6 +468,9 @@ final class DoxUtf8 {
   @pragma('vm:unsafe:no-bounds-checks')
   static bool _isAscii(Uint8List b) {
     int n = b.length;
+    TextCodec? codec = native;
+    // the garbage collector waits for the call, so not for a very long text
+    if (codec != null && n <= _maxSize) return codec.isAscii(b);
     ByteData d = ByteData.sublistView(b);
     int i = 0;
     for (; i + 32 <= n; i += 32) {
