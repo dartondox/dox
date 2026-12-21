@@ -283,8 +283,10 @@ These show on stderr. The connection or the request fails, and the app continues
 | `lib/config/env.dart is already there. Delete it to make it again.` | `dox env:generate` again. | Delete the file, or edit it by hand. |
 | `lib/config/env.dart is missing. Run `dox env:generate` first.` | `dox env:check` with no env class. | Run `dox env:generate`. |
 | `pubspec.yaml has no name.` | `dox env:check` can not find the package name. | Add `name:` to `pubspec.yaml`. |
-| `<file> is not a file that Dox made, so it stays as it is.` | `dox client:generate` with the path of a file that is not a Dox client. | Give another name, or delete the file first. See [API client](../packages/api-client.md). |
-| `Give a file that ends with .dart (Flutter) or .ts (TypeScript)` | `dox client:generate` with another file type. | Give a `.dart` or `.ts` path. |
+| `<file> is not a file that Dox made, so it stays as it is. Give another name, or delete the file first.` | `dox client:generate` with the path of a file that is not a Dox client. | Give another name, or delete the file first. See [API client](../packages/api-client.md). |
+| `Give a file that ends with .dart (Flutter) or .ts (TypeScript), for example ../app/lib/api.dart` | `dox client:generate` with another file type. | Give a `.dart` or `.ts` path. |
+| `The client has no types, because lib/generated/openapi.g.dart is missing.` | `dox client:generate` before the builder ran. | Run `dox build_runner:build`, then the command again. |
+| `This command needs dox_core <version> or later.` | `dox client:generate` in an app with an older `dox_core`. | Run `dart pub upgrade dox_core`. |
 | `zsh: command not found: dox` | `$HOME/.pub-cache/bin` is not in `PATH`. | See [Troubleshooting](troubleshooting.md#dox-command-not-found-after-dart-pub-global-activate). |
 
 ## Next steps

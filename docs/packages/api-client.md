@@ -10,9 +10,7 @@ Your front end calls a route as a function, like `await api.posts.show(1)`. The 
 
 ## Setup
 
-The client has the routes and the types of your OpenAPI docs. So do the [Setup of OpenAPI](openapi.md#setup) first, with the `registry` in the config.
-
-1. Run the builder in the backend folder. Without it, the client has no types:
+1. Run the builder in the backend folder. Without it, the client has no types. `dox serve` also runs it on each save:
 
     ```bash
     dox build_runner:build
@@ -204,6 +202,31 @@ final Uint8List bytes = await api.files.download('note.txt');
 const blob = await api.files.download('note.txt');
 ```
 
+## Read a key that has no field
+
+In Dart, each class of an answer has `json`, the raw JSON of the answer. Use it for a key that the class does not have. For example, `withCount('posts')` adds `posts_count`:
+
+```dart title="Flutter"
+final User user = await api.users.show(1);
+print(user.json['posts_count']);
+```
+
+In TypeScript, the key is on the object at run time, but the type does not have it.
+
+## Handle a new enum value
+
+In Dart, each enum has a last value `unknown`. An installed app gets it when the server sends a value that you added later, so the old app does not crash. Handle it in a `switch`:
+
+```dart title="Flutter"
+final String label = switch (user.status) {
+  UserStatus.draft => 'Draft',
+  UserStatus.live => 'Live',
+  UserStatus.unknown || null => 'Update the app',
+};
+```
+
+You can not send `unknown` to the server. In TypeScript, a value that the type does not have comes through as its text.
+
 ## Clear a value with PATCH
 
 In a PATCH, a field that you do not send keeps its value, and null clears it. In Dart, put the new value in an `ApiValue`:
@@ -239,6 +262,8 @@ Future<dynamic> show(DoxRequest req, int id) async {
   // ...
 }
 ```
+
+The [OpenAPI annotations](openapi.md#describe-a-route) also make the types and the comments of the client better.
 
 The client does not know a [response handler](../the-basic/response.md#change-every-response) that wraps all answers, like `{'data': ...}`, so its types do not match such an app.
 
