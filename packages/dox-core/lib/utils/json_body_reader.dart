@@ -3,6 +3,7 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/utils/json_double.dart';
 import 'package:dox_core/utils/native_buffer.dart';
 
 /// Makes a DTO from the bytes of a JSON body, with no `Map` in between.
@@ -122,7 +123,11 @@ final class JsonBodyReader {
   static const List<double> _powers = <double>[
     1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, //
     1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+    1e16, 1e17, 1e18,
   ];
+
+  /// up to here, every int is exact in a double
+  static const int _exact = 1 << 53;
 
   /// true when the whole body is read and right. After that the rules of
   /// the DTO run, and an error is an error of the app.
@@ -137,6 +142,47 @@ final class JsonBodyReader {
     } finally {
       if (_b.length <= _keepSize) _spare = _memory;
     }
+  }
+
+  /// [body] as `JSON.parse()` gives it, or a `FormatException` when this
+  /// reader can not take it: then the decoder of the SDK reads it.
+  static Object? parse(Uint8List body) {
+    JsonBodyReader reader = JsonBodyReader(body);
+    try {
+      Object? result = reader.tree();
+      for (int i = reader._p; i < reader._n; i++) {
+        if (!_isSpace(reader._b[i])) reader.giveUp();
+      }
+      return result;
+    } finally {
+      if (reader._b.length <= _keepSize) _spare = reader._memory;
+    }
+  }
+
+  /// Any value, with maps and lists of its own.
+  Object? tree() {
+    int c = _next();
+    if (c == 0x7b) {
+      _p++;
+      if (++_depth > _maxDepth) giveUp();
+      Map<String, dynamic> map = <String, dynamic>{};
+      for (String? key = firstText(); key != null; key = nextText()) {
+        map[key] = tree();
+      }
+      return map;
+    }
+    if (c == 0x5b) {
+      _p++;
+      if (++_depth > _maxDepth) giveUp();
+      List<dynamic> list = <dynamic>[];
+      for (bool more = firstItem(); more; more = nextItem()) {
+        list.add(tree());
+      }
+      return list;
+    }
+    if (c == 0x22) return string();
+    if (c == 0x74 || c == 0x66 || c == 0x6e) return boolean();
+    return number();
   }
 
   /// This body needs the map path.
@@ -343,16 +389,54 @@ final class JsonBodyReader {
       if (part == 0) giveUp();
     }
     bool power = c == 0x65 || c == 0x45;
-    // up to 15 digits and the power of 10 are exact in a double, so the
-    // one division gives the nearest double
-    if (!power && whole + part <= 15 && !(negative && value == 0)) {
+    // 18 digits fit in an int. A whole number is that int. Else, when the
+    // digits are at most 2^53 and the power of 10 is at most 10^18, both
+    // are exact in a double, so the one division gives the nearest double
+    if (!power && whole + part <= 18 && !(negative && value == 0)) {
       if (part == 0) return negative ? -value : value;
-      double result = value / _powers[part];
-      return negative ? -result : result;
+      if (value <= _exact) {
+        double result = value / _powers[part];
+        return negative ? -result : result;
+      }
     }
-    _p = start;
-    _skipNumber();
-    num result = _sdk.convert(Uint8List.sublistView(_b, start, _p)) as num;
+    return _longNumber(start, value, whole + part, part, power: power);
+  }
+
+  /// [number] for the forms that one division can not make. [_p] is after
+  /// the digits, and [value] is right for 19 [digits] at most.
+  @pragma('vm:never-inline')
+  num _longNumber(
+    int start,
+    int value,
+    int digits,
+    int part, {
+    required bool power,
+  }) {
+    int exponent = 0;
+    if (power) {
+      int c = _b[++_p];
+      if (c == 0x2b || c == 0x2d) _p++;
+      int from = _p;
+      _skipDigits();
+      // a longer one is out of the table
+      if (_p - from > 3) digits = 20;
+      for (int i = from; digits <= 19 && i < _p; i++) {
+        exponent = exponent * 10 + _b[i] - 0x30;
+      }
+      if (c == 0x2d) exponent = -exponent;
+    }
+    exponent -= part;
+    // a fraction or a power is a double, as in the SDK decoder; a long
+    // whole number can be an int or a double, so the SDK reads it
+    bool isDouble = power || part > 0;
+    if (isDouble && digits <= 19 && value != 0 && JsonDouble.takes(exponent)) {
+      bool negative = _b[start] == 0x2d;
+      double? exact = JsonDouble.of(value, exponent, negative: negative);
+      if (exact != null) return exact;
+    }
+    num result = isDouble
+        ? double.parse(String.fromCharCodes(_b, start, _p))
+        : _sdk.convert(Uint8List.sublistView(_b, start, _p)) as num;
     if (!result.isFinite) giveUp();
     return result;
   }
@@ -371,9 +455,7 @@ final class JsonBodyReader {
     if (c == 0x22) return string();
     if (c == 0x74 || c == 0x66 || c == 0x6e) return boolean();
     if (c != 0x7b && c != 0x5b) return number();
-    int start = _p;
-    skip();
-    return _sdk.convert(Uint8List.sublistView(_b, start, _p));
+    return tree();
   }
 
   /// An object with any values, or null.

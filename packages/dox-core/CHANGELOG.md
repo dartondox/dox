@@ -6,6 +6,8 @@
 - Faster: Dox makes the UTF-8 bytes of a text response in less time. In a test, plain text of 1 KB used approximately one quarter of the time, and Chinese or Japanese text used 40% less time. The output does not change.
 - Faster: Dox reads the text of a urlencoded form, of a multipart field and of `JSON.stringify` in less time. In a test, text of 1 KB used one half to one fifth of the time. Text of less than 32 bytes uses the decoder of the Dart SDK, as before. The text and the errors do not change.
 - Changed: each isolate also keeps one native buffer for these texts. Dox does not keep a buffer of more than 1 MB. The data of the last text stays in memory until the next text replaces it.
+- Faster: `JSON.parse` of UTF-8 bytes, a JSON request body that is not a DTO (`req.body`, `req.input()`), and a `Map` or `dynamic` field of a `@Dto`. In a test with a list of 50 objects, it used approximately 25% less time. For one small object, it used approximately half the time. The result does not change. `JSON.parse` of a `String`, and of more than 1 MB of bytes, does not change.
+- Faster: numbers with many digits, like `0.30000000000000004`, and numbers with an exponent, in `JSON.parse` of bytes and in a `@Dto` body. In a test with a list of 1000 long numbers, `JSON.parse` used less than half the time. The result does not change.
 - Changed: each isolate keeps one native buffer for the JSON body and one for the JSON output, and uses them again. Dox does not keep a body buffer of more than 1 MB. The data of the last body stays in memory until the next body replaces it.
 - New: more methods in `JsonBodyReader` and `JsonKeys` for the generated code. Do not use them in an app.
 - New dependency: `ffi`.

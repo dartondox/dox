@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:convert' as sdk show Converter;
 
 import 'package:dox_core/utils/json.dart';
 import 'package:test/test.dart';
@@ -64,6 +65,28 @@ void main() {
       List<int> b = JSON.bytes(x);
       expect(b, utf8.encode(JSON.stringify(x)));
       expect(JSON.parse(b), x);
+    });
+
+    test('parse of bytes gives the values and types of the SDK', () {
+      sdk.Converter<List<int>, Object?> decoder = utf8.decoder.fuse(
+        json.decoder,
+      );
+      List<String> texts = <String>[
+        '0', '-0', '0.0', '-0.0', '1', '-1', '1.5', '19.99', //
+        '9007199254740992', '9007199254740993', '0.9007199254740993',
+        '900719925474099.3', '123456789012345678', '-123456789012345678',
+        '1234567890123456789', '12345678901234567890', '0.000000000000000001',
+        '1.3700000000000001', '0.30000000000000004', '4.109999999999999',
+        '1e5', '1E-5', '1.5e+300', '1e400', '-1e400', '1e-400',
+        '[1,2.5,"a",true,false,null,{"k":[{}]}]',
+        '{"a":1,"a":2,"b":{"c":"é 日本 😀\\n"}}', ' \n{ "x" : [ ] }\t',
+      ];
+      for (String text in texts) {
+        List<int> bytes = utf8.encode(text);
+        Object? want = decoder.convert(bytes);
+        Object? got = JSON.parse(bytes);
+        expect('$got ${got.runtimeType}', '$want ${want.runtimeType}');
+      }
     });
 
     test('parse throws FormatException for bad bytes', () {
