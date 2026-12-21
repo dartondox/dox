@@ -95,7 +95,7 @@ mkdir -p "$out"
 if [ "$(uname)" = Darwin ]; then
   # One library. macOS binds a library's own calls inside it already (two
   # level names), so no -Bsymbolic is needed.
-  clang++ "${link_arch[@]}" -dynamiclib -o "$out/libdox_tls.dylib" \
+  clang++ ${link_arch[@]+"${link_arch[@]}"} -dynamiclib -o "$out/libdox_tls.dylib" \
     -Wl,-all_load "${libs[@]}" "$src/dox_text.o" \
     -install_name @rpath/libdox_tls.dylib -Wl,-dead_strip \
     -Wl,-headerpad_max_install_names # dart rewrites the install name
