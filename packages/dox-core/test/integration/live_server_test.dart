@@ -46,6 +46,9 @@ class LiveRouter extends Router {
       await Future<void>.delayed(const Duration(milliseconds: 600));
       return version;
     });
+    Route.websocket('ws', (WebSocket socket, DoxRequest req) {
+      socket.listen(socket.add);
+    });
     // no controller parameter has this type: the start fails
     if (version == 'broken') Route.get('/broken', (Stopwatch watch) => '');
   }
@@ -56,6 +59,7 @@ class LiveRouter extends Router {
 Future<void> appMain(List<String> args) async {
   String version = File(args[1]).readAsStringSync();
   if (version == 'no server') return;
+  if (version == 'hangs') await Future<void>.delayed(const Duration(days: 1));
   Dox().initialize(
     AppConfig(
       appKey: 'live-server-test-key-32-chars-00',
@@ -131,11 +135,9 @@ void main() {
 
   for (String mode in <String>['one', 'groups']) {
     test('a new run takes over with new statics ($mode)', () async {
-      LiveServer first = server(mode);
-      LiveServer second = server(mode);
-      addTearDown(first.stop);
-      addTearDown(second.stop);
-      expect(await first.start(), isNull);
+      LiveServer live = server(mode);
+      addTearDown(live.stop);
+      expect(await live.start(), isNull);
       await _started(2);
       expect(await _versions(), <String>{'one'});
       String madeBefore = (await _get('/version')).split(' ').last;
@@ -144,8 +146,8 @@ void main() {
       Future<String> open = _get('/slow');
       await Future<void>.delayed(const Duration(milliseconds: 100));
       _version.writeAsStringSync('two');
-      expect(await second.start(), isNull);
-      await first.stop();
+      expect(await live.start(), isNull);
+      await live.stopOld();
       expect(await open, 'one');
       expect(await _versions(), <String>{'two'});
       expect((await _get('/version')).split(' ').last, isNot(madeBefore));
@@ -154,30 +156,48 @@ void main() {
       await _started(4);
       expect(_count('shutdown'), 2);
 
-      await second.stop();
+      await live.stop();
       expect(_count('shutdown'), 4);
       await expectLater(_get('/version'), throwsA(isA<SocketException>()));
     });
   }
 
   test('a run that does not start leaves the old one alone', () async {
-    LiveServer first = server('one');
-    LiveServer second = server('one');
-    addTearDown(first.stop);
-    addTearDown(second.stop);
-    expect(await first.start(), isNull);
+    LiveServer live = server('one');
+    addTearDown(live.stop);
+    expect(await live.start(), isNull);
 
     _version.writeAsStringSync('broken');
-    expect(await second.start(), contains('Stopwatch is not known'));
+    expect(await live.start(), contains('Stopwatch is not known'));
     expect(await _versions(), <String>{'one'});
 
     _version.writeAsStringSync('no server');
-    expect(await second.start(), contains('the server did not start'));
+    expect(await live.start(), contains('the server did not start'));
+    expect(await _versions(), <String>{'one'});
+
+    LiveServer.startTimeout = const Duration(seconds: 1);
+    _version.writeAsStringSync('hangs');
+    expect(await live.start(), contains('did not start in time'));
+    LiveServer.startTimeout = const Duration(seconds: 30);
     expect(await _versions(), <String>{'one'});
 
     _version.writeAsStringSync('two');
-    expect(await second.start(), isNull);
-    await first.stop();
+    expect(await live.start(), isNull);
+    await live.stopOld();
     expect(await _versions(), <String>{'two'});
+  });
+
+  test('an open WebSocket gets a close when a new run takes over', () async {
+    LiveServer live = server('one');
+    addTearDown(live.stop);
+    expect(await live.start(), isNull);
+    WebSocket socket = await WebSocket.connect('ws://127.0.0.1:$_port/ws');
+    Future<List<Object?>> events = socket.toList();
+
+    _version.writeAsStringSync('two');
+    expect(await live.start(), isNull);
+    await live.stopOld();
+    expect(await events.timeout(const Duration(seconds: 2)), isEmpty);
+    expect(socket.closeCode, WebSocketStatus.goingAway);
   });
 }

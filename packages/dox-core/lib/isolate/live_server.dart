@@ -11,19 +11,19 @@ import 'package:dox_core/isolate/group_identity.dart';
 /// Runs the app of `dox serve`, so a saved file goes live with no restart
 /// of the process.
 ///
-/// There are two isolate groups: one serves, the other one waits. For a
-/// change, `dox serve` hot reloads only the group that waits and calls
-/// [startMethod] there. A new isolate of that group runs `main()` of the
-/// app, like a restart does: the config, every static, the container, the
-/// providers and the routes are new. When it serves, `dox serve` calls
-/// [stopMethod] in the other group: its open requests end on the old code,
-/// then its providers shut down.
+/// The first isolate of the process stays here and never runs app code.
+/// It runs `main()` of the app in another isolate. After a change, `dox
+/// serve` compiles the app to a kernel file and calls [startMethod] with
+/// it. The new code then starts in an isolate group of its own, like after
+/// a restart: the config, every static, the container, the providers and
+/// the routes are new. When it serves, `dox serve` calls [stopMethod]: the
+/// open requests of the old code end, then its providers shut down.
 ///
-/// When the new code does not compile or does not start, the group that
-/// serves did not change, so it goes on.
+/// New code that does not start changes nothing: the old one goes on.
 ///
-/// The Dart VM keeps some memory of the old code at each hot reload. So a
-/// group is used [maxRuns] times, then a new one takes its place.
+/// This is no hot reload of the Dart VM. That one keeps memory of the old
+/// code at each reload. Here the memory of a group is free again when the
+/// group ends.
 ///
 /// Internal, and only for `dox serve`: it starts a small file that calls
 /// [run] with the `main` of `bin/server.dart`. An app without that file
@@ -31,25 +31,20 @@ import 'package:dox_core/isolate/group_identity.dart';
 class LiveServer {
   LiveServer(this.main, this.args);
 
-  /// The service extension that starts the app in an isolate group.
+  /// The service extension that starts the app from the kernel file in the
+  /// parameter `kernel`.
   static const String startMethod = 'ext.dox.live.start';
 
-  /// The service extension that stops the app of an isolate group.
+  /// The service extension that stops the app that ran before the last
+  /// start.
   static const String stopMethod = 'ext.dox.live.stop';
 
-  /// The service extension that says what an isolate group does: it
-  /// `serves`, it `waits`, or it is `retired` and never serves again.
-  static const String stateMethod = 'ext.dox.live.state';
-
-  /// How many times a group runs the app before a new group replaces it.
-  static int maxRuns = 10;
+  /// The most time for `main()` of the app to start the server.
+  static Duration startTimeout = const Duration(seconds: 30);
 
   /// The most time for open requests and `shutdown()` of the providers.
   /// It is the time that `dox serve` gives a server before a restart.
   static Duration stopTimeout = const Duration(seconds: 5);
-
-  /// the name of the first isolate of every group but the first one
-  static const String _groupName = 'dox-live';
 
   /// In the isolate that runs the app: where it says that it serves
   static SendPort? _supervisor;
@@ -62,57 +57,30 @@ class LiveServer {
   final Function main;
   final List<String> args;
 
+  /// the app that serves, and the one before it until it stopped
   _LiveApp? _app;
-  int _runs = 0;
-  bool _retired = false;
+  _LiveApp? _old;
 
-  /// an isolate with no open port ends, and this one must stay when it has
-  /// no app
-  final ReceivePort _alive = ReceivePort();
+  /// the first start, a change must wait for it
+  Future<String?>? _first;
 
-  /// Starts the app and the second isolate group. The first isolate of
-  /// each group stays here and never runs app code.
-  static Future<void> run(Function main, List<String> args) async {
+  /// Runs the app. [message] is null in the first isolate of the process.
+  /// In an isolate that [start] made from a kernel file it is the port of
+  /// the first isolate.
+  static Future<void> run(
+    Function main,
+    List<String> args, [
+    Object? message,
+  ]) async {
+    if (message is SendPort) return _runApp((main, args, message));
+    // an isolate with no open port ends, and with this one the process
+    ReceivePort();
     LiveServer live = LiveServer(main, args);
     registerExtension(startMethod, live._onStart);
     registerExtension(stopMethod, live._onStop);
-    registerExtension(stateMethod, live._onState);
-    if (!live._isFirst) return;
-    String? error = await live.start();
+    live._first = live.start();
+    String? error = await live._first;
     if (error != null) _LiveApp.crash(error);
-    await live._startGroup();
-  }
-
-  /// true in the first isolate of the process, which must never end
-  bool get _isFirst => Isolate.current.debugName != _groupName;
-
-  /// Starts one more group that waits. False when it does not compile: a
-  /// file was saved with an error right now. When this is the start of the
-  /// process, `dox serve` then restarts it at the next change.
-  Future<bool> _startGroup() async {
-    try {
-      await Isolate.spawnUri(
-        Platform.script,
-        args,
-        null,
-        debugName: _groupName,
-      );
-      return true;
-    } on IsolateSpawnException {
-      return false;
-    }
-  }
-
-  /// Starts a new group in the place of this one. The first isolate of the
-  /// process stays, with nothing to do.
-  Future<void> _retire() async {
-    _retired = true;
-    if (!await _startGroup()) {
-      _retired = false;
-    } else if (!_isFirst) {
-      _alive.close();
-      Isolate.exit();
-    }
   }
 
   /// `startServer()` calls it when the server listens. It does nothing
@@ -129,57 +97,59 @@ class LiveServer {
     return _LiveGroups(snapshot, main, _args);
   }
 
-  /// Runs the app in a new isolate and waits until it serves. Gives the
-  /// error when it does not, and then nothing of it runs any more.
-  Future<String?> start() async {
-    await stop();
+  /// Runs the app in a new isolate and waits until it serves: from
+  /// [kernel], or the code of this group when it is null. Gives the error
+  /// when it does not serve. Then nothing of it runs any more, and the app
+  /// that serves now goes on.
+  Future<String?> start([Uri? kernel]) async {
+    await stopOld();
     _LiveApp app = _LiveApp();
+    String? error = await app.start(this, kernel, startTimeout);
+    if (error != null) {
+      await app.stop(stopTimeout);
+      return error;
+    }
+    _old = _app;
     _app = app;
-    _runs++;
-    await app.spawn(_runApp, main, args);
-    String? error = await app.served.future;
-    if (error != null) await stop();
-    return error;
+    return null;
   }
 
-  /// Stops the app of this group: no new requests, the open ones end, the
-  /// providers shut down. After [stopTimeout] it is killed.
+  /// Stops the app that ran before the last [start]: no new requests, the
+  /// open ones end, the providers shut down. After [stopTimeout] it is
+  /// killed.
+  Future<void> stopOld() async {
+    _LiveApp? old = _old;
+    _old = null;
+    await old?.stop(stopTimeout);
+  }
+
+  /// Stops every app.
   Future<void> stop() async {
-    _LiveApp? app = _app;
+    await stopOld();
+    _old = _app;
     _app = null;
-    await app?.stop(stopTimeout);
+    await stopOld();
   }
 
   Future<ServiceExtensionResponse> _onStart(
     String method,
     Map<String, String> parameters,
   ) async {
-    return _answer(await start());
+    await _first;
+    return _answer(await start(Uri.file(parameters['kernel']!)));
   }
 
   Future<ServiceExtensionResponse> _onStop(
     String method,
     Map<String, String> parameters,
   ) async {
-    await stop();
-    if (_runs >= maxRuns) unawaited(_retire());
-    return _answer(null);
-  }
-
-  Future<ServiceExtensionResponse> _onState(
-    String method,
-    Map<String, String> parameters,
-  ) async {
+    await stopOld();
     return _answer(null);
   }
 
   ServiceExtensionResponse _answer(String? error) {
-    String state = _app != null ? 'serves' : 'waits';
     return ServiceExtensionResponse.result(
-      jsonEncode(<String, Object?>{
-        'state': _retired ? 'retired' : state,
-        'error': error,
-      }),
+      jsonEncode(<String, Object?>{'error': error}),
     );
   }
 
@@ -226,17 +196,42 @@ class _LiveApp {
   SendPort? _stop;
   bool _stopping = false;
 
-  Future<void> spawn(
-    void Function((Function, List<String>, SendPort)) run,
-    Function main,
-    List<String> args,
-  ) async {
+  /// Starts `main()` of [server] and waits until it serves. Gives the error
+  /// when it does not.
+  Future<String?> start(LiveServer server, Uri? kernel, Duration limit) async {
     _events.listen(_onEvent);
-    // an error does not end the isolate: it still has to stop the
-    // isolates and providers that it started
-    _isolate = await Isolate.spawn(
-      run,
-      (main, args, _events.sendPort),
+    try {
+      _isolate = await _spawn(server, kernel);
+    } on IsolateSpawnException catch (error) {
+      _events.close();
+      _gone.complete();
+      return error.message;
+    }
+    Timer timer = Timer(limit, _late);
+    String? error = await served.future;
+    timer.cancel();
+    return error;
+  }
+
+  void _late() => _failed('the server did not start in time');
+
+  /// An error does not end the isolate: it still has to stop the isolates
+  /// and providers that it started.
+  Future<Isolate> _spawn(LiveServer server, Uri? kernel) {
+    if (kernel == null) {
+      return Isolate.spawn(
+        LiveServer._runApp,
+        (server.main, server.args, _events.sendPort),
+        debugName: 'main',
+        errorsAreFatal: false,
+        onError: _events.sendPort,
+        onExit: _events.sendPort,
+      );
+    }
+    return Isolate.spawnUri(
+      kernel,
+      server.args,
+      _events.sendPort,
       debugName: 'main',
       errorsAreFatal: false,
       onError: _events.sendPort,

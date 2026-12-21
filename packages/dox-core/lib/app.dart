@@ -186,7 +186,7 @@ class Dox {
   }
 
   /// override total isolate from config
-  /// default is one per CPU the process may use
+  /// default is one per CPU the process may use, and 1 under `dox serve`
   void totalIsolate(int value) {
     _totalIsolate = value;
   }

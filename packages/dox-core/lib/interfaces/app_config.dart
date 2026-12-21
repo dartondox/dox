@@ -64,7 +64,8 @@ class AppConfig {
   /// Default: the env var `APP_HOST`, else all interfaces (IPv6 and IPv4).
   final String? host;
 
-  /// Isolates that serve HTTP. Default: `Processors.available`.
+  /// Isolates that serve HTTP. Default: `Processors.available`, and 1
+  /// under `dox serve`.
   final int totalIsolate;
   final ResponseHandlerInterface? responseHandler;
 
@@ -356,7 +357,7 @@ class AppConfig {
     this.strict = const StrictConfig(),
     this.htmlErrors = false,
     this.errorPage = defaultErrorPage,
-  }) : totalIsolate = totalIsolate ?? Processors.available;
+  }) : totalIsolate = totalIsolate ?? Processors.defaultIsolates;
 }
 
 class CORSConfig {

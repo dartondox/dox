@@ -164,5 +164,34 @@ void main() {
       expect(total, greaterThanOrEqualTo(1));
       expect(total, lessThanOrEqualTo(Platform.numberOfProcessors));
     });
+
+    test('dox serve uses one isolate, but a number of the app wins', () async {
+      Directory dir = Directory.systemTemp.createTempSync('dox_isolates_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File env = File('${dir.path}/.env');
+
+      // the numbers of a config with no number, with APP_TOTAL_ISOLATE and
+      // with a fixed number
+      Future<String> isolates(Map<String, String> environment) async {
+        ProcessResult result = await Process.run(
+          Platform.resolvedExecutable,
+          <String>[File('test/integration/isolates_app.dart').absolute.path],
+          workingDirectory: dir.path,
+          environment: environment,
+        );
+        expect(result.stderr, isEmpty);
+        return '${result.stdout}'.trim();
+      }
+
+      int cpus = AppConfig(appKey: 'x').totalIsolate;
+      env.writeAsStringSync('APP_TOTAL_ISOLATE=\n');
+      expect(await isolates(<String, String>{}), '$cpus $cpus 3');
+      Map<String, String> serve = <String, String>{'DOX_SERVE': '1'};
+      expect(await isolates(serve), '1 1 3');
+      env.writeAsStringSync('APP_TOTAL_ISOLATE=2\n');
+      expect(await isolates(serve), '1 2 3');
+      serve['APP_TOTAL_ISOLATE'] = '5';
+      expect(await isolates(serve), '1 5 3');
+    });
   });
 }
