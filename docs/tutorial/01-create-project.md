@@ -41,7 +41,7 @@ Start the dev server:
 dox s
 ```
 
-It runs the code generator and the server. It hot reloads your code in `lib/app/`, and it restarts the server when you change routes or config.
+It runs the code generator and the server. A saved change in `lib/` goes live with no restart.
 
 The first start is slower, because it compiles the SQLite library and runs the migrations of the template. At the end you see this log line:
 

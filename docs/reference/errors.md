@@ -283,7 +283,8 @@ These show on stderr. The connection or the request fails, and the app continues
 | `lib/config/env.dart is already there. Delete it to make it again.` | `dox env:generate` again. | Delete the file, or edit it by hand. |
 | `lib/config/env.dart is missing. Run `dox env:generate` first.` | `dox env:check` with no env class. | Run `dox env:generate`. |
 | `pubspec.yaml has no name.` | `dox env:check` can not find the package name. | Add `name:` to `pubspec.yaml`. |
-| `bin/openapi.dart is missing. Make it with: ...` | `dox openapi:generate` with no entry file. | Make `bin/openapi.dart`. See [OpenAPI](../packages/openapi.md). |
+| `<file> is not a file that Dox made, so it stays as it is.` | `dox client:generate` with the path of a file that is not a Dox client. | Give another name, or delete the file first. See [API client](../packages/api-client.md). |
+| `Give a file that ends with .dart (Flutter) or .ts (TypeScript)` | `dox client:generate` with another file type. | Give a `.dart` or `.ts` path. |
 | `zsh: command not found: dox` | `$HOME/.pub-cache/bin` is not in `PATH`. | See [Troubleshooting](troubleshooting.md#dox-command-not-found-after-dart-pub-global-activate). |
 
 ## Next steps

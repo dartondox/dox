@@ -53,11 +53,15 @@ To pick a template release, pass `--version <release tag>`.
 dox serve
 ```
 
-A change in `lib/app/` hot reloads into the running server. A change in routes, providers, config, `bin/`, `db/` or generated files restarts the server. Hot reload keeps the old value of a changed static or global value until a restart.
+A saved change in `lib/` goes live with no restart, in approximately 0.3 to 0.5 seconds. This is also true for routes, providers, config and generated files. The old code answers its open requests, then stops. If the new code does not compile or does not start, the old code goes on and `dox serve` shows the error.
+
+Data in memory, like a memory cache or a static value, starts empty after each change.
+
+A change in `bin/` or `db/` and a new package restart the server.
 
 The server prints the VM service link. Open it in a browser to get DevTools, the debugger and the profiler.
 
-Turn off hot reload or `build_runner watch` with these options:
+Turn off the reload or `build_runner watch` with these options:
 
 ```bash
 dox s --no-reload             # restart on every change

@@ -59,7 +59,7 @@ Start the server in dev mode:
 dox s
 ```
 
-It runs `bin/server.dart` and `build_runner watch`. It hot reloads a change in `lib/app/`, and it restarts the server for a change to routes, providers or config. At each start the server runs the new migrations, on the port in `APP_PORT` (default 3000):
+It runs `bin/server.dart` and `build_runner watch`. A saved change in `lib/` goes live with no restart. At each start the server runs the new migrations, on the port in `APP_PORT` (default 3000):
 
 ```bash
 curl localhost:3000/ping
@@ -69,7 +69,7 @@ curl localhost:3000/ping
 pong
 ```
 
-Add `--ignore-build-runner` to skip the builder, or `--no-reload` to stop hot reload. To start the server with no CLI, run `dart run bin/server.dart`.
+Add `--ignore-build-runner` to skip the builder, or `--no-reload` to restart the server on each change. To start the server with no CLI, run `dart run bin/server.dart`.
 
 For production, build a native binary with `dox build`. See [Deployment](../digging-deeper/deployment.md).
 

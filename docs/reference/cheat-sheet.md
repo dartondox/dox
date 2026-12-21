@@ -15,7 +15,6 @@ This page shows the code you use each day, with a link to the full page in each 
 | `bin/seed.dart` | runs seeders for `dox db:seed` |
 | `bin/queue.dart` | the queue worker for `dox queue:*` |
 | `bin/schedule.dart` | the scheduler for `dox schedule:*` |
-| `bin/openapi.dart` | you add it: writes the OpenAPI files for `dox openapi:generate` |
 | `lib/config/` | `app.dart` (`AppConfig`), `env.dart`, `database.dart`, `cors.dart`, `cache.dart`, `storage.dart`, `logger.dart`, `queue.dart`, `schedule.dart`. You add others, like `openapi.dart`. |
 | `lib/routes/` | `api.dart`, `web.dart`: one `Router` class each |
 | `lib/app/http/controllers/` | `<name>.controller.dart` |
@@ -35,7 +34,7 @@ See [CLI](cli.md) and [App config](app-config.md).
 
 ```bash
 dox create my_app                  # newest template
-dox serve                          # dev server, hot reload, build_runner
+dox serve                          # dev server, live reload, build_runner
 dox build                          # AOT bundle in build/bundle
 dox build_runner:build             # make .g.dart files
 dox key:generate                   # APP_KEY in .env
@@ -63,6 +62,7 @@ dox db:seed [--class=UserSeeder]
 dox queue:work                     # run queued jobs
 dox schedule:work                  # run scheduled tasks
 dox openapi:generate [dir]
+dox client:generate ../app/lib/api.dart   # typed client, .dart or .ts
 ```
 
 See [CLI](cli.md).

@@ -45,18 +45,24 @@ dox s
 dox server
 ```
 
-Starts the dev server with hot reload and `build_runner watch`. To change the port, set `APP_PORT`, like `APP_PORT=9000 dox serve`.
+Starts the dev server and `build_runner watch`. A saved change goes live with no restart. To change the port, set `APP_PORT`, like `APP_PORT=9000 dox serve`.
 
 | Option | Meaning |
 | --- | --- |
-| `--no-reload` | Turn hot reload off. Every change restarts the server. |
+| `--no-reload` | Every change restarts the server. |
 | `--ignore-build-runner` | Do not start `dart run build_runner watch`. |
 
 | Changed | Result |
 | --- | --- |
-| A `.dart` file in `lib/app/` (not `.g.dart`) | Hot reload, in approximately 0.1 to 0.2 seconds. A static or global value keeps its old value until a restart. |
-| Routes, providers, config, `lib/generated/`, `bin/`, `db/` or a generated `.g.dart` file | The server restarts. |
-| A hot reload that fails, for example a compile error | The server restarts. |
+| A file in `lib/`: also routes, providers, config and generated files | The new code goes live in approximately 0.3 to 0.5 seconds, or 1 to 2 seconds when build_runner must run. The old code answers its open requests, then stops. |
+| Code that does not compile or does not start | Nothing changes. The old code goes on, and `dox serve` shows the error. |
+| `bin/`, `db/` or a new package | The server restarts. |
+| An app that opens a port of its own | The server restarts at each change. |
+| A change on Windows | The server restarts. |
+
+- Data in memory, like a memory cache or a static value, starts empty after each change.
+- `dox serve` uses one isolate when the app does not set a number. To use more, set `APP_TOTAL_ISOLATE` in the starter app, or `totalIsolate` in `AppConfig`.
+- Under `dox serve`, `Platform.script` is not `bin/server.dart`. To find a file of your project, use `Directory.current`.
 
 The server shows a VM service link at start. Open it for DevTools, or attach VS Code with "Dart: Attach to Dart Process".
 
@@ -138,7 +144,15 @@ Checks the real environment and `.env` with your `AppEnv` class. It shows `The e
 dox openapi:generate [dir]
 ```
 
-Writes `openapi.json` and `openapi.yaml` into `dir` (default `storage/openapi`). It runs `bin/openapi.dart`. If that file is missing, the command shows the code for it. See [OpenAPI](../packages/openapi.md).
+Writes `openapi.json` and `openapi.yaml` into `dir` (default `storage/openapi`). If your app has a `bin/openapi.dart`, the command runs that file. See [OpenAPI](../packages/openapi.md#write-the-files).
+
+### `dox client:generate`
+
+```
+dox client:generate <file>
+```
+
+Writes a typed client for the routes of the app into `file`. A `.dart` file is for Flutter and Dart, and a `.ts` file is for TypeScript, like `dox client:generate ../app/lib/api.dart`. It replaces only a file that Dox made. See [API client](../packages/api-client.md).
 
 ### `dox update`
 
@@ -530,6 +544,7 @@ See [Permission](../packages/permission.md).
 | `key:generate` | | Generation |
 | `env:generate` | | Generation |
 | `openapi:generate` | | Generation |
+| `client:generate` | | Generation |
 | `migration:run` | `migrate` | Database |
 | `migration:rollback` | `migrate:rollback` | Database |
 | `migration:reset` | `migrate:reset` | Database |

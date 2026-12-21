@@ -353,7 +353,7 @@ An AOT binary can not load Dart files at run time. So the CLI keeps a list of yo
 | Laravel | Dox |
 | --- | --- |
 | `laravel new blog` | `dox create blog` |
-| `php artisan serve` | `dox serve` (or `dox s`), with hot restart and `build_runner watch` |
+| `php artisan serve` | `dox serve` (or `dox s`). A saved change goes live with no restart, and it runs `build_runner watch` |
 | `php artisan make:resource` | `dox make:serializer` |
 | `php artisan key:generate` | `dox key:generate` |
 | `php artisan route:list` | `dox route:list` (also `--json`) |

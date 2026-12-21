@@ -325,26 +325,13 @@ dox openapi:generate              # storage/openapi/openapi.json and .yaml
 dox openapi:generate docs/api     # another folder
 ```
 
-It runs `bin/openapi.dart` of your app. A new app does not have this file, so make it. `writeOpenApi` runs your providers and registers the routes:
-
-```dart title="bin/openapi.dart"
-import 'dart:io';
-
-import 'package:dox_core/dox_core.dart';
-import 'package:my_app/config/app.dart';
-
-Future<void> main(List<String> args) async {
-  Dox().initialize(appConfig);
-  await Dox().writeOpenApi(args.isEmpty ? 'storage/openapi' : args.first);
-  exit(0);
-}
-```
+For a typed client for Flutter or TypeScript, see [API client](api-client.md).
 
 ## Production setup
 
-You can also make the document at build time, put the files in the image, and serve them. The URLs stay the same. You need `lib/config/openapi.dart` (see [Setup](#setup)) and `bin/openapi.dart` (see [Write the files](#write-the-files)).
+You can also make the document at build time, put the files in the image, and serve them. The URLs stay the same.
 
-1. Make both files, if you do not have them.
+1. Make `lib/config/openapi.dart`, if you do not have it. See [Setup](#setup).
 
 2. Add a controller that serves the files. If your `pubspec.yaml` has no `dox_openapi`, run `dart pub add dox_openapi`:
 
@@ -419,7 +406,7 @@ You can also make the document at build time, put the files in the image, and se
       # ... the lines that follow stay as they are
     ```
 
-    `bin/openapi.dart` loads your app config, so it needs an `APP_KEY`. The dummy key is only for this step. If a provider connects to a database in `setup()`, the build step must reach that database.
+    The command loads your app config, so it needs an `APP_KEY`. The dummy key is only for this step. If a provider connects to a database in `setup()`, the build step must reach that database.
 
 5. Start the image with `APP_ENV=production` and open `/docs`.
 
@@ -497,4 +484,5 @@ docs.route('GET', '/users/{id}',
 ## Next steps
 
 - [API docs with OpenAPI](../guides/api-docs-with-openapi.md): a docs page for your API, step by step.
+- [API client](api-client.md): a typed client for Flutter and TypeScript.
 - [DTOs](../the-basic/dto.md): the classes that become schemas.
