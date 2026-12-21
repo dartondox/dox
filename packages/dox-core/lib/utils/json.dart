@@ -87,6 +87,9 @@ void giveBackJsonBytes(List<int> view) => _jsonBytesEncoder.giveBack(view);
 /// true while a result of [jsonBytesView] is not given back. For tests.
 bool get jsonBytesLent => _jsonBytesEncoder.isLent;
 
+/// The biggest body that `JSON.parse` reads with `JsonBodyReader`.
+const int _ownParseMax = 1 << 20;
+
 /// decodes utf8 bytes straight into json, without a middle String.
 final Converter<List<int>, Object?> _jsonUtf8Decoder = utf8.decoder.fuse(
   json.decoder,
@@ -167,6 +170,9 @@ class JSON {
     }
     if (input is List<int>) {
       Uint8List bytes = input is Uint8List ? input : Uint8List.fromList(input);
+      // the reader copies the body into native memory of twice its size:
+      // a big body would make a big spike, so the SDK reads it
+      if (bytes.length > _ownParseMax) return _jsonUtf8Decoder.convert(bytes);
       try {
         return JsonBodyReader.parse(bytes);
       } on FormatException {
