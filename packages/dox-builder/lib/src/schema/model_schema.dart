@@ -67,7 +67,9 @@ class ModelSchema {
           ? toSnakeCase(field.displayName)
           : column?.getField('name')?.toStringValue() ??
                 toSnakeCase(field.displayName);
-      properties[key] = await types.of(field.type) ?? <String, dynamic>{};
+      // a class with a `cast` is saved and sent as something else
+      properties[key] =
+          await types.of(field.type, toJson: relation) ?? <String, dynamic>{};
     }
     bool timestamps = options?.getField('timestamps')?.toBoolValue() ?? true;
     for (String name in <String>['createdAt', 'updatedAt']) {

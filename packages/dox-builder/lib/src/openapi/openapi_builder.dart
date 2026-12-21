@@ -56,10 +56,12 @@ class DoxOpenApiBuilder implements Builder {
         .toList();
     // a stable order, so the file does not change between builds
     ids.sort(_byPath);
+    Set<String> extended = <String>{};
     for (AssetId id in ids) {
       if (isGenerated(id)) continue;
       // resolving is slow: first a quick look at the text
       String text = await buildStep.readAsString(id);
+      _addParents(text, extended);
       if (!mayHave(text, _words)) continue;
       if (!await resolver.isLibrary(id)) continue;
       LibraryElement library = await resolver.libraryFor(id);
@@ -94,7 +96,10 @@ class DoxOpenApiBuilder implements Builder {
       _checkName(controllerNames, controller, 'controllers');
     }
 
-    JsonSchemaReader types = JsonSchemaReader(AstLoader(resolver));
+    JsonSchemaReader types = JsonSchemaReader(
+      AstLoader(resolver),
+      extended: extended,
+    );
     ControllerReader reader = ControllerReader(types);
     List<OperationData> operations = <OperationData>[];
     for (ClassElement controller in controllers) {
@@ -122,6 +127,28 @@ class DoxOpenApiBuilder implements Builder {
     'controller',
     'security',
   ];
+
+  static final RegExp _comment = RegExp(r'//.*');
+  static final RegExp _header = RegExp(r'\b(?:class|mixin|enum)\s[^{;]*');
+  static final RegExp _parents = RegExp(
+    r'\b(?:extends|implements|with|on)\s([^{;]*)',
+  );
+  static final RegExp _name = RegExp(r'\w+');
+
+  /// Adds the names that the classes in [text] extend or implement.
+  ///
+  /// ponytail: text only, so it also finds names that are not a parent,
+  /// like a type argument. That makes the docs less exact, never wrong.
+  void _addParents(String text, Set<String> names) {
+    String code = text.replaceAll(_comment, '');
+    for (RegExpMatch header in _header.allMatches(code)) {
+      String? parents = _parents.firstMatch(header.group(0)!)?.group(1);
+      if (parents == null) continue;
+      for (RegExpMatch name in _name.allMatches(parents)) {
+        names.add(name.group(0)!);
+      }
+    }
+  }
 
   /// stop the build when two classes of one kind have one name
   void _checkName(

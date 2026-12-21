@@ -4,7 +4,9 @@ import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
 import '../schema/json_schema_reader.dart';
+import '../schema/json_shape.dart';
 import 'annotation_reader.dart';
+import 'answer_reader.dart';
 import 'ast_finders.dart';
 import 'request_reader.dart';
 
@@ -50,6 +52,7 @@ class ControllerReader {
   final JsonSchemaReader types;
   final AnnotationReader annotations;
   final RequestReader requests;
+  late final AnswerReader answers = AnswerReader(types);
 
   static const String _ok = 'Successful response';
 
@@ -197,29 +200,67 @@ class ControllerReader {
     return params;
   }
 
-  /// `@Response` annotations, else the return type, else the types of
-  /// the `return` values when the return type is `dynamic`.
+  /// `@Response` annotations, else the return type, else what the code
+  /// returns when the return type does not tell enough (`dynamic`,
+  /// `DoxResponse`, `Map<String, dynamic>`). A `@Response` with such a
+  /// type gets the schema that the code gives for its status.
   Future<Map<int, ResponseData>> _responses(
     MethodElement method,
     FunctionBody? body,
   ) async {
     Map<int, ResponseData> responses = <int, ResponseData>{};
     bool success = false;
+    Map<int, Map<String, dynamic>?>? returned = await _returned(method, body);
     for (DartObject annotation in annotations.all(method, 'Response')) {
       int? status = annotation.getField('status')?.toIntValue();
       if (status == null) continue;
       DartType? type = annotation.getField('type')?.toTypeValue();
       String? text = annotation.getField('description')?.toStringValue();
       success = success || (status >= 200 && status < 300);
+      Map<String, dynamic>? schema = type == null
+          ? null
+          : await types.of(type, nullable: false);
+      if (type != null && JsonShape.isWeak(schema)) {
+        schema = returned?[status] ?? schema;
+      }
       responses[status] = ResponseData(
         text ?? (status < 300 ? _ok : 'Response'),
-        type == null ? null : await types.of(type, nullable: false),
+        schema,
       );
     }
-    if (!success) {
-      responses[200] = ResponseData(_ok, await _returnSchema(method, body));
+    if (success) return responses;
+    if (returned == null) {
+      responses[200] = ResponseData(
+        _ok,
+        await answers.ofType(method.returnType),
+      );
+      return responses;
+    }
+    for (MapEntry<int, Map<String, dynamic>?> entry in returned.entries) {
+      responses[entry.key] ??= ResponseData(
+        entry.key < 300 ? _ok : 'Response',
+        entry.value,
+      );
     }
     return responses;
+  }
+
+  /// What the code returns, by status. The return type is used when it
+  /// tells enough. Null when nothing is known.
+  Future<Map<int, Map<String, dynamic>?>?> _returned(
+    MethodElement method,
+    FunctionBody? body,
+  ) async {
+    DartType type = method.returnType;
+    Map<String, dynamic>? declared = await answers.ofType(type);
+    DartType value = types.valueType(type);
+    bool made = value is InterfaceType && types.serializedType(value) != null;
+    if (!JsonShape.isWeak(declared) && !made) {
+      return <int, Map<String, dynamic>?>{200: declared};
+    }
+    Map<int, Map<String, dynamic>?>? read = await answers.read(body, type);
+    if (read != null && read.containsKey(200)) read[200] ??= declared;
+    return read;
   }
 
   /// Error answers of calls on the request in the method body:
@@ -271,53 +312,5 @@ class ControllerReader {
     return const ResponseData('Validation failed', <String, dynamic>{
       r'$ref': _validationErrorRef,
     });
-  }
-
-  Future<Map<String, dynamic>?> _returnSchema(
-    MethodElement method,
-    FunctionBody? body,
-  ) async {
-    DartType type = method.returnType;
-    Map<String, dynamic>? schema = await types.of(type, nullable: false);
-    if (schema != null || !_isDynamic(type)) return schema;
-    return _returnValues(body);
-  }
-
-  /// `dynamic`, `Object`, `Future<dynamic>` and the like
-  bool _isDynamic(DartType type) {
-    if (type is InterfaceType &&
-        (type.isDartAsyncFuture || type.isDartAsyncFutureOr)) {
-      return _isDynamic(type.typeArguments.first);
-    }
-    return type is DynamicType || type.isDartCoreObject;
-  }
-
-  /// the schema of the `return` values. errors (exceptions) are left
-  /// out. null when one value is unknown.
-  Future<Map<String, dynamic>?> _returnValues(FunctionBody? body) async {
-    Map<String, Map<String, dynamic>> found = <String, Map<String, dynamic>>{};
-    for (Expression value in ReturnCollector.of(body)) {
-      if (_isError(value.staticType)) continue;
-      Map<String, dynamic>? schema = await types.expression(
-        value,
-        nullable: false,
-      );
-      if (schema == null) return null;
-      found['$schema'] = schema;
-    }
-    if (found.isEmpty) return null;
-    if (found.length == 1) return found.values.first;
-    return <String, dynamic>{'anyOf': found.values.toList()};
-  }
-
-  bool _isError(DartType? type) {
-    if (type is! InterfaceType) return false;
-    for (InterfaceType parent in <InterfaceType>[type, ...type.allSupertypes]) {
-      String name = parent.element.displayName;
-      if (name == 'Exception' || name == 'Error' || name == 'IHttpException') {
-        return true;
-      }
-    }
-    return false;
   }
 }

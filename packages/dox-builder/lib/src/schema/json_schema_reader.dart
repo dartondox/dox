@@ -7,9 +7,10 @@ import 'package:source_gen/source_gen.dart';
 
 import '../dto/dto_model.dart';
 import '../openapi/annotation_reader.dart';
-import '../openapi/ast_finders.dart';
 import 'dto_schema.dart';
+import 'json_shape.dart';
 import 'model_schema.dart';
+import 'value_reader.dart';
 
 /// Gives the resolved AST of an element, for example a method body.
 class AstLoader {
@@ -38,6 +39,7 @@ class JsonSchemaReader {
     this.dto = const DtoJsonSchema(),
     this.model = const ModelSchema(),
     this.refPrefix = '#/components/schemas/',
+    this.extended = const <String>{},
   });
 
   final AstLoader ast;
@@ -52,6 +54,13 @@ class JsonSchemaReader {
   /// The class of each name in [components], to find two classes with
   /// one name.
   final Map<String, ClassElement> _owners = <String, ClassElement>{};
+
+  /// Names of the classes that another class extends or implements, see
+  /// [ValueReader.extended].
+  final Set<String> extended;
+
+  /// Reads the code of a value when its type does not tell enough.
+  late final ValueReader values = ValueReader(this, extended: extended);
 
   /// Where a `$ref` points: `#/components/schemas/` for OpenAPI,
   /// `#/$defs/` for the JSON Schema of one DTO.
@@ -71,36 +80,37 @@ class JsonSchemaReader {
   /// The schema of [type], or null when it says nothing useful
   /// (`dynamic`, `Object`, `DoxResponse`, ...).
   /// `Future<T>` gives the schema of `T`. When [nullable] is true,
-  /// `T?` allows `null` too.
+  /// `T?` allows `null` too. An app class with a `toJson()` gives what
+  /// that method returns, unless [toJson] is false.
   Future<Map<String, dynamic>?> of(
     DartType type, {
     bool nullable = true,
+    bool toJson = true,
   }) async {
-    if (type is! InterfaceType) return null;
-    if (type.isDartAsyncFuture || type.isDartAsyncFutureOr) {
-      return of(type.typeArguments.first, nullable: nullable);
+    DartType real = values.bound(type);
+    if (real is! InterfaceType) return null;
+    if (real.isDartAsyncFuture || real.isDartAsyncFutureOr) {
+      return of(real.typeArguments.first, nullable: nullable, toJson: toJson);
     }
-    Map<String, dynamic>? schema = await _interface(type);
+    Map<String, dynamic>? schema = await _interface(real, toJson);
     if (schema == null) return null;
-    bool isNullable = type.nullabilitySuffix == NullabilitySuffix.question;
+    bool isNullable =
+        type.nullabilitySuffix == NullabilitySuffix.question ||
+        real.nullabilitySuffix == NullabilitySuffix.question;
     return nullable && isNullable ? orNull(schema) : schema;
+  }
+
+  /// The `T` of a `Future<T>`, else [type].
+  DartType valueType(DartType type) {
+    return type is InterfaceType &&
+            (type.isDartAsyncFuture || type.isDartAsyncFutureOr)
+        ? valueType(type.typeArguments.first)
+        : type;
   }
 
   /// [schema] that also allows `null`.
   Map<String, dynamic> orNull(Map<String, dynamic> schema) {
-    Object? type = schema['type'];
-    if (type is String) {
-      return <String, dynamic>{
-        ...schema,
-        'type': <String>[type, 'null'],
-      };
-    }
-    return <String, dynamic>{
-      'anyOf': <Map<String, dynamic>>[
-        schema,
-        <String, dynamic>{'type': 'null'},
-      ],
-    };
+    return JsonShape.orNull(schema);
   }
 
   /// A `$ref` to the named schema [name].
@@ -127,31 +137,30 @@ class JsonSchemaReader {
 
   /// The schema of a map literal, like `{'status': 'ok', 'id': id}`.
   Future<Map<String, dynamic>> mapLiteral(SetOrMapLiteral node) async {
-    Map<String, dynamic> properties = <String, dynamic>{};
-    for (CollectionElement item in node.elements) {
-      if (item is! MapLiteralEntry) continue;
-      Expression key = item.key;
-      if (key is! SimpleStringLiteral) continue;
-      properties[key.value] =
-          await expression(item.value) ?? <String, dynamic>{};
-    }
-    return <String, dynamic>{'type': 'object', 'properties': properties};
+    return (await values.shape(node)).toSchema();
   }
 
-  /// The schema of the value of [node]: a map literal by its keys,
-  /// else by its static type.
+  /// The object schema that [schema] points to, or [schema] itself.
+  Map<String, dynamic>? resolve(Map<String, dynamic> schema) {
+    Object? target = schema[r'$ref'];
+    if (target is! String) return schema;
+    return components[target.substring(refPrefix.length)];
+  }
+
+  /// The schema of the value of [node]: from its static type, or from the
+  /// code that makes it when the type does not tell enough.
   Future<Map<String, dynamic>?> expression(
     Expression node, {
     bool nullable = true,
   }) async {
-    Expression value = node.unParenthesized;
-    if (value is AwaitExpression) value = value.expression.unParenthesized;
-    if (value is SetOrMapLiteral && value.isMap) return mapLiteral(value);
-    DartType? type = value.staticType;
-    return type == null ? null : of(type, nullable: nullable);
+    Map<String, dynamic>? schema = await values.of(node);
+    return nullable || schema == null ? schema : JsonShape.withoutNull(schema);
   }
 
-  Future<Map<String, dynamic>?> _interface(InterfaceType type) async {
+  Future<Map<String, dynamic>?> _interface(
+    InterfaceType type,
+    bool toJson,
+  ) async {
     InterfaceElement element = type.element;
     String name = element.displayName;
     if (type.isDartCoreString) return <String, dynamic>{'type': 'string'};
@@ -167,14 +176,20 @@ class JsonSchemaReader {
       return <String, dynamic>{'type': 'string', 'format': 'uri'};
     }
     if (type.isDartCoreList || type.isDartCoreSet || type.isDartCoreIterable) {
-      Map<String, dynamic>? items = await of(type.typeArguments.first);
+      Map<String, dynamic>? items = await of(
+        type.typeArguments.first,
+        toJson: toJson,
+      );
       return <String, dynamic>{
         'type': 'array',
         'items': items ?? <String, dynamic>{},
       };
     }
     if (type.isDartCoreMap) {
-      Map<String, dynamic>? values = await of(type.typeArguments.last);
+      Map<String, dynamic>? values = await of(
+        type.typeArguments.last,
+        toJson: toJson,
+      );
       return <String, dynamic>{
         'type': 'object',
         'additionalProperties': ?values,
@@ -200,15 +215,39 @@ class JsonSchemaReader {
     if (_plain.plainProblem(element) == null) {
       return _component(name, element, _plainKind);
     }
-    if (name == 'Pagination') {
-      components[name] = _pagination;
-      return ref(name);
+    if (name == 'Pagination') return _page(type);
+    DartType? data = serializedType(type);
+    if (data != null) return _serializer(element, data);
+    return toJson ? values.toJson(type) : null;
+  }
+
+  /// The `T` of a class that extends `Serializer<T>`, or null.
+  DartType? serializedType(InterfaceType type) {
+    return _supertype(type, 'Serializer')?.typeArguments.firstOrNull;
+  }
+
+  /// `Pagination<Post>` gives the schema `Pagination_Post`. A Dart class
+  /// is almost never named like that, so it does not clash with one. When
+  /// the items have no schema of their own, all pages share `Pagination`.
+  Future<Map<String, dynamic>> _page(InterfaceType type) async {
+    DartType? item = type.typeArguments.firstOrNull;
+    Map<String, dynamic>? items = item == null ? null : await of(item);
+    Object? target = items?[r'$ref'];
+    if (target is! String) {
+      components['Pagination'] = _pagination;
+      return ref('Pagination');
     }
-    InterfaceType? serializer = _supertype(type, 'Serializer');
-    if (serializer != null && serializer.typeArguments.isNotEmpty) {
-      return _serializer(element, serializer.typeArguments.first);
-    }
-    return null;
+    String name = 'Pagination_${target.substring(refPrefix.length)}';
+    Map<String, dynamic> properties = _pagination['properties'];
+    components[name] = <String, dynamic>{
+      'type': 'object',
+      'properties': <String, dynamic>{
+        ...properties,
+        'data': <String, dynamic>{'type': 'array', 'items': items},
+      },
+      'required': properties.keys.toList(),
+    };
+    return ref(name);
   }
 
   static const int _dtoKind = 0;
@@ -262,20 +301,16 @@ class JsonSchemaReader {
     return ref(name);
   }
 
-  /// a serializer gives what its `convert()` returns: a map literal by
-  /// its keys, else the schema of the model [data].
+  /// a serializer gives what its `convert()` returns, else the schema of
+  /// the model [data].
   Future<Map<String, dynamic>?> _serializer(
     ClassElement element,
     DartType data,
   ) async {
     for (MethodElement method in element.methods) {
       if (method.displayName != 'convert') continue;
-      AstNode? node = await ast.of(method);
-      FunctionBody? body = node is MethodDeclaration ? node.body : null;
-      for (Expression value in ReturnCollector.of(body)) {
-        Expression plain = value.unParenthesized;
-        if (plain is SetOrMapLiteral && plain.isMap) return mapLiteral(plain);
-      }
+      Map<String, dynamic>? schema = await values.returns(method, exact: true);
+      if (!JsonShape.isWeak(schema)) return schema;
     }
     return of(data, nullable: false);
   }
