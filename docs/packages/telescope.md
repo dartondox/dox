@@ -336,7 +336,7 @@ Give the `id` of an entry to `dox telescope:show`:
 dox telescope:show 6c8a...
 ```
 
-The output has two keys. `entry` is the entry with its tags and its full `content`. `trace` is all that ran in the same request, job or scheduled task. This example is shortened:
+The output has two keys. `entry` is the entry with its tags and its full `content`. `trace` is all that ran in the same request, job or scheduled task. An entry that is alone has no `trace`. This example is shortened:
 
 ```json
 {
@@ -367,7 +367,7 @@ The output has two keys. `entry` is the entry with its tags and its full `conten
 | `queries`, `errors` | The number of queries and of errors. |
 | `slowest` | The span with the longest time. |
 | `spans` | One span for each thing that ran, in the order of the start time. |
-| `count` | The query ran this number of times. `duration_ms` is then the total time of the runs. |
+| `count` | The query ran this number of times. `duration_ms` is then the total time of the runs, and `id` is the first slow run, if there is one. |
 | `spans_left_out` | The trace shows the first 200 spans, and all errors and slow spans. This is the number of the other spans. |
 
 To see the full data of a span, give its `id` to `dox telescope:show`.
