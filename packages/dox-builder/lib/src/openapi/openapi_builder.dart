@@ -57,11 +57,12 @@ class DoxOpenApiBuilder implements Builder {
     // a stable order, so the file does not change between builds
     ids.sort(_byPath);
     Set<String> extended = <String>{};
+    Map<String, Set<Uri>> classes = <String, Set<Uri>>{};
     for (AssetId id in ids) {
       if (isGenerated(id)) continue;
       // resolving is slow: first a quick look at the text
       String text = await buildStep.readAsString(id);
-      _addParents(text, extended);
+      _addClasses(text, id.uri, classes, extended);
       if (!mayHave(text, _words)) continue;
       if (!await resolver.isLibrary(id)) continue;
       LibraryElement library = await resolver.libraryFor(id);
@@ -99,6 +100,7 @@ class DoxOpenApiBuilder implements Builder {
     JsonSchemaReader types = JsonSchemaReader(
       AstLoader(resolver),
       extended: extended,
+      classes: classes,
     );
     ControllerReader reader = ControllerReader(types);
     List<OperationData> operations = <OperationData>[];
@@ -134,18 +136,27 @@ class DoxOpenApiBuilder implements Builder {
     r'\b(?:extends|implements|with|on)\s([^{;]*)',
   );
   static final RegExp _name = RegExp(r'\w+');
+  static final RegExp _class = RegExp(r'^(?:mixin\s+)?class\s+(\w+)');
 
-  /// Adds the names that the classes in [text] extend or implement.
+  /// Adds the names of the classes in [text], the code of [file], and the
+  /// names that they extend or implement.
   ///
   /// ponytail: text only, so it also finds names that are not a parent,
   /// like a type argument. That makes the docs less exact, never wrong.
-  void _addParents(String text, Set<String> names) {
+  void _addClasses(
+    String text,
+    Uri file,
+    Map<String, Set<Uri>> classes,
+    Set<String> extended,
+  ) {
     String code = text.replaceAll(_comment, '');
     for (RegExpMatch header in _header.allMatches(code)) {
+      String? name = _class.firstMatch(header.group(0)!)?.group(1);
+      if (name != null) (classes[name] ??= <Uri>{}).add(file);
       String? parents = _parents.firstMatch(header.group(0)!)?.group(1);
       if (parents == null) continue;
       for (RegExpMatch name in _name.allMatches(parents)) {
-        names.add(name.group(0)!);
+        extended.add(name.group(0)!);
       }
     }
   }

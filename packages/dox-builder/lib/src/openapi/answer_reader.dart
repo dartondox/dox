@@ -50,12 +50,12 @@ class AnswerReader {
   ) async {
     List<Answer>? answers = await _returned(body, type);
     if (answers == null || answers.isEmpty) return null;
-    Map<int, List<Map<String, dynamic>>> known =
+    Map<int, List<Map<String, dynamic>>> found =
         <int, List<Map<String, dynamic>>>{};
     Set<int> unknown = <int>{};
     for (Answer answer in answers) {
       Map<String, dynamic>? schema = answer.schema;
-      List<Map<String, dynamic>> list = known[answer.status] ??=
+      List<Map<String, dynamic>> list = found[answer.status] ??=
           <Map<String, dynamic>>[];
       if (schema == null) {
         unknown.add(answer.status);
@@ -64,14 +64,22 @@ class AnswerReader {
       }
     }
     Map<int, Map<String, dynamic>?> result = <int, Map<String, dynamic>?>{};
-    for (int status in known.keys) {
-      Map<String, dynamic> schema = JsonShape.union(known[status]!);
+    for (int status in found.keys) {
+      Map<String, dynamic> schema = JsonShape.union(found[status]!);
       if (_values.isNeverNull(type)) schema = JsonShape.withoutNull(schema);
-      result[status] = unknown.contains(status) || JsonShape.isNull(schema)
-          ? null
-          : schema;
+      bool known =
+          !unknown.contains(status) &&
+          hasBody(status) &&
+          !JsonShape.isNull(schema) &&
+          !JsonShape.isBig(schema);
+      result[status] = known ? schema : null;
     }
     return result;
+  }
+
+  /// false for a status that never has a body, whatever the code gives
+  static bool hasBody(int status) {
+    return status != 204 && status != 304;
   }
 
   /// The answer when the controller returns a value of [type], or null

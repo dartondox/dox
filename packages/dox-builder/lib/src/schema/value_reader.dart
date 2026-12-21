@@ -4,6 +4,7 @@ import 'package:analyzer/dart/constant/value.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
+import 'package:analyzer/dart/element/type_system.dart';
 
 import '../openapi/ast_finders.dart';
 import 'json_schema_reader.dart';
@@ -17,7 +18,8 @@ import 'local_reader.dart';
 /// literals, local variables, and the body of the method that is called.
 ///
 /// It only tells what is sure. Everything else gives null, and the caller
-/// uses the static type.
+/// uses the static type. A method is read once for the same type
+/// arguments, so the work grows with the code and not with the calls.
 class ValueReader {
   ValueReader(this.types, {this.extended = const <String>{}});
 
@@ -28,10 +30,32 @@ class ValueReader {
   /// method of these is not used.
   final Set<String> extended;
 
-  /// how many calls are followed, one inside the other
+  /// how many local variables are followed, one inside the other
   static const int _maxDepth = 6;
 
-  final List<Element> _calls = <Element>[];
+  /// How many values one build reads: about one second of work. An app
+  /// with 800 routes reads 8,000. After that nothing more is known, so a
+  /// build always ends.
+  static const int _maxSteps = 100000;
+
+  /// how often one method is read inside itself, with other type
+  /// arguments each time, like `Box<Box<Post>>`
+  static const int _maxNested = 5;
+
+  int _steps = 0;
+
+  List<Element> _calls = <Element>[];
+
+  /// what each method gives, for each set of type arguments
+  final Map<Element, List<ReadResult>> _results = <Element, List<ReadResult>>{};
+
+  /// how often each method is being read now
+  final Map<Element, int> _running = <Element, int>{};
+
+  int _reading = 0;
+
+  /// true when a type is found in code, not in a declaration
+  bool get isReading => _reading > 0;
 
   /// what the type parameters are in the code that is read now, like
   /// `T` = `Post` inside `Pagination<Post>.toJson()`
@@ -40,18 +64,40 @@ class ValueReader {
   final List<Map<TypeParameterElement, DartType>> _outer =
       <Map<TypeParameterElement, DartType>>[];
 
-  /// [type], or the real type when it is a known type parameter.
-  DartType bound(DartType type) {
-    return type is TypeParameterType ? _bound[type.element] ?? type : type;
+  /// [type] with the real types in place of the type parameters. One that
+  /// is not known is `dynamic`.
+  DartType real(DartType type) {
+    if (type is TypeParameterType) {
+      DartType value =
+          _bound[type.element] ??
+          type.element.library!.typeProvider.dynamicType;
+      return type.nullabilitySuffix == NullabilitySuffix.question
+          ? _orNull(value)
+          : value;
+    }
+    if (type is! InterfaceType || type.typeArguments.isEmpty) return type;
+    return type.element.instantiate(
+      typeArguments: <DartType>[
+        for (DartType argument in type.typeArguments) real(argument),
+      ],
+      nullabilitySuffix: type.nullabilitySuffix,
+    );
+  }
+
+  DartType _orNull(DartType type) {
+    if (type is! InterfaceType) return type;
+    return type.element.instantiate(
+      typeArguments: type.typeArguments,
+      nullabilitySuffix: NullabilitySuffix.question,
+    );
   }
 
   /// true when [type] can be null
   bool isNullable(DartType? type) {
     if (type == null) return true;
-    DartType value = types.valueType(type);
+    DartType value = types.valueType(real(type));
     return value is DynamicType ||
-        value.nullabilitySuffix == NullabilitySuffix.question ||
-        bound(value).nullabilitySuffix == NullabilitySuffix.question;
+        value.nullabilitySuffix == NullabilitySuffix.question;
   }
 
   /// true for a `Map` or a `List` that is not nullable. Dart checks it, so
@@ -64,6 +110,16 @@ class ValueReader {
 
   /// The schema of the value of [node], or null when it is not known.
   Future<Map<String, dynamic>?> of(Expression node) async {
+    if (++_steps > _maxSteps) return null;
+    _reading++;
+    try {
+      return await _value(node);
+    } finally {
+      _reading--;
+    }
+  }
+
+  Future<Map<String, dynamic>?> _value(Expression node) async {
     Expression value = node.unParenthesized;
     if (value is AwaitExpression) return of(value.expression);
     if (value is NullLiteral) return JsonShape.nullType;
@@ -75,12 +131,14 @@ class ValueReader {
       Map<String, dynamic> schema = (await shape(value)).toSchema();
       if (!JsonShape.isWeak(schema)) return schema;
     }
-    Map<String, dynamic>? made = await _serializer(value);
-    if (made != null) return made;
+    if (value is InstanceCreationExpression) {
+      Map<String, dynamic>? made = await _serializer(value);
+      if (made != null) return made;
+    }
     DartType? type = value.staticType;
     if (type == null) return null;
     Map<String, dynamic>? plain = await types.of(type);
-    if (!JsonShape.isWeak(plain)) return plain;
+    if (!types.isVague(type) && !JsonShape.isWeak(plain)) return plain;
     Map<String, dynamic>? read = await _read(value);
     if (read == null) return plain;
     // a `Map?` that the code always sets is still a `Map?`
@@ -136,9 +194,10 @@ class ValueReader {
       if (other != null) await _entry(shape, other, false);
     } else if (item is SpreadElement) {
       Map<String, dynamic>? given = await of(item.expression);
-      Map<String, dynamic>? plain = given == null
+      Map<String, dynamic>? some = given == null
           ? null
           : JsonShape.withoutNull(given);
+      Map<String, dynamic>? plain = some == null ? null : types.complete(some);
       Map<String, dynamic>? schema = plain == null
           ? null
           : types.resolve(plain);
@@ -150,7 +209,7 @@ class ValueReader {
         shape.writeUnknown();
       }
       if (schema != null) {
-        shape.merge(schema, certain: certain && identical(plain, given));
+        shape.merge(schema, certain: certain && identical(some, given));
       }
     } else {
       shape.writeUnknown();
@@ -177,27 +236,83 @@ class ValueReader {
     return element.computeConstantValue();
   }
 
-  /// A serializer that is made here: its argument tells if the answer is
-  /// one object or a list.
-  Future<Map<String, dynamic>?> _serializer(Expression node) async {
+  /// A serializer that is made here: the value that it gets tells if it
+  /// gives one object, a list or null. Null when that is not known.
+  Future<Map<String, dynamic>?> _serializer(
+    InstanceCreationExpression node,
+  ) async {
     DartType? type = node.staticType;
-    if (node is! InstanceCreationExpression ||
-        type is! InterfaceType ||
-        types.serializedType(type) == null) {
-      return null;
+    if (type is! InterfaceType) return null;
+    DartType? item = types.serializedType(real(type) as InterfaceType);
+    ConstructorElement? maker = node.constructorName.element;
+    if (item == null || maker == null) return null;
+    DartType? given = await _dataType(maker, node.argumentList);
+    if (given == null) return null;
+    DartType data = real(given);
+    if (data is DynamicType) return null;
+    if (data.isDartCoreNull) return JsonShape.nullType;
+    // the same checks as the constructor of `Serializer`
+    TypeSystem system = type.element.library.typeSystem;
+    DartType value = system.promoteToNonNull(data);
+    bool one = system.isSubtypeOf(value, item);
+    bool many =
+        value is InterfaceType &&
+        value.isDartCoreList &&
+        system.isSubtypeOf(value.typeArguments.first, item);
+    if (!one && !many) return null;
+    Map<String, dynamic> schema = await types.serialized(type, exact: true);
+    if (!one) schema = _array(schema);
+    return isNullable(data) ? JsonShape.orNull(schema) : schema;
+  }
+
+  /// The type of the value that `Serializer(data)` gets when [maker] is
+  /// called with [args], or null when it is not known.
+  Future<DartType?> _dataType(
+    ConstructorElement maker,
+    ArgumentList args,
+  ) async {
+    Object? source = await _dataSource(maker.baseElement);
+    if (source is Expression) return source.staticType;
+    for (Argument argument in args.arguments) {
+      if (source != null &&
+          argument.correspondingParameter?.baseElement == source) {
+        return argument.argumentExpression.staticType;
+      }
     }
-    Map<String, dynamic>? item = await types.of(type);
-    List<Argument> args = node.argumentList.arguments;
-    DartType? data = args.isEmpty
-        ? null
-        : args.first.argumentExpression.staticType;
-    if (item == null || data == null) return item;
-    if (data.isDartCoreList) {
-      item = <String, dynamic>{'type': 'array', 'items': item};
+    return null;
+  }
+
+  /// Where the `data` of the `Serializer` constructor comes from: a
+  /// parameter of [maker], or an expression in it. Null when not known.
+  Future<Object?> _dataSource(ConstructorElement maker) async {
+    if (maker.isFactory) return null;
+    if (maker.enclosingElement.displayName == 'Serializer') {
+      return maker.formalParameters.firstOrNull;
     }
-    return isNullable(data) && data is! DynamicType
-        ? JsonShape.orNull(item)
-        : item;
+    AstNode? node = await types.ast.of(maker);
+    if (node is! ConstructorDeclaration) return null;
+    SuperConstructorInvocation? call;
+    for (ConstructorInitializer item in node.initializers) {
+      if (item is RedirectingConstructorInvocation) return null;
+      if (item is SuperConstructorInvocation) call = item;
+    }
+    ConstructorElement? parent = call?.element ?? maker.superConstructor;
+    if (parent == null) return null;
+    Object? source = await _dataSource(parent.baseElement);
+    if (source is! FormalParameterElement) return source;
+    for (FormalParameterElement param in maker.formalParameters) {
+      if (param is SuperFormalParameterElement &&
+          param.superConstructorParameter?.baseElement == source) {
+        return param;
+      }
+    }
+    for (Argument argument in call?.argumentList.arguments ?? <Argument>[]) {
+      if (argument.correspondingParameter?.baseElement != source) continue;
+      Expression value = argument.argumentExpression.unParenthesized;
+      Element? element = value is SimpleIdentifier ? value.element : null;
+      return element is FormalParameterElement ? element : value;
+    }
+    return null;
   }
 
   /// reads the code of [node], when its type does not tell enough
@@ -280,14 +395,19 @@ class ValueReader {
     }
     List<Argument> args = node.argumentList.arguments;
     if (name != 'map' || args.length != 1) return null;
-    if (target?.staticType?.isDartCoreMap ?? true) return null;
+    // a `Map` or a `Stream` has a `map()` too
+    if (node.staticType?.isDartCoreIterable != true) return null;
     Expression function = args.first.argumentExpression.unParenthesized;
     Map<String, dynamic>? item;
     if (function is FunctionExpression) {
       if (function.body.isGenerator || function.body.isAsynchronous) {
         return null;
       }
-      item = await ofAll(ReturnCollector.of(function.body));
+      DartType? type = function.staticType;
+      item = await _returned(
+        function.body,
+        type is FunctionType ? type.returnType : null,
+      );
     } else if (function is Identifier) {
       Element? element = function.element;
       if (element is ExecutableElement) item = await returns(element);
@@ -300,7 +420,7 @@ class ValueReader {
   Future<Map<String, dynamic>?> _local(SimpleIdentifier name) async {
     LocalUses uses = LocalUses.of(name);
     Element variable = name.element!;
-    if (!uses.known || !_enter(variable)) return null;
+    if (!uses.known || !_enter(variable, _bound)) return null;
     try {
       if (uses.writes.isEmpty) {
         Map<String, dynamic>? schema = await ofAll(uses.values);
@@ -324,7 +444,7 @@ class ValueReader {
     for (Expression value in uses.values) {
       Map<String, dynamic> start =
           await _start(value) ?? <String, dynamic>{'type': 'object'};
-      // keys can not be added to a `$ref` or to one of many shapes
+      // keys can not be added to a model or to one of many shapes
       if (start['type'] != 'object') return null;
       JsonShape shape = JsonShape.of(start);
       Map<String, int> count = <String, int>{};
@@ -358,7 +478,9 @@ class ValueReader {
       return (await shape(node)).toSchema();
     }
     Map<String, dynamic>? schema = await of(node);
-    return schema == null ? null : JsonShape.withoutNull(schema);
+    return schema == null
+        ? null
+        : types.complete(JsonShape.withoutNull(schema));
   }
 
   Future<Map<String, dynamic>?> _writtenList(LocalUses uses) async {
@@ -382,21 +504,52 @@ class ValueReader {
 
   /// what the method or getter that [node] calls gives
   Future<Map<String, dynamic>?> _called(Expression node) async {
-    if (node is MethodInvocation && node.methodName.name == 'toJson') {
-      DartType? type = node.realTarget?.staticType;
-      Map<String, dynamic>? schema = type == null ? null : await types.of(type);
-      if (!JsonShape.isWeak(schema)) return schema;
+    Map<String, dynamic>? schema = await _calledJson(node);
+    if (schema == null) {
+      CallTarget? call = _target(node);
+      if (call != null) schema = await _result(call);
     }
-    FunctionBody? body = await enter(node);
-    if (body == null) return null;
-    try {
-      return await _returned(body, node.staticType);
-    } finally {
-      leave();
-    }
+    return schema != null && _canStop(node) ? JsonShape.orNull(schema) : schema;
   }
 
-  /// The schema of the JSON of an app class: what its `toJson()` gives.
+  /// `value.toJson()`: the JSON of the value
+  Future<Map<String, dynamic>?> _calledJson(Expression node) async {
+    if (node is! MethodInvocation || node.methodName.name != 'toJson') {
+      return null;
+    }
+    Expression? target = node.realTarget;
+    DartType? type = target?.staticType;
+    if (type == null || target is SuperExpression) return null;
+    Map<String, dynamic>? schema = types.isVague(type)
+        ? await of(target!)
+        : await types.of(type);
+    return JsonShape.isWeak(schema) ? null : schema;
+  }
+
+  /// true when a `?.` in [node] can end it early with null. The type tells
+  /// that too, but not when it is `dynamic`.
+  bool _canStop(Expression node) {
+    Expression? part = node;
+    while (part != null) {
+      bool stops = switch (part) {
+        MethodInvocation() => part.isNullAware,
+        PropertyAccess() => part.isNullAware,
+        IndexExpression() => part.isNullAware,
+        _ => false,
+      };
+      if (stops) return true;
+      part = switch (part) {
+        MethodInvocation() => part.realTarget,
+        PropertyAccess() => part.realTarget,
+        IndexExpression() => part.realTarget,
+        PostfixExpression() => part.operand,
+        _ => null,
+      };
+    }
+    return false;
+  }
+
+  /// The schema of what the `toJson()` of [type] gives.
   Future<Map<String, dynamic>?> toJson(InterfaceType type) async {
     MethodElement? method = type.lookUpMethod('toJson', type.element.library);
     return method == null ? null : returns(method, receiver: type);
@@ -408,14 +561,53 @@ class ValueReader {
     InterfaceType? receiver,
     bool exact = false,
   }) async {
-    Map<String, dynamic>? plain = await types.of(element.returnType);
-    if (!JsonShape.isWeak(plain)) return plain;
-    FunctionBody? body = await _open(element, receiver, exact: exact);
-    if (body == null) return plain;
+    _reading++;
     try {
-      return await _returned(body, element.returnType) ?? plain;
+      DartType type = element.returnType;
+      Map<String, dynamic>? plain = await types.of(type);
+      if (!types.isVague(type) && !JsonShape.isWeak(plain)) return plain;
+      CallTarget call = CallTarget(
+        element.baseElement,
+        receiver: receiver,
+        exact: exact,
+      );
+      return await _result(call) ?? plain;
     } finally {
-      leave();
+      _reading--;
+    }
+  }
+
+  /// What the code of [call] gives. It is read once, away from the code
+  /// that calls it, so the result does not depend on the caller.
+  Future<Map<String, dynamic>?> _result(CallTarget call) async {
+    ExecutableElement element = call.element;
+    if (element.library.isInSdk || _canChange(call)) return null;
+    Map<TypeParameterElement, DartType> bound = _bindings(call);
+    List<ReadResult> known = _results[element] ??= <ReadResult>[];
+    for (ReadResult result in known) {
+      if (result.isFor(bound)) return result.schema;
+    }
+    int running = _running[element] ?? 0;
+    if (running >= _maxNested) return null;
+    _running[element] = running + 1;
+    // it has no schema yet, so a loop of calls ends here
+    ReadResult result = ReadResult(bound);
+    known.add(result);
+    List<Element> calls = _calls;
+    Map<TypeParameterElement, DartType> before = _bound;
+    _calls = <Element>[];
+    _bound = bound;
+    try {
+      FunctionBody? body = await _body(element);
+      Map<String, dynamic>? schema = body == null
+          ? null
+          : await _returned(body, element.returnType);
+      if (schema != null && JsonShape.isBig(schema)) schema = null;
+      return result.schema = schema;
+    } finally {
+      _calls = calls;
+      _bound = before;
+      _running[element] = running;
     }
   }
 
@@ -433,9 +625,11 @@ class ValueReader {
     return mayEnd(body, type) ? JsonShape.orNull(schema) : schema;
   }
 
-  /// true when [body] can end with no `return`, so it gives null
+  /// true when [body] can end with no value, so it gives null: at a
+  /// `return;`, or at its end
   bool mayEnd(FunctionBody body, DartType? type) {
     if (body is! BlockFunctionBody || !isNullable(type)) return false;
+    if (ReturnCollector.read(body).bare) return true;
     Statement? last = body.block.statements.lastOrNull;
     if (last is ReturnStatement) return false;
     return last is! ExpressionStatement || last.expression is! ThrowExpression;
@@ -456,6 +650,18 @@ class ValueReader {
   /// The body of the method, function or getter that [node] calls, or
   /// null when it must not or can not be read. Call [leave] after it.
   Future<FunctionBody?> enter(Expression node) async {
+    CallTarget? call = _target(node);
+    if (call == null || call.element.library.isInSdk || _canChange(call)) {
+      return null;
+    }
+    FunctionBody? body = await _body(call.element);
+    if (body == null) return null;
+    Map<TypeParameterElement, DartType> bound = _bindings(call);
+    return _enter(call.element, bound) ? body : null;
+  }
+
+  /// The method, function or getter that [node] calls, or null.
+  CallTarget? _target(Expression node) {
     Element? element;
     Expression? target;
     List<DartType> typeArgs = const <DartType>[];
@@ -473,74 +679,74 @@ class ValueReader {
       element = node.element;
     }
     if (element is! ExecutableElement) return null;
-    DartType? receiver = target?.staticType;
-    return _open(
-      element,
-      receiver is InterfaceType ? receiver : null,
+    // a method with no call is the method itself, not what it gives
+    if (node is! MethodInvocation && element is! GetterElement) return null;
+    DartType? type = target?.staticType;
+    DartType? receiver = type == null ? null : real(type);
+    return CallTarget(
+      element.baseElement,
+      receiver: receiver is InterfaceType ? receiver : null,
       typeArgs: typeArgs,
+      isOwn: target == null,
       exact: target is SuperExpression,
     );
   }
 
-  Future<FunctionBody?> _open(
-    ExecutableElement element,
-    InterfaceType? receiver, {
-    List<DartType> typeArgs = const <DartType>[],
-    bool exact = false,
-  }) async {
-    ExecutableElement base = element.baseElement;
-    if (base.library.isInSdk) return null;
-    if (!exact && _canChange(base, receiver)) return null;
-    AstNode? node = await types.ast.of(base);
+  /// the code of [element], or null when there is none to read
+  Future<FunctionBody?> _body(ExecutableElement element) async {
+    if (++_steps > _maxSteps) return null;
+    AstNode? node = await types.ast.of(element);
     FunctionBody? body = switch (node) {
       MethodDeclaration() => node.body,
       FunctionDeclaration() => node.functionExpression.body,
       _ => null,
     };
     if (body == null || body.isGenerator) return null;
-    if (body is! BlockFunctionBody && body is! ExpressionFunctionBody) {
-      return null;
-    }
-    if (!_enter(base)) return null;
-    Element? owner = base.enclosingElement;
-    InterfaceType? self = owner is InterfaceElement
-        ? receiver?.asInstanceOf(owner)
+    return body is BlockFunctionBody || body is ExpressionFunctionBody
+        ? body
         : null;
-    if (self != null) {
-      _bind(self.element.typeParameters, self.typeArguments);
-    }
-    _bind(base.typeParameters, typeArgs);
-    return body;
   }
 
-  /// true when another class can give its own version of [element]
-  bool _canChange(ExecutableElement element, InterfaceType? receiver) {
-    Element? owner = element.enclosingElement;
-    if (element.isStatic || owner is! InterfaceElement) return false;
+  /// true when another class can give its own version of the method
+  bool _canChange(CallTarget call) {
+    Element? owner = call.element.enclosingElement;
+    if (call.exact || call.element.isStatic || owner is! InterfaceElement) {
+      return false;
+    }
     return extended.contains(owner.displayName) ||
-        extended.contains(receiver?.element.displayName);
+        extended.contains(call.receiver?.element.displayName);
   }
 
-  void _bind(List<TypeParameterElement> names, List<DartType> values) {
-    for (int i = 0; i < names.length && i < values.length; i++) {
-      DartType value = values[i];
-      if (value is TypeParameterType) {
-        DartType? known = _outer.last[value.element];
-        if (known == null) {
-          _bound.remove(names[i]);
-          continue;
-        }
-        value = known;
+  /// what the type parameters are in the code of [call]
+  Map<TypeParameterElement, DartType> _bindings(CallTarget call) {
+    Map<TypeParameterElement, DartType> bound =
+        <TypeParameterElement, DartType>{};
+    Element? owner = call.element.enclosingElement;
+    if (owner is InterfaceElement) {
+      List<DartType>? given = call.receiver?.asInstanceOf(owner)?.typeArguments;
+      for (int i = 0; i < owner.typeParameters.length; i++) {
+        TypeParameterElement name = owner.typeParameters[i];
+        DartType? value = given == null
+            ? (call.isOwn ? _bound[name] : null)
+            : real(given[i]);
+        if (value != null) bound[name] = value;
       }
-      _bound[names[i]] = value;
+    } else if (owner is ExecutableElement) {
+      // a function inside a function sees its type parameters
+      bound.addAll(_bound);
     }
+    List<TypeParameterElement> names = call.element.typeParameters;
+    for (int i = 0; i < names.length && i < call.typeArgs.length; i++) {
+      bound[names[i]] = real(call.typeArgs[i]);
+    }
+    return bound;
   }
 
-  bool _enter(Element element) {
+  bool _enter(Element element, Map<TypeParameterElement, DartType> bound) {
     if (_calls.length >= _maxDepth || _calls.contains(element)) return false;
     _calls.add(element);
     _outer.add(_bound);
-    _bound = Map<TypeParameterElement, DartType>.of(_bound);
+    _bound = bound;
     return true;
   }
 
@@ -548,5 +754,44 @@ class ValueReader {
   void leave() {
     _calls.removeLast();
     _bound = _outer.removeLast();
+  }
+}
+
+/// One call of a method, a function or a getter.
+class CallTarget {
+  const CallTarget(
+    this.element, {
+    this.receiver,
+    this.typeArgs = const <DartType>[],
+    this.isOwn = false,
+    this.exact = false,
+  });
+
+  final ExecutableElement element;
+
+  /// the type of the object, with no type parameters in it
+  final InterfaceType? receiver;
+  final List<DartType> typeArgs;
+
+  /// true for a call with no object: `name()` in the class itself
+  final bool isOwn;
+
+  /// true when it is surely this method, and not one of a class below
+  final bool exact;
+}
+
+/// What one method gives for one set of type arguments.
+class ReadResult {
+  ReadResult(this.bound);
+
+  final Map<TypeParameterElement, DartType> bound;
+  Map<String, dynamic>? schema;
+
+  bool isFor(Map<TypeParameterElement, DartType> other) {
+    if (other.length != bound.length) return false;
+    for (MapEntry<TypeParameterElement, DartType> entry in bound.entries) {
+      if (other[entry.key] != entry.value) return false;
+    }
+    return true;
   }
 }

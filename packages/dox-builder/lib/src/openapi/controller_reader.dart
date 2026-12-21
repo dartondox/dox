@@ -193,7 +193,7 @@ class ControllerReader {
         continue;
       }
       params.add(
-        await types.of(args[i].type, nullable: false) ??
+        await types.of(args[i].type, nullable: false, toJson: false) ??
             <String, dynamic>{'type': 'string'},
       );
     }
@@ -217,10 +217,11 @@ class ControllerReader {
       DartType? type = annotation.getField('type')?.toTypeValue();
       String? text = annotation.getField('description')?.toStringValue();
       success = success || (status >= 200 && status < 300);
-      Map<String, dynamic>? schema = type == null
+      Map<String, dynamic>? schema =
+          type == null || !AnswerReader.hasBody(status)
           ? null
           : await types.of(type, nullable: false);
-      if (type != null && JsonShape.isWeak(schema)) {
+      if (type != null && (types.isVague(type) || JsonShape.isWeak(schema))) {
         schema = returned?[status] ?? schema;
       }
       responses[status] = ResponseData(
@@ -253,9 +254,7 @@ class ControllerReader {
   ) async {
     DartType type = method.returnType;
     Map<String, dynamic>? declared = await answers.ofType(type);
-    DartType value = types.valueType(type);
-    bool made = value is InterfaceType && types.serializedType(value) != null;
-    if (!JsonShape.isWeak(declared) && !made) {
+    if (!JsonShape.isWeak(declared) && !types.isVague(type)) {
       return <int, Map<String, dynamic>?>{200: declared};
     }
     Map<int, Map<String, dynamic>?>? read = await answers.read(body, type);

@@ -151,6 +151,30 @@ class JsonShape {
     return <String, dynamic>{...schema, 'anyOf': rest};
   }
 
+  /// the most parts that a schema may have, see [isBig]
+  static const int _maxParts = 2000;
+
+  /// true when [schema] is too big for the docs. A few methods that use
+  /// each other's maps many times can make a schema with no end.
+  static bool isBig(Map<String, dynamic> schema) {
+    return _parts(schema, _maxParts) < 0;
+  }
+
+  /// [left] minus the parts of [value]. It stops below zero.
+  static int _parts(Object? value, int left) {
+    int rest = left - 1;
+    Iterable<Object?> parts = switch (value) {
+      Map<String, dynamic>() => value.values,
+      List<Object?>() => value,
+      _ => const <Object?>[],
+    };
+    for (Object? part in parts) {
+      if (rest < 0) return rest;
+      rest = _parts(part, rest);
+    }
+    return rest;
+  }
+
   /// true when [schema] does not tell what is inside: no schema, any
   /// value, an object with no known keys, or a list of such items.
   static bool isWeak(Map<String, dynamic>? schema) {

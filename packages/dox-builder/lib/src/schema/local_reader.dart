@@ -55,6 +55,7 @@ class LocalUses extends RecursiveAstVisitor<void> {
     'containsKey',
     'contains',
     'toString',
+    'toJson',
   };
 
   @override
