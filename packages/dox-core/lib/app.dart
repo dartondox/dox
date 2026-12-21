@@ -12,6 +12,7 @@ import 'package:dox_core/isolate/group_worker.dart';
 import 'package:dox_core/isolate/isolate_spawner.dart';
 import 'package:dox_core/isolate/live_server.dart';
 import 'package:dox_core/isolate/snapshot_locator.dart';
+import 'package:dox_core/openapi/client/client_generator.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_core/server/dox_server.dart';
@@ -686,13 +687,42 @@ class Dox {
   /// await Dox().writeOpenApi('storage/openapi');
   /// ```
   Future<List<File>> writeOpenApi(String dir) async {
+    await _registerForDocs();
+    return OpenApiDocument(config.openApi).write(dir);
+  }
+
+  /// write a typed API client for the app routes into the file [path].
+  /// Flutter and web apps call the routes with it, and a renamed field is
+  /// a compile error there. It has the routes that the OpenAPI docs have.
+  /// ```
+  /// Dox().initialize(appConfig);
+  /// await Dox().writeClient(ClientLanguage.dart, '../app/lib/api.dart');
+  /// await Dox().writeClient(ClientLanguage.typescript, '../web/src/api.ts');
+  /// ```
+  Future<File> writeClient(ClientLanguage language, String path) async {
+    await _registerForDocs();
+    OpenApi docs = OpenApiDocument(config.openApi).build(Route().routes);
+    // through text, so every map in it is a `Map<String, dynamic>`
+    Map<String, dynamic> document = jsonDecode(docs.toJsonString());
+    File file = File(path);
+    await file.parent.create(recursive: true);
+    return file.writeAsString(ClientGenerator(document).generate(language));
+  }
+
+  /// the config that [_registerForDocs] registered the routes of
+  AppConfig? _docsConfig;
+
+  /// register the routes, with the ones that a provider adds. A second
+  /// call for the same config does nothing, else each route is there twice.
+  Future<void> _registerForDocs() async {
+    if (identical(_docsConfig, config)) return;
+    _docsConfig = config;
     addProviders(config.providers);
     _addContainerProviders();
     for (DoxProvider provider in doxProviders) {
       await provider.setup();
     }
     _registerRoute();
-    return OpenApiDocument(config.openApi).write(dir);
   }
 
   /// register the routes of the app routers and give them, without a

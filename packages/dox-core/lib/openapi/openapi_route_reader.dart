@@ -1,5 +1,6 @@
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_controller_handler.dart';
+import 'package:dox_core/openapi/binary_response_doc.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_openapi/dox_openapi.dart';
 
@@ -241,7 +242,11 @@ class OpenApiRouteReader {
     bool secured,
     List<String> middleware,
   ) {
-    Map<int, ResponseDoc> responses = <int, ResponseDoc>{...?op?.responses};
+    Map<int, ResponseDoc> responses = <int, ResponseDoc>{
+      for (MapEntry<int, ResponseDoc> entry
+          in op?.responses.entries ?? const <MapEntry<int, ResponseDoc>>[])
+        entry.key: BinaryResponseDoc.of(entry.value),
+    };
     if (responses.isEmpty) {
       responses[200] = const ResponseDoc(
         description: OpenApiConstants.defaultResponseDescription,

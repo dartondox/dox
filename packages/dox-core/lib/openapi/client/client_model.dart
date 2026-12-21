@@ -1,0 +1,150 @@
+/// What a value of the API is.
+enum ClientKind {
+  text,
+  integer,
+  number,
+  boolean,
+  dateTime,
+  binary,
+  choice,
+  list,
+  map,
+  object,
+
+  /// one of [ClientType.options]
+  union,
+
+  /// any JSON
+  any,
+}
+
+/// The type of a value in the generated client.
+class ClientType {
+  const ClientType(
+    this.kind, {
+    this.nullable = false,
+    this.item,
+    this.name = '',
+    this.values = const <String>[],
+    this.options = const <ClientType>[],
+  });
+
+  final ClientKind kind;
+  final bool nullable;
+
+  /// The type of the items of a list, or of the values of a map.
+  final ClientType? item;
+
+  /// The class name of an object or a [ClientKind.choice].
+  final String name;
+
+  /// The values of a [ClientKind.choice].
+  final List<String> values;
+
+  /// The types of a [ClientKind.union].
+  final List<ClientType> options;
+
+  /// The same type that also allows `null`, or does not.
+  ClientType orNull([bool nullable = true]) {
+    return ClientType(
+      kind,
+      nullable: nullable,
+      item: item,
+      name: name,
+      values: values,
+      options: options,
+    );
+  }
+
+  /// A text that is equal for equal types.
+  String get key {
+    return '$kind $nullable ${item?.key} $name '
+        '${<String>[for (ClientType option in options) option.key]}';
+  }
+
+  /// True when the value is, or has, an uploaded or downloaded file.
+  bool get hasFile {
+    return kind == ClientKind.binary || (item?.hasFile ?? false);
+  }
+}
+
+/// One field of an object, or one query parameter.
+class ClientField {
+  const ClientField(this.key, this.type, {this.required = false, this.doc});
+
+  /// The name in the JSON.
+  final String key;
+  final ClientType type;
+
+  /// True when the key is always there.
+  final bool required;
+  final String? doc;
+}
+
+/// One class or interface of the client.
+class ClientObject {
+  ClientObject(this.name, {this.doc});
+
+  final String name;
+  final String? doc;
+  final List<ClientField> fields = <ClientField>[];
+
+  /// True when the JSON can have more keys than [fields].
+  bool open = false;
+
+  /// True for the body of a PATCH: a missing key keeps the old value and
+  /// `null` clears it, so the client must be able to send both.
+  bool patch = false;
+
+  bool get hasFile {
+    for (ClientField field in fields) {
+      if (field.type.hasFile) return true;
+    }
+    return false;
+  }
+}
+
+/// One route.
+class ClientOperation {
+  ClientOperation(this.name, this.method, this.path);
+
+  final String name;
+
+  /// The HTTP method in upper case.
+  final String method;
+
+  /// The path with `{param}` parts.
+  final String path;
+  final List<ClientField> params = <ClientField>[];
+  final List<ClientField> query = <ClientField>[];
+  ClientType? body;
+  bool multipart = false;
+
+  /// The answer, or null when it has no body.
+  ClientType? answer;
+  String? doc;
+  bool deprecated = false;
+}
+
+/// The routes of one controller.
+class ClientGroup {
+  ClientGroup(this.name, this.className);
+
+  /// The field of the client, like `users`.
+  final String name;
+
+  /// The class of the group, like `UsersApi`.
+  final String className;
+  final List<ClientOperation> operations = <ClientOperation>[];
+}
+
+/// Everything that a client writer needs.
+class ClientModel {
+  final List<ClientGroup> groups = <ClientGroup>[];
+
+  /// The objects by class name.
+  final Map<String, ClientObject> objects = <String, ClientObject>{};
+
+  /// The choices by class name.
+  final Map<String, ClientType> choices = <String, ClientType>{};
+}
