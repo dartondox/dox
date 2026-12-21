@@ -264,9 +264,30 @@ The page of a request, a job or a scheduled task shows a **trace**: one row for 
 
 **Pause recording** stops the recording in every isolate and process, and **Resume recording** starts it again. **Clear** removes all entries.
 
+To do the same from the command line:
+
+```bash
+dox telescope:pause
+dox telescope:resume
+dox telescope:clear
+```
+
 ### Monitoring a tag
 
 Telescope gives tags to entries, like `status:500`, `slow`, `failed` and `Auth:12` for the user id. Add a tag on the **Monitored tags** page to always store the entries with that tag.
+
+To add or remove a tag from the command line:
+
+```bash
+dox telescope:monitor Auth:12
+dox telescope:unmonitor Auth:12
+```
+
+With no tag, `dox telescope:monitor` prints the monitored tags as JSON:
+
+```json
+{"tags":["Auth:12","slow"]}
+```
 
 ### Changing the theme
 
@@ -274,21 +295,21 @@ The switch at the bottom of the menu sets the theme: **System**, **Light** or **
 
 ## Reading entries from the command line
 
-Two commands print the entries as JSON, so a coding agent or a script can read what the app recorded. The app does not have to run, but the database must run. The commands only read, and they use the same database as the [commands that remove entries](#removing-entries-with-a-command).
+`dox telescope:list` and `dox telescope:show` print the entries as JSON, so a coding agent or a script can read what the app recorded. The app does not have to run, but the database must run. These two commands only read, and they use the same database as the [commands that remove entries](#removing-entries-with-a-command).
 
 !!! warning
-    Telescope does not hide the values of SQL queries, the messages of log lines and the messages of exceptions. An agent can send them to its AI provider. Use the commands only on a database that has no data of real users. The commands run only when `APP_ENV` is `development`, `local`, `test` or `testing`.
+    Telescope does not hide the values of SQL queries, the messages of log lines and the messages of exceptions. An agent can send them to its AI provider. Use the two commands only on a database that has no data of real users. They run only when `APP_ENV` is `development`, `local`, `test` or `testing`. The other Telescope commands run in all environments.
 
 ### Listing entries
 
-With no type, `dox telescope:list` prints the number of entries of each type:
+With no type, `dox telescope:list` prints the number of entries of each type, and if the recording is paused:
 
 ```bash
 dox telescope:list
 ```
 
 ```json
-{"types":{"requests":42,"queries":310,"exceptions":2}}
+{"paused":false,"types":{"requests":42,"queries":310,"exceptions":2}}
 ```
 
 Give a type to get its newest entries. The type is the name in the address of its list page, for example `requests`, `queries` or `client-requests`:
@@ -367,10 +388,16 @@ The output has two keys. `entry` is the entry with its tags and its full `conten
 | `queries`, `errors` | The number of queries and of errors. |
 | `slowest` | The span with the longest time. |
 | `spans` | One span for each thing that ran, in the order of the start time. |
-| `count` | The query ran this number of times. `duration_ms` is then the total time of the runs, and `id` is the first slow run, if there is one. |
+| `count` | The query ran this number of times. `duration_ms` is then the total time of the runs, and `id` is the first run with an error or, if there is none, the first slow run. |
 | `spans_left_out` | The trace shows the first 200 spans, and all errors and slow spans. This is the number of the other spans. |
 
 To see the full data of a span, give its `id` to `dox telescope:show`.
+
+`--only` shows only some spans: `queries`, `http`, `redis`, `cache`, `logs`, `errors` or `slow`. The totals stay those of the full trace:
+
+```bash
+dox telescope:show 6c8a... --only=errors
+```
 
 ### Using the commands with a coding agent
 
