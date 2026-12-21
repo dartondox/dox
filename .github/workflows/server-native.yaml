@@ -1,6 +1,6 @@
 name: dox_http_server libraries
 
-# Builds libdox_tls (BoringSSL and libdeflate, tool/build_tls.sh, and
+# Builds libdox_tls (BoringSSL, libdeflate and simdutf, tool/build_tls.sh, and
 # tool/build_tls.ps1 on Windows) of dox_http_server for 5 targets and keeps
 # them as workflow artifacts, with SHA256SUMS. The names are those of the
 # dox-http-native release: dox_http_server-<os>-<cpu>.<so|dylib|dll>. The hook (hook/build.dart)
@@ -20,6 +20,7 @@ on:
       - 'packages/dox-http-server/tool/**'
       - 'packages/dox-http-server/lib/src/tls.dart'
       - 'packages/dox-http-server/lib/src/gzip.dart'
+      - 'packages/dox-http-server/lib/src/text.dart'
       - '.github/workflows/server-native.yaml'
   workflow_dispatch:
   workflow_call:

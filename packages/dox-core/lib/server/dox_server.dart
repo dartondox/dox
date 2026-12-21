@@ -8,6 +8,7 @@ import 'package:dox_core/utils/log_buffer.dart';
 import 'package:dox_core/server/adapter/io_server_adapter.dart';
 import 'package:dox_core/server/adapter/native_server_adapter.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
+import 'package:dox_core/utils/dox_utf8.dart';
 import 'package:dox_core/utils/strict_mode.dart';
 
 class DoxServer {
@@ -148,6 +149,7 @@ class DoxServer {
 
     /// before the first request
     adapter = ServerAdapters.serving(server, main);
+    DoxUtf8.native = adapter.textCodec;
     _setsLength = !main.autoCompress;
     for (HttpServer s in <HttpServer>[main, ...more]) {
       _serve(s, onError);

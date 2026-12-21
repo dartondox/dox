@@ -79,6 +79,26 @@ final class ServerSettings {
   final ServerTls? tls;
 }
 
+/// Fast native functions that change the encoding of text. A server that
+/// has a native library can give them to Dox (see
+/// [ServerAdapter.textCodec]).
+///
+/// Each one takes the address of the input, its length in units, and the
+/// address of the output, which must have room for the longest result (3
+/// bytes for a UTF-16 unit, one unit for a byte). It gives the length of the
+/// result, or 0 when the input is not valid, or does not fit the encoding.
+final class TextCodec {
+  const TextCodec({
+    required this.utf16ToUtf8,
+    required this.utf8ToUtf16,
+    required this.utf8ToLatin1,
+  });
+
+  final int Function(int from, int length, int to) utf16ToUtf8;
+  final int Function(int from, int length, int to) utf8ToUtf16;
+  final int Function(int from, int length, int to) utf8ToLatin1;
+}
+
 /// A file the server opened, to send with no byte through Dart (eg.
 /// sendfile). Each [ServerAdapter] has its own kind.
 abstract base class ServerFile {
@@ -283,6 +303,10 @@ abstract class ServerAdapter {
   /// The gRPC call of [req], a request of the server. null when the
   /// server has no gRPC (eg. no HTTP/2): dox_grpc answers 505.
   GrpcStream? grpcStream(HttpRequest req) => null;
+
+  /// Native text functions, for long text that is not ASCII. null when the
+  /// server has none: Dox uses its Dart code.
+  TextCodec? get textCodec => null;
 
   /// The trailers of [res]: they go out after the body on HTTP/2, and are
   /// dropped on HTTP/1.1. null when the server sends no trailers.
