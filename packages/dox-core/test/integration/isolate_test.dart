@@ -3,7 +3,7 @@ import 'dart:isolate';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/dox_isolate.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../utils/free_port.dart';
@@ -11,6 +11,8 @@ import 'requirements/config/api_router.dart';
 import 'requirements/handler.dart';
 import '../utils/test_app_key.dart';
 import '../utils/backend.dart';
+
+final DoxHttpClient httpClient = DoxHttpClient();
 
 AppConfig isolateConfig(int port) => AppConfig(
   /// application key
@@ -80,16 +82,21 @@ void main() {
     });
 
     tearDownAll(() async {
+      httpClient.close();
       DoxIsolate().killAll();
       await Dox().server.close();
       await publicDir.delete(recursive: true);
     });
 
     test('static files work in every isolate', () async {
-      /// http.get opens a new connection each time, so the requests
+      /// a new client opens a new connection each time, so the requests
       /// go to different isolates
       for (int i = 0; i < 50; i++) {
-        http.Response res = await http.get(Uri.parse('$baseUrl/app.css'));
+        DoxHttpClient fresh = DoxHttpClient();
+        DoxHttpClientResponse res = await fresh.get(
+          Uri.parse('$baseUrl/app.css'),
+        );
+        fresh.close();
         expect(res.statusCode, 200, reason: 'request $i');
         expect(res.body, 'a{}');
       }
@@ -97,7 +104,7 @@ void main() {
 
     test('test', () async {
       Uri url = Uri.parse('$baseUrl/api/ping');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, 'pong');

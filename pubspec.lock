@@ -225,6 +225,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.1.14"
+  dox_http_client:
+    dependency: transitive
+    description:
+      name: dox_http_client
+      sha256: a3fc60a79ace2d76bd00000559792806612252597e7702878d2d1e8ae177c338
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.10"
   dox_http_native:
     dependency: transitive
     description:

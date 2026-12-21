@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import 'package:dox_core/http/request/form_data_visitor.dart';
@@ -11,6 +13,8 @@ import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
 import 'requirements/config/app.dart';
 import '../utils/backend.dart';
+
+final DoxHttpClient httpClient = DoxHttpClient();
 
 /// the temp files of big uploads that exist now
 Set<String> tempFiles() {
@@ -62,6 +66,7 @@ void main() {
     });
 
     tearDownAll(() async {
+      httpClient.close();
       await Dox().server.close();
     });
 
@@ -77,12 +82,12 @@ void main() {
         expect(File(path!).existsSync(), isTrue);
         return 'ok';
       });
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('${baseUrl()}/up/normal'),
         headers: <String, String>{
           'content-type': 'multipart/form-data; boundary=$boundary',
         },
-        body: bigBody(boundary),
+        bodyBytes: Uint8List.fromList(bigBody(boundary)),
       );
       expect(res.statusCode, 200);
       expect(path, isNotNull);
@@ -178,12 +183,12 @@ void main() {
           AfterResponse.run(ran.complete);
           throw StateError('sync');
         });
-        http.Response res = await http.post(
+        DoxHttpClientResponse res = await httpClient.post(
           Uri.parse('${baseUrl()}/up/sync-throw'),
           headers: <String, String>{
             'content-type': 'multipart/form-data; boundary=$boundary',
           },
-          body: bigBody(boundary),
+          bodyBytes: Uint8List.fromList(bigBody(boundary)),
         );
         expect(res.statusCode, 500);
         await ran.future.timeout(const Duration(seconds: 5));
@@ -200,7 +205,9 @@ void main() {
         req.response.write('raw');
         await req.response.close();
       });
-      http.Response res = await http.get(Uri.parse('${baseUrl()}/rawmount'));
+      DoxHttpClientResponse res = await httpClient.get(
+        Uri.parse('${baseUrl()}/rawmount'),
+      );
       expect(res.body, 'raw');
       await ran.future.timeout(const Duration(seconds: 5));
     });
@@ -217,12 +224,12 @@ void main() {
         }
         return 'late';
       }).timeout(const Duration(milliseconds: 100));
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('${baseUrl()}/up/late'),
         headers: <String, String>{
           'content-type': 'multipart/form-data; boundary=$boundary',
         },
-        body: bigBody(boundary),
+        bodyBytes: Uint8List.fromList(bigBody(boundary)),
       );
       expect(res.statusCode, 503);
       expect(await result.future, 'read ${multipartMemoryLimit + 100}');
@@ -232,12 +239,15 @@ void main() {
     for (int epilogue in <int>[0, 100, 300, 70000]) {
       test('an epilogue of $epilogue bytes is fine', () async {
         Route.post('/up/epilogue$epilogue', (DoxRequest req) => 'ok');
-        http.Response res = await http.post(
+        DoxHttpClientResponse res = await httpClient.post(
           Uri.parse('${baseUrl()}/up/epilogue$epilogue'),
           headers: <String, String>{
             'content-type': 'multipart/form-data; boundary=$boundary',
           },
-          body: <int>[...bigBody(boundary), ...List<int>.filled(epilogue, 66)],
+          bodyBytes: Uint8List.fromList(<int>[
+            ...bigBody(boundary),
+            ...List<int>.filled(epilogue, 66),
+          ]),
         );
         expect(res.statusCode, 200);
         await gone(before);
@@ -251,17 +261,17 @@ void main() {
           'Content-Disposition: form-data; name="f"; filename="a.bin"\r\n\r\n';
 
       /// `--boundary--` in the middle of a line, then the body is cut
-      http.Response res = await http
+      DoxHttpClientResponse res = await httpClient
           .post(
             Uri.parse('${baseUrl()}/up/fake-end'),
             headers: <String, String>{
               'content-type': 'multipart/form-data; boundary=$boundary',
             },
-            body: <int>[
+            bodyBytes: Uint8List.fromList(<int>[
               ...head.codeUnits,
               ...'data--$boundary--data'.codeUnits,
               ...List<int>.filled(multipartMemoryLimit + 100, 65),
-            ],
+            ]),
           )
           .timeout(const Duration(seconds: 10));
       expect(res.statusCode, 400);
@@ -272,19 +282,22 @@ void main() {
       Route.post('/up/split', (DoxRequest req) => 'ok');
       List<int> body = bigBody(boundary);
       int cut = body.length - 9;
-      http.StreamedRequest request = http.StreamedRequest(
+      StreamController<List<int>> chunks = StreamController<List<int>>();
+      chunks.add(body.sublist(0, cut));
+      Timer(const Duration(milliseconds: 200), () {
+        chunks.add(body.sublist(cut));
+        chunks.close();
+      });
+      DoxHttpClientStreamedResponse res = await httpClient.sendStreamed(
         'POST',
         Uri.parse('${baseUrl()}/up/split'),
+        headers: <String, String>{
+          'content-type': 'multipart/form-data; boundary=$boundary',
+        },
+        body: chunks.stream,
+        contentLength: body.length,
       );
-      request.headers['content-type'] =
-          'multipart/form-data; boundary=$boundary';
-      request.contentLength = body.length;
-      request.sink.add(body.sublist(0, cut));
-      Timer(const Duration(milliseconds: 200), () {
-        request.sink.add(body.sublist(cut));
-        request.sink.close();
-      });
-      http.StreamedResponse res = await request.send();
+      await res.body.drain<void>();
       expect(res.statusCode, 200);
       await gone(before);
     });
@@ -294,12 +307,12 @@ void main() {
         req.file('f')!;
         throw StateError('boom');
       });
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('${baseUrl()}/up/error'),
         headers: <String, String>{
           'content-type': 'multipart/form-data; boundary=$boundary',
         },
-        body: bigBody(boundary),
+        bodyBytes: Uint8List.fromList(bigBody(boundary)),
       );
       expect(res.statusCode, 500);
       await gone(before);
@@ -311,12 +324,12 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 600));
         return 'late';
       }).timeout(const Duration(milliseconds: 100));
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('${baseUrl()}/up/timeout'),
         headers: <String, String>{
           'content-type': 'multipart/form-data; boundary=$boundary',
         },
-        body: bigBody(boundary),
+        bodyBytes: Uint8List.fromList(bigBody(boundary)),
       );
       expect(res.statusCode, 503);
       await gone(before);
@@ -329,13 +342,13 @@ void main() {
       /// the closing boundary never comes
       int tail = '\r\n--$boundary--\r\n'.length;
       body.removeRange(body.length - tail, body.length);
-      http.Response res = await http
+      DoxHttpClientResponse res = await httpClient
           .post(
             Uri.parse('${baseUrl()}/up/cut'),
             headers: <String, String>{
               'content-type': 'multipart/form-data; boundary=$boundary',
             },
-            body: body,
+            bodyBytes: Uint8List.fromList(body),
           )
           .timeout(const Duration(seconds: 10));
       expect(res.statusCode, 400);
@@ -351,18 +364,20 @@ void main() {
         throw StateError('boom');
       });
       Route.get('/up/after-sse', (DoxRequest req) => 'fine');
-      http.Client client = http.Client();
-      http.StreamedResponse res = await client.send(
-        http.Request('GET', Uri.parse('${baseUrl()}/up/sse')),
+      DoxHttpClient client = DoxHttpClient();
+      DoxHttpClientStreamedResponse res = await client.sendStreamed(
+        'GET',
+        Uri.parse('${baseUrl()}/up/sse'),
       );
-      String text = await res.stream.bytesToString().timeout(
-        const Duration(seconds: 5),
-      );
+      String text = await utf8.decoder
+          .bind(res.body)
+          .join()
+          .timeout(const Duration(seconds: 5));
       expect(res.statusCode, 200);
       expect(text, 'data: a\n\n');
 
       /// the connection still works
-      http.Response next = await client.get(
+      DoxHttpClientResponse next = await client.get(
         Uri.parse('${baseUrl()}/up/after-sse'),
       );
       expect(next.body, 'fine');
@@ -381,12 +396,12 @@ void main() {
                 '--$boundary--\r\n'
             .codeUnits,
       );
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('${baseUrl()}/up/broken'),
         headers: <String, String>{
           'content-type': 'multipart/form-data; boundary=$boundary',
         },
-        body: body,
+        bodyBytes: Uint8List.fromList(body),
       );
       expect(res.statusCode, 400);
       await gone(before);
@@ -420,12 +435,12 @@ void main() {
           ran = true;
           return 'ok';
         });
-        http.Response res = await http.post(
+        DoxHttpClientResponse res = await httpClient.post(
           Uri.parse('${baseUrl()}/up/text'),
           headers: <String, String>{
             'content-type': 'multipart/form-data; boundary=$boundary',
           },
-          body: parts(11, 1 << 20, files: false),
+          bodyBytes: Uint8List.fromList(parts(11, 1 << 20, files: false)),
         );
         expect(res.statusCode, 413);
         expect(ran, isFalse);
@@ -442,12 +457,12 @@ void main() {
         }
         return 'ok';
       });
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('${baseUrl()}/up/many'),
         headers: <String, String>{
           'content-type': 'multipart/form-data; boundary=$boundary',
         },
-        body: parts(12, 1000 * 1000),
+        bodyBytes: Uint8List.fromList(parts(12, 1000 * 1000)),
       );
       expect(res.statusCode, 200);
       expect(onDisk.take(10), everyElement(isFalse));

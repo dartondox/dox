@@ -3,11 +3,13 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../utils/test_app_key.dart';
 import '../utils/backend.dart';
+
+late DoxHttpClient httpClient;
 
 /// A body over 1 MiB streams from the native server to the route: Dox
 /// reads it after the route match, with the same limits.
@@ -17,6 +19,7 @@ void main() {
       late String base;
 
       setUpAll(() async {
+        httpClient = DoxHttpClient();
         Dox().initialize(
           AppConfig(
             appKey: testAppKey,
@@ -49,6 +52,7 @@ void main() {
       });
 
       tearDownAll(() async {
+        httpClient.close();
         await Dox().server.close();
       });
 
@@ -57,7 +61,7 @@ void main() {
           'items': List<int>.filled(600000, 7),
         });
         expect(body.length, greaterThan(1 << 20));
-        http.Response res = await http.post(
+        DoxHttpClientResponse res = await httpClient.post(
           Uri.parse('$base/json'),
           headers: <String, String>{'content-type': 'application/json'},
           body: body,
@@ -85,13 +89,17 @@ void main() {
 
       test('a multipart upload over 1 MiB is parsed', () async {
         List<int> data = List<int>.generate(1500000, (int i) => (i * 7) & 0xff);
-        http.MultipartRequest req =
-            http.MultipartRequest('POST', Uri.parse('$base/form'))
-              ..fields['name'] = 'doxie'
-              ..files.add(
-                http.MultipartFile.fromBytes('photo', data, filename: 'a.bin'),
-              );
-        http.Response res = await http.Response.fromStream(await req.send());
+        DoxHttpMultipartRequest req = DoxHttpMultipartRequest(
+          'POST',
+          Uri.parse('$base/form'),
+        );
+        req.fields['name'] = 'doxie';
+        req.files.add(
+          DoxHttpMultipartFile.fromBytes('photo', data, filename: 'a.bin'),
+        );
+        DoxHttpClientResponse res = await DoxHttpClientResponse.fromStream(
+          await req.send(),
+        );
         Map<String, dynamic> got = jsonDecode(res.body) as Map<String, dynamic>;
         int sum = data.fold<int>(0, (int a, int b) => (a + b) & 0xffffff);
         expect(got, <String, dynamic>{
@@ -127,12 +135,12 @@ void main() {
       );
 
       test('no route: 404 before a big upload is read', () async {
-        http.Response res = await http.post(
+        DoxHttpClientResponse res = await httpClient.post(
           Uri.parse('$base/nowhere'),
           headers: <String, String>{
             'content-type': 'multipart/form-data; boundary=x',
           },
-          body: List<int>.filled(6 << 20, 0x41),
+          bodyBytes: Uint8List(6 << 20)..fillRange(0, 6 << 20, 0x41),
         );
         expect(res.statusCode, 404);
       });

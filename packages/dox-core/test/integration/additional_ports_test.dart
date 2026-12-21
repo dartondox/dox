@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/dox_isolate.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../utils/free_port.dart';
@@ -40,16 +40,20 @@ void main() {
     for (int p in <int>[port, extra]) {
       /// a new connection each time, so both isolates answer
       for (int i = 0; i < 20; i++) {
-        http.Response res = await http.get(
+        DoxHttpClient fresh = DoxHttpClient();
+        DoxHttpClientResponse res = await fresh.get(
           Uri.parse('http://localhost:$p/api/ping'),
         );
+        fresh.close();
         expect(res.statusCode, 200, reason: 'port $p, request $i');
         expect(res.body, 'pong');
       }
     }
     Set<String> ids = <String>{};
     for (int i = 0; i < 40; i++) {
-      ids.add((await http.get(Uri.parse('http://localhost:$extra/id'))).body);
+      DoxHttpClient fresh = DoxHttpClient();
+      ids.add((await fresh.get(Uri.parse('http://localhost:$extra/id'))).body);
+      fresh.close();
     }
     // Linux spreads new connections over the isolates (SO_REUSEPORT):
     // more than one id means the spawned isolate listens on it too. The
