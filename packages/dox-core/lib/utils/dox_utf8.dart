@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
 
+import 'package:dox_annotation/server.dart' show TextCodec;
 import 'package:dox_core/utils/native_buffer.dart';
 
 /// Text to UTF-8 bytes and back, with the same results and the same errors
@@ -118,6 +119,81 @@ final class DoxUtf8 {
     if (!vm.isOneByte(text) || vm.utf8Length(text) != n) return null;
     vm.copyUtf8(text, _base, n);
     return _copy(n);
+  }
+
+  /// The text functions of the server of this isolate, for long text that
+  /// is not ASCII. Null when it has none.
+  static TextCodec? native;
+
+  /// From this length, [native] encodes a text that is not ASCII.
+  static const int _nativeFrom = 64;
+
+  /// [text] with [codec]. Null when it has half of a surrogate pair, or is
+  /// too big for the buffer. [wide]: it has a unit over U+00FF.
+  @pragma('vm:never-inline')
+  Uint8List? _encodeNative(TextCodec codec, String text, int n, bool wide) {
+    // the units after the room for the bytes: the vector code writes whole
+    // blocks, so the two can not share it
+    int gap = (n * 3 + 71) & ~7;
+    if (!_reserve(gap + n * 2 + 8)) return null;
+    int units = _base + gap;
+    _VmStrings? vm = _vm;
+    if (wide && n >= _utf16Vm && vm != null) {
+      vm.copyUtf16(text, units, n);
+    } else {
+      _copyUnits(text, n, units);
+    }
+    int length = codec.utf16ToUtf8(units, n, _base);
+    return length == 0 ? null : _copy(length);
+  }
+
+  @pragma('vm:unsafe:no-bounds-checks')
+  static void _copyUnits(String text, int n, int to) {
+    int i = 0;
+    for (; i + 4 <= n; i += 4, to += 8) {
+      _put8(
+        to,
+        text.codeUnitAt(i) |
+            text.codeUnitAt(i + 1) << 16 |
+            text.codeUnitAt(i + 2) << 32 |
+            text.codeUnitAt(i + 3) << 48,
+      );
+    }
+    for (; i < n; i++, to += 2) {
+      _put2(to, text.codeUnitAt(i));
+    }
+  }
+
+  /// The text of the [n] bytes at [p] with [codec]. It takes only the kinds
+  /// of text that the vector code reads faster than the loops here: Latin-1,
+  /// and text with runs of 2-byte or 3-byte characters. Null for all others,
+  /// and for bad text.
+  @pragma('vm:never-inline')
+  String? _decodeNative(TextCodec codec, int p, int n, int narrow, int out) {
+    int end = p + n;
+    int at = p;
+    while (at < end && _get8(at) & _tops == 0) {
+      at += 8;
+    }
+    if (at >= end) return null;
+    at += (_get8(at) & _tops).trailingZeroBitCount >> 3;
+    if (at + 12 > end) return null;
+    int w = _get8(at);
+    if (w & 0xFE == 0xC2) {
+      int length = codec.utf8ToLatin1(p, n, _base + narrow);
+      if (length == 0) return null;
+      return String.fromCharCodes(_bytes, narrow, narrow + length);
+    }
+    // 4 characters of 3 bytes (E0 to EF at 0, 3, 6 and 9), or of 2 bytes
+    // (C0 to DF at 0, 2, 4 and 6)
+    bool run =
+        w & 0x00F00000F00000F0 == 0x00E00000E00000E0 &&
+            _get8(at + 4) & 0xF00000000000 == 0xE00000000000 ||
+        w & 0x00E000E000E000E0 == 0x00C000C000C000C0;
+    _VmStrings? vm = _vm;
+    if (vm == null || !run) return null;
+    int length = codec.utf8ToUtf16(p, n, _base + out);
+    return length == 0 ? null : vm.newString(_base + out, length);
   }
 
   /// [text], which has a unit over U+00FF, from its UTF-16. Null when the
@@ -255,12 +331,20 @@ final class DoxUtf8 {
   @pragma('vm:unsafe:no-bounds-checks')
   Uint8List _encodeRest(String text, int i) {
     int n = text.length;
-    if (n >= _utf16Vm) {
+    TextCodec? codec = native;
+    if (n >= (codec == null ? _utf16Vm : _nativeFrom)) {
       int at = i;
       while (text.codeUnitAt(at) < 0x80) {
         at++;
       }
-      if (text.codeUnitAt(at) > 0xFF) {
+      bool wide = text.codeUnitAt(at) > 0xFF;
+      if (codec != null) {
+        Uint8List? out = _encodeNative(codec, text, n, wide);
+        if (out != null) return out;
+        // it wrote over the start of the text
+        i = 0;
+      }
+      if (wide && n >= _utf16Vm) {
         Uint8List? out = _encodeUtf16(text, n);
         if (out != null) return out;
       }
@@ -412,6 +496,11 @@ final class DoxUtf8 {
     int q = base + out;
     // one BOM at the start is not text
     if (_get8(p) & 0xFFFFFF == 0xBFBBEF) p += 3;
+    TextCodec? codec = native;
+    if (codec != null && n >= _long) {
+      String? text = _decodeNative(codec, p, end - p, narrow, out);
+      if (text != null) return text;
+    }
     // Latin-1 first: its string needs no UTF-16
     int start = base + narrow;
     int o = start;

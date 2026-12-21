@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `ServerAdapter.textCodec` and the class `TextCodec`. A server with a native library can give Dox functions that change text to UTF-8 and back. The default is null: Dox then uses its Dart code.
+
 ## 3.2.3
 
 - New: `GrpcStream.onGone(callback)` calls `callback` once, when the client is gone. The default uses `gone`. A server can do it with no `Future`. Extend `GrpcStream`, do not implement it.

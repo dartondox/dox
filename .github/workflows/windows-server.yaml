@@ -68,7 +68,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/dox-http-server/build/tls
-          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-http-server/tool/build_tls.ps1', 'packages/dox-http-server/lib/src/tls.dart', 'packages/dox-http-server/lib/src/gzip.dart') }}
+          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-http-server/tool/build_tls.ps1', 'packages/dox-http-server/tool/dox_text.cpp', 'packages/dox-http-server/lib/src/tls.dart', 'packages/dox-http-server/lib/src/gzip.dart', 'packages/dox-http-server/lib/src/text.dart') }}
       - name: Install NASM and ninja
         if: steps.tls.outputs.cache-hit != 'true'
         run: |
