@@ -10,6 +10,10 @@
 - Changed: when the request bodies in memory use more than 256 MB in one isolate, the new default server gives `503` to the next request with a body.
 - Changed: a route that casts `req.response` to `NativeResponse`, or uses `NativeWebSocket.upgrade`, needs `DOX_SERVER=native`. For a WebSocket, use `Route.websocket` or `upgradeWebSocket`, which operate on each server.
 - If your build computer has no access to GitHub and your app uses `AppConfig.tls`, set `lib_path` for `dox_http_server` too. Refer to the README of `dox_http_server`.
+- New: a typed API client for Flutter, Dart and TypeScript. `dox client:generate ../app/lib/api.dart` writes one file with a function for each route, for example `api.posts.show(1)`. The requests and the answers have types. In your code, use `Dox().writeClient(ClientLanguage.dart, path)`.
+- New: `Dox().writeOpenApi()` has a `registry` argument. Dox uses it when the config of the app has no registry.
+- Fixed: when a provider gave an error in `writeOpenApi()`, a second call wrote a document with no routes.
+- Changed: the OpenAPI document shows the content of a file answer as binary data.
 - New: `BuiltInServer.doxHttpServer`.
 - New: with a dox CLI later than 3.2.5, `dox serve` shows a saved change with no restart of the server. The new code starts next to the old code, on the same port. Then the old code completes its open requests and stops. Windows continues to use a restart.
 - Changed: with `dox serve`, an app that does not set its number of isolates uses one isolate. To use more, set `totalIsolate` in `AppConfig`. In the starter app, set `APP_TOTAL_ISOLATE`. Production does not change.

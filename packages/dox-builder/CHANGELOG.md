@@ -1,5 +1,10 @@
 ## Unreleased
 
+- New: the OpenAPI document has the exact type of more answers, with no annotations. The builder reads the code of the controller method, and of the services, serializers and models that it uses. If the builder is not sure of a type, the document has no type for that answer.
+- Changed: some schema names are different. A page of users is `Pagination_User`, not `Pagination`. A `@Dto` or a model with its own `toJson()` has a second schema for its answers, for example `Post_Json`. If you make code from the OpenAPI document, make it again.
+- Changed: the document shows the keys that are always in an answer as `required`, and the status code that the code sets.
+- Fixed: a model column with a custom `cast` or with `beforeSave` had the type of the Dart field, but the server can send another type. Now it has no type.
+- Fixed: a 204 or 304 answer had a body schema when the annotation gave a type.
 - Faster: the `readObject()` code of a `@Dto` first tries the keys in the order of the DTO fields, with no loop. At the first different key, it continues with a loop and keeps the values that it has. The checks, the rules and the error messages do not change. The builder makes this code only when the file of the DTO imports a dox_core that has the new methods of `JsonBodyReader`. With an older dox_core, the builder makes the same code as before.
 - Fixed: the generated code of a DTO with a `List<dynamic>` field had a local variable with no use.
 
