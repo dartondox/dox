@@ -81,7 +81,7 @@ class TypescriptClientWriter {
     for (ClientField param in op.params) {
       String name = names.unique(ClientNames.camel(param.key));
       args.add('$name: ${_type(param.type)}');
-      path = path.replaceAll('{${param.key}}', '\${encodeURIComponent($name)}');
+      path = path.replaceAll('{${param.key}}', '\${ApiBase.part($name)}');
     }
     List<String> call = <String>[];
     ClientType? body = op.body;
@@ -97,11 +97,13 @@ class TypescriptClientWriter {
         must = must || field.required;
       }
       String fields = op.query.map(_field).join('; ');
-      args.add('$name: { $fields }${must ? '' : ' = {}'}');
+      // optional, not `= {}`: `{}` has a `constructor` and a `toString`
+      args.add('$name${must ? '' : '?'}: { $fields }');
       call.add('query: $name');
     }
     ClientType? answer = op.answer;
     if (answer?.kind == ClientKind.binary) call.add('blob: true');
+    if (answer?.kind == ClientKind.text) call.add('text: true');
     String result = answer == null ? 'void' : _type(answer);
     String more = call.isEmpty ? '' : ', { ${call.join(', ')} }';
     _out.writeln();
@@ -122,7 +124,10 @@ class TypescriptClientWriter {
   void _doc(String? text, String indent, {bool deprecated = false}) {
     List<String> lines = <String>[
       if (text != null && text.trim().isNotEmpty)
-        ...text.trim().replaceAll('*/', '*\\/').split('\n'),
+        ...text
+            .trim()
+            .replaceAll('*/', '*\\/')
+            .split(RegExp(r'\r\n|[\r\n\u2028\u2029]')),
       if (deprecated) '@deprecated',
     ];
     if (lines.isEmpty) return;

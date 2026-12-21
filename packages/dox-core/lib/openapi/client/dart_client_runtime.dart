@@ -128,6 +128,19 @@ class ApiBase {
     return _content(res);
   }
 
+  /// The answer as text, as the server sent it: not decoded, and an empty
+  /// body is an empty text.
+  Future<String> _text(
+    String method,
+    String path, {
+    Map<String, Object?>? query,
+    Object? body,
+    Map<String, Object?>? form,
+  }) async {
+    final http.Response res = await _request(method, path, query, body, form);
+    return utf8.decode(res.bodyBytes, allowMalformed: true);
+  }
+
   Future<Uint8List> _download(
     String method,
     String path, {
@@ -174,16 +187,8 @@ class ApiBase {
 
   Uri _uri(String path, Map<String, Object?>? query) {
     final Map<String, List<String>> values = <String, List<String>>{};
-    for (final MapEntry<String, Object?> item
-        in (query ?? const <String, Object?>{}).entries) {
-      final Object? value = item.value;
-      if (value == null) continue;
-      values[item.key] = <String>[
-        if (value is List<Object?>)
-          for (final Object? one in value) '$one'
-        else
-          '$value',
-      ];
+    for (final MapEntry<String, Object> pair in _pairs(query)) {
+      (values[pair.key] ??= <String>[]).add('${pair.value}');
     }
     final Uri uri = Uri.parse('$baseUrl$path');
     return values.isEmpty ? uri : uri.replace(queryParameters: values);
@@ -193,33 +198,58 @@ class ApiBase {
     http.MultipartRequest request,
     Map<String, Object?> form,
   ) {
-    for (final MapEntry<String, Object?> item in form.entries) {
-      final Object? value = item.value;
-      final List<Object?> parts =
-          value is List<Object?> ? value : <Object?>[value];
-      for (final Object? part in parts) {
-        if (part is ApiFile) {
-          final String? type = part.contentType;
-          request.files.add(
-            http.MultipartFile.fromBytes(
-              item.key,
-              part.bytes,
-              filename: part.filename,
-              contentType: type == null ? null : http.MediaType.parse(type),
-            ),
-          );
-        } else if (part != null) {
-          // a part, not `fields`: a list sends one key many times
-          request.files.add(
-            http.MultipartFile.fromString(
-              item.key,
-              part is Map<String, Object?> ? jsonEncode(part) : '$part',
-            ),
-          );
-        }
+    for (final MapEntry<String, Object> pair in _pairs(form)) {
+      final Object part = pair.value;
+      if (part is ApiFile) {
+        final String? type = part.contentType;
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            pair.key,
+            part.bytes,
+            filename: part.filename,
+            contentType: type == null ? null : http.MediaType.parse(type),
+          ),
+        );
+      } else {
+        // a part, not `fields`: a key can come many times
+        request.files.add(http.MultipartFile.fromString(pair.key, '$part'));
       }
     }
     return request;
+  }
+
+  /// The values as `key` and value pairs. A nested value has bracket keys,
+  /// which the server reads back: `address[city]`, `tags[]`,
+  /// `items[0][name]`.
+  static List<MapEntry<String, Object>> _pairs(Map<String, Object?>? values) {
+    final List<MapEntry<String, Object>> out = <MapEntry<String, Object>>[];
+    for (final MapEntry<String, Object?> item
+        in (values ?? const <String, Object?>{}).entries) {
+      _add(out, item.key, item.value);
+    }
+    return out;
+  }
+
+  static void _add(
+    List<MapEntry<String, Object>> out,
+    String key,
+    Object? value,
+  ) {
+    if (value == null) {
+      return;
+    } else if (value is Map<String, Object?>) {
+      for (final MapEntry<String, Object?> item in value.entries) {
+        _add(out, '$key[${item.key}]', item.value);
+      }
+    } else if (value is List<Object?>) {
+      for (int i = 0; i < value.length; i++) {
+        final Object? item = value[i];
+        final bool nested = item is Map<String, Object?> || item is List<Object?>;
+        _add(out, nested ? '$key[$i]' : '$key[]', item);
+      }
+    } else {
+      out.add(MapEntry<String, Object>(key, value));
+    }
   }
 
   Object? _content(http.Response res) {
@@ -234,7 +264,12 @@ class ApiBase {
   }
 
   static String _part(Object value) {
-    return Uri.encodeComponent('$value');
+    final String text = '$value';
+    // `..` and an empty text would call another route
+    if (text.isEmpty || text == '.' || text == '..') {
+      throw ArgumentError.value(text, 'value', 'Not a part of a path');
+    }
+    return Uri.encodeComponent(text);
   }
 }
 ''';

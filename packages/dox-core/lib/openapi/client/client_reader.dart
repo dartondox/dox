@@ -20,6 +20,9 @@ class ClientReader {
   /// the method names of each controller
   final Map<String, ClientNames> _methods = <String, ClientNames>{};
 
+  /// the named schemas that are being read, see [_plain]
+  final Set<String> _open = <String>{};
+
   /// the class name of the choice with these values
   final Map<String, String> _choices = <String, String>{};
 
@@ -107,7 +110,11 @@ class ClientReader {
     Object? content = body is Map ? body['content'] : null;
     if (content is! Map || content.isEmpty) return;
     op.multipart = content.keys.first == 'multipart/form-data';
-    ClientType type = _type(content.values.first['schema'], '${base}Body');
+    Object? first = content.values.first;
+    ClientType type = _type(
+      first is Map ? first['schema'] : null,
+      '${base}Body',
+    );
     op.body = type;
     if (op.method == 'PATCH') _model.objects[type.name]?.patch = true;
   }
@@ -124,10 +131,15 @@ class ClientReader {
     for (MapEntry<String, dynamic> entry in responses.entries) {
       if (!entry.key.startsWith('2')) continue;
       Object? content = entry.value['content'];
-      if (content is Map && content.isNotEmpty) {
-        schemas.add(content.values.first['schema']);
-      } else if (entry.key == '204') {
+      Object? first = content is Map && content.isNotEmpty
+          ? content.values.first
+          : null;
+      Object? schema = first is Map ? first['schema'] : null;
+      // a 204 never has a body, whatever the document says
+      if (entry.key == '204') {
         empty = true;
+      } else if (schema is Map<String, dynamic>) {
+        schemas.add(schema);
       } else {
         // the document does not say if there is a body
         unknown = true;
@@ -254,7 +266,7 @@ class ClientReader {
     if (schema['type'] != 'object' ||
         properties is! Map ||
         properties.isEmpty) {
-      return _type(schema, className);
+      return _plain(name, schema, className);
     }
     if (_model.objects.containsKey(className)) {
       return ClientType(ClientKind.object, name: className);
@@ -262,12 +274,27 @@ class ClientReader {
     return _object(<Map<String, dynamic>>[schema], className);
   }
 
+  /// a schema of `components/schemas` that is not an object with fields. It
+  /// can hold itself, like a map of itself: that inner one is any JSON.
+  ClientType _plain(
+    String name,
+    Map<String, dynamic> schema,
+    String className,
+  ) {
+    if (!_open.add(name)) return _any;
+    try {
+      return _type(schema, className);
+    } finally {
+      _open.remove(name);
+    }
+  }
+
   ClientType _oneOf(List<Object?> options, String name) {
     List<Map<String, dynamic>> rest = <Map<String, dynamic>>[
       for (Object? option in options)
         if (option is Map<String, dynamic> && option['type'] != 'null') option,
     ];
-    bool nullable = rest.length < options.length;
+    bool nullable = rest.length < options.length || rest.any(_allowsNull);
     ClientType type;
     if (rest.length == 1) {
       type = _type(rest.first, name);
@@ -278,13 +305,22 @@ class ClientReader {
       for (Map<String, dynamic> option in rest) {
         ClientType item = _type(option, name);
         if (item.kind == ClientKind.any) return _any;
-        found[item.key] = item;
+        // `null` is for the whole union, not for each option
+        nullable = nullable || item.nullable;
+        ClientType plain = item.orNull(false);
+        found[plain.key] = plain;
       }
       type = found.length == 1
           ? found.values.first
           : ClientType(ClientKind.union, options: found.values.toList());
     }
     return nullable ? type.orNull() : type;
+  }
+
+  /// true when [schema] says `type: [..., 'null']`
+  bool _allowsNull(Map<String, dynamic> schema) {
+    Object? type = schema['type'];
+    return type is List && type.contains('null');
   }
 
   /// true when all of [schemas] are objects with no name of their own

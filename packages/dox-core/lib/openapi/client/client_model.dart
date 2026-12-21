@@ -61,11 +61,6 @@ class ClientType {
     return '$kind $nullable ${item?.key} $name '
         '${<String>[for (ClientType option in options) option.key]}';
   }
-
-  /// True when the value is, or has, an uploaded or downloaded file.
-  bool get hasFile {
-    return kind == ClientKind.binary || (item?.hasFile ?? false);
-  }
 }
 
 /// One field of an object, or one query parameter.
@@ -95,13 +90,6 @@ class ClientObject {
   /// True for the body of a PATCH: a missing key keeps the old value and
   /// `null` clears it, so the client must be able to send both.
   bool patch = false;
-
-  bool get hasFile {
-    for (ClientField field in fields) {
-      if (field.type.hasFile) return true;
-    }
-    return false;
-  }
 }
 
 /// One route.
@@ -147,4 +135,25 @@ class ClientModel {
 
   /// The choices by class name.
   final Map<String, ClientType> choices = <String, ClientType>{};
+
+  /// True when the value is, or has, an uploaded or downloaded file. A class
+  /// can hold itself, so [seen] has the classes that were looked at.
+  bool hasFile(ClientType type, [Set<String>? seen]) {
+    if (type.kind == ClientKind.binary) return true;
+    seen ??= <String>{};
+    ClientObject? object = type.kind == ClientKind.object
+        ? objects[type.name]
+        : null;
+    if (object != null && seen.add(type.name)) {
+      for (ClientField field in object.fields) {
+        if (hasFile(field.type, seen)) return true;
+      }
+    }
+    ClientType? item = type.item;
+    if (item != null && hasFile(item, seen)) return true;
+    for (ClientType option in type.options) {
+      if (hasFile(option, seen)) return true;
+    }
+    return false;
+  }
 }

@@ -7,6 +7,7 @@ class ClientNames {
   final Set<String> reserved;
   final Set<String> _taken = <String>{};
 
+  static final RegExp _local = RegExp(r'^v[0-9]+$');
   static final RegExp _word = RegExp('[A-Za-z0-9]+');
 
   /// [text] as `PascalCase`: `Pagination_Post` gives `PaginationPost`.
@@ -30,11 +31,20 @@ class ClientNames {
 
   /// [name], or [name] with `Value` or a number when it can not be used.
   String unique(String name) {
-    String base = reserved.contains(name) ? '${name}Value' : name;
+    String base = name;
+    // the suffix can make a reserved name too
+    while (_reserved(base)) {
+      base = '${base}Value';
+    }
     String result = base;
-    for (int n = 2; !_taken.add(result); n++) {
+    for (int n = 2; _reserved(result) || !_taken.add(result); n++) {
       result = '$base$n';
     }
     return result;
+  }
+
+  /// `v0` is a variable of the generated code
+  bool _reserved(String name) {
+    return reserved.contains(name) || _local.hasMatch(name);
   }
 }

@@ -5,7 +5,14 @@ class ClientWords {
   /// Class names of the languages and of the fixed part of the clients.
   static const Set<String> classes = <String>{
     'Api',
+    'JSON',
+    'RegExp',
+    'MapEntry',
+    'FormatException',
+    'ArgumentError',
+    'ApiOptions',
     'ApiBase',
+    'ApiCall',
     'ApiException',
     'ApiFile',
     'ApiValidationException',
@@ -66,6 +73,7 @@ class ClientWords {
   /// Names that a field or a method can not have in Dart.
   static const Set<String> members = <String>{
     ..._dart,
+    ..._types,
     'constructor',
     'fromJson',
     'hashCode',
@@ -73,6 +81,12 @@ class ClientWords {
     'runtimeType',
     'toJson',
     'toString',
+    // of every TypeScript object
+    'hasOwnProperty',
+    'isPrototypeOf',
+    'propertyIsEnumerable',
+    'toLocaleString',
+    'valueOf',
   };
 
   /// Names that a value of a Dart enum can not have.
@@ -89,7 +103,20 @@ class ClientWords {
   static const Set<String> arguments = <String>{
     ..._dart,
     ..._typescript,
+    ..._types,
+    'ApiBase',
+    'encodeURIComponent',
     'json',
+  };
+
+  /// Types of Dart that the generated code writes in a place where the
+  /// name of a field or an argument is known too.
+  static const Set<String> _types = <String>{
+    'bool',
+    'double',
+    'dynamic',
+    'int',
+    'num',
   };
 
   static const Set<String> _dart = <String>{

@@ -80,6 +80,33 @@ interface ApiCall {
   body?: unknown;
   form?: object;
   blob?: boolean;
+  /** The answer as text, as the server sent it: not decoded. */
+  text?: boolean;
+}
+
+/**
+ * The values as `key` and value pairs. A nested value has bracket keys,
+ * which the server reads back: `address[city]`, `tags[]`, `items[0][name]`.
+ */
+function pairs(values: object | undefined): [string, string | Blob][] {
+  const out: [string, string | Blob][] = [];
+  for (const [key, value] of Object.entries(values ?? {})) add(out, key, value);
+  return out;
+}
+
+function add(out: [string, string | Blob][], key: string, value: unknown): void {
+  if (value === undefined || value === null) return;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const item: unknown = value[i];
+      const nested = Array.isArray(item) || (isObject(item) && !(item instanceof Blob));
+      add(out, nested ? `${key}[${i}]` : `${key}[]`, item);
+    }
+  } else if (isObject(value) && !(value instanceof Blob)) {
+    for (const [name, item] of Object.entries(value)) add(out, `${key}[${name}]`, item);
+  } else {
+    out.push([key, value instanceof Blob ? value : String(value)]);
+  }
 }
 
 /** Sends the requests. */
@@ -104,14 +131,15 @@ export class ApiBase {
     if (this.token !== null) headers['Authorization'] = `Bearer ${this.token}`;
     const init: RequestInit = { method, headers };
     if (call.form !== undefined) {
-      init.body = this.form(call.form);
+      init.body = this._form(call.form);
     } else if (call.body !== undefined) {
       headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(call.body);
     }
-    const res = await fetch(this.baseUrl + path + this.search(call.query), init);
+    const res = await fetch(this.baseUrl + path + this._search(call.query), init);
     if (res.ok && call.blob) return (await res.blob()) as T;
-    const body = await this.content(res);
+    if (res.ok && call.text) return (await res.text()) as T;
+    const body = await this._content(res);
     if (res.ok) return body as T;
     const errors = res.status === 422 ? ApiValidationException.read(body) : null;
     throw errors === null
@@ -119,30 +147,29 @@ export class ApiBase {
       : new ApiValidationException(body, errors);
   }
 
-  private search(query: object | undefined): string {
+  private _search(query: object | undefined): string {
     const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(query ?? {})) {
-      for (const item of Array.isArray(value) ? value : [value]) {
-        if (item !== undefined && item !== null) params.append(key, String(item));
-      }
-    }
+    for (const [key, value] of pairs(query)) params.append(key, String(value));
     const text = params.toString();
     return text === '' ? '' : `?${text}`;
   }
 
-  private form(values: object): FormData {
+  private _form(values: object): FormData {
     const form = new FormData();
-    for (const [key, value] of Object.entries(values)) {
-      for (const item of Array.isArray(value) ? value : [value]) {
-        if (item === undefined || item === null) continue;
-        if (item instanceof Blob) form.append(key, item);
-        else form.append(key, isObject(item) ? JSON.stringify(item) : String(item));
-      }
-    }
+    for (const [key, value] of pairs(values)) form.append(key, value);
     return form;
   }
 
-  private async content(res: Response): Promise<unknown> {
+  /** `value` as a part of a path: `..` and an empty text would call another route. */
+  static part(value: unknown): string {
+    const text = String(value);
+    if (text === '' || text === '.' || text === '..') {
+      throw new Error(`Not a part of a path: '${text}'`);
+    }
+    return encodeURIComponent(text);
+  }
+
+  private async _content(res: Response): Promise<unknown> {
     const text = await res.text();
     if (text === '') return null;
     if (!(res.headers.get('content-type') ?? '').includes('json')) return text;

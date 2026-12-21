@@ -1,5 +1,10 @@
 import 'package:dox_core/openapi/client/client_generator.dart';
 import 'package:dox_core/openapi/client/client_language.dart';
+import 'package:dox_core/openapi/client/client_model.dart';
+import 'package:dox_core/openapi/client/client_reader.dart';
+import 'package:dox_core/openapi/client/client_words.dart';
+import 'package:dox_core/openapi/client/dart_client_runtime.dart';
+import 'package:dox_core/openapi/client/typescript_client_runtime.dart';
 import 'package:test/test.dart';
 
 const String _refs = '#/components/schemas/';
@@ -206,12 +211,413 @@ void main() {
       has('"admin" | "in-active" | "index"');
       has('store(body: CreateUser): Promise<User> {');
       has('update(id: number, body: PatchUser): Promise<void> {');
-      has(r'`/api/users/${encodeURIComponent(id)}/it\`s-\$x`');
+      has(r'`/api/users/${ApiBase.part(id)}/it\`s-\$x`');
       has('"full-name"?: string | null;');
       has('created_at: string;');
       has('meta?: Record<string, unknown>;');
       has('defaultValue(name: string): Promise<Blob> {');
       has('url?: string;');
     });
+  });
+
+  group('ClientGenerator regressions |', _regressions);
+}
+
+Map<String, dynamic> _app(
+  Map<String, dynamic> paths, [
+  Map<String, dynamic> schemas = const <String, dynamic>{},
+]) {
+  return <String, dynamic>{
+    'paths': paths,
+    'components': <String, dynamic>{'schemas': schemas},
+  };
+}
+
+Map<String, dynamic> _get(
+  String id,
+  Map<String, dynamic> responses, {
+  List<dynamic> params = const <dynamic>[],
+}) {
+  return <String, dynamic>{
+    'get': <String, dynamic>{
+      'operationId': id,
+      'parameters': params,
+      'responses': responses,
+    },
+  };
+}
+
+Map<String, dynamic> _obj(Map<String, dynamic> properties) {
+  return <String, dynamic>{
+    'type': 'object',
+    'properties': properties,
+    'required': properties.keys.toList(),
+  };
+}
+
+String _dart(Map<String, dynamic> doc) {
+  return ClientGenerator(doc).generate(ClientLanguage.dart);
+}
+
+String _ts(Map<String, dynamic> doc) {
+  return ClientGenerator(doc).generate(ClientLanguage.typescript);
+}
+
+/// the capital words of [code] that are not in comments or strings
+Set<String> _capitals(String code) {
+  String plain = code
+      .replaceAll(RegExp(r"'(?:\\.|[^'\\\n])*'"), "''")
+      .replaceAll(RegExp(r'`(?:\\.|[^`\\])*`'), '``')
+      .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '')
+      .replaceAll(RegExp(r'//[^\n]*'), '')
+      // `http.Client` has its own name space, `T` is a type argument and
+      // `Accept` is the key of a header
+      .replaceAll(RegExp(r'\bhttp\.[A-Z]\w*|\bAccept\b'), '')
+      .replaceAll(RegExp(r'\bT\b'), '');
+  return <String>{
+    for (RegExpMatch m in RegExp(r'\b[A-Z][A-Za-z0-9_]*').allMatches(plain))
+      m.group(0)!,
+  };
+}
+
+void _regressions() {
+  Map<String, dynamic> text200 = _json(_text, 'application/json');
+
+  test('every public member of the runtime is a reserved name', () {
+    // a group or a method with such a name would hide a member
+    RegExp ts = RegExp(
+      r'^  (?! )(?:(?:readonly|async) )*([a-z]\w*)\s*[(<:]',
+      multiLine: true,
+    );
+    RegExp dart = RegExp(
+      r'^  (?! )(?:(?:final|late) )*(?:[\w<>?, ]+ )?([a-z]\w*)\s*(?:\(|;| =)',
+      multiLine: true,
+    );
+    String tsBase = typescriptClientRuntime.substring(
+      typescriptClientRuntime.indexOf('export class ApiBase'),
+    );
+    String dartBase = dartClientRuntime.substring(
+      dartClientRuntime.indexOf('class ApiBase'),
+    );
+    for (String code in <String>[tsBase, dartBase]) {
+      Pattern pattern = code == tsBase ? ts : dart;
+      Set<String> names = <String>{
+        for (Match m in pattern.allMatches(code)) m.group(1)!,
+      };
+      expect(names, isNotEmpty);
+      expect(names.difference(ClientWords.api), isEmpty);
+    }
+  });
+
+  test('a group is never named like a member of the runtime', () {
+    Map<String, dynamic> doc = _app(<String, dynamic>{
+      '/search': _get('SearchController.index', <String, dynamic>{
+        '200': text200,
+      }),
+      '/form': _get('FormController.index', <String, dynamic>{'200': text200}),
+      '/content': _get('ContentController.index', <String, dynamic>{
+        '200': text200,
+      }),
+      '/send': _get('SendController.index', <String, dynamic>{'200': text200}),
+    });
+    String code = _ts(doc);
+    expect(code, contains('readonly search = new SearchApi(this);'));
+    expect(code, contains('readonly form = new FormApi(this);'));
+    expect(code, contains('readonly content = new ContentApi(this);'));
+    expect(code, contains('readonly sendValue = new SendValueApi(this);'));
+    expect(code, isNot(contains('private search(')));
+    expect(code, isNot(contains('private form(')));
+    expect(code, isNot(contains('private content(')));
+  });
+
+  test('a field, an argument and a method can not be a type of Dart', () {
+    Map<String, dynamic> doc = _app(
+      <String, dynamic>{
+        '/n': _get(
+          'NumController.int',
+          <String, dynamic>{
+            '200': _json(<String, dynamic>{r'$ref': '${_refs}Holder'}),
+          },
+          params: <dynamic>[
+            _param('bool', 'query', <String, dynamic>{'type': 'boolean'}),
+            _param('dynamic', 'query', _text),
+          ],
+        ),
+      },
+      <String, dynamic>{
+        'Holder': <String, dynamic>{
+          'type': 'object',
+          'properties': <String, dynamic>{
+            'num': <String, dynamic>{'type': 'integer'},
+            'int': <String, dynamic>{'type': 'integer'},
+            'double': <String, dynamic>{'type': 'number'},
+            'bool': <String, dynamic>{'type': 'boolean'},
+            'dynamic': _text,
+          },
+        },
+      },
+    );
+    String code = _dart(doc);
+    expect(code, contains('Future<Holder> intValue({'));
+    expect(code, contains('bool? boolValue'));
+    expect(code, contains('String? dynamicValue'));
+    expect(code, contains('final int? numValue;'));
+    expect(code, contains('final int? intValue;'));
+    expect(code, contains('final double? doubleValue;'));
+    expect(code, contains('final bool? boolValue;'));
+    expect(code, contains('final String? dynamicValue;'));
+  });
+
+  test('null stays when inline objects are merged', () {
+    Map<String, dynamic> maybe = <String, dynamic>{
+      'type': <String>['object', 'null'],
+      'properties': <String, dynamic>{'a': _text},
+    };
+    Map<String, dynamic> other = _obj(<String, dynamic>{'b': _text});
+    Map<String, dynamic> doc = _app(<String, dynamic>{
+      '/a': _get('MetaController.one', <String, dynamic>{
+        '200': _json(_obj(<String, dynamic>{'meta': maybe})),
+        '201': _json(_obj(<String, dynamic>{'meta': other})),
+      }),
+    });
+    expect(_dart(doc), matches(RegExp(r'final \w+\? meta;')));
+    expect(_ts(doc), contains('meta: MetaOneResponseMeta | null;'));
+    // the other order
+    doc = _app(<String, dynamic>{
+      '/a': _get('MetaController.one', <String, dynamic>{
+        '200': _json(_obj(<String, dynamic>{'meta': other})),
+        '201': _json(_obj(<String, dynamic>{'meta': maybe})),
+      }),
+    });
+    expect(_dart(doc), matches(RegExp(r'final \w+\? meta;')));
+  });
+
+  test('a nullable map and a map are one nullable map', () {
+    Map<String, dynamic> map = <String, dynamic>{
+      'type': 'object',
+      'additionalProperties': <String, dynamic>{'type': 'integer'},
+    };
+    Map<String, dynamic> maybe = <String, dynamic>{
+      ...map,
+      'type': <String>['object', 'null'],
+    };
+    Map<String, dynamic> doc = _app(<String, dynamic>{
+      '/a': _get('MapController.one', <String, dynamic>{
+        '200': _json(maybe),
+        '201': _json(map),
+      }),
+    });
+    expect(_dart(doc), contains('Future<Map<String, int>?> one()'));
+    expect(_ts(doc), contains('Promise<Record<string, number> | null>'));
+  });
+
+  test('a text answer is not decoded, and an empty one is a text', () {
+    Map<String, dynamic> doc = _app(<String, dynamic>{
+      '/t': _get('TextController.one', <String, dynamic>{'200': text200}),
+      '/n': _get('TextController.two', <String, dynamic>{
+        '200': text200,
+        '204': <String, dynamic>{},
+      }),
+      '/j': _get('TextController.three', <String, dynamic>{
+        '200': _json(_obj(<String, dynamic>{'a': _text})),
+      }),
+    });
+    String dart = _dart(doc);
+    expect(dart, contains('Future<String> one() async {'));
+    expect(dart, contains('return await _api._text(\'GET\', \'/t\');'));
+    expect(dart, contains('return await _api._text(\'GET\', \'/n\');'));
+    expect(dart, contains('await _api._send(\'GET\', \'/j\');'));
+    String ts = _ts(doc);
+    expect(ts, contains("'GET', `/t`, { text: true }"));
+    expect(ts, contains("'GET', `/n`, { text: true }"));
+    expect(ts, isNot(contains('`/j`, { text: true }')));
+  });
+
+  test('a 204 has no answer, whatever the document says', () {
+    Map<String, dynamic> doc = _app(<String, dynamic>{
+      '/a': _get('NoneController.one', <String, dynamic>{
+        '204': _json(_obj(<String, dynamic>{'a': _text})),
+      }),
+    });
+    expect(_dart(doc), contains('Future<void> one() async {'));
+    expect(_ts(doc), contains('Promise<void>'));
+  });
+
+  test('a nested value is sent with bracket keys', () {
+    String dart = _dart(_document);
+    expect(dart, contains(r"'$key[${item.key}]'"));
+    expect(dart, contains(r"'$key[$i]' : '$key[]'"));
+    expect(dart, isNot(contains('jsonEncode(part)')));
+    String ts = _ts(_document);
+    expect(ts, contains(r'`${key}[${name}]`'));
+    expect(ts, contains(r'`${key}[${i}]` : `${key}[]`'));
+    expect(ts, isNot(contains('JSON.stringify(item)')));
+  });
+
+  test('a name of the generated file is a reserved class name', () {
+    Map<String, dynamic> schemas = <String, dynamic>{
+      for (String name in <String>[
+        'Api',
+        'ApiCall',
+        'ApiOptions',
+        'MapEntry',
+        'RegExp',
+        'FormatException',
+      ])
+        name: _obj(<String, dynamic>{'id': _text}),
+    };
+    Map<String, dynamic> doc = _app(<String, dynamic>{
+      '/a': _get('AController.one', <String, dynamic>{
+        '200': _json(<String, dynamic>{
+          'anyOf': <dynamic>[
+            for (String name in schemas.keys)
+              <String, dynamic>{r'$ref': '$_refs$name'},
+          ],
+        }),
+      }),
+    }, schemas);
+    String dart = _dart(doc);
+    expect(dart, contains('class ApiValueValue {'));
+    expect(dart, contains('class ApiCallValue {'));
+    expect(dart, contains('class MapEntryValue {'));
+    expect(dart, contains('class RegExpValue {'));
+    expect(dart, contains('class FormatExceptionValue {'));
+    expect(_ts(doc), contains('export interface ApiOptionsValue {'));
+  });
+
+  test('every capital word of a client is a name that is not used', () {
+    Map<String, dynamic> doc = <String, dynamic>{
+      ..._document,
+      'paths': <String, dynamic>{
+        ...(_document['paths'] as Map<String, dynamic>),
+        '/more': <String, dynamic>{
+          ..._get('MoreController.one', <String, dynamic>{
+            '200': _json(<String, dynamic>{
+              'type': 'object',
+              'additionalProperties': <String, dynamic>{
+                'type': 'array',
+                'items': _user,
+              },
+            }),
+            '204': <String, dynamic>{},
+          }),
+          'post': <String, dynamic>{
+            'operationId': 'MoreController.two',
+            'requestBody': <String, dynamic>{
+              'content': <String, dynamic>{
+                'multipart/form-data': <String, dynamic>{
+                  'schema': <String, dynamic>{r'$ref': '${_refs}ApiFile'},
+                },
+              },
+            },
+            'responses': <String, dynamic>{'200': _json(_text)},
+          },
+        },
+      },
+    };
+    ClientModel model = ClientReader(doc).read();
+    Set<String> own = <String>{
+      for (ClientGroup group in model.groups) group.className,
+      ...model.objects.keys,
+      ...model.choices.keys,
+    };
+    for (String code in <String>[_dart(doc), _ts(doc)]) {
+      Set<String> unknown = _capitals(code)
+          .difference(own)
+          .difference(ClientWords.classes);
+      expect(unknown, isEmpty);
+    }
+  });
+
+  test('a line end of a text does not end the comment or the string', () {
+    Map<String, dynamic> doc = _app(<String, dynamic>{
+      '/a': <String, dynamic>{
+        'get': <String, dynamic>{
+          'operationId': 'LineController.one',
+          'summary': 'one\rexit();\u2028two\u2029three',
+          'parameters': <dynamic>[
+            _param('q', 'query', <String, dynamic>{
+              'type': 'string',
+              'enum': <String>['a\rb'],
+            }),
+          ],
+          'responses': <String, dynamic>{'200': text200},
+        },
+      },
+    });
+    String dart = _dart(doc);
+    expect(dart, isNot(contains('\r')));
+    expect(dart, contains('/// one\n  /// exit();'));
+    expect(dart, contains(r"aB('a\rb')"));
+    String ts = _ts(doc);
+    expect(ts, isNot(contains('\r')));
+    expect(ts, isNot(contains('\u2028')));
+    expect(ts, isNot(contains('\u2029')));
+    expect(ts, contains('* exit();'));
+  });
+
+  test('a path value that is not a part of a path is refused', () {
+    expect(dartClientRuntime, contains('throw ArgumentError.value('));
+    expect(typescriptClientRuntime, contains("text === '..'"));
+    expect(_ts(_document), contains(r'${ApiBase.part(id)}'));
+  });
+
+  test('an object with an object with a file has no fromJson', () {
+    Map<String, dynamic> doc = _app(
+      <String, dynamic>{
+        '/a': <String, dynamic>{
+          'post': <String, dynamic>{
+            'operationId': 'UpController.one',
+            'requestBody': <String, dynamic>{
+              'content': <String, dynamic>{
+                'multipart/form-data': <String, dynamic>{
+                  'schema': <String, dynamic>{r'$ref': '${_refs}Outer'},
+                },
+              },
+            },
+            'responses': <String, dynamic>{'204': <String, dynamic>{}},
+          },
+        },
+      },
+      <String, dynamic>{
+        'Outer': _obj(<String, dynamic>{
+          'in': <String, dynamic>{r'$ref': '${_refs}In'},
+        }),
+        // an object that holds itself
+        'In': _obj(<String, dynamic>{
+          'file': <String, dynamic>{'type': 'string', 'format': 'binary'},
+          'back': <String, dynamic>{r'$ref': '${_refs}Outer'},
+        }),
+      },
+    );
+    String code = _dart(doc);
+    expect(code, contains('class Outer {'));
+    expect(code, isNot(contains('.fromJson(')));
+  });
+
+  test('a schema that holds itself, and a content with no schema', () {
+    Map<String, dynamic> doc = _app(
+      <String, dynamic>{
+        '/a': _get('LoopController.one', <String, dynamic>{
+          '200': _json(<String, dynamic>{r'$ref': '${_refs}Tree'}),
+        }),
+        '/b': _get('LoopController.two', <String, dynamic>{
+          '200': <String, dynamic>{
+            'content': <String, dynamic>{
+              'application/json': <String, dynamic>{},
+            },
+          },
+        }),
+      },
+      <String, dynamic>{
+        'Tree': <String, dynamic>{
+          'type': 'object',
+          'additionalProperties': <String, dynamic>{r'$ref': '${_refs}Tree'},
+        },
+      },
+    );
+    expect(_dart(doc), contains('Future<Map<String, Object?>> one()'));
+    expect(_dart(doc), contains('Future<Object?> two()'));
+    expect(_ts(doc), contains('Promise<Record<string, unknown>>'));
   });
 }

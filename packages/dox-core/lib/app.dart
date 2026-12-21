@@ -716,13 +716,17 @@ class Dox {
   /// call for the same config does nothing, else each route is there twice.
   Future<void> _registerForDocs() async {
     if (identical(_docsConfig, config)) return;
-    _docsConfig = config;
-    addProviders(config.providers);
+    // a retry after an error finds the providers of the first try
+    for (DoxProvider provider in config.providers) {
+      if (!doxProviders.contains(provider)) addProvider(provider);
+    }
     _addContainerProviders();
     for (DoxProvider provider in doxProviders) {
       await provider.setup();
     }
     _registerRoute();
+    // last: set before an error, the retry would find no routes
+    _docsConfig = config;
   }
 
   /// register the routes of the app routers and give them, without a
@@ -760,6 +764,8 @@ class Dox {
 
   /// empty the routes, fallbacks, mounts and static folders
   void _clearRoutes() {
+    // the docs routes are gone, so the next docs call registers them again
+    _docsConfig = null;
     Route route = Route();
     route.setRoutes(<RouteData>[]);
     route.setFallbacks(<RouteData>[]);

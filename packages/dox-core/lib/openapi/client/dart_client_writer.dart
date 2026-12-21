@@ -14,7 +14,7 @@ class DartClientWriter {
     _out
       ..writeln('// GENERATED CODE - DO NOT MODIFY BY HAND')
       ..writeln('// Made by Dox from the routes of the app.')
-      ..writeln('// ignore_for_file: type=lint')
+      ..writeln('// ignore_for_file: type=lint, unused_element')
       ..writeln()
       ..writeln("import 'dart:convert';")
       ..writeln("import 'dart:typed_data';")
@@ -68,7 +68,7 @@ class DartClientWriter {
       args.add('${_type(param.type)} $name');
       path = path.replaceAll(
         '{${param.key}}',
-        '\${ApiBase._part(${_encode(param.type, name)})}',
+        '\${ApiBase._part(${_encode(param.type, name, local: true)})}',
       );
     }
     List<String> call = <String>["'${op.method}'", path];
@@ -77,7 +77,9 @@ class DartClientWriter {
     if (body != null) {
       String name = names.unique('body');
       args.add('${_type(body)} $name');
-      bodyCall = '${op.multipart ? 'form' : 'body'}: ${_encode(body, name)}';
+      bodyCall =
+          '${op.multipart ? 'form' : 'body'}: '
+          '${_encode(body, name, local: true)}';
     }
     if (op.query.isNotEmpty) {
       List<String> named = <String>[];
@@ -100,15 +102,22 @@ class DartClientWriter {
         : answer == null
         ? 'void'
         : _type(answer);
+    // text is not decoded: it can look like JSON, and it can be empty
+    bool text = answer?.kind == ClientKind.text;
     String send =
-        'await _api.${file ? '_download' : '_send'}(${call.join(', ')})';
+        'await _api.${file
+            ? '_download'
+            : text
+            ? '_text'
+            : '_send'}'
+        '(${call.join(', ')})';
     _out.writeln();
     _doc(op.doc, '  ');
     if (op.deprecated) _out.writeln('  @deprecated');
     _out.writeln('  Future<$result> ${op.name}(${args.join(', ')}) async {');
     if (answer == null) {
       _out.writeln('    $send;');
-    } else if (file || answer.kind == ClientKind.any) {
+    } else if (file || text || answer.kind == ClientKind.any) {
       _out.writeln('    return $send;');
     } else {
       _out
@@ -134,7 +143,7 @@ class DartClientWriter {
       _out.writeln('    ${field.required ? 'required ' : ''}this.$key,');
     });
     _out.writeln('  });');
-    if (!object.hasFile) {
+    if (!model.hasFile(ClientType(ClientKind.object, name: name))) {
       _out
         ..writeln()
         ..writeln('  factory $name.fromJson(Map<String, dynamic> json) {')
@@ -217,7 +226,7 @@ class DartClientWriter {
 
   void _doc(String? text, String indent) {
     if (text == null || text.trim().isEmpty) return;
-    for (String line in text.trim().split('\n')) {
+    for (String line in text.trim().split(RegExp(r'\r\n|\r|\n'))) {
       _out.writeln('$indent/// $line'.trimRight());
     }
   }
@@ -326,7 +335,8 @@ class DartClientWriter {
         .replaceAll(r'\', r'\\')
         .replaceAll("'", r"\'")
         .replaceAll(r'$', r'\$')
-        .replaceAll('\n', r'\n');
+        .replaceAll('\n', r'\n')
+        .replaceAll('\r', r'\r');
     return "'$escaped'";
   }
 }
