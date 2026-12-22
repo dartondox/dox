@@ -298,7 +298,7 @@ The switch at the bottom of the menu sets the theme: **System**, **Light** or **
 `dox telescope:list` and `dox telescope:show` print the entries as JSON, so a coding agent or a script can read what the app recorded. The app does not have to run, but the database must run. These two commands only read, and they use the same database as the [commands that remove entries](#removing-entries-with-a-command).
 
 !!! warning
-    Telescope does not hide the values of SQL queries, the messages of log lines and the messages of exceptions. An agent can send them to its AI provider. Use the two commands only on a database that has no data of real users. They run only when `APP_ENV` is `development`, `local`, `test` or `testing`. The other Telescope commands run in all environments.
+    Telescope does not hide the values of SQL queries, the messages of log lines and the messages of exceptions. An agent can send them to its AI provider. Use the two commands only on a database that has no data of real users. They run only when `APP_ENV` is `development`, `local`, `test` or `testing`. `dox replay` has the same limit. The other Telescope commands run in all environments.
 
 ### Listing entries
 
@@ -388,7 +388,7 @@ The output has two keys. `entry` is the entry with its tags and its full `conten
 | `queries`, `errors` | The number of queries and of errors. |
 | `slowest` | The span with the longest time. |
 | `spans` | One span for each thing that ran, in the order of the start time. |
-| `count` | The query ran this number of times. `duration_ms` is then the total time of the runs, and `id` is the first run with an error or, if there is none, the first slow run. |
+| `count` | The query ran this number of times. `duration_ms` is then the total time of the runs, and `id` is the first run with an error. If there is no error, it is the first slow run, else the first run. |
 | `spans_left_out` | The trace shows the first 200 spans, and all errors and slow spans. This is the number of the other spans. |
 
 To see the full data of a span, give its `id` to `dox telescope:show`.
@@ -401,13 +401,124 @@ dox telescope:show 6c8a... --only=errors
 
 ### Using the commands with a coding agent
 
-The package has the skill `dox-telescope-debug`, which shows a coding agent how to find the cause of a problem with these commands. [Install the skills](../getting-started/ai-agents.md) in the root folder of your app:
+The package has the skill `dox-telescope-debug`, which shows a coding agent how to find the cause of a problem with these commands, and how to use [`dox replay`](#sending-a-recorded-request-again). [Install the skills](../getting-started/ai-agents.md) in the root folder of your app:
 
 ```bash
 dart run skills@ get
 ```
 
 Then ask the agent about the problem, for example "Why does GET /posts give a 500?".
+
+## Sending a recorded request again
+
+After you correct a bug, send the request that showed the bug again to see the result. `dox replay` makes that request from its record, so you do not make it by hand. It prints the recorded status and the new status, so you can see if the correction works.
+
+!!! warning
+    A replay is a real request. A `POST`, `PUT`, `PATCH` or `DELETE` changes the data again. It can also send an email again or take a payment again.
+
+The command runs only when `APP_ENV` is `development`, `local`, `test` or `testing`. When it fails, the message goes to stderr and the exit code is 1.
+
+### Replaying a request
+
+Give the `id` of an entry of the type `requests` to `dox replay`. The name of the command is `replay`, not `telescope:replay`. The app must run, and the database must run:
+
+```bash
+dox telescope:list requests --search="status:5*"
+dox replay 6c8a...
+```
+
+```json
+{
+  "request": {"method": "POST", "base": "http://localhost:3000", "uri": "/posts"},
+  "recorded": {"status": 500, "duration_ms": 41.2},
+  "replay": {"status": 201, "duration_ms": 12.8, "body": {"id": 7}},
+  "same_status": false
+}
+```
+
+| Key | Value |
+| --- | --- |
+| `request` | The method, the address (`base`) and the recorded `uri`. |
+| `recorded` | The status and the time of the recorded request. |
+| `replay` | The status, the time and the body of the new answer. The body is JSON, or text when the answer is not JSON. |
+| `same_status` | `true` when the two statuses are the same. |
+
+The command does not follow a redirect. `replay` then has the `location` of the redirect.
+
+Telescope records the replay as a new request. Wait 1 second, then find it:
+
+```bash
+dox telescope:list requests --limit=1
+```
+
+### Changing the address
+
+The command sends the request to `http://localhost`, on the port of `APP_PORT`. If `APP_PORT` is not set, it uses `PORT`. If `PORT` is not set, it uses 3000. It never sends the request to the recorded host.
+
+`--base` gives another address. The command then does not send the recorded `Host` header:
+
+```bash
+dox replay 6c8a... --base=http://localhost:8080
+```
+
+Do not give the address of a server that has the data of real users.
+
+### Giving the hidden values
+
+Telescope does not store the [hidden values](#hiding-secrets), for example a password or the `authorization` header. When the request has hidden values, the command prints their names and stops. It sends nothing:
+
+```text
+Telescope hides some values of this request. Give them:
+  --header="authorization: <value>"
+  --set="user.password=<value>"
+or send the request without them: --without-hidden
+```
+
+`--header` gives a header. `--set` gives a hidden field of the query or the body:
+
+```bash
+dox replay 6c8a... --header="authorization: Bearer <token>" --set="user.password=<password>"
+```
+
+The name of a field is its path, with dots: `user.password` for the query key `user[password]`, or for the JSON field `password` in `user`. An item of a list has its index in the path: `items.0.token`. When the hidden JSON value was not a text, give a JSON value: `--set="pin=1234"` then sends a number. `--set` gives only hidden values. `--header` can also replace a header that is not hidden, or add a header.
+
+!!! warning
+    A value on the command line can stay in the history of your shell. The command does not print the values that you give, but the answer of the app can have them.
+
+### Leaving out the hidden values
+
+`--without-hidden` sends the request without the hidden headers and fields that you did not give. Use it when the request does not need them:
+
+```bash
+dox replay 6c8a... --without-hidden
+```
+
+### Setting the timeout
+
+The command waits 30 seconds for the full answer. `--timeout` changes the number of seconds:
+
+```bash
+dox replay 6c8a... --timeout=120
+```
+
+### Reading the entry from another database
+
+The command reads the entry from the same database as the [commands that remove entries](#removing-entries-with-a-command). `--url` gives another database:
+
+```bash
+dox replay 6c8a... --url=postgres://user:pass@host:5432/telescope
+```
+
+### Requests that can not be replayed
+
+The record is not always the full request. The command refuses these requests, because a different request gives a result that is not correct:
+
+- a request with files (`multipart/form-data`). Telescope does not record files.
+- a request with a body that is not a JSON object or a form, for example a JSON list or plain text
+- a request with a value that Telescope cut because it was too long, and an entry that was too large to record in full
+- a form that has the same field more than one time without brackets, for example `tags=a&tags=b`
+- a request that an older version of `dox_telescope` recorded. Send it one time to record it again.
+- a request with a URL field (for example `url` or `link`) that has a user name, a password or a `#` part. Telescope does not store these parts.
 
 ## Hiding secrets
 
