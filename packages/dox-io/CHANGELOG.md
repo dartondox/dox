@@ -1,6 +1,6 @@
 ## Unreleased
 
-- New: `package:dox_io/tls.dart`, TLS for servers and clients, and its native library `libdox_tls` (BoringSSL, the root certificates of Mozilla and libdeflate). The build hook downloads the library.
+- New: `package:dox_io/tls.dart`, TLS for servers and clients, and its native library `libdox_tls` (BoringSSL, the root certificates of Mozilla and libdeflate). The build hook downloads the library. `dox_http_client` and `dox_http_server` use it.
 - New: `package:dox_io/dox_io.dart` has its own `SecureSocket`, `SecureServerSocket`, `RawSecureSocket`, `RawSecureServerSocket` and `SecurityContext`. `SecureSocket.secure` and `SecureSocket.secureServer` now accept a `Socket` of this package. The README lists the differences from `dart:io`.
 - Fixed: when the process had no file left, a new socket gave a `StateError` ("no pipe" or "no poller"). It now gives a `SocketException` with the error of the OS, and no file stays open.
 - Fixed: when `Isolate.kill` stopped an isolate, a socket, a pipe or a poller that it opened at that moment could stay open. An accepted client could stay connected. Now the package closes them, also when a child process has a copy of these files. There are two rare exceptions on Linux and macOS:

@@ -20,36 +20,52 @@ dart pub add dox_http_client
 
 - The client is Dart code. It uses the sockets of the operating system through `dart:ffi`.
 - The socket work runs on the thread of your isolate.
-- A small native library does the TLS work and decodes gzip and Brotli bodies. It contains [BoringSSL](https://boringssl.googlesource.com/boringssl), [zlib-ng](https://github.com/zlib-ng/zlib-ng) and [Brotli](https://github.com/google/brotli).
+- The package `dox_io` does the TLS work, with its native library `libdox_tls`. This library contains [BoringSSL](https://boringssl.googlesource.com/boringssl).
+- A small native library of this package, `libdox_client`, decodes gzip and Brotli bodies. It contains [zlib-ng](https://github.com/zlib-ng/zlib-ng) and [Brotli](https://github.com/google/brotli).
 - The client keeps its connections open (keep-alive) and uses them again.
 - On `https://`, the client uses HTTP/2 when the server has it. Then the requests to one server share one connection.
 
-## The native library
+## The native libraries
 
-A build hook (`hook/build.dart`) gets the library. It tries these sources in this order:
+The client uses two native libraries. You do not install them yourself: a build hook gets each one.
+
+| Library | Package | Used for |
+|---|---|---|
+| `libdox_tls` | `dox_io` | `https://` |
+| `libdox_client` | `dox_http_client` | gzip and Brotli bodies |
+
+Each hook tries these sources in this order:
 
 1. A path that you set in the `pubspec.yaml` of your app.
-2. A local build in `build/native` of this package, for the same OS and CPU.
+2. A local build in the package, for the same OS and CPU: `build/tls` of `dox_io`, or `build/native` of `dox_http_client`.
 3. A ready-built library from the GitHub release. The hook checks its sha256.
    There are builds for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64).
 
 You do not need a compiler on the systems of step 3.
 Use `dart run`, `dart test` or `dart build cli`. `dart compile exe` does not run build hooks.
 
-When there is no library, `http://` requests work. The client then does not ask for compressed bodies. An `https://` request fails with an `UnsupportedError`. The error tells you how to get the library.
+Requests to `http://` work without the two libraries.
 
-To build the library yourself, get the source of this package. Then run `tool/build_native.sh`, or `tool/build_native.ps1` on Windows. The script needs git, cmake, ninja and a C++ compiler. On Windows it also needs NASM.
+- With no `libdox_tls`, an `https://` request fails with an `UnsupportedError`. The error tells you how to get the library.
+- With no `libdox_client`, the client does not ask for compressed bodies.
 
-Then set the path of the library in the root `pubspec.yaml` of your app:
+To build the libraries yourself, get the source of the two packages. The scripts need git, cmake, ninja and a C++ compiler.
+
+- `libdox_tls`: run `tool/build_tls.sh` in `dox_io`, or `tool/build_tls.ps1` on Windows. The Windows script also needs NASM.
+- `libdox_client`: run `tool/build_native.sh` in `dox_http_client`, or `tool/build_native.ps1` on Windows.
+
+Then set the paths of the libraries in the root `pubspec.yaml` of your app:
 
 ```yaml
 hooks:
   user_defines:
+    dox_io:
+      lib_path: /path/to/libdox_tls.so
     dox_http_client:
       lib_path: /path/to/libdox_client.so
 ```
 
-All functions of the library start with `doxc_`. Thus their names do not clash with the names in other libraries of the app.
+The names of all functions of `libdox_client` start with `doxc_`. Thus they do not clash with the names in other libraries of the app.
 
 ## Use it
 
@@ -513,7 +529,7 @@ await client.get(url, timeout: const Duration(minutes: 2));
 
 ## HTTPS
 
-An `https://` URL uses TLS 1.2 or TLS 1.3. The client trusts the root certificates of Mozilla, which are in the library. Thus HTTPS also works in a `FROM scratch` Docker image.
+An `https://` URL uses TLS 1.2 or TLS 1.3. The client trusts the root certificates of Mozilla, which are in `libdox_tls`. Thus HTTPS also works in a `FROM scratch` Docker image.
 
 To trust your own certificate authority or a self-signed certificate, give the certificates as PEM text:
 
@@ -578,9 +594,10 @@ Call `close()` when the client is not necessary any more. If you do not, the con
 
 ## Tests
 
-Run the tests in the folder of this package. First build the native library:
+Run the tests in the folder of this package. First build the two native libraries:
 
 ```sh
+../dox-io/tool/build_tls.sh
 tool/build_native.sh
 dart test
 ```
@@ -610,4 +627,4 @@ The first argument is the random seed. The second argument is the time of the la
 
 MIT. See [LICENSE](https://github.com/dartondox/dox/blob/main/packages/dox-http-client/LICENSE).
 
-The native library contains code and data of other projects, for example BoringSSL and the root certificates of Mozilla (webpki-roots). Their licenses are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+The native library of this package contains code of zlib-ng and Brotli. Their licenses are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). The package `dox_io` has the licenses of the projects in the TLS library.

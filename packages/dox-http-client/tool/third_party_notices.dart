@@ -1,6 +1,6 @@
 // Writes THIRD_PARTY_NOTICES: the licenses of the projects that are compiled
 // into the native library. Run it in packages/dox-http-client after a change
-// of a tag in tool/build_native.sh or of tool/roots.dart:
+// of a tag in tool/build_native.sh:
 //
 //   dart run tool/third_party_notices.dart
 //
@@ -17,41 +17,20 @@ const String header = '''
 THIRD PARTY NOTICES
 
 The native libraries of dox_http_client (libdox_client.so,
-libdox_client.dylib and dox_client.dll) contain code and data of the
+libdox_client.dylib and dox_client.dll) contain code of the
 projects below. Their licenses and copyright notices follow.
 
 dox_http_client itself is under the MIT license (see LICENSE).
 
-The root certificates in the libraries come from webpki-roots. That project
-takes them from the Common CA Database of Mozilla, under the Community Data
-License Agreement Permissive 2.0 (CDLA-Permissive-2.0). The full text is in
-the webpki-roots section below.
+The TLS library is in the package dox_io, with its own notices.
 ''';
 
 /// The parts of libdox_client: the file of the license, the name, the license
 /// and the source.
 const List<(String, String, String, String)> _parts =
     <(String, String, String, String)>[
-      (
-        'boringssl',
-        'BoringSSL',
-        'Apache-2.0 and others',
-        'https://boringssl.googlesource.com/boringssl',
-      ),
-      (
-        'fiat',
-        'fiat-crypto (in BoringSSL)',
-        'Apache-2.0 OR MIT OR BSD-1-Clause',
-        'https://github.com/mit-plv/fiat-crypto',
-      ),
       ('zlib-ng', 'zlib-ng', 'Zlib', 'https://github.com/zlib-ng/zlib-ng'),
       ('brotli', 'brotli', 'MIT', 'https://github.com/google/brotli'),
-      (
-        'webpki-roots',
-        'webpki-roots',
-        'CDLA-Permissive-2.0',
-        'https://github.com/rustls/webpki-roots',
-      ),
     ];
 
 void main(List<String> args) {
@@ -90,14 +69,9 @@ String _notices() {
     return value;
   }
 
-  String roots = RegExp(r"const String version = '(.+)';")
-      .firstMatch(File('tool/roots.dart').readAsStringSync())![1]!;
   Map<String, String> versions = <String, String>{
-    'boringssl': tag('SSL'),
-    'fiat': tag('SSL'),
     'zlib-ng': tag('ZLIB'),
     'brotli': tag('BROTLI'),
-    'webpki-roots': roots,
   };
   StringBuffer out = StringBuffer(header);
   for ((String, String, String, String) part in _parts) {

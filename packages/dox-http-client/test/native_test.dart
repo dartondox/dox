@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:dox_http_client/src/native.dart';
+import 'package:dox_io/tls.dart';
 import 'package:test/test.dart';
 
 /// A local build, see tool/build_native.sh.
@@ -10,22 +11,18 @@ final String library = Platform.isWindows
     : 'build/native/libdox_client.${Platform.isMacOS ? 'dylib' : 'so'}';
 
 void main() {
-  test('the library is there, with all root certificates', () {
+  test('the libraries are there', () {
     expect(hasNative, isTrue);
-    String roots = File('tool/native/roots.inc').readAsStringSync();
-    expect(nativeRootCount(), '\n{"'.allMatches(roots).length);
+    expect(Tls.hasLibrary, isTrue);
   });
 
-  test('no name of BoringSSL, zlib-ng or Brotli is exported', () {
-    // The VM has its own BoringSSL, and an app can have one more: a name that
-    // is not exported can not be taken for theirs.
+  test('no name of zlib-ng or Brotli is exported', () {
+    // The VM has its own zlib, and an app can have one more: a name that is
+    // not exported can not be taken for theirs.
     DynamicLibrary lib = DynamicLibrary.open(File(library).absolute.path);
     expect(lib.providesSymbol('doxc_version'), isTrue);
     for (String name in <String>[
-      'SSL_new',
-      'SSL_CTX_new',
-      'X509_verify_cert',
-      'ERR_clear_error',
+      'inflate',
       'zng_inflate',
       'BrotliDecoderCreateInstance',
     ]) {
@@ -33,7 +30,7 @@ void main() {
     }
   }, skip: File(library).existsSync() ? false : 'no local build');
 
-  test('without the library, only plain http works', () async {
+  test('without the libraries, only plain http works', () async {
     // a kernel file has no code assets
     Directory dir = Directory.systemTemp.createTempSync('dox_client_test');
     addTearDown(() => dir.deleteSync(recursive: true));

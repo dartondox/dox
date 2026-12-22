@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Builds libdox_client: BoringSSL (TLS), zlib-ng (gzip), the decoder of
-# google/brotli and tool/native/dox_client.cc in one shared library. Only the
-# doxc_* functions are exported.
+# Builds libdox_client: zlib-ng (gzip), the decoder of google/brotli and
+# tool/native/dox_client.cc in one shared library. Only the doxc_* functions
+# are exported.
 # The CI builds it once per CPU; users get the result from the release, they
 # build nothing. tool/build_native.ps1 is the same for Windows.
 #
-# Needs Linux or macOS, git, cmake, ninja and a C/C++ compiler (no Go: the
-# release of BoringSSL has the generated sources). Makes libdox_client.so on
-# Linux and libdox_client.dylib on macOS.
+# Needs Linux or macOS, git, cmake, ninja and a C/C++ compiler. Makes
+# libdox_client.so on Linux and libdox_client.dylib on macOS.
 #
 # Usage: tool/build_native.sh [<out dir>]   (default build/native)
 # On macOS, ARCH=x86_64 (or arm64) builds for that CPU instead of the host.
@@ -16,8 +15,6 @@ set -euo pipefail
 # The releases, and the commits of their tags: a moved tag stops the build. A
 # new tag: git ls-remote <repo> 'refs/tags/<tag>^{}'. Keep them the same as in
 # tool/build_native.ps1, and run tool/third_party_notices.dart after a change.
-SSL_TAG=0.20261105.0
-SSL_SHA=3dc4b63808921e914a3fb1fa61869abc3938781b
 ZLIB_TAG=2.3.3
 ZLIB_SHA=12731092979c6d07f42da27da673a9f6c7b13586
 BROTLI_TAG=v1.2.1
@@ -73,19 +70,6 @@ if [ "$(uname)" = Darwin ]; then
   fi
 fi
 
-clone https://boringssl.googlesource.com/boringssl "$SSL_TAG" "$SSL_SHA" "$src/ssl"
-license "$src/ssl/LICENSE" boringssl
-license "$src/ssl/third_party/fiat/LICENSE" fiat
-ssl_flags=$flags
-if [ "$(uname)" = Linux ]; then
-  # BoringSSL builds with -Werror. A new GCC gives a false stringop-overflow
-  # warning in keccak.cc.inc; keep it a warning.
-  ssl_flags+=" -Wno-error=stringop-overflow"
-fi
-quiet cmake -S "$src/ssl" -B "$src/ssl/build" "${cmake_args[@]}" \
-  -DCMAKE_C_FLAGS="$ssl_flags" -DCMAKE_CXX_FLAGS="$ssl_flags"
-quiet ninja -C "$src/ssl/build" ssl crypto
-
 clone https://github.com/zlib-ng/zlib-ng "$ZLIB_TAG" "$ZLIB_SHA" "$src/zlib"
 license "$src/zlib/LICENSE.md" zlib-ng
 quiet cmake -S "$src/zlib" -B "$src/zlib/build" "${cmake_args[@]}" \
@@ -100,11 +84,10 @@ quiet ninja -C "$src/brotli/build" brotlicommon brotlidec
 
 quiet "${CXX:-c++}" ${arch[@]+"${arch[@]}"} -std=c++17 -O2 -fPIC -Wall -Wextra \
   -Werror -fvisibility=hidden -fno-exceptions -fno-rtti $flags \
-  -I"$src/ssl/include" -I"$src/zlib/build" -I"$src/brotli/c/include" \
+  -I"$src/zlib/build" -I"$src/brotli/c/include" \
   -c "$tool/native/dox_client.cc" -o "$src/dox_client.o"
 
-libs=("$src/ssl/build/libssl.a" "$src/ssl/build/libcrypto.a"
-  "$src/zlib/build/libz-ng.a"
+libs=("$src/zlib/build/libz-ng.a"
   "$src/brotli/build/libbrotlidec.a" "$src/brotli/build/libbrotlicommon.a")
 if [ "$(uname)" = Darwin ]; then
   lib=$out/libdox_client.dylib
@@ -123,12 +106,12 @@ else
   g++ -shared -o "$lib" "$src/dox_client.o" "${libs[@]}" \
     -Wl,--version-script="$src/exports" -Wl,--gc-sections \
     -static-libstdc++ -static-libgcc -Wl,-Bsymbolic -Wl,-z,now -Wl,-z,relro \
-    -s -lpthread
+    -s
   exported=$(nm -D --defined-only "$lib" | awk '{print $3}')
 fi
-# only our functions, so nothing in the process can mix with BoringSSL here
+# only our functions, so nothing in the process can mix with zlib-ng here
 if grep -vE '^_?doxc_' <<<"$exported"; then
   echo "error: $lib exports the names above" >&2
   exit 1
 fi
-echo "$lib (BoringSSL $SSL_TAG, zlib-ng $ZLIB_TAG, brotli $BROTLI_TAG)"
+echo "$lib (zlib-ng $ZLIB_TAG, brotli $BROTLI_TAG)"

@@ -1309,6 +1309,7 @@ static bool SetName(Tls *t, const uint8_t *name, int64_t n, bool is_ip) {
     bool upper = !is_ip && name[i] >= 'A' && name[i] <= 'Z';
     t->name[i] = upper ? static_cast<uint8_t>(name[i] + 32) : name[i];
   }
+  if (t->context->strict && !is_ip && !IsDnsName(t->name, size)) return false;
   const char *text = reinterpret_cast<const char *>(t->name);
   X509_VERIFY_PARAM *param = SSL_get0_param(t->ssl);
   X509_VERIFY_PARAM_set_hostflags(

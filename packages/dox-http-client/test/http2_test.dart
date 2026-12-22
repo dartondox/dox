@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_http_client/dox_http_client.dart';
+import 'package:dox_http_client/src/native.dart';
 import 'package:http2/http2.dart';
 import 'package:test/test.dart';
 
@@ -21,8 +22,9 @@ Uint8List pattern(int size) {
 }
 
 /// test app: `/` hello, `/echo` the request back as json, `/big/N` N bytes
-/// of [pattern], `/gzip` a gzip body, `/slow` waits, `/count` the length of
-/// the request body.
+/// of [pattern], `/gzip` a gzip body, `/gzip-empty/X` an empty one (X `end`:
+/// the head ends the answer, `length`: with a `content-length`), `/slow` waits,
+/// `/count` the length of the request body.
 Future<void> serve(ServerTransportStream stream) async {
   Map<String, String> head = <String, String>{};
   BytesBuilder body = BytesBuilder(copy: false);
@@ -63,6 +65,13 @@ Future<void> serve(ServerTransportStream stream) async {
     case 'gzip':
       answer.add(Header.ascii('content-encoding', 'gzip'));
       bytes = gzip.encode(utf8.encode('zipped text ' * 1000));
+    case 'gzip-empty':
+      answer.add(Header.ascii('content-encoding', 'gzip'));
+      if (path[1] == 'length') answer.add(Header.ascii('content-length', '0'));
+      if (path[1] == 'end') {
+        return stream.sendHeaders(answer, endStream: true);
+      }
+      bytes = const <int>[];
     case 'slow':
       await Future<void>.delayed(const Duration(milliseconds: 400));
       bytes = utf8.encode('slow done');
@@ -226,6 +235,40 @@ void main() {
     expect(lastBody, body);
     res = await client.get(base.resolve('/big/${2 << 20}'));
     expect(res.bodyBytes, pattern(2 << 20));
+    expect(connections, 1);
+  });
+
+  test('a gzip body with no library for it fails', () async {
+    // the library for https:// is another one
+    bool before = hasNative;
+    hasNative = false;
+    addTearDown(() => hasNative = before);
+    Uri url = base.resolve('/gzip');
+    await expectLater(client.get(url), throwsUnsupportedError);
+    await expectLater(client.sendStreamed('GET', url), throwsUnsupportedError);
+    // the connection goes on
+    expect((await client.get(base)).body, 'Hello World');
+    expect(connections, 1);
+  });
+
+  test('an empty gzip body needs no library', () async {
+    bool before = hasNative;
+    addTearDown(() => hasNative = before);
+    for (bool has in <bool>{before, false}) {
+      hasNative = has;
+      for (String form in <String>['end', 'length']) {
+        Uri url = base.resolve('/gzip-empty/$form');
+        DoxHttpClientResponse res = await client.get(url);
+        expect(res.statusCode, 200, reason: '$form $has');
+        expect(res.bodyBytes, isEmpty);
+        DoxHttpClientStreamedResponse streamed = await client.sendStreamed(
+          'GET',
+          url,
+        );
+        expect(streamed.statusCode, 200, reason: '$form $has');
+        expect(await streamed.body.toList(), isEmpty);
+      }
+    }
     expect(connections, 1);
   });
 

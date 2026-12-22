@@ -77,7 +77,8 @@ class H2AnswerTarget extends FuzzTarget<Uint8List> {
         '1 data [97, 98, 99]\n'
         '1 data [100, 101, 102]\n'
         '1 end\n'
-        '3 head 204 "" 0 -1\n'
+        // an answer that ends with its head has the length 0
+        '3 head 204 "" 0 0\n'
         '3 end\n',
     '5 head 200 "content-encoding:gzip\\n" 1 -1\n'
         '5 data [112, 97, 114, 116]\n'
@@ -85,10 +86,10 @@ class H2AnswerTarget extends FuzzTarget<Uint8List> {
     // REFUSED_STREAM, and over the last stream of the GOAWAY
     '5 reset false true\n'
         '3 reset false true\n'
-        '1 head 200 "" 0 -1\n'
+        '1 head 200 "" 0 0\n'
         '1 end\n',
     '1 head 200 "x-b:two\\n" 0 -1\n'
-        '3 head 200 "x-b:two\\n" 0 -1\n'
+        '3 head 200 "x-b:two\\n" 0 0\n'
         '3 end\n',
   ];
 

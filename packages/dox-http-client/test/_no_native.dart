@@ -3,11 +3,12 @@ import 'dart:typed_data';
 
 import 'package:dox_http_client/dox_http_client.dart';
 import 'package:dox_http_client/src/native.dart';
+import 'package:dox_io/tls.dart';
 
-/// For native_test.dart, with no native library: plain
+/// For native_test.dart, with no native libraries: plain
 /// `http://` works, and the rest says what is missing.
 Future<void> main() async {
-  if (hasNative) throw StateError('the library is there');
+  if (hasNative || Tls.hasLibrary) throw StateError('a library is there');
   HttpServer server = await HttpServer.bind('127.0.0.1', 0);
   server.listen((HttpRequest request) {
     String? asked = request.headers.value('accept-encoding');
@@ -29,11 +30,12 @@ Future<void> main() async {
   )).body;
   if (body != 'asked for gzip') throw StateError(body);
 
-  await _unsupported(client.get(coded));
-  await _unsupported(client.sendStreamed('GET', coded));
+  await _unsupported('build_native', client.get(coded));
+  await _unsupported('build_native', client.sendStreamed('GET', coded));
   Uri secure = Uri.parse('https://127.0.0.1:${server.port}/');
-  await _unsupported(client.get(secure));
+  await _unsupported('build_tls', client.get(secure));
   await _unsupported(
+    'build_tls',
     client.sendStreamed(
       'POST',
       secure,
@@ -45,11 +47,11 @@ Future<void> main() async {
   stdout.write('ok');
 }
 
-Future<void> _unsupported(Future<Object?> answer) async {
+Future<void> _unsupported(String tool, Future<Object?> answer) async {
   try {
     await answer;
   } on UnsupportedError catch (error) {
-    if ('$error'.contains('build_native')) return;
+    if ('$error'.contains(tool)) return;
   }
   throw StateError('no UnsupportedError');
 }

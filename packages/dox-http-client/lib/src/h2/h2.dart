@@ -134,7 +134,8 @@ mixin H2Stream {
 /// change the streams or call [H2.kill].
 abstract interface class H2Listener {
   /// The head of the answer. [lines]: `name:value\n`. [coding] is that of
-  /// [AnswerHead], [length] the `content-length` or -1.
+  /// [AnswerHead], [length] the `content-length` or -1, and 0 when the answer
+  /// ends with its head.
   void onHead(H2Stream s, int status, Uint8List lines, int coding, int length);
 
   /// The bytes b[from, to) of the answer body. They are gone after the call.
@@ -945,7 +946,7 @@ final class H2 {
       status,
       Uint8List.sublistView(lines, 0, o),
       facts.coding,
-      s._length,
+      end ? 0 : s._length,
     );
     return end && s.isOpen ? _remoteEnd(s) : 0;
   }

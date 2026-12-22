@@ -296,6 +296,18 @@ void main() {
       pair(trusting()..strict(), identity('server')).ready();
     });
 
+    test('strict: a name that no server can have is an error', () {
+      for (String name in <String>['not a name', 'a..test', '.', r'a$b']) {
+        Tls.client(trusting(), dns(name)).close();
+        expect(
+          () => Tls.client(trusting()..strict(), dns(name)),
+          throwsA(isA<TlsException>()),
+          reason: name,
+        );
+      }
+      Tls.client(trusting()..strict(), dns('a_b.test.')).close();
+    });
+
     test('the bundled roots do not sign it', () {
       expect(Tls.bundledRoots, greaterThan(100));
       refused(TlsContext()..trustBundled(), identity('server'));

@@ -1,6 +1,6 @@
 name: dox_http_client libraries
 
-# Builds libdox_client (BoringSSL, zlib-ng and Brotli, tool/build_native.sh,
+# Builds libdox_client (zlib-ng and Brotli, tool/build_native.sh,
 # and tool/build_native.ps1 on Windows) of dox_http_client for 5 targets and
 # keeps them as workflow artifacts, with SHA256SUMS. The names are
 # dox_http_client-<os>-<cpu>.<so|dylib|dll>. The hook (hook/build.dart)
@@ -48,8 +48,7 @@ jobs:
           - { os: ubuntu-22.04-arm, file: libdox_client.so, asset: dox_http_client-linux-arm64.so }
           - { os: windows-latest, file: dox_client.dll, asset: dox_http_client-windows-x64.dll }
     runs-on: ${{ matrix.platform.os }}
-    # a BoringSSL build with no cache takes a few minutes
-    timeout-minutes: 30
+    timeout-minutes: 15
     defaults:
       run:
         # also on Windows (Git Bash): one script for all steps
@@ -65,9 +64,8 @@ jobs:
       - name: Install cmake and ninja
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
-            # cmake and MSVC are on the runner; BoringSSL needs NASM
-            choco install nasm ninja -y --no-progress
-            echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
+            # cmake and MSVC are on the runner
+            choco install ninja -y --no-progress
           elif [ "$RUNNER_OS" = macOS ]; then
             brew install ninja
             cmake --version

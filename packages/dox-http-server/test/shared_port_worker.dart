@@ -153,8 +153,13 @@ class Worker {
 
 /// a port no socket holds now
 Future<int> freePort() async {
-  ServerSocket s = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-  int port = s.port;
-  await s.close();
-  return port;
+  while (true) {
+    ServerSocket s = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    int port = s.port;
+    await s.close();
+    // the OS can give one port two times
+    if (_given.add(port)) return port;
+  }
 }
+
+final Set<int> _given = <int>{};
