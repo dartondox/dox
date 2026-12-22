@@ -1048,8 +1048,13 @@ Future<void> _bindShared((int, SendPort) start) async {
 void _resetAtClose(io.RawSocket socket) => socket.setRawOption(
   io.RawSocketOption(
     io.RawSocketOption.levelSocket,
-    io.Platform.isMacOS ? 0x80 : 13, // SO_LINGER
-    Uint8List.sublistView(Int32List.fromList(<int>[1, 0])),
+    io.Platform.isLinux ? 13 : 0x80, // SO_LINGER
+    // on, 0 seconds: two u_short on Windows, two int elsewhere
+    Uint8List.sublistView(
+      io.Platform.isWindows
+          ? Uint16List.fromList(<int>[1, 0])
+          : Int32List.fromList(<int>[1, 0]),
+    ),
   ),
 );
 
