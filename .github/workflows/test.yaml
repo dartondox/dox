@@ -16,6 +16,7 @@ on:
       - 'dox_cache-v*'
       - 'dox_convert-v*'
       - 'dox_core-v*'
+      - 'dox_http_client-v*'
       - 'dox_http_server-v*'
       - 'dox_io-v*'
   # A PR from a fork: its pushes go to the fork and run nothing here, so
@@ -101,6 +102,7 @@ jobs:
   # - vars: env vars for `dart test`.
   # - services: containers to start (redis).
   # - tls: true to build the TLS library of dox_io first.
+  # - client: true to build the library of dox_http_client first.
   # - text: true to build the library of dox_convert first. With no library,
   #   its Dart code runs.
   # - group: the job that runs it (`unit`).
@@ -156,6 +158,20 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake ninja-build
           tool/build_tls.sh build/tls
+      # The same for an entry with "client": libdox_client of dox_http_client.
+      - id: client
+        if: matrix.entry.client
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/dox-http-client/build/native
+          key: dox-client-${{ runner.os }}-${{ hashFiles('packages/dox-http-client/tool/build_native.sh', 'packages/dox-http-client/tool/native/**') }}
+      - name: Build the library of the HTTP client
+        if: matrix.entry.client && steps.client.outputs.cache-hit != 'true'
+        working-directory: packages/dox-http-client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build
+          tool/build_native.sh build/native
       # The same for an entry with "text": libdox_convert of dox_convert. It
       # is one C++ file, so it needs no cache.
       - name: Build the text library

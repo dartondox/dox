@@ -10,8 +10,9 @@ name: Release
 # pub-check always runs on a tag: main CI used the sibling clones, so it
 # resolves and analyzes the package in a copy outside the workspace, with
 # every dependency from pub.dev.
-# dox_convert and dox_io have a native library. Their tags also
-# build the 5 libraries (convert-native.yaml, io-native.yaml), upload them to the GitHub release
+# dox_convert, dox_http_client and dox_io have a native library. Their tags
+# also build the 5 libraries (convert-native.yaml, client-native.yaml,
+# io-native.yaml), upload them to the GitHub release
 # of the tag, fill `_sha256` in hook/build.dart before the upload to
 # pub.dev, and then open a PR with the new hashes. The main ruleset
 # accepts PRs only. A PR of github.token starts no CI: merge it with
@@ -25,6 +26,7 @@ on:
       - 'dox_cache-v*'
       - 'dox_convert-v*'
       - 'dox_core-v*'
+      - 'dox_http_client-v*'
       - 'dox_http_server-v*'
       - 'dox_io-v*'
   workflow_dispatch:
@@ -39,6 +41,7 @@ on:
           - dox_cache
           - dox_convert
           - dox_core
+          - dox_http_client
           - dox_http_server
           - dox_io
         default: all
@@ -171,15 +174,22 @@ jobs:
     permissions:
       contents: read
 
+  # dox_http_client only: the same with the 5 libdox_client libraries.
+  client-libs:
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'dox_http_client-v')
+    uses: ./.github/workflows/client-native.yaml
+    permissions:
+      contents: read
+
   # A package with libraries only: puts them on the GitHub release of the
   # tag, after the tests passed. The hook downloads them from there.
   libs-release:
-    needs: [check-version, ci-passed, test, pub-check, io-libs, convert-libs]
+    needs: [check-version, ci-passed, test, pub-check, io-libs, convert-libs, client-libs]
     if: >-
       ${{ !cancelled()
       && needs.check-version.result == 'success'
       && needs.pub-check.result == 'success'
-      && (needs.io-libs.result == 'success' || needs.convert-libs.result == 'success')
+      && (needs.io-libs.result == 'success' || needs.convert-libs.result == 'success' || needs.client-libs.result == 'success')
       && (needs.test.result == 'success'
       || (needs.test.result == 'skipped' && needs.ci-passed.outputs.passed == 'true')) }}
     runs-on: ubuntu-latest
@@ -228,6 +238,7 @@ jobs:
       && (needs.libs-release.result == 'success'
       || (needs.libs-release.result == 'skipped'
       && !startsWith(github.ref_name, 'dox_io-v')
+      && !startsWith(github.ref_name, 'dox_http_client-v')
       && !startsWith(github.ref_name, 'dox_convert-v'))) }}
     runs-on: ubuntu-latest
     environment: pub.dev
@@ -255,10 +266,10 @@ jobs:
       # fails the check. The hook takes build/ first (git ignored, so not in
       # the package): the linux library of this tag.
       - name: The library of this release for the hook
-        if: startsWith(github.ref_name, 'dox_io-v') || startsWith(github.ref_name, 'dox_convert-v')
+        if: startsWith(github.ref_name, 'dox_io-v') || startsWith(github.ref_name, 'dox_http_client-v') || startsWith(github.ref_name, 'dox_convert-v')
         run: ci/release-library.sh
       - name: Fill the hashes of the libraries
-        if: startsWith(github.ref_name, 'dox_io-v') || startsWith(github.ref_name, 'dox_convert-v')
+        if: startsWith(github.ref_name, 'dox_io-v') || startsWith(github.ref_name, 'dox_http_client-v') || startsWith(github.ref_name, 'dox_convert-v')
         working-directory: ${{ env.LIBRARY_PACKAGE }}
         run: dart run ../dox-io/tool/native_hashes.dart "$GITHUB_REF_NAME"
       - name: Check the package (dry run)
@@ -276,7 +287,7 @@ jobs:
   # ci-passed is true. A bare `if` would then skip this job too.
   libs-hashes:
     needs: publish
-    if: ${{ !cancelled() && needs.publish.result == 'success' && (startsWith(github.ref_name, 'dox_io-v') || startsWith(github.ref_name, 'dox_convert-v')) }}
+    if: ${{ !cancelled() && needs.publish.result == 'success' && (startsWith(github.ref_name, 'dox_io-v') || startsWith(github.ref_name, 'dox_http_client-v') || startsWith(github.ref_name, 'dox_convert-v')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # push the hashes branch

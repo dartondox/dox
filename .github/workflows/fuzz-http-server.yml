@@ -1,7 +1,7 @@
 name: Fuzz dox_http_server
 
-# Runs each fuzz target of dox_http_server, and of dox_convert and dox_io,
-# which have code of it (one file in packages/<folder>/fuzz is one target),
+# Runs each fuzz target of dox_http_server, dox_http_client, and of
+# dox_convert and dox_io, which have code of both (one file in packages/<folder>/fuzz is one target),
 # each in its own job. Only for changes in those packages or in this file:
 # fuzz.yml runs the dox-core targets.
 # - A synchronous target (package covfuzz): first 2 million random changes
@@ -20,12 +20,14 @@ on:
     branches: [main, 'proto/dox-http-server-*']
     paths:
       - 'packages/dox-convert/**'
+      - 'packages/dox-http-client/**'
       - 'packages/dox-http-server/**'
       - 'packages/dox-io/**'
       - '.github/workflows/fuzz-http-server.yml'
   pull_request:
     paths:
       - 'packages/dox-convert/**'
+      - 'packages/dox-http-client/**'
       - 'packages/dox-http-server/**'
       - 'packages/dox-io/**'
       - '.github/workflows/fuzz-http-server.yml'
@@ -73,7 +75,7 @@ jobs:
           persist-credentials: false
       - id: list
         working-directory: packages
-        run: echo "targets=$(printf '%s\n' dox-{convert,http-server,io}/fuzz/*.dart | jq -Rc 'capture("(?<package>[^/]+)/fuzz/(?<name>.+)[.]dart")' | jq -sc .)" >> "$GITHUB_OUTPUT"
+        run: echo "targets=$(printf '%s\n' dox-{convert,http-client,http-server,io}/fuzz/*.dart | jq -Rc 'capture("(?<package>[^/]+)/fuzz/(?<name>.+)[.]dart")' | jq -sc .)" >> "$GITHUB_OUTPUT"
 
   target:
     needs: targets
@@ -97,6 +99,20 @@ jobs:
           path: ~/.pub-cache
           key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
           restore-keys: pub-${{ runner.os }}-
+      # libdox_client, for the coded bodies (the cache of the test workflow)
+      - id: client
+        if: matrix.target.package == 'dox-http-client'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/dox-http-client/build/native
+          key: dox-client-${{ runner.os }}-${{ hashFiles('packages/dox-http-client/tool/build_native.sh', 'packages/dox-http-client/tool/native/**') }}
+      - name: Build the library of the HTTP client
+        if: matrix.target.package == 'dox-http-client' && steps.client.outputs.cache-hit != 'true'
+        working-directory: packages/dox-http-client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build
+          tool/build_native.sh build/native
       - run: ci/pub-get-retry.sh
       - name: Fuzz
         working-directory: packages/${{ matrix.target.package }}

@@ -152,6 +152,8 @@ Its TLS and gzip library (`libdox_tls`) is in `packages/dox-io` and comes ready-
 
 The server and the HTTP client share code in 2 packages of this repo. `packages/dox-convert` has the JSON and UTF-8 code. `packages/dox-io` has the socket code, the TLS code and the HTTP/2 header compression.
 
+The HTTP client, `dox_http_client`, is in `packages/dox-http-client`. It is Dart code too. Its library (`libdox_client`) has the TLS code and decodes compressed bodies. To build the library yourself, run `tool/build_native.sh` in the package, or `tool/build_native.ps1` on Windows. The build hook then uses your build from `build/native/`.
+
 To run the tests of `dox_core` on the native server, set `DOX_TEST_SERVER=native`. For the `dart:io` server, set `DOX_TEST_SERVER=io`.
 
 ## Native packages

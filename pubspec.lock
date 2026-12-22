@@ -225,14 +225,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.1.14"
-  dox_http_client:
-    dependency: transitive
-    description:
-      name: dox_http_client
-      sha256: a3fc60a79ace2d76bd00000559792806612252597e7702878d2d1e8ae177c338
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.0.10"
   dox_http_native:
     dependency: transitive
     description:
@@ -337,6 +329,15 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.2.0"
+  http_client_conformance_tests:
+    dependency: transitive
+    description:
+      path: "pkgs/http_client_conformance_tests"
+      ref: "8751f5c6ea6e29f6e259006091d3ad0bcbc64b3e"
+      resolved-ref: "8751f5c6ea6e29f6e259006091d3ad0bcbc64b3e"
+      url: "https://github.com/dart-lang/http.git"
+    source: git
+    version: "0.0.0"
   http_multi_server:
     dependency: transitive
     description:

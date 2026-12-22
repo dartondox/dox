@@ -140,6 +140,25 @@ void main() {
     poller.close();
   });
 
+  test('due: the same time again comes again', () async {
+    Poller poller = Poller();
+    StreamController<void> dues = StreamController<void>();
+    Waker waker = Waker(poller, () {}, onDue: () => dues.add(null))..busy(true);
+    await waker.ready;
+    StreamIterator<void> due = StreamIterator<void>(dues.stream);
+    int at = Timeline.now + 100000;
+    for (int i = 0; i < 3; i++) {
+      waker.due(at);
+      await due.moveNext().timeout(const Duration(seconds: 5));
+    }
+    // and the next time is not lost
+    waker.due(Timeline.now + 100000);
+    await due.moveNext().timeout(const Duration(seconds: 5));
+    waker.stop();
+    poller.close();
+    await due.cancel();
+  });
+
   test('two wakers of one isolate wake alone', () async {
     List<Poller> pollers = <Poller>[Poller(), Poller()];
     List<int> woken = <int>[0, 0];

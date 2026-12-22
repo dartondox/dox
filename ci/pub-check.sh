@@ -19,6 +19,8 @@ for entry in ${PACKAGES:?PACKAGES is empty, run ci/publish-order.sh first}; do
   mkdir -p "$work"
   cp -R "packages/$dir/." "$work/"
   rm -f "$work/pubspec_overrides.yaml" "$work/pubspec.lock"
+  # the fuzz targets share code with those of a sibling folder
+  rm -rf "$work/fuzz"
   sed -i.bak '/^resolution:[[:space:]]*workspace/d' "$work/pubspec.yaml"
   rm -f "$work/pubspec.yaml.bak"
   echo "== $entry (from pub.dev)"
