@@ -32,6 +32,8 @@ dox update
 
 To remove the CLI, run `dart pub global deactivate dox`.
 
+To move an app to the newest Dox packages, see [`dox project:upgrade`](../reference/cli.md#dox-projectupgrade).
+
 ## Creating a project
 
 `dox create` copies the [dox-sample](https://github.com/dartondox/dox-sample) template and makes `.env` with a new `APP_KEY`:
@@ -149,6 +151,16 @@ dox make:provider Cache      # lib/providers/cache_provider.dart
 dox make:command send_report # run it with dox app:send-report
 ```
 
+### A full feature
+
+`make:feature` writes the models, migrations, DTOs, controllers, routes and tests from a spec file:
+
+```bash
+dox make:feature specs/orders.yaml
+```
+
+See [Generate a feature](make-feature.md).
+
 ## Listing routes
 
 `dox route:list` prints every route of the app. Add `--json` for JSON output:
@@ -221,4 +233,5 @@ Add `--seed` to `migration:run`, `migration:refresh` or `migration:fresh` to als
 
 - [CLI reference](../reference/cli.md): every command and option.
 - [Add a package](../getting-started/add-a-package.md): `dox add`.
+- [Generate a feature](make-feature.md): a full API from a spec file.
 - [Package commands](package-commands.md): commands that come from a package.

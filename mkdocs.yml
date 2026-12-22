@@ -176,6 +176,7 @@ nav:
     - digging-deeper/isolate.md
     - digging-deeper/providers.md
     - digging-deeper/dox-cli.md
+    - digging-deeper/make-feature.md
     - digging-deeper/package-commands.md
     - digging-deeper/deployment.md
     - digging-deeper/http-server.md
@@ -230,6 +231,7 @@ nav:
     - packages/mcp.md
     - packages/graphql.md
     - packages/permission.md
+    - packages/audit.md
     - packages/telescope.md
     - packages/pulse.md
     - packages/opentelemetry.md
