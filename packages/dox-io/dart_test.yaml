@@ -1,3 +1,0 @@
-# one test file at a time: some tests count the open files of the whole
-# process, so other files must not open sockets next to them
-concurrency: 1

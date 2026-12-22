@@ -301,7 +301,7 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
         ..onData(_onEvent)
         ..onError(_fail)
         ..onDone(_onSocketDone);
-      // the event of its end maybe came before
+      // the event of its end came before
       if (_isEnded(_socket)) _socketEnded = true;
     }
     try {
@@ -316,8 +316,7 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
   }
 
   static bool _isEnded(io.RawSocket socket) => switch (socket) {
-    NativeRawSocket(:NativeSocket native) =>
-      native.isClosedRead && native.available == 0,
+    NativeRawSocket(:NativeSocket native) => native.isReadClosedSent,
     TlsRawSocket() => socket._closedRead,
     _ => false,
   };
@@ -476,6 +475,8 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
       // TLS 1.3 it is connected already, and would get another error.
       if (result == Tls.failed && _host == null) Tls.outClear();
       _flush();
+      // a TLS socket below this one can fail in the write
+      if (_state == _State.closed) return;
       _logKeys(tls);
       switch (result) {
         case 1:
@@ -534,6 +535,7 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
       _more = Tls.more;
       // a key update, or a new handshake
       _flush();
+      if (_state == _State.closed) return;
       if (got > 0) {
         _data = _scratch.sublist(0, got);
         _dataAt = 0;

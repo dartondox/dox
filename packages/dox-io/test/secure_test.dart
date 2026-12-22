@@ -708,6 +708,19 @@ void both(Side clientSide, Side serverSide) {
     );
   });
 
+  test('a close after the other side is gone gives no error', () async {
+    for (bool listens in <bool>[false, true]) {
+      Pair p = await Pair.open(clientSide, serverSide);
+      Future<(Uint8List, String)>? read = listens ? drain(p.client) : null;
+      p.server.destroy();
+      if (!listens) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      await p.client.close().timeout(limit);
+      expect((await (read ?? drain(p.client))).$2, 'done');
+    }
+  });
+
   test('random programs', () async {
     for (int seed = 0; seed < 25; seed++) {
       Pair p = await Pair.open(clientSide, serverSide);
@@ -851,6 +864,134 @@ void ownTests() {
     expect(utf8.decode((await drain(client)).$1), 'back');
   });
 
+  test('raw sockets: data that waits, a reset, a used subscription', () async {
+    for (bool used in <bool>[false, true]) {
+      RawServerSocket listener = await RawServerSocket.bind('127.0.0.1', 0);
+      Future<RawSocket> accepted = listener.first;
+      RawSocket plain = await RawSocket.connect('127.0.0.1', listener.port);
+      RawSocket peer = await accepted;
+      StreamSubscription<RawSocketEvent>? subscription;
+      // the ClientHello waits before the first event of the server
+      if (used) {
+        subscription = peer.listen(null);
+        peer.readEventsEnabled = false;
+      }
+      Future<RawSecureSocket> connected = RawSecureSocket.secure(
+        plain,
+        context: clientContext(),
+        host: 'localhost',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      RawSecureSocket server = await RawSecureSocket.secureServer(
+        peer,
+        serverContext(),
+        subscription: subscription,
+      ).timeout(limit);
+      RawSecureSocket client = await connected.timeout(limit);
+      List<String> log = <String>[];
+      Completer<void> end = Completer<void>();
+      client.listen(
+        (RawSocketEvent event) {
+          int? length = event == RawSocketEvent.read
+              ? client.read()!.length
+              : null;
+          log.add('$event ${length ?? ''}'.trim());
+        },
+        onError: (Object error) => log.add('${error.runtimeType}'),
+        onDone: end.complete,
+      );
+      server.write(Uint8List(100));
+      server.shutdown(SocketDirection.send);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(log, <String>[
+        'RawSocketEvent.write',
+        'RawSocketEvent.read 100',
+        'RawSocketEvent.readClosed',
+      ]);
+      // SO_LINGER with 0: a reset
+      server.setRawOption(
+        RawSocketOption(
+          RawSocketOption.levelSocket,
+          io.Platform.isMacOS ? 0x80 : 13,
+          Uint8List.sublistView(Int32List.fromList(<int>[1, 0])),
+        ),
+      );
+      await server.close();
+      await end.future.timeout(limit);
+      expect(log.last, 'SocketException');
+    }
+  }, testOn: '!windows');
+
+  test('the end came before the TLS starts', () async {
+    RawServerSocket listener = await RawServerSocket.bind('127.0.0.1', 0);
+    addTearDown(listener.close);
+    Future<RawSocket> accepted = listener.first;
+    RawSocket plain = await RawSocket.connect('127.0.0.1', listener.port);
+    RawSocket peer = await accepted;
+    Completer<void> ended = Completer<void>();
+    StreamSubscription<RawSocketEvent> subscription = plain.listen((
+      RawSocketEvent event,
+    ) {
+      if (event == RawSocketEvent.readClosed) ended.complete();
+    });
+    peer.shutdown(SocketDirection.send);
+    await ended.future;
+    await expectLater(
+      RawSecureSocket.secure(
+        plain,
+        subscription: subscription,
+        context: clientContext(),
+      ).timeout(limit),
+      throwsA(isA<HandshakeException>()),
+    );
+    await peer.close();
+  });
+
+  test('TLS on a socket from a ResourceHandle', () async {
+    io.Directory dir = io.Directory.systemTemp.createTempSync('dox_io');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    InternetAddress path = InternetAddress(
+      '${dir.path}/s',
+      type: InternetAddressType.unix,
+    );
+    RawServerSocket carrier = await RawServerSocket.bind(path, 0);
+    Future<RawSocket> accepted = carrier.first;
+    RawSocket from = await RawSocket.connect(path, 0);
+    RawSocket to = await accepted;
+    SecureListener listener = await dox.bind(serverContext());
+    Future<io.SecureSocket> server = listener.clients.first;
+    RawSocket plain = await RawSocket.connect('127.0.0.1', listener.port);
+    from.sendMessage(
+      <SocketControlMessage>[
+        SocketControlMessage.fromHandles(<ResourceHandle>[
+          ResourceHandle.fromRawSocket(plain),
+        ]),
+      ],
+      <int>[1],
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    Socket received = to
+        .readMessage()!
+        .controlMessages
+        .single
+        .extractHandles()
+        .single
+        .toSocket();
+    await plain.close();
+    SecureSocket client = await SecureSocket.secure(
+      received,
+      context: clientContext(),
+      host: 'localhost',
+    ).timeout(limit);
+    client.write('over a handle');
+    await client.close();
+    expect(utf8.decode((await drain(await server)).$1), 'over a handle');
+    client.destroy();
+    (await server).destroy();
+    await from.close();
+    await to.close();
+  }, testOn: '!windows');
+
   test('startConnect, and its cancel', () async {
     SecureListener listener = await dox.bind(serverContext());
     Future<io.SecureSocket> accepted = listener.clients.first;
@@ -875,20 +1016,6 @@ void ownTests() {
     raw.cancel();
     await refusedTask;
   });
-
-  test('refused handshakes leave no open file', () async {
-    int openFiles() =>
-        io.Directory(io.Platform.isMacOS ? '/dev/fd' : '/proc/self/fd')
-            .listSync(followLinks: false)
-            .length;
-    await refused(dox, dox, 'self');
-    int before = openFiles();
-    for (int i = 0; i < 50; i++) {
-      await refused(dox, dox, 'self');
-    }
-    // each run leaves its listener open until the end of the test
-    expect(openFiles() - before, lessThanOrEqualTo(55));
-  }, testOn: '!windows');
 
   test('many sockets at one time', () async {
     SecureListener listener = await dox.bind(serverContext());

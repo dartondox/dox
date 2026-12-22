@@ -372,6 +372,7 @@ final class NativeSocket implements Finalizable {
   bool isClosedRead = false;
 
   /// [SocketEvents.onReadClosed] came
+  bool get isReadClosedSent => _closedReadEventSent;
   bool _closedReadEventSent = false;
   bool _isClosedWrite = false;
   final Completer<void> _closed = Completer<void>.sync();
