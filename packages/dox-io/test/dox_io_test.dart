@@ -703,15 +703,30 @@ void main() {
         return (socket as NativeRawSocket, accepted.current);
       }
 
-      var (NativeRawSocket old, Socket oldPeer) = await open();
-      old.listen(null);
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-      int fd = old.native.fd;
-      // what a process has that just forked: F_DUPFD
-      int copy = c.fcntl(fd, 0, 200);
-      await old.close();
-      var (NativeRawSocket next, Socket nextPeer) = await open();
-      expect(next.native.fd, fd);
+      late NativeRawSocket next;
+      late Socket oldPeer, nextPeer;
+      int copy = -1;
+      bool sameFd = false;
+      // the other suites of this process can take or free a number between
+      // the two sockets: then again
+      for (int i = 0; i < 20; i++) {
+        NativeRawSocket old;
+        (old, oldPeer) = await open();
+        old.listen(null);
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        int fd = old.native.fd;
+        // what a process has that just forked: F_DUPFD
+        copy = c.fcntl(fd, 0, 200);
+        await old.close();
+        (next, nextPeer) = await open();
+        sameFd = next.native.fd == fd;
+        if (sameFd) break;
+        c.close(copy);
+        oldPeer.destroy();
+        nextPeer.destroy();
+        await next.close();
+      }
+      expect(sameFd, isTrue);
       Log log = Log(next, closeAtEnd: false);
       await Future<void>.delayed(const Duration(milliseconds: 30));
       oldPeer.destroy();
