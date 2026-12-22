@@ -1,5 +1,14 @@
 ## Unreleased
 
+- The client is Dart code now. It contains no Rust. Your code does not change, and the public API stays the same.
+- Changed: the native library is new. It does only the TLS work (BoringSSL) and the decoding of gzip and Brotli bodies.
+  - There are builds for the same systems as before. On other systems, the build hook does not run `cargo` any more. Build the library with `tool/build_native.sh`, or with `tool/build_native.ps1` on Windows.
+  - If you set `lib_path` for this package, give it the path of the new library (`libdox_client`). A library of an earlier version does not work.
+  - `http://` requests work with no library. Before, `DoxHttpClient()` failed with an `UnsupportedError` when there was no library. Now only an `https://` request, or a compressed answer that you did not ask for, fails with this error.
+- Changed: when many requests to a new HTTP/2 server start at the same time, they share one connection. Before, each request opened a connection.
+- Changed: when an `https://` server has no free stream, the client opens more connections one at a time.
+- Changed: `DoxHttpClient` does not implement `Finalizable` of `dart:ffi` any more.
+- The source code of this package is now in the repo [dartondox/dox](https://github.com/dartondox/dox). The native libraries come from the GitHub releases of that repo.
 - Faster: `json()`, `jsonAs()`, `body`, `bytesToString()` and the text bodies of requests use the JSON and UTF-8 code of `dox_core`. This code is now in the package `dox_convert`. The results do not change.
 
 ## 0.0.10

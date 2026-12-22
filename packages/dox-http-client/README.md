@@ -1,12 +1,12 @@
 # dox_http_client
 
-Fast native HTTP client for Dart, with HTTP/1.1 and HTTP/2. It sends requests to other servers, for example when a handler calls an API.
+Fast HTTP client for Dart, with HTTP/1.1 and HTTP/2. It sends requests to other servers, for example when a handler calls an API.
 
 [![pub package](https://img.shields.io/pub/v/dox_http_client.svg)](https://pub.dev/packages/dox_http_client)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/dartondox/dox-http-native/blob/main/LICENSE)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/dartondox/dox/blob/main/packages/dox-http-client/LICENSE)
 
 Part of [Dox](https://dartondox.dev), a web backend framework for Dart.
-Source code: [github.com/dartondox/dox-http-native](https://github.com/dartondox/dox-http-native).
+Source code: [github.com/dartondox/dox](https://github.com/dartondox/dox/tree/main/packages/dox-http-client).
 
 The package does not depend on Dox. You can use it in any Dart app.
 
@@ -18,30 +18,38 @@ dart pub add dox_http_client
 
 ## How it works
 
-- Rust owns the sockets and parses the answers with [httparse](https://github.com/seanmonstar/httparse).
-- The socket work runs on the thread of your isolate. This makes the client faster than `HttpClient` of `dart:io`.
-- HTTPS uses [rustls](https://github.com/rustls/rustls).
+- The client is Dart code. It uses the sockets of the operating system through `dart:ffi`.
+- The socket work runs on the thread of your isolate.
+- A small native library does the TLS work and decodes gzip and Brotli bodies. It contains [BoringSSL](https://boringssl.googlesource.com/boringssl), [zlib-ng](https://github.com/zlib-ng/zlib-ng) and [Brotli](https://github.com/google/brotli).
 - The client keeps its connections open (keep-alive) and uses them again.
 - On `https://`, the client uses HTTP/2 when the server has it. Then the requests to one server share one connection.
 
 ## The native library
 
-A build hook (`hook/build.dart`) gets the Rust library. It tries these sources in this order:
+A build hook (`hook/build.dart`) gets the library. It tries these sources in this order:
 
-1. A path that you set in the `pubspec.yaml` of your app: `hooks: user_defines: dox_http_client: lib_path: ...`.
-2. A local build in `native/target/release`, for the same OS and CPU.
+1. A path that you set in the `pubspec.yaml` of your app.
+2. A local build in `build/native` of this package, for the same OS and CPU.
 3. A ready-built library from the GitHub release. The hook checks its sha256.
    There are builds for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64).
-4. A build from source with `cargo`, when Rust and a C compiler are installed. The TLS library compiles C code and assembly code.
 
-Outside the pub cache, step 4 runs before step 3. This applies to this repo, a path dependency and a git dependency. The source there can be newer than the release.
-
-Thus Rust is not necessary on the systems of step 3.
+You do not need a compiler on the systems of step 3.
 Use `dart run`, `dart test` or `dart build cli`. `dart compile exe` does not run build hooks.
 
-When no library loads, the first `DoxHttpClient()` throws an `UnsupportedError`. The error tells why the library did not load and how to fix it.
+When there is no library, `http://` requests work. The client then does not ask for compressed bodies. An `https://` request fails with an `UnsupportedError`. The error tells you how to get the library.
 
-The library of this package and the library of `dox_http_native` can be in the same app. All functions of this library start with `dox_client_`, so their names do not clash.
+To build the library yourself, get the source of this package. Then run `tool/build_native.sh`, or `tool/build_native.ps1` on Windows. The script needs git, cmake, ninja and a C++ compiler. On Windows it also needs NASM.
+
+Then set the path of the library in the root `pubspec.yaml` of your app:
+
+```yaml
+hooks:
+  user_defines:
+    dox_http_client:
+      lib_path: /path/to/libdox_client.so
+```
+
+All functions of the library start with `doxc_`. Thus their names do not clash with the names in other libraries of the app.
 
 ## Use it
 
@@ -216,7 +224,7 @@ await client.send('GET', url, followRedirects: false);
 
 ## Compressed bodies
 
-The client sends `accept-encoding: gzip, br` with each request. When the answer body is gzip or brotli, the client decodes it in Rust. You get the decoded body in `res.body` and `res.bodyBytes`.
+The client sends `accept-encoding: gzip, br` with each request. When the answer body is gzip or Brotli, the client decodes it. You get the decoded body in `res.body` and `res.bodyBytes`.
 
 - A decoded answer has no `content-encoding` header and no `content-length` header. These headers are for the compressed body.
 - `maxResponseSize` is the limit for the decoded body and for the compressed body. It is off by default. A small compressed body can decode to a very large body. Thus set `maxResponseSize` when you send requests to servers that you do not trust.
@@ -477,14 +485,13 @@ With HTTP/1.1, the client sends a request again one time when a kept connection 
 
 On an `https://` URL, the client asks the server for HTTP/2 during the TLS handshake (ALPN). If the server has HTTP/2, the client uses it. If not, the client uses HTTP/1.1. You do not change your code: `get`, `send`, `sendStreamed` and the others work the same with the two protocols.
 
-- With HTTP/2, the requests to one server share one connection. Each request is a stream on it. When many requests to a new server start at the same time, each of them can open a connection. The connections that are not necessary close when they are idle.
+- With HTTP/2, the requests to one server share one connection. Each request is a stream on it. When many requests to a new server start at the same time, the first one opens the connection. The others wait for it. If the server does not have HTTP/2, each of them then uses its own HTTP/1.1 connection.
 - A request that fails or gets a timeout stops only its stream. The other requests on the connection continue. If no byte came from the server for a request that got a timeout, the client does not give that connection a new request. The next request opens a new connection.
-- If the server permits no more streams on the connection, the client opens more connections. A request that starts while a new connection is not ready opens its own connection. With `maxConnectionsPerHost`, the request waits for a free stream when the limit of connections is reached.
+- If the server permits no more streams on the connection, the client opens more connections. It opens them one at a time. With `maxConnectionsPerHost`, the request waits for a free stream when the limit of connections is reached.
 - A connection that takes no new requests does not count for `maxConnectionsPerHost` while it ends its requests. This is a connection that the server closes with a GOAWAY frame, or one that gave no answer in the timeout. Thus, for a short time, there can be more connections than the limit, but not more than two times the limit.
 - If the server tells the client that it did not work on a request (a refused stream, or a GOAWAY frame for an earlier stream), the client sends the request again one time. This is safe for each method. It does not apply to a request with a body stream.
 - If the connection closes before the head of an answer comes, the client sends the request again one time, and only for `GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS` and `TRACE`. The server can have received the first one.
 - The headers `connection`, `keep-alive`, `proxy-connection`, `transfer-encoding`, `upgrade` and `te` of a request do not go to an HTTP/2 server. They are only for HTTP/1.1.
-- With HTTP/2, a request body that you give as `body` or `bodyBytes` is in memory two times until the head of the answer comes. For a large body, use `sendStreamed`.
 - An `http://` URL always uses HTTP/1.1.
 
 To use HTTP/1.1 only, set `http2` to `false`:
@@ -569,29 +576,38 @@ Call `close()` when the client is not necessary any more. If you do not, the con
 - `send` keeps each request body and each answer body in memory. `sendStreamed` does not.
 - It sends a request again one time only, and only in the cases that the sections "Send a request again" and "HTTP/2" give. For more tries, use `DoxHttpRetryClient`.
 
-## Fuzz tests
+## Tests
 
-The fuzz target is in `native/fuzz/`. CI runs it for 60 seconds when `native/` changes.
-
-- `client_response`: random bytes as the answer of a server. The HTTP/1.1 parser, the HTTP/2 connection, the HPACK decoder and the gzip and brotli decoders must not panic. A chunked body and the frames of HTTP/2 must give the same result in one piece and byte by byte.
-
-To run it on your computer:
+Run the tests in the folder of this package. First build the native library:
 
 ```sh
-rustup toolchain install nightly
-cargo install cargo-fuzz --locked
-cd native
-cp Cargo.lock fuzz/Cargo.lock
-mkdir -p /tmp/corpus/client_response
-cargo +nightly fuzz run client_response /tmp/corpus/client_response fuzz/corpus/client_response -- -max_total_time=300 -max_len=32768
+tool/build_native.sh
+dart test
 ```
 
-- The first folder gets the new inputs that the fuzzer finds. Use a temporary folder, so `fuzz/corpus/` keeps only the small seed files.
-- A crash stops the run. The input that caused it is in `fuzz/artifacts/client_response/`.
-- The fuzz crate builds the same source as `native/`. Keep the dependencies in `native/fuzz/Cargo.toml` the same as in `native/Cargo.toml`. CI does a check of this.
+The HTTPS tests make their certificates with `openssl`. It must be on the `PATH`.
+
+After a change of a library version in `tool/build_native.sh`, make the same change in `tool/build_native.ps1`. Then run `dart run tool/third_party_notices.dart`. CI does a check of `THIRD_PARTY_NOTICES`.
+
+## Fuzz tests
+
+A fuzz target gives many changed inputs to a parser. The targets are in `fuzz/`. CI runs each target when this package changes.
+
+- `answer`: an HTTP/1.1 answer with its head, a chunked body, and a gzip or Brotli body.
+- `h2_answer`: the HTTP/2 frames of a server, for a connection with 3 open requests.
+
+A target fails when the parser throws an error. It also fails when an answer in parts gives a different result than the full answer.
+
+To run a target on your computer:
+
+```sh
+dart run --enable-vm-service=0 --no-pause-isolates-on-exit fuzz/answer.dart
+```
+
+The first argument is the random seed. The second argument is the time of the last part in seconds.
 
 ## License
 
-MIT. See [LICENSE](https://github.com/dartondox/dox-http-native/blob/main/LICENSE).
+MIT. See [LICENSE](https://github.com/dartondox/dox/blob/main/packages/dox-http-client/LICENSE).
 
-The native library contains code and data of other projects, for example rustls, ring and the root certificates of Mozilla (webpki-roots). Their licenses are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+The native library contains code and data of other projects, for example BoringSSL and the root certificates of Mozilla (webpki-roots). Their licenses are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).

@@ -17,6 +17,10 @@ Its CI builds the libraries, uploads them, fills the hashes and publishes the pa
 When a Dox release needs a new native version, release the native package first.
 Then raise its constraint (like `dox_http_native: ^x.y.z`) in the Dox packages that use it.
 
+## Packages with a native library
+
+`dox_convert`, `dox_http_client` and `dox_http_server` are released from this repo, and each has a native library. Their tags also build the libraries for 5 systems. The Release workflow puts the libraries on the GitHub release of the tag. It also fills the hashes in `hook/build.dart` before it publishes. Then it opens a PR with the hashes. Merge that PR.
+
 ## Packages in other repos
 
 These packages are not released from this repo either:
@@ -66,7 +70,7 @@ git checkout -b release-x.y.z origin/main
 
 Branch name: use the same name in every repo of a release, like `release-x.y.z`, so CI can clone the sibling repos on that branch (`ci/clone-siblings.sh`). A release that touches only the `dox` repo may use `release-<package>-x.y.z`.
 
-Do this for each package that changed (`dox_annotation`, `dox_builder`, `dox_cache`, `dox_core`).
+Do this for each package in `packages/` that changed.
 
 1. Run `bin/bump.sh <package> x.y.z`. It sets `version:` of that one package only.
 2. If a package needs the new version of a sibling, raise that constraint by hand
@@ -84,7 +88,7 @@ Wait for CI, then squash merge it.
 
 Tag the merge commit on `main`. The tag is `<package>-vx.y.z`. One tag publishes one package.
 If several packages changed, tag them one by one in dependency order:
-`dox_annotation`, `dox_cache`, `dox_builder`, `dox_core` (the order of `bin/publish_order.py`).
+the order that `python3 bin/publish_order.py` shows.
 Wait until the run of one tag is done (and the package is on pub.dev) before you push the next tag.
 
 ```sh
