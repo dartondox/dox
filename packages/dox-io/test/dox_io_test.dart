@@ -104,10 +104,14 @@ Future<({Socket client, Socket server})> pair() async {
 /// For [runProgram]: a process of its own, because the other suites of this one
 /// open files too.
 const String openFiles = '''
-import 'dart:io' as io;
-int openFiles() => io.Directory(io.Platform.isMacOS ? '/dev/fd' : '/proc/self/fd')
-    .listSync(followLinks: false)
-    .length;
+import 'package:dox_io/libc.dart' as c;
+int openFiles() {
+  int count = 0;
+  for (int fd = 0; fd < 1024; fd++) {
+    if (c.fcntl(fd, 1, 0) >= 0) count++; // F_GETFD
+  }
+  return count;
+}
 ''';
 
 /// Runs a program that imports `dox_io`. It must end by itself. [files]: the

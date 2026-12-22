@@ -270,6 +270,7 @@ Future<String> refused(
   Side serverSide,
   String certificate, {
   SecurityContext? context,
+  SecurityContext? server,
   Object host = '127.0.0.1',
 }) async {
   PlainListener listener = await serverSide.bindPlain();
@@ -278,7 +279,7 @@ Future<String> refused(
     try {
       io.SecureSocket secure = await serverSide.secureServer(
         socket,
-        serverContext(certificate),
+        server ?? serverContext(certificate),
       );
       secure.done.ignore();
       await drain(secure);
@@ -708,18 +709,27 @@ void both(Side clientSide, Side serverSide) {
     );
   });
 
-  test('a close after the other side is gone gives no error', () async {
-    for (bool listens in <bool>[false, true]) {
-      Pair p = await Pair.open(clientSide, serverSide);
-      Future<(Uint8List, String)>? read = listens ? drain(p.client) : null;
-      p.server.destroy();
-      if (!listens) {
+  // when its end comes after the close_notify, a reset is an error here
+  test(
+    'a close after the end of the other side: its answer, no error',
+    () async {
+      // it fits in the buffer of the system
+      Uint8List answer = randomBytes(20000);
+      for (bool listens in <bool>[false, true]) {
+        Pair p = await Pair.open(clientSide, serverSide);
+        Future<(Uint8List, String)>? read = listens ? drain(p.client) : null;
+        p.server.add(answer);
+        await p.server.close();
+        p.server.destroy();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await p.client.close().timeout(limit);
         await Future<void>.delayed(const Duration(milliseconds: 50));
+        var (Uint8List got, String end) = await (read ?? drain(p.client));
+        expect(end, 'done', reason: 'listens $listens');
+        expect(got, answer, reason: 'listens $listens');
       }
-      await p.client.close().timeout(limit);
-      expect((await (read ?? drain(p.client))).$2, 'done');
-    }
-  });
+    },
+  );
 
   test('random programs', () async {
     for (int seed = 0; seed < 25; seed++) {
@@ -1039,7 +1049,87 @@ void ownTests() {
   });
 }
 
+/// Certificates of a private CA for [names], of the form `DNS:a.co`. macOS
+/// takes none with a long life, so they are made here.
+Future<io.Directory> makeCertificates(Map<String, String> names) async {
+  io.Directory dir = io.Directory.systemTemp.createTempSync('dox_io');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  Future<void> openssl(String arguments) async {
+    io.ProcessResult result = await io.Process.run(
+      'openssl',
+      arguments.split(' '),
+      workingDirectory: dir.path,
+    );
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+  }
+
+  Future<void> make(String name, String extensions, String signer) async {
+    io.File('${dir.path}/$name.ext').writeAsStringSync(extensions);
+    await openssl('ecparam -name prime256v1 -genkey -noout -out $name.key');
+    await openssl('req -new -key $name.key -subj /CN=$name -out $name.csr');
+    await openssl(
+      'x509 -req -in $name.csr -days 300 -sha256 -extfile $name.ext '
+      '$signer -out $name.pem',
+    );
+  }
+
+  await make(
+    'ca',
+    'basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\n',
+    '-signkey ca.key',
+  );
+  int serial = 1;
+  for (MapEntry<String, String> cert in names.entries) {
+    await make(
+      cert.key,
+      'basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n'
+          'subjectAltName=${cert.value}\n',
+      '-CA ca.pem -CAkey ca.key -set_serial ${++serial}',
+    );
+  }
+  return dir;
+}
+
 void opensslTests() {
+  test('the system roots and a private CA: names and addresses', () async {
+    io.Directory dir = await makeCertificates(<String, String>{
+      'address': 'IP:127.0.0.1,IP:::1',
+      'name4': 'DNS:a.co',
+      'name16': 'DNS:www.example1.com',
+    });
+    Future<String> to(Side side, String name, String host) => refused(
+      side,
+      side,
+      '',
+      server: SecurityContext()
+        ..useCertificateChain('${dir.path}/$name.pem')
+        ..usePrivateKey('${dir.path}/$name.key'),
+      context: SecurityContext(withTrustedRoots: true)
+        ..setTrustedCertificates('${dir.path}/ca.pem'),
+      host: host,
+    );
+    const Map<(String, String), bool> good = <(String, String), bool>{
+      ('address', '127.0.0.1'): true,
+      ('address', '::1'): true,
+      ('address', '127.0.0.2'): false,
+      ('address', '::2'): false,
+      ('name4', 'a.co'): true,
+      ('name16', 'www.example1.com'): true,
+      // the bytes of these addresses are the text of the names
+      ('name4', '97.46.99.111'): false,
+      ('name16', '7777:772e:6578:616d:706c:6531:2e63:6f6d'): false,
+    };
+    for (Side side in <Side>[dart, dox]) {
+      Map<(String, String), bool> got = <(String, String), bool>{};
+      for ((String, String) pair in good.keys) {
+        String result = await to(side, pair.$1, pair.$2);
+        got[pair] = result == 'connected';
+        if (!got[pair]!) expect(result, contains('CERTIFICATE_VERIFY_FAILED'));
+      }
+      expect(got, good, reason: side.name);
+    }
+  });
+
   for (String version in <String>['-tls1_2', '-tls1_3']) {
     test('s_client $version', () async {
       SecureListener listener = await dox.bind(

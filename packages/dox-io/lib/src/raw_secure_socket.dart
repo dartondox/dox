@@ -293,13 +293,13 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
     if (subscription == null) {
       _subscription = _socket.listen(
         _onEvent,
-        onError: _fail,
+        onError: _onSocketError,
         onDone: _onSocketDone,
       );
     } else {
       _subscription = subscription
         ..onData(_onEvent)
-        ..onError(_fail)
+        ..onError(_onSocketError)
         ..onDone(_onSocketDone);
       // the event of its end came before
       if (_isEnded(_socket)) _socketEnded = true;
@@ -443,6 +443,13 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
     }
   }
 
+  void _onSocketError(Object error, StackTrace stack) {
+    // Both sides sent their end, so nothing is lost: the other side was gone
+    // when the close_notify came.
+    if (_socketEnded && _socketClosedWrite) return _onSocketDone();
+    _fail(error, stack);
+  }
+
   void _onSocketDone() {
     if (_state == _State.closed) return;
     _socketEnded = _socketClosedWrite = true;
@@ -458,6 +465,40 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
   }
 
   // ---- in ----
+
+  /// Before the close_notify. When the other side is gone, that one gives a
+  /// reset, and the system then drops what waits. So this takes it first: as
+  /// much as the buffer of the system has, and the end when it is there.
+  void _readBeforeEnd() {
+    io.RawSocket socket = _socket;
+    if (_state != _State.connected ||
+        _socketEnded ||
+        socket is! NativeRawSocket) {
+      return;
+    }
+    BytesBuilder records = BytesBuilder(copy: false)
+      ..add(Uint8List.sublistView(_records, _recordsAt));
+    int left = socket.available();
+    // one read more than what waits: it finds the end
+    for (bool more = true; more;) {
+      Uint8List? part = socket.read();
+      // the read failed
+      if (_state == _State.closed) return;
+      if (part == null) break;
+      records.add(part);
+      more = left > 0;
+      left -= part.length;
+    }
+    _records = records.takeBytes();
+    _recordsAt = 0;
+    if (socket.native.isClosedRead) _socketEnded = true;
+    try {
+      _decrypt();
+      _schedule();
+    } on Object catch (error, stack) {
+      Timer.run(() => _fail(error, stack));
+    }
+  }
 
   /// Goes on with the handshake or the data, as far as the records go.
   void _advance() {
@@ -832,6 +873,10 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
     if (_state == _State.closed) return;
     bool both = direction == io.SocketDirection.both;
     if ((both || direction == io.SocketDirection.send) && !_closedWrite) {
+      if (!both && !_closedRead) {
+        _readBeforeEnd();
+        if (_state == _State.closed) return;
+      }
       _closedWrite = true;
       // the other side then knows that it has all
       _tls!.shutdown();

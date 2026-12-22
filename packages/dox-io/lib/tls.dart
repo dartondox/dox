@@ -258,8 +258,12 @@ final class Tls implements Finalizable {
   static const int _keyLogs = 16;
   static const int _keeps = 32;
 
-  /// The other side closed TLS (close_notify): the end of the data. When the
-  /// socket ends with no [closed], the data can be cut.
+  /// The other side closed TLS (close_notify): the end of the data.
+  ///
+  /// When the socket ends with no [closed], the data can be cut: someone in the
+  /// network can end a TCP connection. A protocol whose message ends with the
+  /// connection must check this. One that knows the length of its messages
+  /// finds the cut itself.
   static const int closed = 0;
 
   /// all records are used: more must come
@@ -385,7 +389,8 @@ final class Tls implements Finalizable {
   }
 
   /// Reads data into buf[0, n), with the records raw[from, to): the count, or a
-  /// result. See [used] and [more].
+  /// result. See [used] and [more]. It does not know of the end of the socket:
+  /// see [closed] for data that is cut.
   int read(Uint8List raw, int from, int to, Uint8List buf, [int? n]) {
     n ??= buf.length;
     RangeError.checkValueInInterval(n, 0, buf.length, 'n');

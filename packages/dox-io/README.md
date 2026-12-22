@@ -40,7 +40,11 @@ Future<void> main() async {
 - `SecureSocket.secure` of `dart:io` does not accept a `Socket` of this package. `SecureSocket.secure` of this package accepts the two types. A socket that `dart:io` made uses the TLS of `dart:io`.
 - When a secure socket closes, it sends the TLS message `close_notify`. `dart:io` does not send it.
 - `SecurityContext.defaultContext` trusts the root certificates of the system. On Linux it reads the same files as `dart:io`. If there are none, it uses the root certificates of Mozilla in the library. On Windows it reads only the `ROOT` store.
+- `close_notify` is data. If the other side closed its socket fully just before, its system can answer with a reset. Then you get a `SocketException`, and the part of the answer that did not arrive is lost. `dart:io` has no reset here. If the end of the other side arrived before your `close()`, all its data arrives and there is no error.
+- On macOS, a context without the roots of the system uses the check of BoringSSL. It accepts an RSA key of 1024 bits, and a certificate that has its name only in the common name. It has no limit for the life of a certificate. `dart:io` refuses these certificates on macOS, but not on Linux.
 - The type of an error is the same as in `dart:io`. The text can be different.
+
+As in `dart:io`, a connection that stops with no `close_notify` looks like a usual end. An attacker in the network can cut the data in this way. If the end of your data is the end of the connection, send the length of the data too.
 
 ## Libraries for the Dox packages
 

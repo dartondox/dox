@@ -39,6 +39,8 @@
 
 #ifdef __APPLE__
 #include <Security/Security.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #endif
 
 #include <limits.h>
@@ -935,6 +937,7 @@ struct Tls {
   // for a client: the name it wants, as in Kept
   uint8_t *name;
   size_t name_length;
+  bool is_ip;  // `name` is the 4 or 16 bytes of an address
   int32_t port;
   // the handshake is done, and the certificate is checked
   bool ready;
@@ -1024,6 +1027,17 @@ static ssl_select_cert_result_t SelectName(const SSL_CLIENT_HELLO *hello) {
   return ssl_select_cert_success;
 }
 
+/// False when `root` is a root of Mozilla with a limit, and a name of `leaf`
+/// is outside of it.
+static bool MayUse(const Context *c, const X509 *root, const X509 *leaf) {
+  for (size_t i = 0; c->bundled && i < kRootCount; i++) {
+    if (kRoots[i].suffix == nullptr || Roots()[i] == nullptr) continue;
+    if (X509_cmp(Roots()[i], root) != 0) continue;
+    if (!NamesEndWith(leaf, kRoots[i].suffix)) return false;
+  }
+  return true;
+}
+
 /// The size of the RSA keys, and the limits of some roots of Mozilla.
 static long CheckChain(const Context *c, const STACK_OF(X509) *chain) {
   size_t n = chain == nullptr ? 0 : sk_X509_num(chain);
@@ -1035,14 +1049,9 @@ static long CheckChain(const Context *c, const STACK_OF(X509) *chain) {
       return X509_V_ERR_CERT_REJECTED;
     }
   }
-  for (size_t i = 0; c->bundled && i < kRootCount; i++) {
-    if (kRoots[i].suffix == nullptr || Roots()[i] == nullptr) continue;
-    if (X509_cmp(Roots()[i], sk_X509_value(chain, n - 1)) != 0) continue;
-    if (!NamesEndWith(sk_X509_value(chain, 0), kRoots[i].suffix)) {
-      return X509_V_ERR_PERMITTED_VIOLATION;
-    }
-  }
-  return X509_V_OK;
+  return MayUse(c, sk_X509_value(chain, n - 1), sk_X509_value(chain, 0))
+             ? X509_V_OK
+             : X509_V_ERR_PERMITTED_VIOLATION;
 }
 
 /// Checks the chain, the times, the use and the name: X509_V_OK, or why not.
@@ -1093,18 +1102,33 @@ static bool AddTo(CFMutableArrayRef list, const X509 *cert) {
   return true;
 }
 
+/// The name that the certificate must have, as text also for an address: the
+/// system takes only text, and the bytes of an address can be a DNS name.
+static CFStringRef NameOf(const Tls *t) {
+  if (t->name == nullptr) return nullptr;
+  char text[INET6_ADDRSTRLEN];
+  const void *bytes = t->name;
+  size_t n = t->name_length;
+  if (t->is_ip) {
+    if (inet_ntop(n == 4 ? AF_INET : AF_INET6, t->name, text, sizeof(text)) ==
+        nullptr) {
+      return nullptr;
+    }
+    bytes = text;
+    n = strlen(text);
+  }
+  return CFStringCreateWithBytes(nullptr, static_cast<const UInt8 *>(bytes),
+                                 static_cast<CFIndex>(n),
+                                 kCFStringEncodingUTF8, false);
+}
+
 /// The check that the system must do: nullptr when it can not be made.
 static Job NewJob(Tls *t, const STACK_OF(X509) *chain) {
   CFMutableArrayRef certs =
       CFArrayCreateMutable(nullptr, 0, &kCFTypeArrayCallBacks);
   CFMutableArrayRef anchors =
       CFArrayCreateMutable(nullptr, 0, &kCFTypeArrayCallBacks);
-  CFStringRef name =
-      t->name == nullptr
-          ? nullptr
-          : CFStringCreateWithBytes(nullptr, t->name,
-                                    static_cast<CFIndex>(t->name_length),
-                                    kCFStringEncodingUTF8, false);
+  CFStringRef name = NameOf(t);
   bool server = (t->flags & kServer) != 0;
   // no name for a client: the policy would not check it
   bool ok = certs != nullptr && anchors != nullptr &&
@@ -1116,8 +1140,10 @@ static Job NewJob(Tls *t, const STACK_OF(X509) *chain) {
       SSL_CTX_get_cert_store(SSL_get_SSL_CTX(t->ssl)));
   ok = ok && own != nullptr;
   for (size_t i = 0; ok && i < sk_X509_OBJECT_num(own); i++) {
-    ok = AddTo(anchors,
-               X509_OBJECT_get0_X509(sk_X509_OBJECT_value(own, i)));
+    const X509 *root = X509_OBJECT_get0_X509(sk_X509_OBJECT_value(own, i));
+    // the system does not know the limit of a root
+    if (root != nullptr && !MayUse(ContextOf(t->ssl), root, t->leaf)) continue;
+    ok = AddTo(anchors, root);
   }
   sk_X509_OBJECT_pop_free(own, X509_OBJECT_free);
   SecPolicyRef policy = ok ? SecPolicyCreateSSL(!server, name) : nullptr;
@@ -1271,6 +1297,7 @@ static bool IsDnsName(const uint8_t *name, size_t n) {
 /// which name the client wants.
 static bool SetName(Tls *t, const uint8_t *name, int64_t n, bool is_ip) {
   if (is_ip ? n != 4 && n != 16 : n <= 0 || n > 1024) return false;
+  t->is_ip = is_ip;
   size_t size = static_cast<size_t>(n);
   // a dot at the end is no part of the name in TLS (RFC 6066, 3)
   if (!is_ip && size > 1 && name[size - 1] == '.') size--;

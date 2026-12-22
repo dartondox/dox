@@ -13,6 +13,7 @@
 - Fixed: with `compress: true`, the server could use memory that was already free. This occurred only after the system refused memory for a larger gzip buffer. Now the server keeps the old buffer until it has the new one.
 - Changed: the socket code and the HPACK code are now in the new package `dox_io`. Other Dox packages use the same code.
 - Changed: the TLS library `libdox_tls` is now in the package `dox_io`. Other Dox packages use the same library. If you set `lib_path` for `dox_http_server` in `pubspec.yaml`, change `dox_http_server` to `dox_io` there. The library must be a new build.
+- Changed: the server does not start with a certificate file that has a broken certificate after a good one. Before, it ignored the broken part. The error now says `a broken certificate in` and the path of the file.
 - Fixed: on Windows, some sockets of a server isolate stayed open after an error. This occurred when the isolate had two or more servers and had closed the first one.
 
 ## 0.0.8

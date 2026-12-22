@@ -1,4 +1,5 @@
 // The certificate of DoxHttpServer. The TLS itself is package:dox_io/tls.dart.
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
@@ -89,8 +90,11 @@ abstract final class TlsFiles {
       try {
         context.useChain(bytes.asTypedList(pem[0]));
       } on TlsException catch (e) {
+        bool broken = latin1
+            .decode(bytes.asTypedList(pem[0]))
+            .contains(RegExp('-----BEGIN (X509 |TRUSTED )?CERTIFICATE-----'));
         throw TlsException(
-          'dox_http_server: no PEM certificate in '
+          'dox_http_server: ${broken ? 'a broken' : 'no PEM'} certificate in '
           '${options.certificatePath}: ${e.osError?.message.trim()}',
         );
       }

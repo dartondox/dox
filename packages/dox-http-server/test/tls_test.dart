@@ -613,6 +613,10 @@ void main() {
     check(cert, key);
     expect(() => check(bad, key), says('no PEM certificate in $bad'));
     expect(() => check(cert, bad), says('no PEM private key in $bad'));
+    // a good certificate, and then one that is cut
+    String good = File(cert).readAsStringSync();
+    File(bad).writeAsStringSync('$good${good.substring(0, 200)}');
+    expect(() => check(bad, key), says('a broken certificate in $bad'));
     expect(
       () => check('${dir.path}/cert1.pem', key),
       says('the key in $key does not fit'),
