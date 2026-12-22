@@ -157,6 +157,24 @@ void main() {
   });
 
   group('the edges |', () {
+    test('toJson() changes the list that it is in', () {
+      String run(String Function(Object?) encode, int at, int length) {
+        List<Object?> list = <Object?>[0, 1, 2, 3];
+        list[at] = Changes(() => list.length = length);
+        return encode(list);
+      }
+
+      for (int at = 0; at < 4; at++) {
+        for (int length = 0; length < 8; length++) {
+          String expected = run(sdk.jsonEncode, at, length);
+          expect(run(jsonEncode, at, length), expected);
+          String bytes(Object? list) =>
+              sdk.utf8.decode(JsonUtf8Encoder().convert(list));
+          expect(run(bytes, at, length), expected);
+        }
+      }
+    });
+
     test('utf8 is the object of dart:convert', () {
       expect(identical(utf8, sdk.utf8), isTrue);
       expect(identical(Encoding.getByName('utf-8'), utf8), isTrue);
@@ -380,4 +398,15 @@ String damage(String text, Random random) {
 void damageBytes(Uint8List bytes, Random random) {
   if (bytes.isEmpty) return;
   bytes[random.nextInt(bytes.length)] = random.nextInt(256);
+}
+
+class Changes {
+  Changes(this.change);
+
+  final void Function() change;
+
+  Object? toJson() {
+    change();
+    return 'x';
+  }
 }

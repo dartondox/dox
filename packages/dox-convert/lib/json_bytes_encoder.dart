@@ -516,14 +516,15 @@ class JsonBytesEncoder implements JsonBlockWriter {
   void _writeList(List<Object?> list, JsonShape owner) {
     room(_length);
     _byte(0x5B);
-    int count = list.length;
-    for (int i = 0; i < count; i++) {
+    int i = 0;
+    // the length is read again each time: a `toJson()` can change the list
+    for (; i < list.length; i++) {
       _write(list[i], owner);
       room(_length);
       _byte(_comma);
     }
     // the `]` goes over the last comma
-    if (count > 0) _length--;
+    if (i > 0) _length--;
     _byte(0x5D);
   }
 

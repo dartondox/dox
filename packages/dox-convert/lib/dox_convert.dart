@@ -26,9 +26,11 @@
 /// that type does not take them. The errors ([JsonUnsupportedObjectError],
 /// [JsonCyclicError]) are those of `dart:convert`.
 ///
-/// Two things are not the same. When a map has a key that is not a `String`,
-/// `toJson()` of the values before that key can run. And a `toJson()` that
-/// changes the list or the map around it can give another error.
+/// Three things are not the same. When a map has a key that is not a `String`,
+/// `toJson()` of the values before that key can run. When a `toJson()` changes
+/// the map around it, the new values are written, or a
+/// [ConcurrentModificationError] is thrown. And very deep maps (more than
+/// about 1000 levels) can overflow the stack earlier.
 library;
 
 export 'dart:convert'
