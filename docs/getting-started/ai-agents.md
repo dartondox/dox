@@ -136,9 +136,12 @@ For all the options, see [`dox describe`](../reference/cli.md#dox-describe).
 
 ## Check the code of the agent
 
-An agent can forget an auth middleware or a validation. Run `dox audit` after the agent changes the code:
+An agent can forget an auth middleware or a validation. `dox audit` finds these mistakes. Add the package one time with `dox add audit`.
+
+After the agent changes the code, run the builder and the audit:
 
 ```bash
+dox build_runner:build
 dox audit
 ```
 

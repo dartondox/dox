@@ -118,10 +118,10 @@ A field is required if it has no `nullable` and no `default`.
 | `nullable` | all types | The field can be empty. |
 | `unique` | all types but `text` and `bool` | No two rows have the same value. Not with `in`. |
 | `hidden` | all types | The field is not in the JSON. |
-| `default:<value>` | all types but `datetime` | The value when the body does not have the field. Not with `nullable` or `unique`. |
+| `default:<value>` | all types but `datetime` | The value when the body does not have the field. Not with `nullable`, `unique`, `email`, `url` or `uuid`. |
 | `trim` | text | Removes the spaces at the start and the end. |
 | `email`, `url`, `uuid` | text | The text must have this format. Use only one of them. |
-| `in:a,b` | text | The text must be one of these values. |
+| `in:a,b` | text | The text must be one of these values. Not with `min`, `max`, `email`, `url` or `uuid`. |
 | `min:<length>`, `max:<length>` | text | The shortest and the longest text. |
 | `min:<value>`, `max:<value>` | numbers | The smallest and the largest number. |
 
@@ -202,7 +202,7 @@ Read these rules before you use the API in production.
 
 If a child in the spec still needs the row, the delete answers 409. Delete the children first, or use `cascade` for the parent.
 
-For a parent that is only in your app, the command prints the check. Add it to the controller of the parent. Without it, the delete of a parent with rows answers 500.
+If a parent is only in your app and its controller has a delete, the command prints the check. Add it before each delete of the parent. Without it, the delete of a parent with rows answers 500.
 
 The command knows only the models of the spec and their parents. If your app has other models that need the row, add a check for them in the controller.
 
@@ -218,6 +218,10 @@ A `hidden` field is different, because the client can not see it. With `nullable
 
 Open routes do not leave out a parent that is only in your app. If this parent is `user`, everyone can read the fields of the user that are not hidden. Set `auth: true`, or remove the `preload` call from the controller.
 
+### Open routes can delete protected rows
+
+With `cascade`, an open delete of the parent also deletes its children. This includes children with `auth: true`. Set `auth: true` on the parent too.
+
 ### A password is saved as plain text
 
 The command does not hash a field with the name `password`. Hash it in the controller before the save, and add `hidden` to the field:
@@ -225,6 +229,8 @@ The command does not hash a field with the name `password`. Hash it in the contr
 ```dart
 user.password = await Hash.makeAsync(body.password);
 ```
+
+Write the field as `string|min:8|max:72|hidden`. A password can have at most 72 bytes, and the column needs space for the hash, which has 60 characters.
 
 See [Hashing](../security/hashing.md).
 

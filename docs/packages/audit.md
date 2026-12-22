@@ -6,7 +6,7 @@ icon: lucide/clipboard-check
 
 `dox audit` finds security problems in your app before you deploy it.
 
-The command reads your routes, your models and the code in `lib/`. It does not start the server. The same code always gives the same result, so you can use it in CI.
+The command reads your routes, your models and the code in `lib/`. The same code always gives the same result, so you can use it in CI.
 
 ## Setup
 
@@ -236,7 +236,7 @@ The exit code tells the CI job the result:
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | The audit found no problems. |
+| 0 | The audit found no problems. Routes that it could not check do not change the exit code. See [JSON output](#json-output). |
 | 1 | The audit found problems. |
 | 2 | The audit did not run. For example, the app does not compile, or the generated files are older than the code. |
 

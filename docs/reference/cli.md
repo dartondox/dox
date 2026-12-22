@@ -202,7 +202,7 @@ The exit code is 1 in these conditions:
 | Condition | Result |
 | --- | --- |
 | Your app can not get the newest Dox. | The command puts `pubspec.yaml` and `pubspec.lock` back. |
-| build_runner or `dart analyze` finds an error. | The new versions stay. Correct the error, then run the command again. |
+| build_runner or `dart analyze` finds an error. | The new versions stay. Save the list of step 5, because a second run does not show all of it. Correct the error, then run the command again. |
 
 If you stop the command before it is complete, put your files back with git and start again.
 
