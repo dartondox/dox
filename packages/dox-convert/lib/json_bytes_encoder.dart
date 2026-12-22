@@ -1257,7 +1257,9 @@ class JsonBytesEncoder implements JsonBlockWriter {
   /// characters before it are in the buffer already, from [at].
   @pragma('vm:never-inline')
   int _putRest(int at, String text, int i) {
-    if (_isText) {
+    // a writer can put a key that is not ASCII into the buffer ([run]), and
+    // [_text] needs a buffer of ASCII
+    if (_isText && !_useWritable && _writerOf == null) {
       _length = at + i;
       _logText(text, i);
     } else if (text.length - i >= _nativeFrom && NativeJson.isHere) {

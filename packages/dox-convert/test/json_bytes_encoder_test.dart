@@ -1087,6 +1087,13 @@ void main() {
       }
     });
 
+    test('convertText with a writer that has a key that is not ASCII', () {
+      expect(
+        JsonBytesEncoder(toJson).convertText(<Object>['語', _AccentKey()]),
+        '["語",{"prénom":"é"}]',
+      );
+    });
+
     test('a body larger than the first buffer', () {
       String long = 'x' * 5000;
       expect(_own.convert(long), utf8.encode('"$long"'));
@@ -1109,4 +1116,16 @@ void main() {
       expect(utf8.decode(second), '["abcdefg"]');
     });
   });
+}
+
+class _AccentKey implements JsonWritable {
+  static final JsonRun _key = JsonRun('{"prénom":');
+  static final JsonRun _end = JsonRun('}');
+
+  @override
+  void writeJson(JsonWriter writer) {
+    writer.run(_key);
+    writer.string('é');
+    writer.run(_end);
+  }
 }
