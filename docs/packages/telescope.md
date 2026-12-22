@@ -401,7 +401,7 @@ dox telescope:show 6c8a... --only=errors
 
 ### Using the commands with a coding agent
 
-The package has the skill `dox-telescope-debug`, which shows a coding agent how to find the cause of a problem with these commands, and how to use [`dox replay`](#sending-a-recorded-request-again). [Install the skills](../getting-started/ai-agents.md) in the root folder of your app:
+The package has the skill `dox-telescope-debug`. It shows a coding agent how to find the cause of a problem with these commands. It also shows how to use [`dox replay`](#sending-a-recorded-request-again). [Install the skills](../getting-started/ai-agents.md) in the root folder of your app:
 
 ```bash
 dart run skills@ get
@@ -416,7 +416,7 @@ After you correct a bug, send the request that showed the bug again to see the r
 !!! warning
     A replay is a real request. A `POST`, `PUT`, `PATCH` or `DELETE` changes the data again. It can also send an email again or take a payment again.
 
-The command runs only when `APP_ENV` is `development`, `local`, `test` or `testing`. When it fails, the message goes to stderr and the exit code is 1.
+The command runs only when `APP_ENV` is `development`, `local`, `test` or `testing`. When it fails, the message goes to stderr and the exit code is 1. An answer with an error status, for example 500, is not a failure of the command: the exit code is 0. In a script, read `replay.status`.
 
 ### Replaying a request
 
@@ -424,7 +424,7 @@ Give the `id` of an entry of the type `requests` to `dox replay`. The name of th
 
 ```bash
 dox telescope:list requests --search="status:5*"
-dox replay 6c8a...
+dox replay a3d7...
 ```
 
 ```json
@@ -445,7 +445,7 @@ dox replay 6c8a...
 
 The command does not follow a redirect. `replay` then has the `location` of the redirect.
 
-Telescope records the replay as a new request. Wait 1 second, then find it:
+Telescope records the replay as a new request. Wait 2 seconds (more if you set a longer `flushInterval`), then find it:
 
 ```bash
 dox telescope:list requests --limit=1
@@ -458,7 +458,7 @@ The command sends the request to `http://localhost`, on the port of `APP_PORT`. 
 `--base` gives another address. The command then does not send the recorded `Host` header:
 
 ```bash
-dox replay 6c8a... --base=http://localhost:8080
+dox replay a3d7... --base=http://localhost:8080
 ```
 
 Do not give the address of a server that has the data of real users.
@@ -477,10 +477,12 @@ or send the request without them: --without-hidden
 `--header` gives a header. `--set` gives a hidden field of the query or the body:
 
 ```bash
-dox replay 6c8a... --header="authorization: Bearer <token>" --set="user.password=<password>"
+dox replay a3d7... --header="authorization: Bearer <token>" --set="user.password=<password>"
 ```
 
-The name of a field is its path, with dots: `user.password` for the query key `user[password]`, or for the JSON field `password` in `user`. An item of a list has its index in the path: `items.0.token`. When the hidden JSON value was not a text, give a JSON value: `--set="pin=1234"` then sends a number. `--set` gives only hidden values. `--header` can also replace a header that is not hidden, or add a header.
+The name of a field is its path, with dots: `user.password` for the query key `user[password]`, or for the JSON field `password` in `user`. An item of a list has its index in the path: `items.0.token`. When the query and the body have the same hidden field, `token` is the one of the body, and `query.token` is the one of the query.
+
+When only a part of a URL is hidden, give the full URL: `--set="callback_url=https://x.com/cb?token=<token>"`. When the hidden JSON value was not a text, give a JSON value: `--set="token=1234"` then sends a number. `--set` gives only hidden values. The command stops when the request has no hidden value with that path. `--header` can also replace a header that is not hidden, or add a header.
 
 !!! warning
     A value on the command line can stay in the history of your shell. The command does not print the values that you give, but the answer of the app can have them.
@@ -490,7 +492,7 @@ The name of a field is its path, with dots: `user.password` for the query key `u
 `--without-hidden` sends the request without the hidden headers and fields that you did not give. Use it when the request does not need them:
 
 ```bash
-dox replay 6c8a... --without-hidden
+dox replay a3d7... --without-hidden
 ```
 
 ### Setting the timeout
@@ -498,15 +500,17 @@ dox replay 6c8a... --without-hidden
 The command waits 30 seconds for the full answer. `--timeout` changes the number of seconds:
 
 ```bash
-dox replay 6c8a... --timeout=120
+dox replay a3d7... --timeout=120
 ```
+
+After a timeout, the app can still complete the request. Before you replay a `POST`, `PUT`, `PATCH` or `DELETE` again, look at the data.
 
 ### Reading the entry from another database
 
 The command reads the entry from the same database as the [commands that remove entries](#removing-entries-with-a-command). `--url` gives another database:
 
 ```bash
-dox replay 6c8a... --url=postgres://user:pass@host:5432/telescope
+dox replay a3d7... --url=postgres://user:pass@host:5432/telescope
 ```
 
 ### Requests that can not be replayed
@@ -518,7 +522,9 @@ The record is not always the full request. The command refuses these requests, b
 - a request with a value that Telescope cut because it was too long, and an entry that was too large to record in full
 - a form that has the same field more than one time without brackets, for example `tags=a&tags=b`
 - a request that an older version of `dox_telescope` recorded. Send it one time to record it again.
-- a request with a URL field (for example `url` or `link`) that has a user name, a password or a `#` part. Telescope does not store these parts.
+- a request with a URL that has a user name, a password or a `#` part, in a body field (for example `url` or `link`) or in a header (for example `Referer`). Telescope does not store these parts. For a URL in the query, the command usually asks for the value.
+
+The command also refuses some rare requests, for example a text with a NUL character. The message gives the reason.
 
 ## Hiding secrets
 
@@ -530,7 +536,7 @@ Telescope replaces secret values with `********` before it writes an entry. By d
 | Fields (`hiddenFields`) | `password`, `password_confirmation`, `current_password`, `token`, `access_token`, `refresh_token`, `secret`, `client_secret`, `api_key`, `_token`, `csrf_token` |
 | Cache and Redis keys (`hiddenKeyPrefixes`) | `session:`, `rate_limit:`, `auth:throttle:` |
 
-A field is hidden at all depths of the input, the query string, the session, the answer, the cache values and the log data. The hidden columns of a model, and the passwords in a URL or a Redis command, are hidden too.
+A field is hidden at all depths of the input, the query string, the session, the answer, the cache values and the log data. The hidden columns of a model and the passwords in a Redis command are hidden too. In the input, Telescope hides the secrets of a URL only in fields with these names: `url`, `uri`, `href`, `link`, `redirect`, `redirect_url`, `redirect_uri`, `return_url`, `callback_url`, `location` and `referer`. Add other fields to `hiddenFields`.
 
 ### Adding your own keys
 
