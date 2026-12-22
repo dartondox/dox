@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `package:dox_io/tls.dart`, TLS for servers and clients, and its native library `libdox_tls` (BoringSSL, the root certificates of Mozilla and libdeflate). The build hook downloads the library.
+
 ## 0.0.1
 
 - First version: the socket code and the HPACK code of `dox_http_server`, for all Dox packages.
