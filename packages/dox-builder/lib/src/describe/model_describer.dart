@@ -1,0 +1,208 @@
+import 'package:analyzer/dart/constant/value.dart';
+import 'package:analyzer/dart/element/element.dart';
+import 'package:analyzer/dart/element/type.dart';
+
+import '../model_visitor.dart';
+import '../openapi/annotation_reader.dart';
+import '../openapi/ast_finders.dart';
+import '../schema/json_schema_reader.dart';
+import '../util.dart';
+
+/// Describes one `@DoxModel` class as JSON: its table, fields, relations,
+/// computed getters and scopes.
+///
+/// A table or a key that the code does not name gets the default of
+/// dox_orm. Its name is then in the `defaults` list, because two
+/// `OrmFlags` (`pluralTableNames` and `belongsToKeyFromRelation`) change
+/// these defaults when the app runs.
+class ModelDescriber {
+  const ModelDescriber(this.ast, {this.annotations = const AnnotationReader()});
+
+  final AstLoader ast;
+  final AnnotationReader annotations;
+
+  /// The JSON of [model], a class of the package file [file].
+  Future<Map<String, dynamic>> describe(ClassElement model, String file) async {
+    DartObject? options = annotations.first(model, 'DoxModel');
+    String name = model.displayName;
+    String? table = options?.getField('table')?.toStringValue();
+    String primaryKey = _primaryKey(model);
+    DartType? keyType = options?.getField('primaryKeyType')?.toTypeValue();
+    ModelVisitor visitor = ModelVisitor();
+    String keyField = toCamelCase(primaryKey);
+    visitor.columns[keyField] = <String, dynamic>{
+      'type': keyType == null ? 'int' : typeCode(keyType, model.library),
+      'jsonKey': primaryKey,
+      'nullable': false,
+    };
+    visitor.visitClass(model);
+    bool timestamps = options?.getField('timestamps')?.toBoolValue() ?? true;
+    for (String field in <String>['createdAt', 'updatedAt']) {
+      String? column = timestamps
+          ? options?.getField(field)?.toStringValue()
+          : null;
+      if (column == null) continue;
+      visitor.columns[field] = <String, dynamic>{
+        'type': 'DateTime?',
+        'jsonKey': column,
+        'nullable': true,
+      };
+    }
+    return <String, dynamic>{
+      'name': name,
+      'table': table ?? toSnakeCase(name),
+      if (table == null) 'defaults': <String>['table'],
+      'primary_key': primaryKey,
+      'timestamps':
+          visitor.columns.containsKey('createdAt') ||
+          visitor.columns.containsKey('updatedAt'),
+      'soft_deletes': options?.getField('softDelete')?.toBoolValue() ?? false,
+      'file': file,
+      'fields': <Map<String, dynamic>>[
+        for (MapEntry<String, Map<String, dynamic>> column
+            in visitor.columns.entries)
+          <String, dynamic>{
+            'name': column.key,
+            'column': column.value['jsonKey'],
+            'type': '${column.value['type']}'.replaceFirst(RegExp(r'\?$'), ''),
+            'nullable': column.value['nullable'],
+          },
+      ],
+      'relations': <Map<String, dynamic>>[
+        for (MapEntry<String, Map<String, dynamic>> relation
+            in visitor.relations.entries)
+          _relation(model, relation.key, relation.value),
+      ],
+      'computed': visitor.computed.keys.toList(),
+      'scopes': visitor.scopes.keys.toList(),
+      'hidden': await _strings(model, 'hidden'),
+      'visible': await _strings(model, 'visibleFields'),
+    };
+  }
+
+  /// One relation, with the keys that the relation type uses.
+  Map<String, dynamic> _relation(
+    ClassElement owner,
+    String name,
+    Map<String, dynamic> code,
+  ) {
+    String type = '${code['relationType']}';
+    FieldElement? field = owner.getField(name);
+    ClassElement? related = _target(field, type, 'model');
+    ClassElement? through = _target(field, type, 'through');
+    Map<String, String?> keys = _defaultKeys(
+      type,
+      owner,
+      related,
+      through,
+      '${code['name']}',
+    );
+    List<String> defaults = <String>[];
+    Map<String, dynamic> json = <String, dynamic>{
+      'name': name,
+      'type': type,
+      // a MorphTo can point to many models
+      if (type != 'MorphTo') 'model': code['model'],
+      'through': ?code['through'],
+      if (type.startsWith('Morph')) 'morph_name': code['name'],
+    };
+    for (MapEntry<String, String?> key in keys.entries) {
+      Object? value = code[key.key];
+      if (value == null) {
+        if (key.value == null) continue;
+        defaults.add(toSnakeCase(key.key));
+      }
+      json[toSnakeCase(key.key)] = value ?? key.value;
+    }
+    List<Object?>? pivot = code['withPivot'] as List<Object?>?;
+    if (pivot != null && pivot.isNotEmpty) json['with_pivot'] = pivot;
+    if (code['eager'] == true) json['eager'] = true;
+    if (defaults.isNotEmpty) json['defaults'] = defaults;
+    return json;
+  }
+
+  /// The keys of a relation [type], each with the default of dox_orm.
+  Map<String, String?> _defaultKeys(
+    String type,
+    ClassElement owner,
+    ClassElement? related,
+    ClassElement? through,
+    String morphName,
+  ) {
+    String ownerId = '${toSnakeCase(owner.displayName)}_id';
+    String ownerKey = _primaryKey(owner);
+    String? relatedName = related == null
+        ? null
+        : toSnakeCase(related.displayName);
+    String? relatedId = relatedName == null ? null : '${relatedName}_id';
+    String? relatedKey = related == null ? null : _primaryKey(related);
+    switch (type) {
+      case 'BelongsTo':
+        return <String, String?>{
+          'foreignKey': relatedId,
+          'localKey': relatedKey,
+        };
+      case 'ManyToMany':
+        List<String> tables = <String>[
+          toSnakeCase(owner.displayName),
+          ?relatedName,
+        ]..sort();
+        return <String, String?>{
+          'pivotTable': tables.length == 2 ? tables.join('_') : null,
+          'pivotForeignKey': ownerId,
+          'pivotRelatedForeignKey': relatedId,
+          'localKey': ownerKey,
+          'relatedKey': relatedKey,
+        };
+      case 'HasOneThrough' || 'HasManyThrough':
+        return <String, String?>{
+          'foreignKey': ownerId,
+          'localKey': ownerKey,
+          'throughForeignKey': through == null
+              ? null
+              : '${toSnakeCase(through.displayName)}_id',
+          'throughLocalKey': through == null ? null : _primaryKey(through),
+        };
+      case 'MorphOne' || 'MorphMany':
+        return <String, String?>{
+          'typeColumn': '${morphName}_type',
+          'idColumn': '${morphName}_id',
+          'localKey': ownerKey,
+        };
+      case 'MorphTo':
+        return <String, String?>{
+          'typeColumn': '${morphName}_type',
+          'idColumn': '${morphName}_id',
+          'ownerKey': null,
+        };
+    }
+    return <String, String?>{'foreignKey': ownerId, 'localKey': ownerKey};
+  }
+
+  /// The class in the argument [name] of the relation annotation [type].
+  ClassElement? _target(FieldElement? field, String type, String name) {
+    if (field == null) return null;
+    Element? element = annotations
+        .first(field, type)
+        ?.getField(name)
+        ?.toTypeValue()
+        ?.element;
+    return element is ClassElement ? element : null;
+  }
+
+  String _primaryKey(ClassElement model) {
+    return annotations
+            .first(model, 'DoxModel')
+            ?.getField('primaryKey')
+            ?.toStringValue() ??
+        'id';
+  }
+
+  /// The strings of the list [name] of [model], like `hidden`.
+  Future<List<String>> _strings(ClassElement model, String name) async {
+    GetterElement? getter = model.getGetter(name);
+    if (getter == null || getter.isStatic) return const <String>[];
+    Element source = getter.isOriginDeclaration ? getter : getter.variable;
+    return StringListCollector.of(await ast.of(source));
+  }
+}

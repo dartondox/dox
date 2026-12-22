@@ -34,6 +34,15 @@ builders:
     auto_apply: dependents
     build_to: source
 
+  # lib/generated/describe.g.json: every @DoxModel of the app as JSON, for
+  # the command `dox describe`
+  describe:
+    import: "package:dox_builder/dox_builder.dart"
+    builder_factories: ["buildDoxDescribe"]
+    build_extensions: { "$lib$": ["generated/describe.g.json"] }
+    auto_apply: dependents
+    build_to: source
+
   # lib/generated/container.g.dart: @Inject classes, routers, services and model
   # binders, for AppConfig(container: registerContainer)
   container:
