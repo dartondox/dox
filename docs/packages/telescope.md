@@ -548,7 +548,7 @@ In a URL, Telescope hides the user name, the password, the `#` part and the hidd
 
 In a field with a different name, for example `webhook_url`, a URL is stored in full. Add that name to `hiddenFields`.
 
-The recorded address of a request can still show the secrets of a URL that is a query value, for example `?url=https%3A%2F%2F...`. To hide the full value, add the name of the field to `hiddenFields`. Do not add `uri`: this also hides the address of all recorded requests, and `dox replay` can not send them. `url` also hides the address of outgoing HTTP requests.
+The recorded address of a request can still show the secrets of a URL that is a query value, for example `?url=https%3A%2F%2F...`. To hide the full value, add the name of the field to `hiddenFields`. Do not add `uri`: this also hides the address of all recorded requests, and `dox replay` can not send them. `url` also hides the `url` field of outgoing HTTP requests. Their `summary` still shows the address.
 
 ### Adding your own keys
 
