@@ -255,6 +255,23 @@ Future<(Uint8List, String)> drain(Stream<List<int>> socket) async {
   }
 }
 
+/// Writes all of [bytes], and lets no event run before it is done.
+///
+/// On Windows, a raw socket of dart:io takes 64 KB at most, and nothing while
+/// a write is on its way. That one ends on another thread, so a sleep helps.
+/// The other systems must take all of it at once.
+void writeNow(io.RawSocket socket, Uint8List bytes) {
+  int written = socket.write(bytes);
+  Stopwatch time = Stopwatch()..start();
+  while (io.Platform.isWindows &&
+      written < bytes.length &&
+      time.elapsed < limit) {
+    io.sleep(const Duration(milliseconds: 1));
+    written += socket.write(bytes, written);
+  }
+  expect(written, bytes.length);
+}
+
 Uint8List randomBytes(int length, [int seed = 1]) {
   Random random = Random(seed);
   Uint8List bytes = Uint8List(length);
@@ -695,7 +712,7 @@ void both(Side clientSide, Side serverSide) {
         }, onError: (Object _) {});
         BytesBuilder? held;
         far.listen((Uint8List data) {
-          held == null ? near.write(data) : held.add(data);
+          held == null ? writeNow(near, data) : held.add(data);
         }, onError: (Object _) {});
         io.SecureSocket client = await connected.timeout(limit);
         io.SecureSocket server = await accepted;
@@ -711,8 +728,7 @@ void both(Side clientSide, Side serverSide) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
         held.add(<int>[0x17, 3, 3, 0, 32, ...List<int>.filled(32, 7)]);
         // all of it waits in the system when the client closes
-        int size = held.length;
-        expect(near.write(held.takeBytes()), size);
+        writeNow(near, held.takeBytes());
         near.shutdown(SocketDirection.send);
         if (closes) unawaited(client.close());
         var (Uint8List got, String end) = await read;
