@@ -1,7 +1,10 @@
 // The speed of `package:dox_convert/dox_convert.dart` against `dart:convert`,
 // for each fast path and for small, middle and large values.
 //
-//   dart compile exe tool/bench.dart -o /tmp/bench && /tmp/bench
+//   dart build cli -t tool/bench.dart -o /tmp/bench
+//   /tmp/bench/bundle/bin/bench
+//
+// `dart compile exe` runs no build hook: the native library is not there.
 //
 // The last column is the speed of dox_convert divided by that of the SDK:
 // below 1.00 the SDK is faster. Each number is the best of 5 rounds, and the
