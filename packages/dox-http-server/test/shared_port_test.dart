@@ -215,6 +215,58 @@ void main() {
     }
   }, skip: Platform.isLinux ? 'SO_REUSEPORT has no shared queue' : false);
 
+  // Linux: epoll goes on with a closed socket while a process that just forked
+  // has a copy of it
+  test('a reset of a closed client does not close the next one', () async {
+    DoxHttpServer server = await DoxHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+      idleTimeout: const Duration(seconds: 1),
+    );
+    server.listen((HttpRequest req) {
+      req.response.write('ok');
+      req.response.close();
+    });
+    Future<(Socket, int)> open() async {
+      Socket s = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      for (int fd = 0; fd < 200; fd++) {
+        Uint8List? peer = c.peerName(fd);
+        if (peer != null && peer[2] << 8 | peer[3] == s.port) return (s, fd);
+      }
+      throw StateError('no server side');
+    }
+
+    // for the client side of the second connection
+    int low = c.fcntl(0, 0, 0); // F_DUPFD
+    var (Socket old, int fd) = await open();
+    int copy = c.fcntl(fd, 0, 200);
+    // the idle timeout closes it
+    while (c.peerName(fd) != null) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    c.close(low);
+    var (Socket next, int nextFd) = await open();
+    expect(nextFd, fd);
+    // SO_LINGER: the close sends a reset
+    old.setRawOption(
+      RawSocketOption(
+        RawSocketOption.levelSocket,
+        13,
+        Uint8List.sublistView(Int32List.fromList(<int>[1, 0])),
+      ),
+    );
+    old.destroy();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(await _keepAlive(next), 'ok');
+    c.close(copy);
+    next.destroy();
+    await server.close(force: true);
+  }, testOn: 'linux');
+
   test('a blocking listener of other code is not shared', () async {
     int port = await freePort();
     Uint8List address = Uint8List(16);

@@ -44,6 +44,22 @@ final class Poller implements Finalizable {
   final Uint8List _change = Uint8List(2 * _kevSize);
   late final ByteData _ch = ByteData.sublistView(_change);
 
+  /// How many times each fd was added. The OS keeps the count with the fd and
+  /// gives it back with each event: [fdAt] drops an event with an old one.
+  ///
+  /// The OS gives the number of a closed file to the next one. On Linux, epoll
+  /// also goes on with a closed file while a process that just forked still has
+  /// a copy of it. Its events must not go to the new file. This costs no call
+  /// at the close; an EPOLL_CTL_DEL would be one more for each file.
+  Uint32List _added = Uint32List(c.isWindows ? 0 : 256);
+
+  void _countAdd(int file) {
+    if (file >= _added.length) {
+      _added = Uint32List(file * 2)..setAll(0, _added);
+    }
+    _added[file]++;
+  }
+
   /// [file] wants [events] (0: none, but an error or a hang-up still comes on
   /// Linux and Windows, see [ignore]). [c.epollRdHup] with no [c.epollIn]: only
   /// the end of the stream, not the bytes (Windows gives it always). [add] the
@@ -52,8 +68,10 @@ final class Poller implements Finalizable {
   /// that several pollers share sets its own event).
   void set(int file, int events, {bool add = false, bool select = true}) {
     if (c.isWindows) return _winSet(file, events, select);
+    if (add) _countAdd(file);
+    int use = _added[file];
     if (!c.isMac) {
-      c.setEvent(_change, events, file);
+      c.setEvent(_change, events, file, use);
       c.epollCtl(
         fd,
         add ? c.epollCtlAdd : c.epollCtlMod,
@@ -63,14 +81,14 @@ final class Poller implements Finalizable {
       return;
     }
     // both filters every time: a disabled filter stays added (no ENOENT)
-    _kev(_ch, 0, file, _read, events & _reads != 0 ? _on : _off);
+    _kev(_ch, 0, file, _read, events & _reads != 0 ? _on : _off, use);
     if (events & _reads == c.epollRdHup) {
       // NOTE_LOWAT: more bytes than a socket holds. The end comes with any
       // count.
       _ch.setUint32(12, 1, Endian.host);
       _ch.setInt64(16, 0x7fffffff, Endian.host);
     }
-    _kev(_ch, 1, file, _write, events & c.epollOut != 0 ? _on : _off);
+    _kev(_ch, 1, file, _write, events & c.epollOut != 0 ? _on : _off, use);
     _kevent(fd, _change.address, 2, nullptr, 0, nullptr);
   }
 
@@ -108,11 +126,21 @@ final class Poller implements Finalizable {
     return n < 0 ? 0 : n;
   }
 
-  int fdAt(int i) => c.isWindows
-      ? _readyFd[i]
-      : c.isMac
-      ? _ev.getUint64(i * _kevSize, Endian.host)
-      : _ev.getInt32(i * c.eventSize + c.eventDataAt, Endian.host);
+  /// The file of event [i], or -1 for an event of a file that was closed.
+  int fdAt(int i) {
+    if (c.isWindows) return _readyFd[i];
+    int file;
+    int use;
+    if (c.isMac) {
+      file = _ev.getUint64(i * _kevSize, Endian.host);
+      use = _ev.getUint64(i * _kevSize + 24, Endian.host);
+    } else {
+      int at = i * c.eventSize + c.eventDataAt;
+      file = _ev.getInt32(at, Endian.host);
+      use = _ev.getUint32(at + 4, Endian.host);
+    }
+    return _added[file] == use ? file : -1;
+  }
 
   int eventsAt(int i) {
     if (c.isWindows) return _readyEvents[i];
@@ -153,9 +181,13 @@ final class Poller implements Finalizable {
   }
 
   /// [file] closes. Windows drops it from the list; epoll and kqueue drop a
-  /// closed file themselves.
+  /// closed file themselves (see [_added]).
   void remove(int file) {
     if (!c.isWindows) return;
+    // its events of this turn are not for the next file with this number
+    for (int i = 0; i < _readyCount; i++) {
+      if (_readyFd[i] == file) _readyFd[i] = -1;
+    }
     int? i = _slot.remove(file);
     if (i == null) return;
     int last = --_count;
@@ -175,6 +207,7 @@ final class Poller implements Finalizable {
   final Map<int, int> _slot = <int, int>{};
   final Int64List _readyFd = Int64List(max);
   final Int32List _readyEvents = Int32List(max);
+  int _readyCount = 0;
 
   static const int _pollRdNorm = 0x100;
   static const int _pollRdBand = 0x200;
@@ -206,7 +239,9 @@ final class Poller implements Finalizable {
   /// the slot (after slot 0) where the next scan of [_winWait] starts
   int _scanFrom = 0;
 
-  int _winWait() {
+  int _winWait() => _readyCount = _winPoll();
+
+  int _winPoll() {
     // before the poll: an event after it sets it again for the helper
     c.resetWinEvent(fd);
     if (_count == 0) return 0;
@@ -264,14 +299,14 @@ const int _off = _evAdd | _evDisable;
 /// a timeout of 0
 final Uint8List _zero = Uint8List(16);
 
-void _kev(ByteData d, int i, int ident, int filter, int flags) {
+void _kev(ByteData d, int i, int ident, int filter, int flags, [int use = 0]) {
   int at = i * _kevSize;
   d.setUint64(at, ident, Endian.host);
   d.setInt16(at + 8, filter, Endian.host);
   d.setUint16(at + 10, flags, Endian.host);
   d.setUint32(at + 12, 0, Endian.host);
   d.setInt64(at + 16, 0, Endian.host);
-  d.setUint64(at + 24, 0, Endian.host);
+  d.setUint64(at + 24, use, Endian.host);
 }
 
 int _macEvents(ByteData d, int at) {
