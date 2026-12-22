@@ -159,6 +159,16 @@ dox route:list
 
 See [`dox route:list`](../reference/cli.md#dox-routelist).
 
+## Describing the app
+
+`dox describe` prints your app as JSON: the routes, the models, the Dox packages and the migrations. An AI agent can run it to learn your app before it changes the code:
+
+```bash
+dox describe
+```
+
+See [`dox describe`](../reference/cli.md#dox-describe).
+
 ## Running migrations
 
 The migration commands read the database settings from `.env` and the real environment. A real environment variable wins:

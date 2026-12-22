@@ -363,6 +363,78 @@ dox route:list --json
 
 Providers do not run, so a route that a provider adds, like the Socket.IO mount, is not in the list. A function with no name shows as Closure. A fallback route has the method FALLBACK, and a mount has the method MOUNT.
 
+## App description
+
+### `dox describe`
+
+```
+dox describe [part] [--model=<name>] [--pretty]
+```
+
+Prints your app as JSON, for an AI agent or a script. This command needs `dox_builder` 3.3.0 or later for the models.
+
+| Part | What it has |
+| --- | --- |
+| `routes` | Each route with its handler, middleware, file, request and response. The part also has the `schemas` that the routes use. |
+| `models` | Each `@DoxModel` with its table, fields, relations, computed getters and scopes. |
+| `packages` | The Dox packages of the app and their versions. |
+| `migrations` | The files in `db/migration`. The command does not connect to the database. |
+
+If you do not give a part, the JSON has all the parts. For a large app, get one part at a time.
+
+| Option | Meaning |
+| --- | --- |
+| `--model=<name>` | Print only the model with this name. |
+| `--pretty` | Print the JSON with line breaks and spaces. |
+
+```bash
+dox describe models
+dox describe --model=Post --pretty
+```
+
+```json
+{
+  "dox": { "describe": 1, "app": "blog", "stale": false },
+  "models": [
+    {
+      "name": "Post",
+      "table": "posts",
+      "primary_key": "id",
+      "timestamps": true,
+      "soft_deletes": false,
+      "file": "lib/app/models/post/post.model.dart",
+      "fields": [
+        { "name": "id", "column": "id", "type": "int", "nullable": false },
+        { "name": "title", "column": "title", "type": "String", "nullable": true }
+      ],
+      "relations": [
+        {
+          "name": "author",
+          "type": "BelongsTo",
+          "model": "User",
+          "foreign_key": "user_id",
+          "local_key": "id",
+          "defaults": ["foreign_key", "local_key"]
+        }
+      ],
+      "computed": [],
+      "scopes": [],
+      "hidden": [],
+      "visible": []
+    }
+  ]
+}
+```
+
+- `describe` is the version of the format.
+- `defaults` lists the names that are not in your code. The ORM makes these names, and the flags `pluralTableNames` and `belongsToKeyFromRelation` can change them.
+- `table`, `hidden` or `visible` is `null` when your code calculates the value. Read the model file to find it.
+- `stale` is `true` when a file in `lib/` is newer than the last build. Run `dox build_runner:build`, then run the command again.
+
+The models come from `lib/generated/describe.g.json`, which `dox_builder` writes. The routes come from your app, as in [`dox route:list`](#dox-routelist). Thus a route that a provider adds is not in the list.
+
+If the routes or the models do not load, that part is `null`. The command then shows the error and gives exit code 1.
+
 ## Migrations
 
 These commands run `bin/migrate.dart` of your app, and make it if it is missing. The CLI runs `.sql` migrations itself. The database comes from `DATABASE_URL`, or from the `DB_*` keys. See [Environment variables](env.md).
@@ -535,6 +607,7 @@ See [Permission](../packages/permission.md).
 | `make:mail` | | Development |
 | `make:view` | | Development |
 | `make:test` | | Development |
+| `describe` | | Development |
 | `route:list` | | Development |
 | `build` | | Build |
 | `build_runner:build` | | Build Runner |
