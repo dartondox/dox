@@ -235,7 +235,7 @@ external int write(int fd, Pointer<Uint8> buf, int length);
 )
 external int _readFd(int fd, Pointer<Uint8> buf, int length);
 
-/// Linux and macOS: bytes read from a pipe into [buf] (0: the other end is
+/// Linux and macOS: bytes read from a file into [buf] (0: the other end is
 /// closed), or -1
 int read(int fd, Uint8List buf) => _readFd(fd, buf.address, buf.length);
 
@@ -255,21 +255,41 @@ int read(int fd, Uint8List buf) => _readFd(fd, buf.address, buf.length);
 )
 external Pointer<Int32> keep(Pointer<Int32> to, int value, int count);
 
-@Native<Int32 Function(Pointer<Int32>)>(symbol: 'pipe', isLeaf: true)
-external int _pipe(Pointer<Int32> ends);
+@Native<Int32 Function(Int32, Int32, Int32, Pointer<Int32>)>(
+  symbol: 'socketpair',
+  isLeaf: true,
+)
+external int _socketPair(int family, int type, int protocol, Pointer<Int32> to);
 
-@Native<Int32 Function(Pointer<Int32>, Int32)>(symbol: 'pipe2', isLeaf: true)
-external int _pipe2(Pointer<Int32> ends, int flags);
-
-/// Linux and macOS: puts a new pipe in [ends], the end to read and the end to
-/// write. Non-blocking, on macOS after [nonBlocking]. 0, or the error.
-int pipe(Pointer<Int32> ends) {
-  if (_openPipe(ends) == 0) return 0;
-  return _openPipe(ends) == 0 ? 0 : callError();
+/// Linux and macOS: puts two connected sockets in [ends]. 0, or the error.
+///
+/// Linux makes them non-blocking and close-on-exec in the same call. macOS has
+/// no such call, only [nonBlocking] after it: a process that starts at that
+/// moment keeps a copy of them.
+int socketPair(Pointer<Int32> ends) {
+  int type = sockStream | sockNonBlock | sockCloExec;
+  if (_socketPair(afUnix, type, 0, ends) == 0) return 0;
+  return _socketPair(afUnix, type, 0, ends) == 0 ? 0 : callError();
 }
 
-int _openPipe(Pointer<Int32> ends) =>
-    isMac ? _pipe(ends) : _pipe2(ends, sockNonBlock | sockCloExec);
+/// SO_RCVTIMEO
+final int _soMark = isMac ? 0x1006 : 20;
+
+/// Linux and macOS: puts [mark] on the socket [fd], 0 for none, so that
+/// [hasMark] knows it from another file that got its number. It is the timeout
+/// of a read, which a non-blocking socket does not use.
+void mark(int fd, int mark) => setsockopt(
+  fd,
+  solSocket,
+  _soMark,
+  Uint8List(16)..buffer.asInt64List()[0] = mark,
+);
+
+bool hasMark(int fd, int mark) {
+  Uint8List value = Uint8List(16);
+  return getOption(fd, solSocket, _soMark, value) == 0 &&
+      value.buffer.asInt64List()[0] == mark;
+}
 
 /// A socket closes at once (no SO_LINGER is set), so a leaf call is fine.
 @Native<Int32 Function(Int32)>(symbol: 'close', isLeaf: true)

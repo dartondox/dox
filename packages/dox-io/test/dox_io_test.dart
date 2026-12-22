@@ -319,6 +319,20 @@ void main() {
       return <List<String>>[client.lines];
     });
 
+    // only ours: see above
+    test('a write in the same turn as the shutdown fails', () async {
+      RawPair p = await RawPair.open(Kit.doxIo);
+      p.client.writeEventsEnabled = false;
+      Log client = Log(p.client);
+      p.client.shutdown(io.SocketDirection.send);
+      client.lines.add('wrote ${p.client.write(<int>[1])}');
+      unawaited(p.client.close());
+      await client.done;
+      await p.server.close();
+      expect(client.lines.first, 'wrote 0');
+      expect(client.lines, contains('error SocketException'));
+    });
+
     // not on Windows: dart:io gives no event for this reset there
     same('a reset after the end of the read side', (Kit kit) async {
       RawPair p = await RawPair.open(kit);
@@ -1037,6 +1051,12 @@ Future<void> server((SendPort, int) up) async {
   up.\$1.send(server.port);
   server.listen((RawSocket client) => client.close());
 }
+Future<void> binds((SendPort, int) up) async {
+  up.\$1.send(0);
+  while (true) {
+    await (await RawServerSocket.bind('127.0.0.1', 0)).close();
+  }
+}
 void main() async {
   io.ServerSocket peer = await io.ServerSocket.bind('127.0.0.1', 0);
   peer.listen((io.Socket socket) => socket.destroy());
@@ -1062,7 +1082,7 @@ void main() async {
     await end.first;
   }
   List<void Function((SendPort, int))> bodies =
-      <void Function((SendPort, int))>[waker, client, server];
+      <void Function((SendPort, int))>[waker, client, server, binds];
   for (void Function((SendPort, int)) body in bodies) {
     await kill(body, 0);
     await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -1081,7 +1101,88 @@ void main() async {
 }
 ''');
       expect(result.stderr, '');
-      expect(result.stdout, '0\n0\n0\n');
+      expect(result.stdout, '0\n0\n0\n0\n');
+    }, testOn: '!windows');
+
+    test('a socket between two owners closes one time', () async {
+      await expectOk('''
+import 'dart:ffi';
+import 'dart:io' as io;
+import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/open_fds.dart';
+final class Owner implements Finalizable {}
+Owner? owner;
+void body((SendPort, int) to) {
+  int fd = c.socket(c.afInet);
+  OpenFds.hand(fd);
+  if (to.\$2 > 0) {
+    c.nativeCloser.attach(owner = Owner(), c.token(fd), detach: owner);
+  }
+  if (to.\$2 > 1) {
+    c.nativeCloser.detach(owner!);
+  }
+  Isolate.exit(to.\$1, fd);
+}
+Future<void> main() async {
+  for (int step = 0; step < 3; step++) {
+    ReceivePort port = ReceivePort();
+    ReceivePort end = ReceivePort();
+    await Isolate.spawn(body, (port.sendPort, step), onExit: end.sendPort);
+    int fd = await port.first as int;
+    await end.first;
+    if (step == 1) {
+      // the finalizer closed it: another file gets the number and keeps it
+      if (c.fcntl(0, 0, fd) != fd) print('open after the exit');
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (c.fcntl(fd, 1, 0) < 0) print('closed two times');
+      continue;
+    }
+    for (int i = 0; i < 100 && c.fcntl(fd, 1, 0) >= 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    if (c.fcntl(fd, 1, 0) >= 0) print('open after step \$step');
+  }
+  print('ok');
+  io.exit(0);
+}
+''');
+    }, testOn: '!windows');
+
+    test('a killed isolate whose files a child process has', () async {
+      await expectOk('''
+import 'dart:io' as io;
+import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/open_fds.dart';
+Future<void> body(SendPort to) async {
+  OpenFds.guard();
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  to.send(c.socket(c.afInet));
+  // it stays
+  await ReceivePort().first;
+}
+Set<int> open() => <int>{
+  for (int fd = 0; fd < 256; fd++)
+    if (c.fcntl(fd, 1, 0) >= 0) fd,
+};
+Future<void> main() async {
+  ReceivePort port = ReceivePort();
+  Set<int> before = open();
+  Isolate isolate = await Isolate.spawn(body, port.sendPort);
+  int fd = await port.first as int;
+  // like a child: the end of the socket that stops the helper never comes
+  List<int> files = open().difference(before).toList()..remove(fd);
+  List<int> copies = <int>[for (int file in files) c.fcntl(file, 0, 0)];
+  isolate.kill(priority: Isolate.immediate);
+  Set<int> left = <int>{};
+  for (int i = 0; i < 200; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    left = open().difference(before)..removeAll(copies);
+    if (left.isEmpty) break;
+  }
+  print(left.isEmpty && copies.length >= 3 ? 'ok' : 'left \$left');
+  io.exit(0);
+}
+''');
     }, testOn: '!windows');
 
     test('with no file left, the error says it and nothing leaks', () async {

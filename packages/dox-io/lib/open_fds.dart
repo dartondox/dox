@@ -4,6 +4,7 @@
 library;
 
 import 'dart:ffi';
+import 'dart:io' show sleep;
 
 import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/waker.dart';
@@ -25,15 +26,17 @@ import 'package:ffi/ffi.dart';
 ///
 /// Linux and macOS: [fresh] has the descriptor that a call of the OS just made,
 /// or that closes now, see `keep`. It can also be in the bits: it is one owner.
+///
+/// A socket that listens belongs to `nativeCloser`, see [hand].
 abstract final class OpenFds {
-  /// The address of the bits, their count in words of 64 bits, [fresh], and the
-  /// mark that the isolate ended. Not freed on Linux and macOS: a helper that
-  /// stops can still look at it.
+  /// The address of the bits, their count in words of 64 bits, [fresh], the
+  /// mark that the isolate ended, and the descriptor of [hand]. Not freed on
+  /// Linux and macOS: a helper that stops can still look at it.
   static final Pointer<Int64> _head = _newHead();
 
   static Pointer<Int64> _newHead() {
-    Pointer<Int64> head = calloc<Int64>(4);
-    head[2] = -1;
+    Pointer<Int64> head = calloc<Int64>(5);
+    head[2] = head[4] = -1;
     // looked up now, and not between a call of the OS and its [keep]
     if (!c.isWindows) c.keep((head + 2).cast(), -1, 1);
     return head;
@@ -106,10 +109,25 @@ abstract final class OpenFds {
     if (word < _words) _bits[word] &= ~(1 << (bit & 63));
   }
 
-  /// Linux and macOS: [fd] gets another owner.
-  static void give(int fd) {
-    if (_fresh.value == fd) _fresh.value = -1;
+  /// The socket [fd] goes from the table to `nativeCloser` or back. Attach or
+  /// detach it next, and then call [handed].
+  ///
+  /// A kill can come before or after that step, and nothing in memory says
+  /// which. So the socket has a mark in here. The helper looks for it after all
+  /// native finalizers ran: when [fd] still has it, no finalizer closed it.
+  static void hand(int fd) {
+    if (!c.isWindows) {
+      c.mark(fd, address);
+      _head[4] = fd;
+      if (_fresh.value == fd) _fresh.value = -1;
+    }
     remove(fd);
+  }
+
+  static void handed(int fd) {
+    if (c.isWindows) return;
+    _head[4] = -1;
+    c.mark(fd, 0);
   }
 
   static void _grow(int word) {
@@ -136,16 +154,25 @@ abstract final class OpenFds {
     Pointer<Int64> head = Pointer<Int64>.fromAddress(address);
     Pointer<Int64> bits = Pointer<Int64>.fromAddress(head[0]);
     int fresh = (head + 2).cast<Int32>().value;
+    int handed = head[4];
+    if (handed == fresh) handed = -1;
     for (int word = 0; word < head[1]; word++) {
       int open = bits[word];
       for (int bit = 0; open != 0; bit++, open >>>= 1) {
         if (open & 1 == 0) continue;
         int fd = (word * 64 + bit) << _shift;
         if (fd == fresh) fresh = -1;
+        if (fd == handed) handed = -1;
         c.closeSocket(fd);
       }
     }
     if (fresh >= 0) c.closeSocket(fresh);
+    if (!c.isWindows && handed >= 0) {
+      while (head[3] == 0) {
+        sleep(const Duration(microseconds: 200));
+      }
+      if (c.hasMark(handed, address)) c.closeSocket(handed);
+    }
     if (bits != nullptr) calloc.free(bits);
     if (c.isWindows) calloc.free(head);
   }

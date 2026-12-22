@@ -163,12 +163,16 @@ const int _told = 6;
 /// the process has no file left
 const int _go = 7;
 
-/// Linux and macOS: two fds of 32 bits, the end of the pipe to read and the one
-/// to write, and then the outer poller. -1 for none.
-const int _pipe = 8;
+/// Linux and macOS: two fds of 32 bits, the socket that the helper reads and the
+/// one that kicks and stops it, and then the outer poller. -1 for none.
+const int _pair = 8;
 const int _outerFd = 9;
 
-const int _wordCount = 10;
+/// Linux and macOS: 1 when the socket that stops the helper has its mark. Only
+/// then a finalizer can close it.
+const int _marked = 10;
+
+const int _wordCount = 11;
 
 const int _never = 0x7fffffffffffffff;
 
@@ -186,7 +190,7 @@ class _Helper implements Finalizable {
       if (_all.isEmpty) _words[_table] = 1;
       _all.add(this);
     } else {
-      _words[_pipe] = _words[_outerFd] = -1;
+      _words[_pair] = _words[_outerFd] = -1;
       // the order is important, see [_markEnd]
       c.nativeCloser;
       _markEnd;
@@ -222,9 +226,9 @@ class _Helper implements Finalizable {
   /// in [_words] from their first moment on. So it closes them also when the
   /// isolate ends in here.
   void _open() {
-    Pointer<Int32> ends = (_words + _pipe).cast();
+    Pointer<Int32> ends = (_words + _pair).cast();
     try {
-      int error = c.pipe(ends);
+      int error = c.socketPair(ends);
       if (error != 0) throw c.noFile('waker', error);
       _outer = Poller.keptIn((_words + _outerFd).cast());
     } on Object {
@@ -240,14 +244,16 @@ class _Helper implements Finalizable {
     _kick = _stop = ends[1];
     c.nonBlocking(end);
     c.nonBlocking(_stop);
+    c.mark(_stop, _words.address);
+    _words[_marked] = 1;
     c.nativeCloser.attach(this, c.token(_stop), detach: this);
     _outer.set(end, c.epollIn, add: true);
     _words[_go] = 1;
   }
 
   /// Linux and macOS: `time(&mark)` when the isolate ends. The VM runs the
-  /// native finalizers in the order of their creation: after this one, the end
-  /// of the pipe that [c.nativeCloser] has is closed.
+  /// native finalizers in the order of their creation: after this one, all
+  /// that [c.nativeCloser] has is closed.
   static final Object _markEnd = _newMark();
 
   static Object _newMark() {
@@ -443,54 +449,50 @@ int _sleep(Pointer<Int64> words, SendPort port) {
   return _longest ~/ 1000;
 }
 
-/// Waits for the files of [_Helper._open]. False when the isolate ended before.
-bool _started(Pointer<Int64> words, Pointer<Int64> endMark) {
-  while (words[_go] == 0) {
-    if (endMark.value != 0) return false;
-    sleep(const Duration(microseconds: 200));
-  }
-  return words[_go] == 1;
-}
-
-/// The last work of the helper. [endMark] is not 0 when the isolate ended.
-void _closeFiles(Pointer<Int64> words, Pointer<Int64> endMark) {
-  Pointer<Int32> files = (words + _pipe).cast();
-  int pipe = files[0];
-  int other = files[1];
-  int outer = files[2];
-  if (outer >= 0) c.close(outer);
-  if (pipe < 0) return;
-  // The end of the pipe says that the isolate closed its side, or a finalizer.
-  // Else the isolate ended before it had one, or in the middle of a stop: the
-  // number is still the other end.
-  c.nonBlocking(pipe);
-  Uint8List bytes = Uint8List(64);
-  int got = 1;
-  while (got > 0) {
-    got = c.read(pipe, bytes);
-  }
-  if (got < 0 && (endMark.value != 0 || words[_go] == -1)) c.close(other);
-  c.close(pipe);
-}
-
 void _wait(_Args args) {
   Pointer<Int64> words = Pointer<Int64>.fromAddress(args.words);
   Pointer<Int64> endMark = OpenFds.endMark(args.fds);
-  if (!_started(words, endMark)) {
-    _closeFiles(words, endMark);
+  try {
+    // for the files of [_Helper._open]
+    while (words[_go] == 0 && endMark.value == 0) {
+      sleep(const Duration(microseconds: 200));
+    }
+    if (words[_go] == 1) _serve(args, words, endMark);
+    // Not stopped: the isolate ended. One that ended before the start has
+    // nothing in the table.
+    if (words[_ended] == 0 && words[_go] != -1) OpenFds.closeAll(args.fds);
+  } finally {
+    _closeFiles(words);
     calloc.free(words);
-    return;
   }
+}
+
+/// The last work of the helper: the isolate stopped it, or ended.
+void _closeFiles(Pointer<Int64> words) {
+  Pointer<Int32> files = (words + _pair).cast();
+  int outer = files[2];
+  if (outer >= 0) c.close(outer);
+  if (files[0] < 0) return;
+  // The isolate or a finalizer closed the other one, or a kill came before
+  // that. Another file can have its number now. The mark is not on that one.
+  int other = files[1];
+  if (words[_marked] == 0 || c.hasMark(other, words.address)) c.close(other);
+  c.close(files[0]);
+}
+
+/// Works until the isolate stops the helper or ends.
+void _serve(_Args args, Pointer<Int64> words, Pointer<Int64> endMark) {
   args.port.send(_running);
-  Pointer<Int32> files = (words + _pipe).cast();
-  int pipe = files[0];
+  Pointer<Int32> files = (words + _pair).cast();
+  int kicks = files[0];
   int outer = files[2];
   Pointer<Uint8> buf = calloc<Uint8>(Poller.bufSize);
   Uint8List bytes = Uint8List(64);
   int errors = 0;
   try {
-    // the mark: only for an isolate that ended in the middle of a stop
-    while (words[_ended] == 0 || endMark.value == 0) {
+    // The mark: a kill came in the middle of a stop, or another process has a
+    // copy of the socket, so its end does not come.
+    while (endMark.value == 0) {
       int n = Poller.waitBlocking(outer, buf, _sleep(words, args.port));
       if (n < 0) {
         // EINTR: a signal (the JIT profiler sends ~1000 a second). Another
@@ -503,20 +505,15 @@ void _wait(_Args args) {
       errors = 0;
       for (int i = 0; i < n; i++) {
         int id = Poller.waitedId(buf, i);
-        if (id != pipe) {
+        if (id != kicks) {
           args.port.send(id);
           continue;
         }
-        if (c.read(pipe, bytes) != 0) continue;
-        // the stop. Else the isolate ended.
-        if (words[_ended] == 0) OpenFds.closeAll(args.fds);
-        return;
+        if (c.read(kicks, bytes) == 0) return;
       }
     }
   } finally {
-    _closeFiles(words, endMark);
     calloc.free(buf);
-    calloc.free(words);
   }
 }
 
