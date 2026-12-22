@@ -62,6 +62,9 @@ class _Conn extends _Answer implements Finalizable {
   /// uses the client any more, and when the isolate ends.
   int fd = -1;
 
+  /// has the finalizer: this, or the winner of a race
+  late Finalizable owner = this;
+
   /// the poll events it has interest in
   int events = 0;
   _Pending? req;
@@ -531,7 +534,7 @@ class _Engine {
     return fd;
   }
 
-  /// [fd] is the socket of [conn] from now on. [conn] has its finalizer.
+  /// [fd] is the socket of [conn] from now on.
   void _own(_Conn conn, int fd) {
     conn
       ..fd = fd
@@ -589,10 +592,9 @@ class _Engine {
         // any failure starts the next address at once
         return _dialNext(conn);
       }
-      c.closer
-        ..detach(dial)
-        ..attach(conn, c.token(fd), detach: conn);
       _own(conn, fd);
+      // it keeps its finalizer
+      conn.owner = dial;
       for (_Dial other in race.dials) {
         _closeDial(other);
       }
@@ -1532,7 +1534,7 @@ class _Engine {
     _endDecoder(conn);
     conn.tls?.close();
     conn.tls = null;
-    if (conn.fd >= 0) _close(conn.fd, conn);
+    if (conn.fd >= 0) _close(conn.fd, conn.owner);
     // the newest first: each goes in front of the requests that wait
     for (H2Stream s in open.reversed) {
       _h2Fail(s as _Stream, error, false, error == _eClosed);

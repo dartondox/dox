@@ -972,7 +972,10 @@ void main() {
     ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
     addTearDown(server.close);
     int count = 0;
+    // a socket that nobody uses would close
+    List<Socket> sockets = <Socket>[];
     server.listen((Socket socket) async {
+      sockets.add(socket);
       if (count++ == 0) return; // never answers
       SecureSocket tls = await SecureSocket.secureServer(socket, context);
       tls.listen(
@@ -1002,6 +1005,7 @@ void main() {
     expect(first, isNull);
     // the others share one connection
     expect(count, 2);
+    sockets.first.destroy();
   });
 
   test('http:// and https:// on one port do not share', () async {

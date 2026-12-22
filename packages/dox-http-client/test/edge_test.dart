@@ -1069,49 +1069,50 @@ void main() {
       );
     });
 
-    // Windows: no count of the open sockets
-    test('one that is killed while it connects leaves no socket', () async {
+    test('one that is killed while it connects leaves no connection', () async {
       ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+      addTearDown(server.close);
+      int count = 0;
+      Set<Socket> open = <Socket>{};
       server.listen((Socket socket) {
+        count++;
+        open.add(socket);
+        void end() {
+          open.remove(socket);
+          socket.destroy();
+        }
+
         socket
           ..done.ignore()
-          ..listen(null, onError: (Object _) {}, onDone: socket.destroy);
+          ..listen(null, onError: (Object _) => end(), onDone: end);
       });
-      addTearDown(server.close);
-      // the open files of this program
-      int openFiles() {
-        Directory all = Directory(
-          Platform.isLinux ? '/proc/self/fd' : '/dev/fd',
-        );
-        while (true) {
-          try {
-            return all.listSync(followLinks: false).length;
-          } on FileSystemException {
-            // one of them closed during the call
-          }
-        }
-      }
-
-      await wait(500);
-      int before = openFiles();
-      for (int i = 0; i < 150; i++) {
+      // not more: each connection uses a port, and the other tests need some
+      for (int i = 0; i < 160; i++) {
+        ReceivePort port = ReceivePort();
         Isolate isolate = await Isolate.spawn(_connects, <Object>[
           server.port,
           i.isEven,
+          port.sendPort,
         ]);
+        await port.first;
         await Future<void>.delayed(
-          Duration(microseconds: 3000 + i * 7919 % 20000),
+          Duration(microseconds: 1000 + i * 7919 % 5000),
         );
         isolate.kill(priority: Isolate.immediate);
       }
+      await wait(300);
       Stopwatch watch = Stopwatch()..start();
-      // A kill between the call that makes a socket and the finalizer can still
-      // leave one. Without the finalizer there are more than 100.
-      while (openFiles() > before + 40 && watch.elapsedMilliseconds < 8000) {
-        await wait(100);
+      while (open.isNotEmpty && watch.elapsedMilliseconds < 3000) {
+        await wait(50);
       }
-      expect(openFiles(), lessThanOrEqualTo(before + 40));
-    }, skip: Platform.isWindows);
+      expect(count, greaterThan(160));
+      // A kill can still come between the call that makes a socket and the
+      // finalizer: that is 1 of 100 kills. Without the fix it was 7.
+      expect(open.length, lessThanOrEqualTo(6));
+      for (Socket socket in open.toList()) {
+        socket.destroy();
+      }
+    });
 
     test('a client that nobody uses closes its connections', () async {
       RawServer server = await RawServer.always(hello);
@@ -1207,6 +1208,8 @@ Future<void> _dropClients(List<Object> args) async {
 
 /// Opens connections all the time, one address or a race of two.
 Future<void> _connects(List<Object> args) async {
+  (args[2] as SendPort).send(null);
+  await wait(0);
   while (true) {
     DoxHttpClient client = DoxHttpClient(
       lookup: (String host) async => <InternetAddress>[
@@ -1214,7 +1217,7 @@ Future<void> _connects(List<Object> args) async {
         if (args[1] as bool) InternetAddress.loopbackIPv6,
       ],
     );
-    for (int i = 0; i < 30; i++) {
+    for (int i = 0; i < 10; i++) {
       client.get(Uri.parse('http://a.test:${args[0]}/')).ignore();
     }
     await wait(1);
