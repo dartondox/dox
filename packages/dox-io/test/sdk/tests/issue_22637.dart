@@ -6,8 +6,8 @@
 // when the other end is already closed, does not discard unread data
 // that remains in the connection.
 
-// From the Dart SDK 3.14.0 (tests/standalone/io). Only the imports are changed,
-// and `dart format` ran.
+// From the Dart SDK 3.14.0 (tests/standalone/io). The imports are changed, the end
+// of the test is marked with `asyncEnd`, and `dart format` ran.
 // ignore_for_file: type=lint
 
 import 'package:dox_io/dox_io.dart';
@@ -64,9 +64,10 @@ Future test() async {
   server = await RawServerSocket.bind(InternetAddress.loopbackIPv4, 0);
   server.listen(serverListen);
   client = await RawSocket.connect(InternetAddress.loopbackIPv4, server.port);
-  client.listen(clientListen);
+  client.listen(clientListen, onDone: asyncEnd);
 }
 
 void main() {
+  asyncStart();
   test();
 }

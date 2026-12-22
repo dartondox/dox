@@ -2,8 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-// From the Dart SDK 3.14.0 (tests/standalone/io). Only the imports are changed,
-// and `dart format` ran.
+// From the Dart SDK 3.14.0 (tests/standalone/io). The imports are changed, the end
+// of the test is marked with `asyncEnd`, and `dart format` ran.
 // ignore_for_file: type=lint
 
 //
@@ -16,6 +16,7 @@ import 'dart:typed_data';
 import '../expect.dart';
 
 void main() {
+  asyncStart();
   // Handcrafted private key with actual value missing(dartbug.com/54719)
   Uint8List privateKeyBytes = Uint8List.fromList(<int>[
     0x30, 0x53, 0x02, 0x01, 0x03, 0x30, 0x0b, 0x06, 0x09, 0x2a, 0x86, 0x48,
@@ -33,4 +34,5 @@ void main() {
     () => securityContext.usePrivateKeyBytes(privateKeyBytes),
     (e) => e is ArgumentError && e.toString().contains("Expected private key"),
   );
+  asyncEnd();
 }

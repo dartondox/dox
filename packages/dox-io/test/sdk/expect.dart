@@ -11,25 +11,20 @@ ReceivePort? _port;
 /// As in the SDK: the open port keeps the isolate alive until the last
 /// [asyncEnd]. So a test that hangs does not end.
 void asyncStart([int count = 1]) {
-  if (_open == 0) {
-    _port = ReceivePort();
-    print(startMark);
-  }
+  if (_open == 0) _port = ReceivePort();
   _open += count;
 }
 
 void asyncEnd() {
   if (_open <= 0) Expect.fail('asyncEnd() without asyncStart()');
-  if (--_open == 0) {
-    _port!.close();
-    print(endMark);
-  }
+  if (--_open > 0) return;
+  _port!.close();
+  print(endMark);
 }
 
-/// What a test prints at the first [asyncStart] and at the last [asyncEnd]: its
-/// exit code is 0 too when it ends too early.
-const String startMark = 'expect.dart: start';
-const String endMark = 'expect.dart: end';
+/// The last [asyncEnd] prints it. `sdk_test.dart` looks for it: a test whose
+/// socket loses an event can end early, with the exit code 0.
+const String endMark = 'the test came to its end';
 
 Future<void> asyncTest(Future<void> Function() test) async {
   asyncStart();

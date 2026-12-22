@@ -2,8 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-// From the Dart SDK 3.14.0 (tests/standalone/io). Only the imports are changed,
-// and `dart format` ran.
+// From the Dart SDK 3.14.0 (tests/standalone/io). The imports are changed, the end
+// of the test is marked with `asyncEnd`, and `dart format` ran.
 // ignore_for_file: type=lint
 
 import 'dart:async';
@@ -72,7 +72,7 @@ Future<void> testUnixAddress() async {
   }
 }
 
-void main() async {
+Future<void> _main() async {
   // Test for internet address ipv4 ('127.0.0.1').
   Uint8List addr = Uint8List.fromList([127, 0, 0, 1]);
   await testAddress(addr, '127.0.0.1');
@@ -82,3 +82,5 @@ void main() async {
     await testUnixAddress();
   }
 }
+
+void main() => asyncTest(_main);

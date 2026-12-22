@@ -2,8 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-// From the Dart SDK 3.14.0 (tests/standalone/io). Only the imports are changed,
-// and `dart format` ran.
+// From the Dart SDK 3.14.0 (tests/standalone/io). The imports are changed, the end
+// of the test is marked with `asyncEnd`, and `dart format` ran.
 //
 // Also changed: the source ports. Linux gives the old ones to other sockets.
 // ignore_for_file: type=lint
@@ -162,7 +162,7 @@ Future testNoCustomPortNoSourceAddress(
   await server.close();
 }
 
-Future main() async {
+Future<void> _main() async {
   await testCustomPortIPv4();
   await testCustomPortIPv6();
 
@@ -175,3 +175,5 @@ Future main() async {
   await testNoCustomPortNoSourceAddressIPv4();
   await testNoCustomPortNoSourceAddressIPv6();
 }
+
+void main() => asyncTest(_main);

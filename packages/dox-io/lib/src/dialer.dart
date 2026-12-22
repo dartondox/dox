@@ -51,7 +51,10 @@ final class Dialer {
   ) {
     return start(host, port, sourceAddress, sourcePort).then((Dialer dialer) {
       if (timeout == null) return dialer.socket;
-      return dialer.socket.timeout(timeout, onTimeout: dialer._timedOut);
+      return dialer.socket.timeout(
+        timeout,
+        onTimeout: () => dialer._timedOut(host),
+      );
     });
   }
 
@@ -276,10 +279,11 @@ final class Dialer {
     _fail();
   }
 
-  Never _timedOut() {
+  /// [host]: as the caller gave it
+  Never _timedOut(Object? host) {
     cancel();
     throw SocketException(
-      'Connection timed out, host: $_host, port: $_port',
+      'Connection timed out, host: $host, port: $_port',
       // ETIMEDOUT of Linux, WSAETIMEDOUT
       osError: OSError('Connection timed out', c.isWindows ? 10060 : 110),
     );

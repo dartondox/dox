@@ -53,9 +53,14 @@ extension type ResourceHandle._(io.ResourceHandle _handle)
       NativeStreamSocket.ofRaw(toRawSocket() as NativeRawSocket);
 
   RawSocket toRawSocket() {
-    // dart:io has it on no OS: it only marks the handle as used, or throws
-    // because it is
-    _handle.toSocket();
+    try {
+      // dart:io has it on no OS: it only marks the handle as used, or throws
+      // a StateError because it is
+      _handle.toSocket();
+      // ignore: avoid_catching_errors
+    } on TypeError {
+      // its answer is no socket
+    }
     int fd = io.SocketControlMessage.fromHandles(<io.ResourceHandle>[_handle])
         .data
         .buffer

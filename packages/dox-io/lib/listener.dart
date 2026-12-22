@@ -239,15 +239,14 @@ final class SharedListener {
 /// that another isolate of this process has on [address] (a sockaddr) and
 /// shares. False when there is none: then [onto] is of no more use.
 /// ponytail: looks at the first 65536 fds (some ms, only at a bind).
-bool dupListener(Uint8List address, int onto) {
-  bool unix = c.familyOf(address) == c.afUnix;
+bool dupListener(Uint8List address, int onto, int mark) {
   for (int fd = 0; fd < 65536; fd++) {
     if (fd == onto || !_hasAddress(fd, address)) continue;
     // the checks are on the new fd: another isolate can close [fd] at any
     // time, and its number can then be another file
     if (c.duplicateOnto(fd, onto) &&
         _hasAddress(onto, address) &&
-        _canShare(onto, unix: unix)) {
+        _canShare(onto, mark)) {
       return true;
     }
   }
@@ -296,21 +295,20 @@ bool _samePath(Uint8List a, Uint8List b) {
   }
 }
 
-/// The option of a socket that shares its address: SO_REUSEPORT. For a Unix
-/// socket Linux does not have it. There it is SO_BROADCAST, which does nothing
-/// on a socket that listens.
-int sharedMark({required bool unix}) => unix && !c.isMac ? 6 : c.soReusePort;
+/// The mark of a plain socket that shares its address: SO_BROADCAST, which does
+/// nothing on a socket that listens. The mark of an HTTP server is
+/// SO_REUSEPORT. So none of the two takes the socket of the other.
+final int plainMark = c.isMac ? 0x20 : 6;
 
-/// True for a socket that listens, has the [sharedMark] (without it, a socket
+/// True for a socket that listens, has the [mark] (without it, a socket
 /// does not share its port) and does not block: an accept on a blocking
 /// socket of other code would stop the isolate.
-bool _canShare(int fd, {required bool unix}) {
+bool _canShare(int fd, int mark) {
   // F_GETFL, O_NONBLOCK
   if (c.fcntl(fd, 3, 0) & (c.isMac ? 0x4 : 0x800) == 0) return false;
   if (!_listens(fd)) return false;
   Uint8List reuse = Uint8List(4);
   Uint32List size = Uint32List(1)..[0] = 4;
-  int mark = sharedMark(unix: unix);
   return c.getsockopt(fd, c.solSocket, mark, reuse, size) == 0 &&
       reuse.any((int b) => b != 0);
 }
@@ -342,6 +340,11 @@ T locked<T>(T Function() body) {
   try {
     return body();
   } finally {
-    if (fd >= 0) c.close(fd); // and unlocks
+    if (fd >= 0) {
+      // LOCK_UN: a kill can come before the close, and a process that just
+      // forked can have a copy of the fd
+      c.flock(fd, 8);
+      c.close(fd);
+    }
   }
 }

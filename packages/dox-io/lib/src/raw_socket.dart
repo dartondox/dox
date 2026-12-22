@@ -14,6 +14,7 @@ import 'package:dox_io/src/dialer.dart';
 import 'package:dox_io/src/handles.dart';
 import 'package:dox_io/src/messages.dart';
 import 'package:dox_io/src/native_socket.dart';
+import 'package:dox_io/waker.dart';
 
 /// The `RawSocket` of `dart:io`, on the sockets of this package.
 ///
@@ -265,6 +266,9 @@ final class NativeRawServerSocket extends Stream<RawSocket>
         type: io.InternetAddressType.unix,
       );
     }
+    // A kill in a shared bind leaves the lock of [locked] behind. The helper
+    // gives it back, so it must run before.
+    if (shared) await Waker.hold();
     try {
       return NativeRawServerSocket._(
         NativeSocket.listen(ip, port, backlog, v6Only, shared),
@@ -276,6 +280,8 @@ final class NativeRawServerSocket extends Stream<RawSocket>
         address: ip,
         port: port,
       );
+    } finally {
+      if (shared) Waker.release();
     }
   }
 

@@ -132,12 +132,13 @@ int familyOf(Uint8List sockaddr) =>
     isMac ? sockaddr[1] : sockaddr[0] | sockaddr[1] << 8;
 
 /// Writes one event for [epollCtl] into [buf] (at least 16 bytes).
-void setEvent(Uint8List buf, int events, int fd) {
+/// [use]: a number that comes back with the event.
+void setEvent(Uint8List buf, int events, int fd, [int use = 0]) {
   ByteData d = ByteData.sublistView(buf);
   d.setUint32(0, events, Endian.host);
   d.setUint32(4, 0, Endian.host);
   d.setInt32(eventDataAt, fd, Endian.host);
-  d.setUint32(eventDataAt + 4, 0, Endian.host);
+  d.setUint32(eventDataAt + 4, use, Endian.host);
 }
 
 @Native<Int32 Function(Int32, Int32, Int32)>(symbol: 'socket', isLeaf: true)

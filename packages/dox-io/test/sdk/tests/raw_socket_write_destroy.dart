@@ -7,8 +7,8 @@
 // VMOptions=--short_socket_write
 // VMOptions=--short_socket_read --short_socket_write
 
-// From the Dart SDK 3.14.0 (tests/standalone/io). Only the imports are changed,
-// and `dart format` ran.
+// From the Dart SDK 3.14.0 (tests/standalone/io). The imports are changed, the end
+// of the test is marked with `asyncEnd`, and `dart format` ran.
 // ignore_for_file: type=lint
 
 import "dart:async";
@@ -55,6 +55,7 @@ void testWriteDestroyServer() {
           Expect.equals(WROTE, bytes);
           socket.close();
           server.close();
+          asyncEnd();
         }
       });
     });
@@ -73,6 +74,7 @@ void testWriteDestroyClient() {
           Expect.equals(WROTE, bytes);
           socket.close();
           server.close();
+          asyncEnd();
         }
       });
     });
@@ -102,6 +104,7 @@ void testWriteDestroyClient() {
 }
 
 void main() {
+  asyncStart(2);
   testWriteDestroyServer();
   testWriteDestroyClient();
 }
