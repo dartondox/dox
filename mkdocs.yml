@@ -188,6 +188,7 @@ nav:
     - database/index.md
     - database/query-builder.md
     - database/transactions.md
+    - database/vector-search.md
     - database/migration.md
     - database/factories.md
     - database/seeders.md
