@@ -1037,11 +1037,8 @@ class DoxHttpClient with DoxHttpMethods {
 
   /// Reads the body of a redirect that the client follows, so its connection
   /// can be used again. A body that is big or slow is canceled: that closes
-  /// the connection.
-  static Future<void> _discard(
-    DoxHttpClientStreamedResponse res,
-    int deadline,
-  ) {
+  /// the connection. It does not take longer than [deadline].
+  Future<void> _discard(DoxHttpClientStreamedResponse res, int deadline) {
     Completer<void> done = Completer<void>();
     int left = _redirectBody;
     late StreamSubscription<Uint8List> sub;
@@ -1061,8 +1058,15 @@ class DoxHttpClient with DoxHttpMethods {
       },
       cancelOnError: true,
     );
+    Duration wait = const Duration(seconds: 10);
+    if (deadline != 0) {
+      int us = deadline - _clock.elapsedMicroseconds;
+      if (us < wait.inMicroseconds) {
+        wait = Duration(microseconds: us > 0 ? us : 0);
+      }
+    }
     return done.future.timeout(
-      const Duration(seconds: 10),
+      wait,
       onTimeout: () {
         sub.cancel();
       },

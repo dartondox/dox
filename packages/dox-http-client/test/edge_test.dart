@@ -317,6 +317,31 @@ void main() {
   });
 
   group('maxConnectionsPerHost', () {
+    test('a request that waited still has its timeout', () async {
+      RawServer server = await RawServer.start((Peer peer) async {});
+      DoxHttpClient one = DoxHttpClient(maxConnectionsPerHost: 1);
+      addTearDown(one.close);
+      // the first request of a program can take longer than the timeout below
+      await expectLater(
+        one.get(server.url, timeout: const Duration(milliseconds: 50)),
+        failsWith(DoxHttpFailure.timeout),
+      );
+      int before = server.count;
+      Stopwatch watch = Stopwatch()..start();
+      // the second one gets its connection when the first one is over
+      await Future.wait(<Future<void>>[
+        for (int ms in <int>[300, 900])
+          expectLater(
+            one
+                .get(server.url, timeout: Duration(milliseconds: ms))
+                .timeout(const Duration(seconds: 5)),
+            failsWith(DoxHttpFailure.timeout),
+          ),
+      ]);
+      expect(watch.elapsedMilliseconds, inInclusiveRange(890, 4000));
+      expect(server.count, before + 2);
+    });
+
     test('requests that time out together open no new one', () async {
       RawServer server = await RawServer.start((Peer peer) async {});
       DoxHttpClient one = make(maxConnectionsPerHost: 1);
@@ -1044,6 +1069,50 @@ void main() {
       );
     });
 
+    // Windows: no count of the open sockets
+    test('one that is killed while it connects leaves no socket', () async {
+      ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+      server.listen((Socket socket) {
+        socket
+          ..done.ignore()
+          ..listen(null, onError: (Object _) {}, onDone: socket.destroy);
+      });
+      addTearDown(server.close);
+      // the open files of this program
+      int openFiles() {
+        Directory all = Directory(
+          Platform.isLinux ? '/proc/self/fd' : '/dev/fd',
+        );
+        while (true) {
+          try {
+            return all.listSync(followLinks: false).length;
+          } on FileSystemException {
+            // one of them closed during the call
+          }
+        }
+      }
+
+      await wait(500);
+      int before = openFiles();
+      for (int i = 0; i < 150; i++) {
+        Isolate isolate = await Isolate.spawn(_connects, <Object>[
+          server.port,
+          i.isEven,
+        ]);
+        await Future<void>.delayed(
+          Duration(microseconds: 3000 + i * 7919 % 20000),
+        );
+        isolate.kill(priority: Isolate.immediate);
+      }
+      Stopwatch watch = Stopwatch()..start();
+      // A kill between the call that makes a socket and the finalizer can still
+      // leave one. Without the finalizer there are more than 100.
+      while (openFiles() > before + 40 && watch.elapsedMilliseconds < 8000) {
+        await wait(100);
+      }
+      expect(openFiles(), lessThanOrEqualTo(before + 40));
+    }, skip: Platform.isWindows);
+
     test('a client that nobody uses closes its connections', () async {
       RawServer server = await RawServer.always(hello);
       ReceivePort port = ReceivePort();
@@ -1133,5 +1202,22 @@ Future<void> _dropClients(List<Object> args) async {
     garbage.add(Uint8List(1 << 20));
     if (garbage.length > 64) garbage.clear();
     await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+}
+
+/// Opens connections all the time, one address or a race of two.
+Future<void> _connects(List<Object> args) async {
+  while (true) {
+    DoxHttpClient client = DoxHttpClient(
+      lookup: (String host) async => <InternetAddress>[
+        InternetAddress.loopbackIPv4,
+        if (args[1] as bool) InternetAddress.loopbackIPv6,
+      ],
+    );
+    for (int i = 0; i < 30; i++) {
+      client.get(Uri.parse('http://a.test:${args[0]}/')).ignore();
+    }
+    await wait(1);
+    client.close();
   }
 }

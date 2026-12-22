@@ -272,13 +272,14 @@ void main() {
     Duration timeout = const Duration(seconds: 10),
     int maxConnectionsPerHost = 0,
     int maxResponseSize = 0,
+    bool http2 = false,
   }) {
     DoxHttpClient client = DoxHttpClient(
       trustedCertificates: trust ?? root.pem,
       timeout: timeout,
       maxConnectionsPerHost: maxConnectionsPerHost,
       maxResponseSize: maxResponseSize,
-      http2: false,
+      http2: http2,
       lookup: (String _) async => <InternetAddress>[
         InternetAddress.loopbackIPv4,
       ],
@@ -961,6 +962,46 @@ void main() {
       await wait(30);
     }
     expect(server.connections, 3);
+  });
+
+  test('requests do not wait for a handshake that never ends', () async {
+    Cert leaf = authority.leaf(root, 'DNS:a.test');
+    SecurityContext context = SecurityContext()
+      ..useCertificateChainBytes(utf8.encode(leaf.pem))
+      ..usePrivateKeyBytes(utf8.encode(leaf.key));
+    ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+    addTearDown(server.close);
+    int count = 0;
+    server.listen((Socket socket) async {
+      if (count++ == 0) return; // never answers
+      SecureSocket tls = await SecureSocket.secureServer(socket, context);
+      tls.listen(
+        (_) => tls.write('HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello'),
+        onError: (Object _) {},
+      );
+    });
+    DoxHttpClient client = make(http2: true);
+    Uri url = Uri.parse('https://a.test:${server.port}/');
+    Object? first;
+    client
+        .get(url, timeout: const Duration(seconds: 20))
+        .then<Object>(
+          (DoxHttpClientResponse res) => res,
+          onError: (Object e) => e,
+        )
+        .then((Object end) => first = end)
+        .ignore();
+    await wait(50);
+    for (int i = 0; i < 3; i++) {
+      DoxHttpClientResponse res = await client.get(
+        url,
+        timeout: const Duration(seconds: 5),
+      );
+      expect(res.body, 'hello');
+    }
+    expect(first, isNull);
+    // the others share one connection
+    expect(count, 2);
   });
 
   test('http:// and https:// on one port do not share', () async {

@@ -6,6 +6,7 @@
   - If you set `lib_path` for this package, give it the path of the new library (`libdox_client`). A library of an earlier version does not work.
   - `http://` requests work with no library. Before, `DoxHttpClient()` failed with an `UnsupportedError` when there was no library. Now only an `https://` request, or a compressed answer that you did not ask for, fails with this error.
 - Changed: when many requests to a new HTTP/2 server start at the same time, they share one connection. Before, each request opened a connection.
+  - The other requests wait a maximum of 500 ms for this first connection. Then they open their own connections.
 - Changed: when an `https://` server has no free stream, the client opens more connections one at a time.
 - Changed: `DoxHttpClient` does not implement `Finalizable` of `dart:ffi` any more.
 - Changed: these wrong answers fail with `badResponse` now. Before, the client accepted them.
@@ -15,6 +16,7 @@
   - An HTTP/1.1 answer with a `content-length` value on a second, folded line.
 - Changed: the status line and the headers of an HTTP/1.1 answer can have a maximum of 64 KB together. A longer head fails with `badResponse`.
 - Fix: some HTTP/2 servers permit only a small header table (`SETTINGS_HEADER_TABLE_SIZE` below 4096). These servers closed the connection at the next request. The client now tells the server that it uses no table.
+- Fix: when the body of a redirect was slow, `sendStreamed` could take 10 seconds longer than its timeout. The timeout now includes this body.
 - The source code of this package is now in the repo [dartondox/dox](https://github.com/dartondox/dox). The native libraries come from the GitHub releases of that repo.
 - Faster: `json()`, `jsonAs()`, `body`, `bytesToString()` and the text bodies of requests use the JSON and UTF-8 code of `dox_core`. This code is now in the package `dox_convert`. The results do not change.
 

@@ -1274,7 +1274,8 @@ void main() {
         );
         switch (mode) {
           case 5:
-            await res.body.first;
+            // The timeout is for the head: a body has none.
+            await res.body.first.timeout(limit);
           case 6:
             StreamSubscription<Uint8List> sub = res.body.listen(
               null,
@@ -1283,7 +1284,6 @@ void main() {
             await wait(random.nextInt(30));
             await sub.cancel();
           case _:
-            // The timeout is for the head: the body has its own.
             await res.body.drain<void>().timeout(limit);
         }
       }

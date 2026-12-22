@@ -150,7 +150,11 @@ const int _ended = 4;
 /// Windows: not 0 for the helper that closes the table of [OpenFds]
 const int _table = 5;
 
-const int _wordCount = 6;
+/// The due time that the helper reported. The isolate clears it with each new
+/// due time, so the same time again is reported again.
+const int _told = 6;
+
+const int _wordCount = 7;
 
 const int _never = 0x7fffffffffffffff;
 
@@ -310,6 +314,7 @@ class _Helper implements Finalizable {
   void due(int at) {
     if (at >= _due || _over) return;
     _due = at;
+    _words[_told] = _never;
     _words[_dueAt] = at;
     // The helper looks at the word once a second: only a near time needs a
     // kick. So a usual timeout costs no call.
@@ -381,15 +386,15 @@ class _Args {
 }
 
 /// How long to sleep, in milliseconds. A due time that came goes to the port
-/// once: [told] has the last one.
-int _sleep(Pointer<Int64> words, Int64List told, SendPort port) {
+/// once, see [_told].
+int _sleep(Pointer<Int64> words, SendPort port) {
   int due = words[_dueAt];
-  if (due == _never || due == told[0]) return _longest ~/ 1000;
+  if (due == _never || due == words[_told]) return _longest ~/ 1000;
   int left = due - Timeline.now;
   if (left > _longest) return _longest ~/ 1000;
   // up, so that a time a bit in the future does not spin
   if (left > 0) return (left + 999) ~/ 1000;
-  told[0] = due;
+  words[_told] = due;
   port.send(_dueCame);
   return _longest ~/ 1000;
 }
@@ -401,11 +406,10 @@ void _wait(_Args args) {
   Pointer<Int64> words = Pointer<Int64>.fromAddress(args.words);
   Pointer<Uint8> buf = calloc<Uint8>(Poller.bufSize);
   Uint8List bytes = Uint8List(64);
-  Int64List told = Int64List(1);
   int errors = 0;
   try {
     while (true) {
-      int n = Poller.waitBlocking(outer, buf, _sleep(words, told, args.port));
+      int n = Poller.waitBlocking(outer, buf, _sleep(words, args.port));
       if (n < 0) {
         // EINTR: a signal (the JIT profiler sends ~1000 a second). Another
         // error would come each time: then it must not spin.
@@ -447,10 +451,9 @@ void _waitWindows(_Args args) {
     events[i] = args.files[i];
   }
   events[3] = args.shared;
-  Int64List told = Int64List(1);
   try {
     while (true) {
-      int ms = _sleep(words, told, args.port);
+      int ms = _sleep(words, args.port);
       int n = words[_armed] == 0
           ? 2
           : (args.shared != 0 && words[_takes] != 0 ? 4 : 3);

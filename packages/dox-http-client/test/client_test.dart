@@ -577,6 +577,41 @@ void main() {
   });
 
   group('redirects', () {
+    test('the timeout goes on while the body of a redirect comes', () async {
+      ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+      addTearDown(server.close);
+      server.listen((Socket socket) {
+        socket.done.ignore();
+        // the rest of the body never comes
+        socket.listen(
+          (_) => socket.write(
+            'HTTP/1.1 302 Found\r\nLocation: /b\r\n'
+            'Content-Length: 10\r\n\r\nabc',
+          ),
+          onError: (Object _) {},
+          onDone: socket.destroy,
+        );
+      });
+      DoxHttpClient own = DoxHttpClient();
+      addTearDown(own.close);
+      Stopwatch watch = Stopwatch()..start();
+      await expectLater(
+        own.sendStreamed(
+          'GET',
+          Uri.parse('http://127.0.0.1:${server.port}/'),
+          timeout: const Duration(milliseconds: 500),
+        ),
+        throwsA(
+          isA<DoxHttpClientException>().having(
+            (DoxHttpClientException e) => e.failure,
+            'failure',
+            DoxHttpFailure.timeout,
+          ),
+        ),
+      );
+      expect(watch.elapsedMilliseconds, lessThan(4000));
+    });
+
     Uri redirect(int status, String to) {
       return base.replace(
         path: '/redirect/$status',

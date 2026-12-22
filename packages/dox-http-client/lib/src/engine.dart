@@ -150,9 +150,9 @@ class _Race {
 
 /// One connect of a race.
 class _Dial implements Finalizable {
-  _Dial(this.fd, this.place);
+  _Dial(this.place);
 
-  final int fd;
+  int fd = -1;
   final int place;
 }
 
@@ -182,6 +182,10 @@ class _Pool {
 
   /// connections to `https://` with no end of the handshake yet
   int starting = 0;
+
+  /// With [waits]: the requests do not wait longer than this for the one that
+  /// starts. 0: they do not wait for it any more.
+  int waitsUntil = 0;
 
   /// requests that wait for a connection
   Queue<_Pending>? queue;
@@ -280,6 +284,10 @@ class _Engine {
 
   /// How long an address has to connect before the next one starts too.
   static const int _raceDelay = 250000;
+
+  /// How long the requests to a server wait for the first handshake. The
+  /// server may never answer it, but answer the next one.
+  static const int _shakeWait = 500000;
 
   /// Idle connections are checked at most this often.
   static const int _sweepStep = 1000000;
@@ -429,7 +437,7 @@ class _Engine {
 
   /// [pool] may have one more connection.
   bool _canOpen(_Pool pool) {
-    if (pool.waits && pool.starting > 0) return false;
+    if (pool.waits && pool.starting > 0 && pool.waitsUntil != 0) return false;
     if (_maxPerHost == 0) return true;
     int count = pool.count;
     if (pool.h2 != null) count -= _leaving(pool);
@@ -480,6 +488,10 @@ class _Engine {
     _Conn conn = _Conn(pool);
     pool.count++;
     if (pool.host != null) pool.starting++;
+    if (pool.waits) {
+      pool.waitsUntil = client._clock.elapsedMicroseconds + _shakeWait;
+      _dueAt(pool.waitsUntil);
+    }
     _connecting++;
     _assign(conn, req);
     int total = dialCount(
@@ -494,23 +506,24 @@ class _Engine {
       return _dialNext(conn);
     }
     int slot = dialSlot(req.index, req.best, req.bestTried, 0);
-    int fd = _dial(conn, req.addresses[slot]);
+    int fd = _dial(conn, req.addresses[slot], conn);
     if (fd < 0) return _lost(conn, _eConnect);
     _own(conn, fd);
   }
 
   /// Starts a connect to [address]: the socket, or -1 when it failed at
-  /// once.
-  int _dial(_Conn conn, InternetAddress address) {
+  /// once. The finalizer of [owner] closes the socket from its first moment:
+  /// a kill can stop the isolate between any two calls here.
+  int _dial(_Conn conn, InternetAddress address, Finalizable owner) {
     Uint8List raw = address.rawAddress;
     if (raw.length != 4 && raw.length != 16) return -1;
     int fd = c.dialSocket(raw);
     if (fd < 0) return -1;
+    c.closer.attach(owner, c.token(fd), detach: owner);
     // Windows does not tell of a connect that ended before
     if (c.isWindows) _poller.set(fd, c.epollIn | c.epollOut, add: true);
     if (!c.connect(fd, raw, conn.pool.port)) {
-      _poller.remove(fd);
-      c.closeSocket(fd);
+      _close(fd, owner);
       return -1;
     }
     if (!c.isWindows) _poller.set(fd, c.epollIn | c.epollOut, add: true);
@@ -518,17 +531,18 @@ class _Engine {
     return fd;
   }
 
-  /// [fd] is the socket of [conn] from now on.
+  /// [fd] is the socket of [conn] from now on. [conn] has its finalizer.
   void _own(_Conn conn, int fd) {
-    c.closer.attach(conn, c.token(fd), detach: conn);
     conn
       ..fd = fd
       ..events = c.epollIn | c.epollOut;
   }
 
-  void _close(int fd) {
+  /// Closes the socket [fd]. The finalizer of [owner] has it until the end.
+  void _close(int fd, Finalizable owner) {
     _conns.remove(fd);
     _poller.remove(fd);
+    c.closer.detach(owner);
     c.closeSocket(fd);
   }
 
@@ -541,10 +555,10 @@ class _Engine {
     while (race.next < race.total) {
       int place = race.next++;
       int slot = dialSlot(req.index, req.best, req.bestTried, place);
-      int fd = _dial(conn, req.addresses[slot]);
+      _Dial dial = _Dial(place);
+      int fd = _dial(conn, req.addresses[slot], dial);
       if (fd < 0) continue;
-      _Dial dial = _Dial(fd, place);
-      c.closer.attach(dial, c.token(fd), detach: dial);
+      dial.fd = fd;
       race.dials.add(dial);
       if (race.next < race.total) {
         race.nextAt = client._clock.elapsedMicroseconds + _raceDelay;
@@ -556,8 +570,7 @@ class _Engine {
   }
 
   void _closeDial(_Dial dial) {
-    c.closer.detach(dial);
-    _close(dial.fd);
+    _close(dial.fd, dial);
   }
 
   /// An event of the socket [fd] of a connection that connects.
@@ -576,7 +589,9 @@ class _Engine {
         // any failure starts the next address at once
         return _dialNext(conn);
       }
-      c.closer.detach(dial);
+      c.closer
+        ..detach(dial)
+        ..attach(conn, c.token(fd), detach: conn);
       _own(conn, fd);
       for (_Dial other in race.dials) {
         _closeDial(other);
@@ -630,7 +645,7 @@ class _Engine {
           _adopt(conn);
         } else {
           _write(conn);
-          if (pool.waits) _isOld(pool);
+          if (client.http2) _isOld(pool);
         }
         if (result & Tls.held != 0 && !conn.closed) _look(conn);
       case TlsResult.wait:
@@ -1517,10 +1532,7 @@ class _Engine {
     _endDecoder(conn);
     conn.tls?.close();
     conn.tls = null;
-    if (conn.fd >= 0) {
-      c.closer.detach(conn);
-      _close(conn.fd);
-    }
+    if (conn.fd >= 0) _close(conn.fd, conn);
     // the newest first: each goes in front of the requests that wait
     for (H2Stream s in open.reversed) {
       _h2Fail(s as _Stream, error, false, error == _eClosed);
@@ -1581,7 +1593,8 @@ class _Engine {
     int now = client._clock.elapsedMicroseconds;
     if (_due > now) {
       // the time of another engine
-      if (_due != _never) _waker.due(_due + _clockStart);
+      // Not the same time again: [_clockStart] can be too early.
+      if (_due != _never) _waker.due(Timeline.now + _due - now);
       return;
     }
     _due = _never;
@@ -1596,6 +1609,18 @@ class _Engine {
       if (client._closed) return;
     }
     int next = _never;
+    for (_Pool pool in _pools.values.toList()) {
+      if (!pool.waits || pool.starting == 0 || pool.waitsUntil == 0) continue;
+      if (pool.waitsUntil > now) {
+        if (pool.waitsUntil < next) next = pool.waitsUntil;
+        continue;
+      }
+      pool
+        ..waits = false
+        ..waitsUntil = 0;
+      _pump(pool);
+      if (client._closed) return;
+    }
     for (_Conn conn in _conns.values.toList()) {
       if (conn.closed) continue;
       _Pending? req = conn.req;
