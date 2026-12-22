@@ -117,7 +117,11 @@ int openFiles() {
 
 /// Runs a program that imports `dox_io`. It must end by itself. [files]: the
 /// most files that it can open.
-Future<io.ProcessResult> runProgram(String body, {int? files}) async {
+Future<io.ProcessResult> runProgram(
+  String body, {
+  int? files,
+  String? preload,
+}) async {
   io.Directory dir = io.Directory('.dart_tool/dox_io_test')
     ..createSync(recursive: true);
   io.File file = io.File('${dir.path}/program_${body.hashCode}_${io.pid}.dart');
@@ -130,7 +134,11 @@ $body
   addTearDown(file.deleteSync);
   String dart = io.Platform.resolvedExecutable;
   Future<io.ProcessResult> run = files == null
-      ? io.Process.run(dart, <String>[file.path])
+      ? io.Process.run(
+          dart,
+          <String>[file.path],
+          environment: <String, String>{'LD_PRELOAD': ?preload},
+        )
       : io.Process.run('/bin/sh', <String>[
           '-c',
           'ulimit -n $files; exec "\$0" "\$1"',
@@ -1104,6 +1112,8 @@ void main() async {
       expect(result.stdout, '0\n0\n0\n0\n');
     }, testOn: '!windows');
 
+    // Guards the step of a server socket from the table to its finalizer and
+    // back: at each point of it, the socket closes, and closes only one time.
     test('a socket between two owners closes one time', () async {
       await expectOk('''
 import 'dart:ffi';
@@ -1147,6 +1157,97 @@ Future<void> main() async {
 }
 ''');
     }, testOn: '!windows');
+
+    test('a helper that stops while a child process has its files', () async {
+      await expectOk('''
+import 'dart:io' as io;
+import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/open_fds.dart';
+Set<int> open() => <int>{
+  for (int fd = 0; fd < 256; fd++)
+    if (c.fcntl(fd, 1, 0) >= 0) fd,
+};
+Future<void> main() async {
+  Set<int> before = open();
+  OpenFds.guard();
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  List<int> files = open().difference(before).toList();
+  List<int> copies = <int>[for (int file in files) c.fcntl(file, 0, 0)];
+  // it stops after 2 seconds with no work
+  Set<int> left = files.toSet();
+  for (int i = 0; i < 80 && left.isNotEmpty; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    left = open().difference(before)..removeAll(copies);
+  }
+  print(left.isEmpty && copies.length == 3 ? 'ok' : 'left \$left');
+  io.exit(0);
+}
+''');
+    }, testOn: '!windows');
+
+    // Linux writes the two numbers before it makes the sockets, which can fail.
+    // A library before libc does the same here.
+    test('a socket pair that fails closes no file of others', () async {
+      io.Directory dir = io.Directory.systemTemp.createTempSync('dox_io_pair');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      io.File('${dir.path}/fail.c').writeAsStringSync('''
+#include <errno.h>
+#include <unistd.h>
+int socketpair(int family, int type, int protocol, int ends[2]) {
+  ends[0] = dup(0);
+  ends[1] = dup(0);
+  close(ends[0]);
+  close(ends[1]);
+  errno = ENFILE;
+  return -1;
+}
+''');
+      try {
+        io.ProcessResult built = await io.Process.run('cc', <String>[
+          '-shared',
+          '-fPIC',
+          '-o',
+          '${dir.path}/fail.so',
+          '${dir.path}/fail.c',
+        ]);
+        expect(built.exitCode, 0, reason: '${built.stderr}');
+      } on io.ProcessException {
+        markTestSkipped('no C compiler');
+        return;
+      }
+      io.ProcessResult result = await runProgram('''
+import 'dart:io' as io;
+import 'package:dox_io/open_fds.dart';
+Future<void> main() async {
+  int failed = 0;
+  int closed = 0;
+  for (int round = 0; round < 20; round++) {
+    try {
+      OpenFds.guard();
+    } on io.SocketException {
+      failed++;
+    }
+    // these get the two numbers
+    List<io.RandomAccessFile> files = <io.RandomAccessFile>[
+      for (int i = 0; i < 4; i++)
+        io.File(io.Platform.resolvedExecutable).openSync(),
+    ];
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    for (io.RandomAccessFile file in files) {
+      try {
+        file.readByteSync();
+        file.closeSync();
+      } on io.FileSystemException {
+        closed++;
+      }
+    }
+  }
+  print('failed \$failed, closed \$closed');
+  io.exit(0);
+}
+''', preload: '${dir.path}/fail.so');
+      expect(result.stdout, 'failed 20, closed 0\n');
+    }, testOn: 'linux');
 
     test('a killed isolate whose files a child process has', () async {
       await expectOk('''

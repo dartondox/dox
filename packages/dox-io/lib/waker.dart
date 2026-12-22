@@ -168,9 +168,10 @@ const int _go = 7;
 const int _pair = 8;
 const int _outerFd = 9;
 
-/// Linux and macOS: 1 when the socket that stops the helper has its mark. Only
-/// then a finalizer can close it.
-const int _marked = 10;
+/// Linux and macOS: 0 while [_pair] has no files, whatever is in it. 1 when it
+/// has them. 2 when the socket that stops the helper has its mark: only then a
+/// finalizer can close it.
+const int _made = 10;
 
 const int _wordCount = 11;
 
@@ -228,7 +229,7 @@ class _Helper implements Finalizable {
   void _open() {
     Pointer<Int32> ends = (_words + _pair).cast();
     try {
-      int error = c.socketPair(ends);
+      int error = c.socketPair(ends, (_words + _made).cast());
       if (error != 0) throw c.noFile('waker', error);
       _outer = Poller.keptIn((_words + _outerFd).cast());
     } on Object {
@@ -245,7 +246,7 @@ class _Helper implements Finalizable {
     c.nonBlocking(end);
     c.nonBlocking(_stop);
     c.mark(_stop, _words.address);
-    _words[_marked] = 1;
+    _words[_made] = 2;
     c.nativeCloser.attach(this, c.token(_stop), detach: this);
     _outer.set(end, c.epollIn, add: true);
     _words[_go] = 1;
@@ -351,6 +352,8 @@ class _Helper implements Finalizable {
       c.setWinEvent(_stop);
     } else {
       c.nativeCloser.detach(this);
+      // the helper also sees this end when a child process has a copy
+      c.shutdownWrite(_stop);
       c.close(_stop);
     }
   }
@@ -462,21 +465,25 @@ void _wait(_Args args) {
     // nothing in the table.
     if (words[_ended] == 0 && words[_go] != -1) OpenFds.closeAll(args.fds);
   } finally {
-    _closeFiles(words);
+    _closeFiles(words, endMark);
     calloc.free(words);
   }
 }
 
 /// The last work of the helper: the isolate stopped it, or ended.
-void _closeFiles(Pointer<Int64> words) {
+void _closeFiles(Pointer<Int64> words, Pointer<Int64> endMark) {
   Pointer<Int32> files = (words + _pair).cast();
   int outer = files[2];
   if (outer >= 0) c.close(outer);
-  if (files[0] < 0) return;
-  // The isolate or a finalizer closed the other one, or a kill came before
-  // that. Another file can have its number now. The mark is not on that one.
+  if (words[_made] == 0) return;
+  // The isolate that stopped this helper closes the other one itself. Else a
+  // finalizer closed it, or a kill came before that. Another file can have its
+  // number now. The mark is not on that one.
+  bool stopped = words[_ended] != 0 && endMark.value == 0;
   int other = files[1];
-  if (words[_marked] == 0 || c.hasMark(other, words.address)) c.close(other);
+  if (!stopped && (words[_made] == 1 || c.hasMark(other, words.address))) {
+    c.close(other);
+  }
   c.close(files[0]);
 }
 

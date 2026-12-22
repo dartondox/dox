@@ -261,15 +261,24 @@ external Pointer<Int32> keep(Pointer<Int32> to, int value, int count);
 )
 external int _socketPair(int family, int type, int protocol, Pointer<Int32> to);
 
-/// Linux and macOS: puts two connected sockets in [ends]. 0, or the error.
+/// Linux and macOS: puts two connected sockets in [ends], and then 1 in [made].
+/// 0, or the error.
+///
+/// With no 1 in [made], do not use [ends]: a call that failed can leave two
+/// numbers there that are files of others now (Linux writes them first).
 ///
 /// Linux makes them non-blocking and close-on-exec in the same call. macOS has
 /// no such call, only [nonBlocking] after it: a process that starts at that
 /// moment keeps a copy of them.
-int socketPair(Pointer<Int32> ends) {
+int socketPair(Pointer<Int32> ends, Pointer<Int32> made) {
   int type = sockStream | sockNonBlock | sockCloExec;
-  if (_socketPair(afUnix, type, 0, ends) == 0) return 0;
-  return _socketPair(afUnix, type, 0, ends) == 0 ? 0 : callError();
+  // the second call says the same error, see [callError]
+  for (int i = 0; i < 2; i++) {
+    if (_socketPair(afUnix, type, 0, ends) != 0) continue;
+    keep(made, 1, 1);
+    return 0;
+  }
+  return callError();
 }
 
 /// SO_RCVTIMEO
@@ -806,6 +815,11 @@ final class FdCloser {
 /// Closes a socket (Linux and macOS: also another fd) before the exit message
 /// of the isolate: the port of a socket that listens is free then. The fd must
 /// not be in [OpenFds]: it would close two times.
+///
+/// ponytail: the SDK keeps the entries of a finalizer in one `Set`. A kill in
+/// the middle of an attach or a detach can break it, and then another socket of
+/// this isolate that listens stays open until the process ends. Seen only in a
+/// loop that does nothing else.
 final NativeFinalizer nativeCloser = NativeFinalizer(
   isWindows
       ? Native.addressOf<NativeFinalizerFunction>(_wsCloseToken)

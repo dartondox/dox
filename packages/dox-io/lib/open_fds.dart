@@ -115,6 +115,8 @@ abstract final class OpenFds {
   /// A kill can come before or after that step, and nothing in memory says
   /// which. So the socket has a mark in here. The helper looks for it after all
   /// native finalizers ran: when [fd] still has it, no finalizer closed it.
+  /// Only for a socket that never listened: an accepted client gets the mark of
+  /// its listener on Linux.
   static void hand(int fd) {
     if (!c.isWindows) {
       c.mark(fd, address);

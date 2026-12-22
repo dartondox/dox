@@ -109,14 +109,21 @@ final class NativeSocket implements Finalizable {
     if (isListening) {
       // From here on [fd] is a socket with no port, that no other isolate has:
       // a kill can leave it to the helper, which closes it a bit later.
-      // ponytail: with no file left it is stderr, and a kill leaves it open.
       int blank = c.isWindows ? -1 : c.socket(c.afUnix);
-      if (blank < 0 || !c.duplicateOnto(blank, fd)) c.stopListening(fd);
+      bool alone = blank >= 0 && c.duplicateOnto(blank, fd);
       if (blank >= 0) c.closeSocket(blank);
-      OpenFds.hand(fd);
+      if (alone) {
+        OpenFds.hand(fd);
+      } else {
+        // ponytail: with no file left, a kill in here leaves [fd] open. No mark:
+        // it can still be the socket that listens, and its clients would get it.
+        c.stopListening(fd);
+      }
       c.nativeCloser.detach(this);
-      if (!c.isWindows) OpenFds.add(fd);
-      OpenFds.handed(fd);
+      if (alone) {
+        OpenFds.add(fd);
+        OpenFds.handed(fd);
+      }
     } else {
       c.closer.detach(this);
     }
