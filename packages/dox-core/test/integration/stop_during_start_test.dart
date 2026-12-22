@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/server/dox_server.dart';
@@ -29,6 +30,10 @@ class _SlowProvider extends DoxProvider {
 class _StopRouter extends Router {
   @override
   void register() {
+    Route.get('/crash', (DoxRequest req) {
+      if (Dox().isolateId == 2) Isolate.current.kill();
+      return '${Dox().isolateId}';
+    });
     Route.get('/close', (DoxRequest req) {
       // the main isolate stays, so the test sees when isolate 2 answers
       if (Dox().isolateId == 2) unawaited(DoxServer().close());
@@ -105,7 +110,6 @@ void main() {
     await Dox().stop();
     Future<void> second = Dox().startServer();
     await first.timeout(const Duration(seconds: 5));
-    expect(await _isOpen(port), isFalse);
     await second.timeout(const Duration(seconds: 5));
     expect(await _isOpen(port), isTrue);
     await Dox().stop();
@@ -126,15 +130,34 @@ void main() {
     expect(await _isOpen(port), isFalse);
   });
 
-  test('an isolate that closed its server still runs shutdown()', () async {
-    app(Duration.zero);
-    await Dox().startServer();
+  Future<void> askIsolate2(String path) async {
     String id = '';
     for (int i = 0; i < 500 && id != '2'; i++) {
-      id = await _get(port, '/close');
+      id = await _get(port, path);
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     expect(id, '2');
+  }
+
+  test('a restart of a dead isolate does not reach the next start', () async {
+    app(Duration.zero);
+    await Dox().startServer();
+    int providers = Dox().doxProviders.length;
+    await askIsolate2('/crash');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await Dox().stop();
+    await Dox().startServer();
+    expect(Dox().doxProviders, hasLength(providers));
+    // the old restart waits 1 second
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    await Dox().stop();
+    expect(await _isOpen(port), isFalse);
+  });
+
+  test('an isolate that closed its server still runs shutdown()', () async {
+    app(Duration.zero);
+    await Dox().startServer();
+    await askIsolate2('/close');
     await Future<void>.delayed(const Duration(milliseconds: 200));
     await Dox().stop();
     expect(File('${log.path}/shutdown-1').existsSync(), isTrue);

@@ -26,6 +26,10 @@ abstract class IsolateSpawner {
   final Map<int, SendPort> _stopPorts = <int, SendPort>{};
   bool stopped = false;
 
+  /// The number of stops. A new start sets [stopped] to false again, and a
+  /// restart that waits since before the stop must still not run.
+  int _run = 0;
+
   /// True when the app of this isolate is over: nothing may start any
   /// more. `LiveServer` and [takeStop] set it, just before the isolate is
   /// killed. An isolate that starts after that would serve the old code for
@@ -104,6 +108,7 @@ abstract class IsolateSpawner {
   /// that still starts. They are not killed, but one with no stop port is.
   Future<void> stopServing(Duration timeout) async {
     stopped = true;
+    _run++;
     // `killAll` only knows the isolates that are there
     for (Future<Isolate> isolate in _starting.toList()) {
       try {
@@ -152,6 +157,7 @@ abstract class IsolateSpawner {
   /// session store and the bus of this isolate stay as they are.
   void killIsolates({bool now = false}) {
     stopped = true;
+    _run++;
     isolates.forEach((int id, Isolate isolate) {
       isolate.kill(priority: now ? Isolate.immediate : Isolate.beforeNextEvent);
     });
@@ -232,8 +238,9 @@ abstract class IsolateSpawner {
         }
       }
       stderr.writeln('[server] isolate $isolateId exited, restarting');
+      int run = _run;
       await Future<void>.delayed(restartDelay);
-      if (stopped) return;
+      if (stopped || run != _run) return;
       try {
         await spawnOne(isolateId);
       } on IsolateSpawnException catch (error) {

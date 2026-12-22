@@ -266,7 +266,10 @@ class Dox {
 
   Future<void> _startServer(ServerAdapter? server, int stops) async {
     checkAppKey();
-    addProviders(config.providers);
+    // a second start has them already
+    for (DoxProvider provider in config.providers) {
+      if (!doxProviders.contains(provider)) addProvider(provider);
+    }
     GroupIdentity? group = _group;
     if (group != null) {
       // an isolate of its own group: the primary started it, so it only
@@ -348,8 +351,8 @@ class Dox {
 
     await startProviders();
     if (_stops != stops && !IsolateSpawner.ended) {
-      // the `shutdown()` of the stop came before these were set up
-      return _shutdownProviders();
+      // the stop came before the last ones were set up. No port is open.
+      return stopIsolate();
     }
     warnWebSocketOrigin();
     warnCorsCredentials();
@@ -532,7 +535,8 @@ class Dox {
     }
   }
 
-  Future<void> _shutdownProviders() async {
+  Future<void> _stopIsolate() async {
+    await DoxServer().shutdown(_drainTime);
     for (DoxProvider provider in doxProviders) {
       try {
         await provider.shutdown();
@@ -540,11 +544,6 @@ class Dox {
         config.exceptionHandler.report(error, stackTrace);
       }
     }
-  }
-
-  Future<void> _stopIsolate() async {
-    await DoxServer().shutdown(_drainTime);
-    await _shutdownProviders();
     // after the providers: they may still use the cache
     try {
       await cache.close();

@@ -287,7 +287,6 @@ class DoxHttpServer extends Stream<HttpRequest>
       if (c.isMac && port != 0) {
         int shared = dupListener(Uint8List.sublistView(addr, 0, length));
         if (shared >= 0) {
-          OpenFds.add(shared);
           c.closeSocket(fd);
           return (fd: shared, port: port);
         }
