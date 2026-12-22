@@ -45,7 +45,9 @@ final class Poller implements Finalizable {
   late final ByteData _ch = ByteData.sublistView(_change);
 
   /// [file] wants [events] (0: none, but an error or a hang-up still comes on
-  /// Linux and Windows, see [ignore]). [add] the first time. Windows: with
+  /// Linux and Windows, see [ignore]). [c.epollRdHup] with no [c.epollIn]: only
+  /// the end of the stream, not the bytes (Windows gives it always). [add] the
+  /// first time. Windows: with
   /// [select] off the socket does not set the event of this poller (a socket
   /// that several pollers share sets its own event).
   void set(int file, int events, {bool add = false, bool select = true}) {
@@ -61,7 +63,13 @@ final class Poller implements Finalizable {
       return;
     }
     // both filters every time: a disabled filter stays added (no ENOENT)
-    _kev(_ch, 0, file, _read, events & c.epollIn != 0 ? _on : _off);
+    _kev(_ch, 0, file, _read, events & _reads != 0 ? _on : _off);
+    if (events & _reads == c.epollRdHup) {
+      // NOTE_LOWAT: more bytes than a socket holds. The end comes with any
+      // count.
+      _ch.setUint32(12, 1, Endian.host);
+      _ch.setInt64(16, 0x7fffffff, Endian.host);
+    }
     _kev(_ch, 1, file, _write, events & c.epollOut != 0 ? _on : _off);
     _kevent(fd, _change.address, 2, nullptr, 0, nullptr);
   }
@@ -243,6 +251,7 @@ final class Poller implements Finalizable {
 const int _kevSize = 32;
 const int _read = -1; // EVFILT_READ
 const int _write = -2; // EVFILT_WRITE
+const int _reads = c.epollIn | c.epollRdHup;
 const int _evAdd = 0x1;
 const int _evEnable = 0x4;
 const int _evDisable = 0x8;
