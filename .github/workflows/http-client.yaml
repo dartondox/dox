@@ -1,0 +1,103 @@
+name: HTTP client
+
+# dox_http_client on macOS (kqueue) and Windows (WSAPoll). The test workflow
+# runs it on Linux.
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'packages/dox-convert/**'
+      - 'packages/dox-http-client/**'
+      - 'packages/dox-io/**'
+      - '.github/workflows/http-client.yaml'
+  # A PR from a fork runs nothing on push here. A PR from a branch of this
+  # repo skips: its push run tests it.
+  pull_request:
+    paths:
+      - 'packages/dox-convert/**'
+      - 'packages/dox-http-client/**'
+      - 'packages/dox-io/**'
+      - '.github/workflows/http-client.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # On a push to main: tested=true when this tree already passed on its
+  # PR branch (ci/tested-tree.sh). Then the other job does not run.
+  check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # ci/tested-tree.sh reads the earlier runs
+      contents: read
+    outputs:
+      tested: ${{ steps.tree.outputs.tested }}
+    steps:
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: tree
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/tested-tree.sh http-client.yaml | tee -a "$GITHUB_OUTPUT"
+
+  test:
+    name: http_client (${{ matrix.os }})
+    needs: check
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.tested != 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # a BoringSSL build with no cache takes a few minutes
+    timeout-minutes: 40
+    defaults:
+      run:
+        # also on Windows (Git Bash): one script for all steps
+        shell: bash
+        working-directory: packages/dox-http-client
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+      # libdox_client: the hook takes build/native/. Kept in a cache: a new
+      # build only when the scripts, the C++ code or the Dart file whose
+      # symbols the Windows script checks change.
+      - id: library
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/dox-http-client/build/native
+          key: dox-client-${{ runner.os }}-${{ hashFiles('packages/dox-http-client/tool/build_native.*', 'packages/dox-http-client/tool/native/**', 'packages/dox-http-client/lib/src/native.dart') }}
+      - name: Build the library
+        if: steps.library.outputs.cache-hit != 'true'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            choco install nasm ninja -y --no-progress
+            pwsh -NoProfile -File tool/build_native.ps1 build/native
+          else
+            brew install ninja
+            tool/build_native.sh build/native
+          fi
+      - run: dart pub get
+      - name: Check the third party notices (one OS is enough)
+        if: runner.os == 'macOS'
+        run: dart run tool/third_party_notices.dart --check
+      # the HTTPS tests make their certificates with openssl
+      - name: Run tests
+        run: |
+          command -v openssl
+          dart test --concurrency=1 --reporter expanded

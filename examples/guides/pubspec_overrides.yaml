@@ -16,6 +16,8 @@ dependency_overrides:
     path: ../../packages/dox-convert
   dox_core:
     path: ../../packages/dox-core
+  dox_http_client:
+    path: ../../packages/dox-http-client
   dox_http_native:
     path: ../../../dox-http-native/packages/dox-http-native
   dox_http_server:

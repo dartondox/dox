@@ -6,6 +6,7 @@ set -euo pipefail
 
 case "$GITHUB_REF_NAME" in
   dox_http_server-v*) folder=packages/dox-http-server file=build/tls/libdox_tls.so ;;
+  dox_http_client-v*) folder=packages/dox-http-client file=build/native/libdox_client.so ;;
   dox_convert-v*) folder=packages/dox-convert file=build/convert/libdox_convert.so ;;
   *) echo "error: $GITHUB_REF_NAME has no library" >&2; exit 1 ;;
 esac

@@ -1,0 +1,2 @@
+# one test file at a time: many tests measure time
+concurrency: 1

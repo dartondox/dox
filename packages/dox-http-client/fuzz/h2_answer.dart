@@ -14,11 +14,11 @@ import '../../dox-io/fuzz/src/hpack_blocks.dart';
 /// byte of an input is the size of the parts. The listener must hear the
 /// same for all the bytes at once and for the parts, and in the right order.
 /// The frames of the client must be whole.
-class H2Target extends FuzzTarget<Uint8List> {
-  const H2Target();
+class H2AnswerTarget extends FuzzTarget<Uint8List> {
+  const H2AnswerTarget();
 
   @override
-  String get name => 'h2';
+  String get name => 'h2_answer';
 
   @override
   String get library => 'package:dox_http_client/src/h2/h2.dart';
@@ -230,4 +230,4 @@ class _Listener implements H2Listener {
   void onWrote(H2Stream s, int total) => _of(s);
 }
 
-Future<void> main(List<String> args) => const H2Target().run(args);
+Future<void> main(List<String> args) => const H2AnswerTarget().run(args);
