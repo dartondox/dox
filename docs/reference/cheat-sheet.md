@@ -379,6 +379,7 @@ List<Map<String, dynamic>> rows = await QueryBuilder.table('blogs')
 | `groupBy('age')`, `having(...)`, `havingRaw(...)` | groups |
 | `distinct()`, `selectRaw('count(*) as total')` | distinct rows, raw select |
 | `latest()`, `oldest()`, `inRandomOrder()` | order |
+| `orderByVectorDistance('embedding', vector)` | most similar rows first, Postgres only. See [Vector search](../database/vector-search.md) |
 | `chunk(100, (rows) { ... })`, `chunkById(...)` | work on a big table |
 | `insert({...})`, `insertMultiple([...])` | insert |
 | `upsert([...], ['email'])` | insert or update, returns an `int` |
