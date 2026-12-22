@@ -7,9 +7,43 @@ Fast JSON and UTF-8 for the Dox packages. It gives the same results and the same
 
 Part of [Dox](https://dartondox.dev), a web backend framework for Dart.
 
-This package is for the Dox packages. Its API can change in each version. In a Dox app, use the `JSON` class of `dox_core`.
+## Use it in place of dart:convert
 
-## Libraries
+Change the import. The code stays the same:
+
+```dart
+// before: import 'dart:convert';
+import 'package:dox_convert/dox_convert.dart';
+
+void main() {
+  String text = jsonEncode({'name': 'Dox'});
+  List<int> bytes = json.fuse(utf8).encode({'name': 'Dox'});
+  print(jsonDecode(text));
+  print(utf8.decode(bytes));
+}
+```
+
+These parts have faster code:
+
+- `jsonEncode` and `jsonDecode`.
+- JSON from bytes: `utf8.decoder.fuse(json.decoder)`.
+- JSON to bytes: `json.fuse(utf8)` and `JsonUtf8Encoder`.
+- `utf8.encode` and `utf8.decode`.
+
+All other parts are the code of `dart:convert`. Examples are streams, an indent and a `reviver`.
+
+### What is different
+
+- The JSON classes (`JsonCodec`, `JsonEncoder`, `JsonDecoder`, `JsonUtf8Encoder`) are classes of this package. You can use them as a `Codec` or a `Converter`. A function that asks for the `JsonEncoder` of `dart:convert` does not accept them.
+- `utf8` is the same object as the `utf8` of `dart:convert`. `Encoding.getByName('utf-8')` gives this object too. You can give it to `dart:io` and to all packages.
+- The compiler selects the faster UTF-8 code from the type of the variable. If the type is `Encoding`, `Codec`, `Converter` or `dynamic`, the code of `dart:convert` runs. The result is the same.
+- If a map has a key that is not a `String`, `toJson()` of the values before that key can run. In `dart:convert`, it does not run.
+- Do not change a list or a map while the encoder writes it, for example in `toJson()`. The error can be different.
+- The package uses `dart:ffi`, thus it does not operate on the web.
+
+## Libraries for the Dox packages
+
+These libraries are only for the Dox packages. Their API can change in each version.
 
 - `package:dox_convert/json_reader.dart`: reads JSON from bytes.
 - `package:dox_convert/json_bytes_encoder.dart` and `package:dox_convert/json_block_writer.dart`: write JSON as bytes.

@@ -1,5 +1,5 @@
 name: dox_convert
-description: Fast JSON and UTF-8 for Dox packages, with the same results as dart:convert.
+description: A faster dart:convert. JSON and UTF-8 with the same API, the same results and the same errors.
 version: 0.0.1
 repository: https://github.com/dartondox/dox
 

@@ -8,7 +8,7 @@
 // Test that the fused UTF-8/JSON decoder accepts a leading BOM.
 library test;
 
-import '../expect.dart';
+import '../../sdk/expect.dart';
 
 import '../convert.dart';
 

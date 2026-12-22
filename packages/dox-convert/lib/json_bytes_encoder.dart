@@ -8,6 +8,7 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
+import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_convert/native_buffer.dart';
 import 'package:dox_convert/json_block_writer.dart';
 import 'package:dox_convert/src/json_shape.dart';
@@ -26,6 +27,7 @@ class JsonBytesEncoder implements JsonBlockWriter {
   JsonBytesEncoder(
     this._toEncodable, {
     JsonObjectWriter? Function(Object)? writerOf,
+    this._useWritable = true,
     // ignore: prefer_initializing_formals
   }) : _writerOf = writerOf {
     _use(_startSize);
@@ -39,6 +41,9 @@ class JsonBytesEncoder implements JsonBlockWriter {
   /// [JsonWritable], or null. Such an object does not go to
   /// [_toEncodable].
   final JsonObjectWriter? Function(Object object)? _writerOf;
+
+  /// False: a [JsonWritable] goes to [_toEncodable] too, as in the SDK.
+  final bool _useWritable;
 
   /// the first size of the buffer
   static const int _startSize = 4096;
@@ -140,6 +145,50 @@ class JsonBytesEncoder implements JsonBlockWriter {
     return view;
   }
 
+  /// [value] as JSON text, with the errors of `JsonEncoder`.
+  String convertText(Object? value) {
+    if (_busy || _lent != null) return _fresh().convertText(value);
+    _isText = true;
+    try {
+      return _join(_encode(value));
+    } finally {
+      _isText = false;
+      if (_pieces.isNotEmpty) {
+        _pieces.clear();
+        _places.clear();
+      }
+    }
+  }
+
+  /// true in [convertText]
+  bool _isText = false;
+
+  /// Only for [convertText]: long text that is not ASCII stays out of the
+  /// buffer. To make bytes of it and then text again took 2 times as long as
+  /// a copy. [_places] has the position of each piece in the buffer.
+  final List<String> _pieces = <String>[];
+  final List<int> _places = <int>[];
+
+  /// From this length, text that is not ASCII is a piece.
+  static const int _pieceFrom = 64;
+
+  /// The text of [bytes] with the pieces in their places.
+  String _join(Uint8List bytes) {
+    List<String> pieces = _pieces;
+    if (pieces.isEmpty) return DoxUtf8.decode(bytes);
+    StringBuffer text = StringBuffer();
+    int from = 0;
+    for (int i = 0; i < pieces.length; i++) {
+      int to = _places[i];
+      text
+        ..write(DoxUtf8.decode(Uint8List.sublistView(bytes, from, to)))
+        ..write(pieces[i]);
+      from = to;
+    }
+    text.write(DoxUtf8.decode(Uint8List.sublistView(bytes, from)));
+    return text.toString();
+  }
+
   /// Gives back the buffer that [convertView] lent with [view]. Another
   /// list (eg. a copy) does nothing.
   void giveBack(List<int> view) {
@@ -149,12 +198,19 @@ class JsonBytesEncoder implements JsonBlockWriter {
   /// the result of [convertView] that is lent now, or null
   Uint8List? _lent;
 
+  /// true inside a call: a `toJson()` runs
+  bool get isBusy => _busy;
+
   /// true while a result of [convertView] is lent
   bool get isLent => _lent != null;
 
   /// A new encoder with the same settings, for a call from inside a call.
   JsonBytesEncoder _fresh() {
-    return JsonBytesEncoder(_toEncodable, writerOf: _writerOf);
+    return JsonBytesEncoder(
+      _toEncodable,
+      writerOf: _writerOf,
+      useWritable: _useWritable,
+    );
   }
 
   /// Writes [value] into the buffer and gives the written part of it.
@@ -235,11 +291,16 @@ class JsonBytesEncoder implements JsonBlockWriter {
     }
   }
 
+  /// what was written before an error: the text for [convertText], as in the
+  /// errors of `JsonEncoder`, and null for bytes, as in `JsonUtf8Encoder`
+  String? get _partial =>
+      _isText ? _join(Uint8List.sublistView(_buffer, 0, _length)) : null;
+
   /// Writes a value that is not a JSON value: it goes to [_toEncodable].
   void _writeCustom(Object object) {
     _enter(object);
     try {
-      if (object is JsonWritable) {
+      if (object is JsonWritable && _useWritable) {
         // the object writes its fields itself: no map is made
         object.writeJson(this);
       } else if (_writerOf?.call(object) case JsonObjectWriter writer) {
@@ -247,12 +308,16 @@ class JsonBytesEncoder implements JsonBlockWriter {
       } else {
         dynamic custom = _toEncodable(object);
         if (!_writeJsonValue(custom, _shapes.root)) {
-          throw JsonUnsupportedObjectError(object);
+          throw JsonUnsupportedObjectError(object, partialResult: _partial);
         }
       }
       _leave();
     } catch (error) {
-      throw JsonUnsupportedObjectError(object, cause: error);
+      throw JsonUnsupportedObjectError(
+        object,
+        cause: error,
+        partialResult: _partial,
+      );
     }
   }
 
@@ -493,12 +558,20 @@ class JsonBytesEncoder implements JsonBlockWriter {
     _guess = owner.inner;
     _owner = owner;
     _badKey = false;
-    map.forEach(_entry);
+    if (_useWritable) {
+      map.forEach(_entry);
+    } else {
+      _forEachStrict(map);
+    }
     // the map that this one is in had no bad key: after one, it writes nothing
     bool bad = _badKey;
     _badKey = false;
     if (bad) {
       _length = start;
+      while (_places.isNotEmpty && _places.last > start) {
+        _places.removeLast();
+        _pieces.removeLast();
+      }
       return false;
     }
     // each entry has a comma after it. The `}` goes over the last one.
@@ -506,6 +579,22 @@ class JsonBytesEncoder implements JsonBlockWriter {
     _byte(0x7D);
     return true;
   }
+
+  /// The SDK looks at all keys before the first value. So when a value fails
+  /// and a later key is bad, the bad key counts and not the value.
+  void _forEachStrict(Map<Object?, Object?> map) {
+    int level = _level;
+    try {
+      map.forEach(_entry);
+    } catch (_) {
+      if (map.keys.every(_isString)) rethrow;
+      _open.fillRange(level, _level, null);
+      _level = level;
+      _badKey = true;
+    }
+  }
+
+  static bool _isString(Object? key) => key is String;
 
   /// Writes `"key":value,`. The maps in [value] use the fields of the map
   /// too, so they are set again after it.
@@ -913,16 +1002,68 @@ class JsonBytesEncoder implements JsonBlockWriter {
   /// [i] characters before it are in the buffer already, from [at].
   @pragma('vm:never-inline')
   int _putRest(int at, String text, int i) {
-    _length = at + i;
-    _writeEscaped(text, i);
+    if (_isText && text.length - i >= _pieceFrom && _isWide(text, i)) {
+      // from the start: a text with no escape is then a piece as it is
+      _length = at;
+      _writePieces(text);
+    } else {
+      _length = at + i;
+      _writeEscaped(text, i, text.length);
+    }
     room(_length);
     return _length;
   }
 
-  /// Writes [text] from [start]: it has a character to escape or one that
-  /// is not ASCII. One UTF-16 unit takes 6 bytes at most.
-  void _writeEscaped(String text, int start) {
+  /// true when one of the 8 characters from [i] is not ASCII
+  static bool _isWide(String text, int i) {
+    for (int end = i + 8; i < end; i++) {
+      if (text.codeUnitAt(i) > 0x7F) return true;
+    }
+    return false;
+  }
+
+  /// Writes [text]: the long parts with no escape are pieces.
+  void _writePieces(String text) {
     int count = text.length;
+    int from = 0;
+    while (from < count) {
+      int to = _nextEscape(text, from);
+      if (to - from >= _pieceFrom) {
+        _places.add(_length);
+        _pieces.add(text.substring(from, to));
+        from = to;
+      }
+      int end = to < count ? to + 1 : count;
+      _writeEscaped(text, from, end);
+      from = end;
+    }
+  }
+
+  /// The place of the first character from [i] to escape, or the length.
+  @pragma('vm:unsafe:no-bounds-checks')
+  static int _nextEscape(String text, int i) {
+    int count = text.length;
+    for (; i < count; i++) {
+      int char = text.codeUnitAt(i);
+      if (char > _backslash) {
+        if (char < 0xD800 || char > 0xDFFF) continue;
+        // a whole pair stays as it is
+        if (char > 0xDBFF ||
+            i + 1 == count ||
+            text.codeUnitAt(i + 1) & 0xFC00 != 0xDC00) {
+          return i;
+        }
+        i++;
+      } else if (char < 0x20 || char == _quote || char == _backslash) {
+        return i;
+      }
+    }
+    return count;
+  }
+
+  /// Writes [text] from [start] to [count]: it has a character to escape or
+  /// one that is not ASCII. One UTF-16 unit takes 6 bytes at most.
+  void _writeEscaped(String text, int start, int count) {
     _reserve((count - start) * 6);
     Uint8List buffer = _buffer;
     int at = _length;

@@ -7,7 +7,7 @@
 
 library json_tests;
 
-import '../expect.dart';
+import '../../sdk/expect.dart';
 
 import '../convert.dart';
 

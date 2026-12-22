@@ -8,6 +8,7 @@ analyzer:
   exclude:
     # the tests of the Dart SDK, as they are
     - test/sdk_json/sdk/**
+    - test/sdk/tests/**
 
 linter:
   rules:

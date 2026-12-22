@@ -5,7 +5,7 @@
 // From the Dart SDK 3.14.0 (tests/lib/convert). Only the imports are changed.
 // ignore_for_file: type=lint
 
-import '../expect.dart';
+import '../../sdk/expect.dart';
 
 import '../convert.dart';
 

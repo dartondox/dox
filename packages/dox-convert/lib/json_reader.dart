@@ -136,12 +136,12 @@ base class JsonReader {
   /// The biggest body that [decode] reads with this class. The reader copies
   /// a body into native memory of twice its size: a big body would make a big
   /// spike, so the SDK reads it.
-  static const int _decodeMax = 1 << 20;
+  static const int decodeMax = 1 << 20;
 
   /// The value of the JSON [body], with the results and the errors of the
   /// SDK: a `FormatException` for bad JSON and for bad UTF-8.
   static Object? decode(Uint8List body) {
-    if (body.length > _decodeMax) return _sdk.convert(body);
+    if (body.length > decodeMax) return _sdk.convert(body);
     try {
       return parse(body);
     } on FormatException {

@@ -105,6 +105,33 @@ final class DoxUtf8 {
     return _copy(n);
   }
 
+  /// [text] as bytes, or null when it is not ASCII. It stops at the first
+  /// other character. Null too for a text that is too big for the buffer.
+  static Uint8List? encodeAscii(String text) => _shared._encodeAscii(text);
+
+  Uint8List? _encodeAscii(String text) {
+    int n = text.length;
+    if (n < 8) {
+      Uint8List out = _encode(text);
+      return out.length == n ? out : null;
+    }
+    if (n >= _asciiVm) {
+      Uint8List? out = _asciiByVm(text, n);
+      if (out != null) return out.length == n ? out : null;
+    }
+    if (!_reserve(n + 8)) return null;
+    int last = n - 8;
+    for (int i = 0; i < last; i += 8) {
+      int w = _word8(text, i);
+      if (w < 0) return null;
+      _put8(_base + i, w);
+    }
+    int w = _word8(text, last);
+    if (w < 0) return null;
+    _put8(_base + last, w);
+    return _copy(n);
+  }
+
   Uint8List _copy(int length) => _bytes.sublist(0, length);
 
   /// From these lengths, the VM copies the text out of the Dart heap. Its
@@ -428,7 +455,7 @@ final class DoxUtf8 {
 
   /// Text under this size goes to the SDK with no look at it: the call into
   /// the VM that makes the string costs more than all of the decoding.
-  static const int _short = 32;
+  static const int short = 32;
 
   /// From this size, text is tested for ASCII before it is copied.
   static const int _long = 256;
@@ -454,7 +481,7 @@ final class DoxUtf8 {
   // Inlined, so a short text makes the same one call as `utf8.decode`.
   @pragma('vm:prefer-inline')
   static String decode(List<int> codeUnits, {bool allowMalformed = false}) {
-    if (codeUnits.length < _short || codeUnits is! Uint8List) {
+    if (codeUnits.length < short || codeUnits is! Uint8List) {
       return utf8.decode(codeUnits, allowMalformed: allowMalformed);
     }
     // null: bad text. The SDK makes the error, from the bad character on.
