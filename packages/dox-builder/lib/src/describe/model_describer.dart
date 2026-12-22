@@ -67,7 +67,9 @@ class ModelDescriber {
       if (table == null && !ownTable) 'defaults': <String>['table'],
       'primary_key': primaryKey,
       'timestamps': managed,
-      'soft_deletes': options?.getField('softDelete')?.toBoolValue() ?? false,
+      'soft_deletes':
+          _mixesSoftDeletes(model) ||
+          (options?.getField('softDelete')?.toBoolValue() ?? false),
       'file': file,
       'fields': <Map<String, dynamic>>[
         for (MapEntry<String, Map<String, dynamic>> column
@@ -82,26 +84,28 @@ class ModelDescriber {
       'relations': <Map<String, dynamic>>[
         for (MapEntry<String, Map<String, dynamic>> relation
             in visitor.relations.entries)
-          _relation(model, relation.key, relation.value),
+          await _relation(model, relation.key, relation.value),
       ],
       'computed': visitor.computed.keys.toList(),
       'scopes': visitor.scopes.keys.toList(),
-      'hidden': await _strings(model, 'hidden'),
+      'hidden': await _setsHidden(model)
+          ? null
+          : await _strings(model, 'hidden'),
       'visible': await _strings(model, 'visibleFields'),
     };
   }
 
   /// One relation, with the keys that the relation type uses.
-  Map<String, dynamic> _relation(
+  Future<Map<String, dynamic>> _relation(
     ClassElement owner,
     String name,
     Map<String, dynamic> code,
-  ) {
+  ) async {
     String type = '${code['relationType']}';
     FieldElement? field = owner.getField(name);
     ClassElement? related = _target(field, type, 'model');
     ClassElement? through = _target(field, type, 'through');
-    Map<String, String?> keys = _defaultKeys(
+    Map<String, String?> keys = await _defaultKeys(
       type,
       owner,
       related,
@@ -132,20 +136,21 @@ class ModelDescriber {
     return json;
   }
 
-  /// The keys of a relation [type], each with the default of dox_orm.
-  Map<String, String?> _defaultKeys(
+  /// The keys of a relation [type], each with the default of dox_orm. A
+  /// key that the code calculates is null.
+  Future<Map<String, String?>> _defaultKeys(
     String type,
     ClassElement owner,
     ClassElement? related,
     ClassElement? through,
     String morphName,
-  ) {
-    String ownerId = '${toSnakeCase(owner.displayName)}_id';
+  ) async {
+    String? ownerId = await _foreignKey(owner);
     String ownerKey = _primaryKey(owner);
     String? relatedName = related == null
         ? null
         : toSnakeCase(related.displayName);
-    String? relatedId = relatedName == null ? null : '${relatedName}_id';
+    String? relatedId = related == null ? null : await _foreignKey(related);
     String? relatedKey = related == null ? null : _primaryKey(related);
     switch (type) {
       case 'BelongsTo':
@@ -171,7 +176,7 @@ class ModelDescriber {
           'localKey': ownerKey,
           'throughForeignKey': through == null
               ? null
-              : '${toSnakeCase(through.displayName)}_id',
+              : await _foreignKey(through),
           'throughLocalKey': through == null ? null : _primaryKey(through),
         };
       case 'MorphOne' || 'MorphMany':
@@ -188,6 +193,42 @@ class ModelDescriber {
         };
     }
     return <String, String?>{'foreignKey': ownerId, 'localKey': ownerKey};
+  }
+
+  /// The default foreign key that points to [model], like `user_id`.
+  Future<String?> _foreignKey(ClassElement model) async {
+    if (!_isOwn(model, 'foreignKeyName')) {
+      return '${toSnakeCase(model.displayName)}_id';
+    }
+    Expression? value = await _value(model, 'foreignKeyName');
+    return value is SimpleStringLiteral ? value.value : null;
+  }
+
+  /// True for `class Admin extends AdminGenerator with SoftDeletes<Admin>`.
+  bool _mixesSoftDeletes(ClassElement model) {
+    for (InterfaceType type in <InterfaceType>[
+      ...model.mixins,
+      ...model.allSupertypes,
+    ]) {
+      if (type.element.name == 'SoftDeletes' &&
+          '${type.element.library.uri}'.startsWith('package:dox_orm/')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// True when a constructor of [model] uses `hidden`, like
+  /// `User() { hidden = <String>['password']; }`.
+  Future<bool> _setsHidden(ClassElement model) async {
+    for (ConstructorElement constructor in model.constructors) {
+      if (!constructor.isOriginDeclaration) continue;
+      AstNode? node = await ast.of(constructor);
+      if (node != null && RegExp(r'\bhidden\b').hasMatch(node.toSource())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// The class in the argument [name] of the relation annotation [type].

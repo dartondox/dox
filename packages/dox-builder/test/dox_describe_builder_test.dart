@@ -13,6 +13,7 @@ class Column {
   final String? name;
   const Column({this.name});
 }
+mixin SoftDeletes<T> {}
 class Computed {
   final String? name;
   const Computed({this.name});
@@ -308,6 +309,37 @@ class Mixed with Hides {
     expect(mixed['table'], isNull);
     expect(mixed['hidden'], <String>['b']);
     expect(mixed['visible'], isNull);
+  });
+
+  test('soft deletes, hidden and foreign keys that the class sets', () async {
+    Map<String, dynamic> json = (await _describe(<String, String>{
+      'a|lib/models.dart': '''
+import 'package:dox_orm/dox_orm.dart';
+@DoxModel()
+class Admin extends AdminGenerator with SoftDeletes<Admin> {
+  Admin() {
+    hidden = <String>['secret'];
+  }
+  String get foreignKeyName => 'admin_uid';
+  @HasMany(Note)
+  List<Note> notes = <Note>[];
+}
+@DoxModel()
+class Note {
+  Note();
+  @BelongsTo(Admin)
+  Admin? admin;
+}
+''',
+    }))!;
+    Map<String, dynamic> admin = _named(json['models'], 'Admin');
+    expect(admin['soft_deletes'], isTrue);
+    expect(admin['hidden'], isNull);
+    expect(_named(admin['relations'], 'notes')['foreign_key'], 'admin_uid');
+    Map<String, dynamic> note = _named(json['models'], 'Note');
+    expect(note['soft_deletes'], isFalse);
+    expect(note['hidden'], isEmpty);
+    expect(_named(note['relations'], 'admin')['foreign_key'], 'admin_uid');
   });
 
   test('a package with no models gets no file', () async {
