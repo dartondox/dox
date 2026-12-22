@@ -47,7 +47,7 @@ if [ "$(uname)" = Darwin ]; then
   exit 0
 fi
 # -static-libstdc++ -static-libgcc: a `FROM scratch` image with only the
-# Dart /runtime/ files has neither (tool/check_linux_lib.sh of dox_http_server checks it).
+# Dart /runtime/ files has neither (tool/check_linux_lib.sh of dox_io checks it).
 "${CXX:-g++}" -shared -o "$out/libdox_convert.so" "${flags[@]}" \
   -static-libstdc++ -static-libgcc \
   -Wl,-Bsymbolic -Wl,-z,now -Wl,-z,relro -s

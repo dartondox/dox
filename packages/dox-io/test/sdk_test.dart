@@ -11,7 +11,7 @@ import 'sdk/expect.dart' show endMark;
 /// Each one is a process of its own: it passes only when its isolate also ends
 /// by itself, with no socket that keeps it alive, and after it came to its end.
 ///
-/// Not here: the tests of what `dox_io` exports from `dart:io` (TLS, HTTP,
+/// Not here: the tests of what `dox_io` exports from `dart:io` (HTTP,
 /// WebSocket, datagrams, `RawSynchronousSocket`, address lookup), and those that
 /// need the build of the SDK (`socket_finalizer`, `socket_sigpipe`,
 /// `socket_connect_dwarf_stacktrace`).
@@ -23,7 +23,11 @@ void main() {
   ]..sort();
 
   // parts of other tests
-  for (String part in <String>['test_utils.dart', 'testing_server.dart']) {
+  for (String part in <String>[
+    'secure_unauthorized_client.dart',
+    'test_utils.dart',
+    'testing_server.dart',
+  ]) {
     names.remove(part);
   }
 

@@ -18,7 +18,7 @@ A `<...>` part changes, like a name or a number. Dart puts a prefix in front of 
 | `Unsupported operation: dox_http_native did not load: <reason>. Fix: ...` | The native HTTP library is missing or from another version. With `DOX_SERVER=native`, the app stops at start. With the default server, the error comes at the first encrypted cookie. | Do what the `Fix:` part says. See [Troubleshooting](troubleshooting.md#the-native-http-library-did-not-load). |
 | `Server started at http://<host>:<port> with <n> isolate (DoxHttpServer)` | Normal start. `<host>` is the address it listens on: `[::]` means all interfaces. The last part is the server: `(NativeHttpServer)` with `DOX_SERVER=native`. | Nothing. |
 | `Invalid argument (DOX_SERVER): must be dox or native: "<value>"` | `DOX_SERVER` has a value that is not `dox` or `native`. The app stops at start. | Correct the value, or remove it. See [Select a server](../digging-deeper/http-server.md#select-a-server). |
-| `TlsException: dox_http_server: no TLS library (<file>). Build it with ...` | The app uses `AppConfig.tls`, and the build has no `libdox_tls` library. The app stops at start. | See [Troubleshooting](troubleshooting.md#the-tls-library-is-not-there). |
+| `TlsException: dox_io: no TLS library (<file>). Build it with ...` | The app uses `AppConfig.tls`, and the build has no `libdox_tls` library. The app stops at start. | See [Troubleshooting](troubleshooting.md#the-tls-library-is-not-there). |
 | `Windows: the server runs on one isolate` | The app runs with `DOX_SERVER=native` on Windows. The native server uses one isolate there. | Nothing. The default server uses all the isolates. |
 | `Socket.IO runs on <n> isolates: clients should use transports: ['websocket'] ...` | Socket.IO with more than one isolate and long-polling on. | Use `transports: ['websocket']` in the client. |
 | `[server] isolate <n> error: <error>` | An error killed a worker isolate. The stack is on the next line. | Fix the error. Dox restarts the isolate. |
@@ -238,8 +238,8 @@ These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_ht
 | `<pkg>: download <file>: <status>` / `<pkg>: download <file> failed: <error>` | The GitHub download failed. | Check the network, then `dart pub get` again. |
 | `<pkg>: sha256 of <file> does not match` | The downloaded file is not the expected one. | Delete `.dart_tool` and try again. |
 | `<pkg>: cargo build failed` | The build from source failed. | Read the cargo output below it. |
-| `Bad state: <pkg>: <path> does not exist` | The `lib_path` user define points to a missing file. This also applies to `dox_http_server`. | Fix the path in `pubspec.yaml`. |
-| `dox_http_server: no TLS library for <os>-<arch> (<url>). Build it with tool/build_tls.sh, or set lib_path.` | The download of `libdox_tls` failed. The build continues. | If the app uses TLS, see [Troubleshooting](troubleshooting.md#the-tls-library-is-not-there). |
+| `Bad state: <pkg>: <path> does not exist` | The `lib_path` user define points to a missing file. This also applies to `dox_io`. | Fix the path in `pubspec.yaml`. |
+| `dox_io: no TLS library for <os>-<arch> (<url>). Build it with tool/build_tls.sh, or set lib_path.` | The download of `libdox_tls` failed. The build continues. | If the app uses TLS, see [Troubleshooting](troubleshooting.md#the-tls-library-is-not-there). |
 | `<pkg> did not load: the native library is not in the build (...).` | The app opens Postgres or MySQL, but `pubspec.yaml` skips that driver. | Remove its `skip` line. See [Skip unused drivers](../database/index.md#skip-unused-drivers). |
 | `Unsupported operation: dox_http_native can not detach the socket. Use NativeWebSocket.upgrade for a WebSocket.` | Code called `detachSocket()` on a response with `DOX_SERVER=native`. Rust owns the socket. | For a WebSocket use `Route.websocket` or `upgradeWebSocket`. |
 

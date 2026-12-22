@@ -5,8 +5,8 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart' show calloc, malloc;
 
 /// gzip of response bodies through a native library, first that loads:
-/// libdeflate in libdox_tls (dox_tls.dll on Windows; the hook bundles it,
-/// see tool/build_tls.sh), a system libdeflate (`libdeflate0`; both the
+/// libdeflate in libdox_tls of dox_io (dox_tls.dll on Windows; its hook
+/// bundles it), a system libdeflate (`libdeflate0`; both the
 /// fastest, levels 1 to 12, like dox_http_native), zlib (`libz.so.1`, on
 /// every Linux, levels 1 to 9). dart:io gzip only when none loads. On
 /// Windows only dox_tls.dll can load: with no dox_tls.dll, dart:io gzip.
@@ -101,19 +101,19 @@ String _name(String lib, String n) =>
 /// libdeflate in the libdox_tls code asset (no address: no asset)
 @Native<_AllocC>(
   symbol: 'libdeflate_alloc_compressor',
-  assetId: 'package:dox_http_server/src/tls.dart',
+  assetId: 'package:dox_io/tls.dart',
 )
 external Pointer<Void> _bundledAlloc(int level);
 
 @Native<_BoundC>(
   symbol: 'libdeflate_gzip_compress_bound',
-  assetId: 'package:dox_http_server/src/tls.dart',
+  assetId: 'package:dox_io/tls.dart',
 )
 external int _bundledBound(Pointer<Void> c, int n);
 
 @Native<_GzipC>(
   symbol: 'libdeflate_gzip_compress',
-  assetId: 'package:dox_http_server/src/tls.dart',
+  assetId: 'package:dox_io/tls.dart',
 )
 external int _bundledGzip(
   Pointer<Void> c,

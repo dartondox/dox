@@ -19,7 +19,7 @@ Then raise its constraint (like `dox_http_native: ^x.y.z`) in the Dox packages t
 
 ## Packages with a native library
 
-`dox_convert`, `dox_http_client` and `dox_http_server` are released from this repo, and each has a native library. Their tags also build the libraries for 5 systems. The Release workflow puts the libraries on the GitHub release of the tag. It also fills the hashes in `hook/build.dart` before it publishes. Then it opens a PR with the hashes. Merge that PR.
+`dox_convert`, `dox_http_client` and `dox_io` are released from this repo, and each has a native library. Their tags also build the libraries for 5 systems. The Release workflow puts the libraries on the GitHub release of the tag. It also fills the hashes in `hook/build.dart` before it publishes. Then it opens a PR with the hashes. Merge that PR.
 
 ## Packages in other repos
 

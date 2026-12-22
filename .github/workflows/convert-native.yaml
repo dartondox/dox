@@ -26,7 +26,7 @@ on:
 permissions:
   contents: read
 
-# Its own group, like server-native.yaml: called from publish.yaml,
+# Its own group, like io-native.yaml: called from publish.yaml,
 # github.workflow is the caller's name. A tag run is never cancelled.
 concurrency:
   group: convert-native-${{ github.ref }}
@@ -70,7 +70,7 @@ jobs:
             tool/build_convert.sh out
           fi
           if [ "$RUNNER_OS" = Linux ]; then
-            ../dox-http-server/tool/check_linux_lib.sh "out/$FILE" "$GLIBC"
+            ../dox-io/tool/check_linux_lib.sh "out/$FILE" "$GLIBC"
           fi
           mkdir -p ../../dist
           cp "out/$FILE" "../../dist/$ASSET"

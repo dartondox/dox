@@ -19,7 +19,8 @@ import 'package:dox_io/src/raw_socket.dart';
 ///
 /// It is also a `Socket` of `dart:io`: you can give it to code that asks for
 /// one. Only `SecureSocket.secure` and `SecureSocket.secureServer` of `dart:io`
-/// can not take it: they use a private method of the `dart:io` socket.
+/// can not take it (those of this package can): they use a private method of
+/// the `dart:io` socket.
 abstract interface class Socket implements io.Socket {
   /// See `Socket.connect` of `dart:io`.
   static Future<Socket> connect(
@@ -168,7 +169,7 @@ final class _NativeServerSocket extends Stream<Socket> implements ServerSocket {
 final class _SocketConsumer implements StreamConsumer<List<int>> {
   _SocketConsumer(this._socket);
 
-  final NativeStreamSocket _socket;
+  final StreamSocket<RawSocket> _socket;
   StreamSubscription<List<int>>? _subscription;
   Completer<Socket>? _completer;
 
@@ -263,10 +264,17 @@ final class _SocketConsumer implements StreamConsumer<List<int>> {
   }
 }
 
-final class NativeStreamSocket extends Stream<Uint8List> implements Socket {
+/// A plain socket.
+final class NativeStreamSocket extends StreamSocket<NativeRawSocket> {
   NativeStreamSocket(NativeSocket native) : this.ofRaw(NativeRawSocket(native));
 
-  NativeStreamSocket.ofRaw(NativeRawSocket raw) : _raw = raw {
+  NativeStreamSocket.ofRaw(super.raw);
+}
+
+/// A [Socket] on top of a [RawSocket].
+abstract base class StreamSocket<R extends RawSocket> extends Stream<Uint8List>
+    implements Socket {
+  StreamSocket(R raw) : _raw = raw {
     _controller
       ..onListen = _onListenChange
       ..onCancel = _onListenChange
@@ -278,10 +286,10 @@ final class NativeStreamSocket extends Stream<Uint8List> implements Socket {
       ..writeEventsEnabled = false;
   }
 
-  NativeRawSocket? _raw;
+  R? _raw;
 
   /// null when this socket was destroyed
-  NativeRawSocket? get raw => _raw;
+  R? get raw => _raw;
 
   final StreamController<Uint8List> _controller = StreamController<Uint8List>(
     sync: true,
@@ -290,6 +298,18 @@ final class NativeStreamSocket extends Stream<Uint8List> implements Socket {
   late final _SocketConsumer _consumer = _SocketConsumer(this);
   late final io.IOSink _sink = io.IOSink(_consumer);
   StreamSubscription<io.RawSocketEvent>? _subscription;
+  Completer<void>? _detaching;
+
+  /// Gives the raw socket and its subscription away, for TLS. What was added
+  /// goes out first. This socket is closed then.
+  Future<(R, StreamSubscription<io.RawSocketEvent>?)> detach() async {
+    Completer<void> written = _detaching = Completer<void>();
+    unawaited(_sink.close());
+    await written.future;
+    R raw = _open;
+    _raw = null;
+    return (raw, _subscription);
+  }
 
   @override
   StreamSubscription<Uint8List> listen(
@@ -345,7 +365,7 @@ final class NativeStreamSocket extends Stream<Uint8List> implements Socket {
 
   @override
   void destroy() {
-    NativeRawSocket? raw = _raw;
+    R? raw = _raw;
     if (raw == null) return;
     _consumer.stop();
     _raw = null;
@@ -354,8 +374,7 @@ final class NativeStreamSocket extends Stream<Uint8List> implements Socket {
     unawaited(_controller.close());
   }
 
-  NativeRawSocket get _open =>
-      _raw ?? (throw const io.SocketException.closed());
+  R get _open => _raw ?? (throw const io.SocketException.closed());
 
   @override
   bool setOption(io.SocketOption option, bool enabled) =>
@@ -437,7 +456,9 @@ final class NativeStreamSocket extends Stream<Uint8List> implements Socket {
   }
 
   void _consumerDone() {
-    NativeRawSocket? raw = _raw;
+    Completer<void>? detaching = _detaching;
+    if (detaching != null) return detaching.complete();
+    R? raw = _raw;
     if (raw == null) return;
     raw
       ..shutdown(io.SocketDirection.send)

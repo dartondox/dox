@@ -116,4 +116,8 @@ abstract final class Expect {
   }
 }
 
-Never _fail(String reason) => throw StateError('Expect: $reason');
+final class ExpectException extends StateError {
+  ExpectException(super.message);
+}
+
+Never _fail(String reason) => throw ExpectException('Expect: $reason');

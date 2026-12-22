@@ -118,7 +118,7 @@ else
   lib=$out/libdox_client.so
   echo '{ global: doxc_*; local: *; };' >"$src/exports"
   # -static-libstdc++ -static-libgcc: a `FROM scratch` image with only the
-  # Dart /runtime/ files has neither (dox-http-server/tool/check_linux_lib.sh
+  # Dart /runtime/ files has neither (dox-io/tool/check_linux_lib.sh
   # checks it)
   g++ -shared -o "$lib" "$src/dox_client.o" "${libs[@]}" \
     -Wl,--version-script="$src/exports" -Wl,--gc-sections \

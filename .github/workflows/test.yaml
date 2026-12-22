@@ -101,7 +101,7 @@ jobs:
   # - packages: folders under packages/ to run `dart test` in.
   # - vars: env vars for `dart test`.
   # - services: containers to start (redis).
-  # - tls: true to build the TLS library of dox_http_server first.
+  # - tls: true to build the TLS library of dox_io first.
   # - client: true to build the library of dox_http_client first.
   # - text: true to build the library of dox_convert first. With no library,
   #   its Dart code runs.
@@ -141,19 +141,19 @@ jobs:
             ../dox-http-native/packages/dox-http-native/native -> target
       # Builds the native library of the clone, for this machine only.
       - run: ci/use-siblings.sh build
-      # An entry with "tls": libdox_tls of dox_http_server, built here and
+      # An entry with "tls": libdox_tls of dox_io, built here and
       # kept in a cache keyed on the build script (it pins the BoringSSL
-      # and libdeflate commits). The hook takes build/tls/ first. Not the
+      # and libdeflate commits) and the C++ code. The hook takes build/tls/ first. Not the
       # library of the GitHub release: a new version has no release yet.
       - id: tls
         if: matrix.entry.tls
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: packages/dox-http-server/build/tls
-          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-http-server/tool/build_tls.sh') }}
+          path: packages/dox-io/build/tls
+          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-io/tool/build_tls.sh', 'packages/dox-io/tool/native/**') }}
       - name: Build the TLS library
         if: matrix.entry.tls && steps.tls.outputs.cache-hit != 'true'
-        working-directory: packages/dox-http-server
+        working-directory: packages/dox-io
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake ninja-build
