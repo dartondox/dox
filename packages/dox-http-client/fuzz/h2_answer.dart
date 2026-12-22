@@ -70,6 +70,41 @@ class H2AnswerTarget extends FuzzTarget<Uint8List> {
     ];
   }
 
+  /// What the listener must hear for each of [seeds].
+  static const List<String> _heard = <String>[
+    // the padding is no part of the body, also not of its length
+    '1 head 200 "content-length:6\\nx-a:1\\n" 0 6\n'
+        '1 data [97, 98, 99]\n'
+        '1 data [100, 101, 102]\n'
+        '1 end\n'
+        '3 head 204 "" 0 -1\n'
+        '3 end\n',
+    '5 head 200 "content-encoding:gzip\\n" 1 -1\n'
+        '5 data [112, 97, 114, 116]\n'
+        '5 end\n',
+    // REFUSED_STREAM, and over the last stream of the GOAWAY
+    '5 reset false true\n'
+        '3 reset false true\n'
+        '1 head 200 "" 0 -1\n'
+        '1 end\n',
+    '1 head 200 "x-b:two\\n" 0 -1\n'
+        '3 head 200 "x-b:two\\n" 0 -1\n'
+        '3 end\n',
+  ];
+
+  /// The comparison in [check] does not see an error that is the same for the
+  /// whole and for the parts. This does, for the seeds.
+  void checkSeeds() {
+    List<Uint8List> all = seeds;
+    for (int i = 0; i < _heard.length || i < all.length; i++) {
+      Uint8List bytes = Uint8List.sublistView(all[i], 1);
+      String heard = _run(bytes, bytes.length + 1);
+      if (heard != _heard[i]) {
+        throw StateError('seed $i gives\n$heard\nand not\n${_heard[i]}');
+      }
+    }
+  }
+
   static Uint8List _seed(List<Uint8List> frames) =>
       Uint8List.fromList(<int>[20, ...H2Frames.join(frames)]);
 
@@ -230,4 +265,7 @@ class _Listener implements H2Listener {
   void onWrote(H2Stream s, int total) => _of(s);
 }
 
-Future<void> main(List<String> args) => const H2AnswerTarget().run(args);
+Future<void> main(List<String> args) {
+  H2AnswerTarget target = const H2AnswerTarget()..checkSeeds();
+  return target.run(args);
+}

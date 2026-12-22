@@ -76,6 +76,9 @@ extension _EngineH2 on _Engine {
   void _adopt(_Conn conn) {
     _Pending req = conn.req!;
     _Pool pool = conn.pool;
+    // From now on only its stream has it. A cancel must not close the
+    // connection of the others.
+    req.conn = null;
     conn
       ..req = null
       ..more = false
@@ -272,14 +275,9 @@ extension _EngineH2 on _Engine {
   /// [conn] ended with [error]: so do its requests with no whole answer.
   void _h2Lost(_Conn conn, int error) {
     _Pool pool = conn.pool;
-    // the newest first: each goes in front of the requests that wait
-    List<H2Stream> open = conn.h2!.proto.streams.values.toList();
     bool pumping = pool.pumping;
     pool.pumping = true;
-    _drop(conn);
-    for (H2Stream s in open.reversed) {
-      _h2Fail(s as _Stream, error, false, error == _eClosed);
-    }
+    _drop(conn, error);
     pool.pumping = pumping;
     _pump(pool);
   }
@@ -299,9 +297,6 @@ extension _EngineH2 on _Engine {
     req.stream = null;
     s.isOpen = false;
     _endDecoder(s);
-    if (client._closed) {
-      return client._fail(req, DoxHttpFailure.clientClosed);
-    }
     bool safe = unused || (closed && req.flags & DoxHttpClient._again != 0);
     if (safe &&
         s.status == 0 &&
@@ -311,7 +306,7 @@ extension _EngineH2 on _Engine {
       (s.conn.pool.queue ??= Queue<_Pending>()).addFirst(req);
       return;
     }
-    _less();
+    _less(req);
     client._failed(req, error);
   }
 
@@ -321,7 +316,7 @@ extension _EngineH2 on _Engine {
     s.req.stream = null;
     _ending.remove(s);
     _endDecoder(s);
-    _less();
+    _less(s.req);
     if (conn.closed) return;
     conn.h2!.proto.reset(s, h2Cancel);
     _mark(conn);
@@ -410,7 +405,7 @@ extension _EngineH2 on _Engine {
       return _h2Finish(s, req);
     }
     req.stream = null;
-    _less();
+    _less(req);
     Uint8List body = _Engine._bodyOf(s);
     _answer(req as _WholePending, s.status, s.lines, s.coding, body);
   }
@@ -422,7 +417,7 @@ extension _EngineH2 on _Engine {
     _endDecoder(s);
     req.onEnd();
     _touched.add(req);
-    _less();
+    _less(req);
   }
 
   /// The client does not take the answer of [s].
@@ -507,29 +502,14 @@ extension _EngineH2 on _Engine {
 
   // ---- the times ----
 
-  /// Fails the requests of [conn] that are over their timeout. The connection
-  /// stays. Gives the time of the next one.
-  int _h2Late(_Conn conn, int now) {
-    _H2 h2 = conn.h2!;
-    int next = _Engine._never;
-    bool late = false;
-    for (H2Stream stream in h2.proto.streams.values.toList()) {
-      _Stream s = stream as _Stream;
-      _Pending req = s.req;
-      if (!s.isOpen || req.deadline == 0) continue;
-      if (req.deadline > now) {
-        if (req.deadline < next) next = req.deadline;
-        continue;
-      }
-      late = true;
-      // Not one byte came since the request started: the connection may be
-      // dead (HTTP/2 does not close it for a timeout). As after a GOAWAY, it
-      // ends its requests, and the next ones get a new connection.
-      if (s.status == 0 && s.reads == h2.reads) h2.proto.goaway = true;
-      _h2Refuse(s, _eTimeout);
-      if (client._closed) return next;
-    }
-    if (late) _settle(conn);
-    return next;
+  /// The request of [s] is over its timeout. The connection stays. Call
+  /// [_settle] after it.
+  void _h2Late(_Stream s) {
+    _H2 h2 = s.conn.h2!;
+    // Not one byte came since the request started: the connection may be
+    // dead (HTTP/2 does not close it for a timeout). As after a GOAWAY, it
+    // ends its requests, and the next ones get a new connection.
+    if (s.status == 0 && s.reads == h2.reads) h2.proto.goaway = true;
+    _h2Refuse(s, _eTimeout);
   }
 }

@@ -53,6 +53,9 @@ const int _hasPriority = 0x20;
 /// The window of all streams of the connection together.
 const int _connWindow = 16 << 20;
 
+/// SETTINGS_HEADER_TABLE_SIZE when the peer says none
+const int _defaultTable = 4096;
+
 /// The window of a connection and of a stream before a SETTINGS frame.
 const int _defaultWindow = 65535;
 const int _maxWindow = 0x7fffffff;
@@ -187,6 +190,12 @@ final class H2 {
   final HpackDecoder _hpack = HpackDecoder();
 
   bool _gotSettings = false;
+
+  /// The server keeps a smaller header table than the default. The requests
+  /// use none, but the next header block must say so (RFC 7541, 4.2). It says
+  /// 0: that is good for each later size too.
+  bool _smallTable = false;
+  bool _saidTable = false;
 
   /// SETTINGS_MAX_CONCURRENT_STREAMS and SETTINGS_INITIAL_WINDOW_SIZE of the
   /// server
@@ -331,6 +340,10 @@ final class H2 {
     int frame = outEnd;
     int o = frame + 9;
     Uint8List b = out;
+    if (_smallTable && !_saidTable) {
+      _saidTable = true;
+      b[o++] = 0x20; // a dynamic table size update of 0
+    }
     int method = request.indexOf(0x20);
     if (_is(request, 0, method, 'GET')) {
       o = HpackBytes.writeStatic(b, o, 2);
@@ -812,6 +825,8 @@ final class H2 {
     for (; p < end; p += 6) {
       int value = _u32(b, p + 2);
       switch (b[p] << 8 | b[p + 1]) {
+        case 1:
+          if (value < _defaultTable) _smallTable = true;
         case 3:
           _peerMax = value;
         case 4:
@@ -825,9 +840,6 @@ final class H2 {
           }
         case 5 when value < _frameMax || value > 0xffffff:
           return _protocolError;
-        case _:
-          // 1, the header table: the requests use none
-          break;
       }
     }
     _gotSettings = true;

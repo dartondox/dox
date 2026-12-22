@@ -521,6 +521,46 @@ void main() {
     expect(conn.events.last, '1 reset unused');
   });
 
+  test('a server with a smaller header table hears it in the next block', () {
+    /// the first byte of the header block that the next request sends
+    int first(Conn conn) {
+      conn.sent();
+      conn.open();
+      Uint8List out = conn.sent();
+      expect(framesOf(out).single[0], 1);
+      return out[9];
+    }
+
+    // RFC 7541, 4.2: a dynamic table size update of 0, only one time
+    const int update = 0x20;
+    const int get = 0x82;
+    for (List<int> sizes in <List<int>>[
+      <int>[0],
+      <int>[256],
+      <int>[4095],
+      // smaller and back before the next request
+      <int>[100, 4096],
+    ]) {
+      Conn conn = Conn()..open();
+      conn.take(<List<int>>[
+        for (int size in sizes) settings(<int, int>{1: size}),
+      ]);
+      expect(first(conn), update, reason: '$sizes');
+      expect(first(conn), get, reason: '$sizes');
+      conn.take(<List<int>>[
+        settings(<int, int>{1: 0}),
+      ]);
+      expect(first(conn), get, reason: 'its table is empty already');
+    }
+    for (int size in <int>[4096, 65536]) {
+      Conn conn = Conn()..open();
+      conn.take(<List<int>>[
+        settings(<int, int>{1: size}),
+      ]);
+      expect(first(conn), get, reason: '$size');
+    }
+  });
+
   test('before the SETTINGS there are not too many streams', () {
     Conn conn = Conn();
     int n = 0;

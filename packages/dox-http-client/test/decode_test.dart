@@ -114,6 +114,52 @@ void main() {
     }
   }
 
+  test('the size at the end of a gzip body is not trusted', () async {
+    List<int> small = gzip.encode(utf8.encode('{"a":1}'));
+    // 4 bytes after it say 4 GB
+    for (List<int> end in <List<int>>[
+      <int>[],
+      <int>[0xff, 0xff, 0xff, 0xff],
+    ]) {
+      RawServer server = await serve(
+        <int>[...small, ...end],
+        <String>['Content-Encoding: gzip'],
+      );
+      Uint8List body = (await client.get(server.url)).bodyBytes;
+      expect(utf8.decode(body), '{"a":1}');
+      expect(body.buffer.lengthInBytes, lessThan(100));
+    }
+    // a body that packs very well still comes whole
+    Uint8List zeros = Uint8List(5000000);
+    RawServer server = await serve(gzip.encode(zeros), <String>[
+      'Content-Encoding: gzip',
+    ]);
+    expect((await client.get(server.url)).bodyBytes, zeros);
+  });
+
+  test('a small body does not hold a big buffer', () async {
+    Map<String, List<String>> answers = <String, List<String>>{
+      'chunked': <String>[
+        'Transfer-Encoding: chunked\r\n\r\n',
+        '5\r\nhello\r\n',
+        '5\r\nworld\r\n0\r\n\r\n',
+      ],
+      'to the end': <String>['Connection: close\r\n\r\n', 'hello', 'world'],
+    };
+    for (MapEntry<String, List<String>> answer in answers.entries) {
+      RawServer server = await RawServer.start((Peer peer) async {
+        await peer.head();
+        await peer.part('HTTP/1.1 200 OK\r\n${answer.value[0]}');
+        await peer.part(answer.value[1]);
+        await peer.part(answer.value[2]);
+        await peer.socket.close();
+      });
+      Uint8List body = (await client.get(server.url)).bodyBytes;
+      expect(utf8.decode(body), 'helloworld', reason: answer.key);
+      expect(body.buffer.lengthInBytes, 10, reason: answer.key);
+    }
+  });
+
   test('gzip and Brotli are asked for and decoded', () async {
     String? asked;
     RawServer server = await RawServer.start((Peer peer) async {

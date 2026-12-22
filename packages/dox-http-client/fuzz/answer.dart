@@ -62,6 +62,39 @@ class AnswerTarget extends FuzzTarget<Uint8List> {
     ];
   }
 
+  /// The result of [_read] for each of [seeds].
+  static final List<String> _results = <String>[
+    r'200 5 true ":OK\ncontent-length:5\nx-a:1\n" hello',
+    r'200 0 false ":OK\ncontent-length:5\nconnection:close\n" ',
+    r'200 -1 false "connection:keep-alive\n" to the end',
+    r'404 -1 true ":Not Found\nx-a:one two\nset-cookie:a=b\nset-cookie:c=é\n'
+        r'transfer-encoding:gzip, chunked\n" Wikipedia',
+    // two lengths: the connection is not used again
+    r'200 -1 false ":OK\ntransfer-encoding:chunked\ncontent-length:3\n" '
+        '0123456789',
+    r'304 0 true ":Not Modified\netag:\"a\"\n" ',
+    // two members and zeros after them
+    r'200 -1 false ":OK\ncontent-encoding:gzip\n" '
+        '${'some text ' * 60}',
+    r'200 -1 false ":OK\ncontent-encoding:br\n" '
+        '${'hello brotli ' * 20}',
+    r'200 -1 true ":OK\ncontent-encoding:x-gzip\n'
+        r'transfer-encoding:chunked\n" '
+        '${'some text ' * 30}',
+  ];
+
+  /// The comparison in [check] does not see an error that is the same for the
+  /// whole and for the parts. This does, for the seeds.
+  void checkSeeds() {
+    List<Uint8List> all = seeds;
+    for (int i = 0; i < _results.length || i < all.length; i++) {
+      String result = _read(all[i]);
+      if (result != _results[i]) {
+        throw StateError('seed $i gives\n$result\nand not\n${_results[i]}');
+      }
+    }
+  }
+
   static Uint8List _seed(int options, String text, [List<int>? body]) =>
       Uint8List.fromList(<int>[options, ...latin1.encode(text), ...?body]);
 
@@ -104,8 +137,11 @@ class AnswerTarget extends FuzzTarget<Uint8List> {
   final AnswerHead _head = AnswerHead();
 
   @override
-  void check(Uint8List input) {
-    if (input.isEmpty) return;
+  void check(Uint8List input) => _read(input);
+
+  /// Checks [input]. Gives the head and the body, for [checkSeeds].
+  String _read(Uint8List input) {
+    if (input.isEmpty) return '';
     bool headOnly = input[0] & 1 != 0;
     int limit = input[0] & 2 != 0 ? 10 : 1 << 20;
     int size = 1 + (input[0] >> 2);
@@ -126,7 +162,7 @@ class AnswerTarget extends FuzzTarget<Uint8List> {
       }
       _head.parse(b, b.length, headOnly, limit);
     }
-    if (end <= 0) return;
+    if (end <= 0) return '$end';
     _checkHead(headOnly, limit);
 
     Uint8List body = Uint8List.sublistView(b, end);
@@ -141,13 +177,18 @@ class AnswerTarget extends FuzzTarget<Uint8List> {
     } else if (_head.length >= 0 && _head.length < body.length) {
       body = Uint8List.sublistView(body, 0, _head.length);
     }
-    if (_head.coding == 0 || body.isEmpty) return;
+    String head =
+        '${_head.status} ${_head.length} ${_head.keep} '
+        '${jsonEncode(latin1.decode(_head.lines))} ';
+    if (_head.coding == 0 || body.isEmpty) return head + latin1.decode(body);
     List<int>? whole = _decode(body, body.length);
     List<int>? parts = _decode(body, size);
     if ((whole == null) != (parts == null)) {
       throw StateError('a coded body is bad only ${_which(whole == null)}');
     }
-    if (whole != null) _same(whole, parts!);
+    if (whole == null) return '$head bad';
+    _same(whole, parts!);
+    return head + latin1.decode(whole);
   }
 
   static String _which(bool whole) => whole ? 'in one part' : 'in parts';
@@ -235,4 +276,7 @@ class AnswerTarget extends FuzzTarget<Uint8List> {
   }
 }
 
-Future<void> main(List<String> args) => AnswerTarget().run(args);
+Future<void> main(List<String> args) {
+  AnswerTarget target = AnswerTarget()..checkSeeds();
+  return target.run(args);
+}

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_http_client/dox_http_client.dart';
@@ -1143,4 +1144,175 @@ void main() {
       );
     }
   });
+
+  group('a cancel after the server sent the whole answer', () {
+    Map<String, Future<void> Function(Stream<Uint8List>)> stops =
+        <String, Future<void> Function(Stream<Uint8List>)>{
+          'first': (Stream<Uint8List> body) async => body.first,
+          'break': (Stream<Uint8List> body) async {
+            await for (Uint8List _ in body) {
+              break;
+            }
+          },
+          'throw': (Stream<Uint8List> body) async {
+            try {
+              await for (Uint8List _ in body) {
+                throw const FormatException();
+              }
+            } on FormatException {
+              // the listener is gone
+            }
+          },
+        };
+    for (MapEntry<String, Future<void> Function(Stream<Uint8List>)> stop
+        in stops.entries) {
+      test('leaves the other requests alone: ${stop.key}', () async {
+        Completer<void> go = Completer<void>();
+        H2Server server = await H2Server.start((H2Peer peer) async {
+          // the first request of a connection is the one that opened it
+          int first = (await peer.nextHead())!.stream;
+          peer.head(first, 200);
+          List<int> others = <int>[
+            for (int i = 0; i < 4; i++) (await peer.nextHead())!.stream,
+          ];
+          await go.future;
+          // one read of the client has both parts
+          peer.peer.socket.add(<int>[
+            ...frame(0, 0, first, 'one'.codeUnits),
+            ...frame(0, 1, first, 'two'.codeUnits),
+          ]);
+          await wait(100);
+          for (int stream in others) {
+            await peer.answer(stream, 200, 'ok'.codeUnits);
+          }
+          await peer.idle();
+        });
+        DoxHttpClient client = make();
+        DoxHttpClientStreamedResponse res = await client.sendStreamed(
+          'GET',
+          server.url(),
+        );
+        List<Future<String>> others = <Future<String>>[
+          for (int i = 0; i < 4; i++) text(client.get(server.url())),
+        ];
+        Future<void> stopped = stop.value(res.body);
+        go.complete();
+        await stopped;
+        expect(
+          await Future.wait(others).timeout(const Duration(seconds: 5)),
+          List<String>.filled(4, 'ok'),
+        );
+        expect(server.count, 1);
+      });
+    }
+  });
+
+  // The general rule: whatever happens to a connection, each request on it
+  // ends with an answer or an error within its timeout.
+  test('each request ends, whatever happens to its connection', () async {
+    const int seeds = 12;
+    const int requests = 60;
+    const Duration limit = Duration(milliseconds: 1500);
+    for (int seed = 0; seed < seeds; seed++) {
+      Random random = Random(seed);
+      H2Server server = await H2Server.start((H2Peer peer) async {
+        Future<void> serve(int stream) async {
+          await wait(random.nextInt(30));
+          int what = random.nextInt(40);
+          if (what == 0) return peer.peer.socket.destroy();
+          if (what == 1) return peer.goaway(max(0, stream - 2));
+          if (what == 2) return; // no answer at all
+          if (what < 6) return peer.reset(stream, random.nextInt(9));
+          peer.head(stream, 200);
+          if (what == 6) return; // no end
+          if (what == 7) return peer.reset(stream, cancelled);
+          // the end comes in the same write as the part before it
+          peer.peer.socket.add(<int>[
+            ...frame(0, 0, stream, 'one'.codeUnits),
+            if (what > 10) ...frame(0, 1, stream, 'two'.codeUnits),
+          ]);
+          if (what <= 10) {
+            await wait(random.nextInt(20));
+            peer.put(0, 1, stream, 'two'.codeUnits);
+          }
+        }
+
+        while (true) {
+          Head? head = await peer.nextHead();
+          if (head == null) return;
+          serve(head.stream).ignore();
+        }
+      });
+      DoxHttpClient client = DoxHttpClient(
+        trustedCertificates: trust,
+        timeout: limit,
+        maxConnectionsPerHost: 1 + random.nextInt(2),
+        lookup: (String host) async => <InternetAddress>[
+          InternetAddress.loopbackIPv4,
+        ],
+      );
+      addTearDown(client.close);
+
+      Future<void> one(int mode) async {
+        if (mode < 3) {
+          await client.get(server.url());
+          return;
+        }
+        if (mode == 3) {
+          await client.post(server.url(), body: 'x' * random.nextInt(40000));
+          return;
+        }
+        DoxHttpClientStreamedResponse res = await client.sendStreamed(
+          mode == 4 ? 'POST' : 'GET',
+          server.url(),
+          body: mode == 4
+              ? Stream<List<int>>.periodic(
+                  const Duration(milliseconds: 3),
+                  (int i) => List<int>.filled(500, i),
+                ).take(5)
+              : null,
+        );
+        switch (mode) {
+          case 5:
+            await res.body.first;
+          case 6:
+            StreamSubscription<Uint8List> sub = res.body.listen(
+              null,
+              onError: (Object _) {},
+            )..pause();
+            await wait(random.nextInt(30));
+            await sub.cancel();
+          case _:
+            // The timeout is for the head: the body has its own.
+            await res.body.drain<void>().timeout(limit);
+        }
+      }
+
+      List<Future<void>> all = <Future<void>>[];
+      for (int i = 0; i < requests; i++) {
+        int mode = random.nextInt(8);
+        all.add(
+          one(mode)
+              .then(
+                (_) {},
+                onError: (Object e) {
+                  if (e is! DoxHttpClientException &&
+                      e is! TimeoutException &&
+                      e is! StateError) {
+                    fail('seed $seed, request $i: $e');
+                  }
+                },
+              )
+              .timeout(
+                limit * 3,
+                onTimeout: () => fail('seed $seed: request $i ($mode) hangs'),
+              ),
+        );
+        if (random.nextInt(4) == 0) await wait(random.nextInt(15));
+      }
+      await Future.wait(all);
+      client.close();
+      await server.close();
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }

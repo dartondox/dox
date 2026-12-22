@@ -66,10 +66,6 @@ class _Conn extends _Answer implements Finalizable {
   int events = 0;
   _Pending? req;
 
-  /// The tick in which it opened its last socket. An event of that tick is
-  /// for an old socket with the same number.
-  int born = 0;
-
   /// The connect goes on, as a race when it has more than one address.
   bool connecting = true;
 
@@ -261,14 +257,12 @@ class _Engine {
   /// The connections by socket. One that connects can have more sockets.
   final Map<int, _Conn> _conns = <int, _Conn>{};
 
-  /// requests with no whole answer
-  int _busy = 0;
+  /// The requests with no whole answer. The timeouts and [close] go by it,
+  /// not by the connections: a request that none of them knows of still ends.
+  final Set<_Pending> _live = Set<_Pending>.identity();
 
   /// how many connections connect
   int _connecting = 0;
-
-  /// counts the ticks
-  int _turn = 0;
 
   /// A tick runs, or a timer for one does.
   bool _ticking = false;
@@ -342,10 +336,11 @@ class _Engine {
   // ---- the requests ----
 
   void submit(_Pending req) {
-    if (_busy++ == 0) {
+    if (_live.isEmpty) {
       _waker.busy(true);
       DoxHttpClient._busy.add(client);
     }
+    _live.add(req);
     if (req is _StreamPending) req.handed = req.request.length;
     // the timeout of an upload starts again each time bytes go out
     if (req.uploadWait != 0) {
@@ -511,7 +506,6 @@ class _Engine {
     if (raw.length != 4 && raw.length != 16) return -1;
     int fd = c.dialSocket(raw);
     if (fd < 0) return -1;
-    conn.born = _turn;
     // Windows does not tell of a connect that ended before
     if (c.isWindows) _poller.set(fd, c.epollIn | c.epollOut, add: true);
     if (!c.connect(fd, raw, conn.pool.port)) {
@@ -904,14 +898,14 @@ class _Engine {
     // no timer and no arm inside of a tick: it does one at its end
     _ticking = true;
     _batching = true;
-    _turn++;
     int n = 0;
     try {
       n = _poller.waitNow();
       for (int i = 0; i < n; i++) {
+        // -1: the event is for a closed socket with the same number
         int fd = _poller.fdAt(i);
         _Conn? conn = _conns[fd];
-        if (conn == null || conn.born == _turn) continue;
+        if (conn == null) continue;
         int events = _poller.eventsAt(i);
         if (conn.connecting) {
           _dialed(conn, fd, events);
@@ -934,7 +928,9 @@ class _Engine {
       _ticking = false;
       if (!client._closed) {
         // more answers may wait: look again after a turn of the event loop
-        if ((n > 0 && _busy > 0) || _looks.isNotEmpty || _rests.isNotEmpty) {
+        if ((n > 0 && _live.isNotEmpty) ||
+            _looks.isNotEmpty ||
+            _rests.isNotEmpty) {
           _soon();
         } else if (!_armed) {
           _arm();
@@ -1193,7 +1189,14 @@ class _Engine {
   static Uint8List _bodyOf(_Answer conn) {
     Uint8List? body = conn.body;
     if (body == null) return _noLines;
-    return Uint8List.sublistView(body, 0, conn.bodyLen);
+    return _fit(body, conn.bodyLen);
+  }
+
+  /// The first [n] bytes of [b]. A copy when the most of [b] is not used: the
+  /// caller can keep the body for a long time.
+  static Uint8List _fit(Uint8List b, int n) {
+    if (n == b.length) return b;
+    return n < b.length ~/ 2 ? b.sublist(0, n) : Uint8List.sublistView(b, 0, n);
   }
 
   // ---- decode ----
@@ -1301,14 +1304,18 @@ class _Engine {
   /// isolate during it.
   static const int _stepMax = 1 << 20;
 
+  /// gzip makes at most this many bytes of one.
+  static const int _gzipMost = 1032;
+
   /// The decoded [body]. Null: an error, in [_decodeError].
   Uint8List? _decode(int coding, Uint8List body) {
     int n = body.length;
     // gzip has the size at the end. Any size can be there: it is only the
-    // first try.
+    // first try, and not more than gzip can pack into the body.
     int size = n * 4;
     if (coding == Decoder.gzip && n >= 18) {
       size = ByteData.sublistView(body).getUint32(n - 4, Endian.little);
+      if (size > n * _gzipMost) size = n * _gzipMost;
     }
     if (size > _firstBody) size = _firstBody;
     if (size > _maxWhole) size = _maxWhole;
@@ -1331,8 +1338,7 @@ class _Engine {
           return null;
         }
         if (result == Decoder.done) {
-          if (made == out.length) return out;
-          return Uint8List.sublistView(out, 0, made);
+          return _fit(out, made);
         }
         if (result != Decoder.full) {
           _decodeError = _eBad;
@@ -1364,7 +1370,7 @@ class _Engine {
     // for a big body). It then still waits for the other bytes, and would
     // read the next request as those bytes.
     _release(conn, clean && conn.keep && !conn.unsent);
-    _less();
+    _less(req);
     _answer(req, status, lines, coding, body);
   }
 
@@ -1399,7 +1405,7 @@ class _Engine {
     _touched.add(req);
     bool sent = !conn.unsent && !conn.more && !conn.aborted;
     _release(conn, clean && conn.keep && sent);
-    _less();
+    _less(req);
   }
 
   /// The request of [conn] is over. [again]: the next one can use it.
@@ -1442,9 +1448,9 @@ class _Engine {
       ..rest = null;
   }
 
-  /// One request less has no whole answer.
-  void _less() {
-    if (--_busy > 0) return;
+  /// [req] is over. A second call for it changes nothing.
+  void _less(_Pending req) {
+    if (!_live.remove(req) || _live.isNotEmpty) return;
     _waker.busy(false);
     DoxHttpClient._busy.remove(client);
   }
@@ -1467,21 +1473,21 @@ class _Engine {
     if (pool.waits && (conn.tls == null || conn.shaking)) pool.waits = false;
     _drop(conn);
     if (req != null) {
-      req.conn = null;
       if (again) {
         // first in the queue: it is older than each request there
         req.retried = true;
         (pool.queue ??= Queue<_Pending>()).addFirst(req);
       } else {
-        _less();
+        _less(req);
         client._failed(req, error);
       }
     }
     _pump(pool);
   }
 
-  /// Closes [conn] and its connects. Call [_pump] after it.
-  void _drop(_Conn conn) {
+  /// Closes [conn] and its connects. Its open streams end with [error]. Call
+  /// [_pump] after it.
+  void _drop(_Conn conn, [int error = _eClosed]) {
     if (conn.closed) return;
     conn.closed = true;
     if (conn.connecting) _connecting--;
@@ -1491,12 +1497,15 @@ class _Engine {
       pool.starting--;
     }
     _H2? h2 = conn.h2;
+    List<H2Stream> open = const <H2Stream>[];
     if (h2 != null) {
+      open = h2.proto.streams.values.toList();
       h2.proto.kill();
       pool.h2!.remove(conn);
     } else if (conn.req == null) {
       pool.idle.remove(conn);
     }
+    conn.req?.conn = null;
     conn.req = null;
     _Race? race = conn.race;
     if (race != null) {
@@ -1512,6 +1521,10 @@ class _Engine {
       c.closer.detach(conn);
       _close(conn.fd);
     }
+    // the newest first: each goes in front of the requests that wait
+    for (H2Stream s in open.reversed) {
+      _h2Fail(s as _Stream, error, false, error == _eClosed);
+    }
   }
 
   /// Forgets a streamed request and closes its connection, or its stream.
@@ -1524,18 +1537,18 @@ class _Engine {
     }
     _Conn? conn = req.conn;
     if (conn != null) {
-      req.conn = null;
       _drop(conn);
-      _less();
+      _less(req);
       return _pump(conn.pool);
     }
     // it waits for a connection, or it is over
     for (_Pool pool in _pools.values) {
       if (pool.queue?.remove(req) ?? false) {
-        _less();
+        _less(req);
         return _pump(pool);
       }
     }
+    _less(req);
   }
 
   /// The listener of [req] took bytes: its connection reads again.
@@ -1572,19 +1585,14 @@ class _Engine {
       return;
     }
     _due = _never;
-    // The queues first: a connection that closes below gives its place to a
-    // request that waits, and that one must not be over its timeout too.
-    List<_Pending> late = <_Pending>[];
-    for (_Pool pool in _pools.values) {
-      pool.queue?.removeWhere((_Pending req) {
-        if (!_isLate(req, now)) return false;
-        late.add(req);
-        return true;
-      });
-    }
-    for (_Pending req in late) {
-      _less();
-      client._failed(req, _eTimeout);
+    // Each open request is in [_live], also when no connection knows of it.
+    // So none can miss its timeout.
+    List<_Pending> late = <_Pending>[
+      for (_Pending req in _live)
+        if (_isLate(req, now)) req,
+    ];
+    if (late.isNotEmpty) {
+      _failLate(late, now);
       if (client._closed) return;
     }
     int next = _never;
@@ -1592,12 +1600,7 @@ class _Engine {
       if (conn.closed) continue;
       _Pending? req = conn.req;
       _H2? h2 = conn.h2;
-      if (h2 != null && h2.proto.streams.isNotEmpty) {
-        int at = _h2Late(conn, now);
-        if (client._closed) return;
-        if (at < next) next = at;
-        continue;
-      }
+      if (h2 != null && h2.proto.streams.isNotEmpty) continue;
       if (req == null) {
         if (_idleTime <= 0) continue;
         int at = conn.idleSince + _idleTime;
@@ -1614,12 +1617,6 @@ class _Engine {
         }
         continue;
       }
-      if (_isLate(req, now)) {
-        _lost(conn, _eTimeout);
-        if (client._closed) return;
-        continue;
-      }
-      if (req.deadline != 0 && req.deadline < next) next = req.deadline;
       _Race? race = conn.race;
       if (race != null) {
         // this sets the next time of the race
@@ -1630,12 +1627,37 @@ class _Engine {
         }
       }
     }
-    for (_Pool pool in _pools.values) {
-      for (_Pending req in pool.queue ?? const <_Pending>[]) {
-        if (req.deadline != 0 && req.deadline < next) next = req.deadline;
-      }
+    for (_Pending req in _live) {
+      if (req.deadline != 0 && req.deadline < next) next = req.deadline;
     }
     if (next != _never) _dueAt(next);
+  }
+
+  /// Fails the requests [late].
+  void _failLate(List<_Pending> late, int now) {
+    // The queues first: a connection that closes below gives its place to a
+    // request that waits, and that one must not be over its timeout too.
+    for (_Pool pool in _pools.values) {
+      pool.queue?.removeWhere((_Pending req) => _isLate(req, now));
+    }
+    Set<_Conn> shared = <_Conn>{};
+    for (_Pending req in late) {
+      // code of the user can have stopped it
+      if (!_live.contains(req)) continue;
+      _Stream? stream = req.stream;
+      _Conn? conn = req.conn;
+      if (stream != null) {
+        shared.add(stream.conn);
+        _h2Late(stream);
+      } else if (conn != null && identical(conn.req, req)) {
+        _lost(conn, _eTimeout);
+      } else {
+        _less(req);
+        client._failed(req, _eTimeout);
+      }
+      if (client._closed) return;
+    }
+    shared.forEach(_settle);
   }
 
   static bool _isLate(_Pending req, int now) =>
@@ -1645,23 +1667,18 @@ class _Engine {
   /// fail.
   void close() {
     _collected.detach(this);
-    List<_Pending> open = <_Pending>[
-      for (_Pool pool in _pools.values) ...?pool.queue,
-    ];
-    for (_Conn conn in _conns.values.toList()) {
-      _Pending? req = conn.req;
-      for (H2Stream s in conn.h2?.proto.streams.values ?? const <H2Stream>[]) {
-        open.add((s as _Stream).req);
-        _endDecoder(s);
-      }
-      _drop(conn);
-      if (req == null) continue;
-      req.conn = null;
-      open.add(req);
+    List<_Pending> open = _live.toList();
+    // whole answers that their listeners did not get yet
+    List<_StreamPending> ended = _touched.toList();
+    for (_Pending req in open) {
+      _Stream? stream = req.stream;
+      if (stream != null) _endDecoder(stream);
+      req
+        ..stream = null
+        ..conn = null;
     }
-    for (_Stream s in _ending) {
-      open.add(s.req);
-      _endDecoder(s);
+    for (_Conn conn in _conns.values.toList()) {
+      _drop(conn);
     }
     _ending.clear();
     _rests.clear();
@@ -1670,15 +1687,14 @@ class _Engine {
     _touched.clear();
     _looks.clear();
     _context?.close();
-    if (_busy > 0) {
-      _busy = 1;
-      _less();
-    }
+    open.forEach(_less);
     _waker.stop();
     _poller.close();
     for (_Pending req in open) {
-      req.stream = null;
       client._fail(req, DoxHttpFailure.clientClosed);
+    }
+    for (_StreamPending req in ended) {
+      req.pump();
     }
   }
 }
