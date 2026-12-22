@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:dox_http_client/dox_http_client.dart';
+import 'package:dox_http_client/src/native.dart' show Decoder;
 import 'package:test/test.dart';
 
 import 'edge_test.dart' show Peer, RawServer, collect, failsWith, wait;
 
-// The decoding of answer bodies, on both engines (`DOX_ENGINE`).
+// The decoding of answer bodies.
 
 /// `hello brotli ` 20 times
 final Uint8List brotliText = base64Decode(
@@ -260,6 +263,100 @@ void main() {
       streamed(server.url),
       failsWith(DoxHttpFailure.badResponse),
     );
+  });
+
+  group('the decoder', () {
+    /// All the output for [coded] in pieces of [size] bytes, or null when it
+    /// is bad.
+    List<int>? all(int coding, List<int> coded, int size) {
+      Decoder decoder = Decoder(coding);
+      Uint8List data = Uint8List.fromList(coded);
+      Uint8List out = Uint8List(100);
+      List<int> got = <int>[];
+      try {
+        for (int from = 0; from < data.length;) {
+          int to = min(from + size, data.length);
+          int end = to == data.length ? Decoder.last : Decoder.part;
+          int result;
+          do {
+            result = decoder.step(data, from, to, end, out, 0, out.length);
+            from += decoder.used;
+            got.addAll(out.take(decoder.made));
+          } while (result == Decoder.full);
+          if (result == Decoder.bad) return null;
+          if (result == Decoder.done) return got;
+          expect((result, from), (Decoder.wait, to));
+        }
+        return null;
+      } finally {
+        decoder.close();
+      }
+    }
+
+    test('gives the same bytes of gzip for each split', () {
+      List<int> text = List<int>.generate(5000, (int i) => i % 251);
+      List<int> coded = <int>[
+        ...gzip.encode(text),
+        ...gzip.encode(utf8.encode('second')),
+        ...<int>[0, 0, 0, 10],
+      ];
+      for (int size in <int>[1, 2, 3, 7, 100, coded.length]) {
+        expect(all(Decoder.gzip, coded, size), <int>[
+          ...text,
+          ...utf8.encode('second'),
+        ], reason: '$size');
+        expect(all(Decoder.gzip, coded.sublist(0, 40), size), isNull);
+      }
+    });
+
+    test('gives the same bytes of Brotli for each split', () {
+      List<int> more = <int>[...brotliText, ...utf8.encode('more')];
+      for (int size in <int>[1, 2, 3, 7, more.length]) {
+        expect(
+          all(Decoder.brotli, brotliText, size),
+          utf8.encode(brotliPlain),
+          reason: '$size',
+        );
+        expect(all(Decoder.brotli, brotliText.sublist(0, 10), size), isNull);
+        expect(all(Decoder.brotli, more, size), isNull, reason: '$size');
+      }
+    });
+  });
+
+  test('a paused listener of a big coded body stops the server', () async {
+    // text that does not pack well: the coded body is big too
+    Random random = Random(1);
+    Uint8List text = Uint8List(48 << 20);
+    for (int i = 0; i < text.length; i++) {
+      text[i] = 97 + random.nextInt(16);
+    }
+    Uint8List coded = Uint8List.fromList(GZipCodec(level: 1).encode(text));
+    int written = 0;
+    RawServer server = await RawServer.start((Peer peer) async {
+      await peer.head();
+      peer.write(
+        'HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n'
+        'Content-Length: ${coded.length}\r\n\r\n',
+      );
+      while (written < coded.length) {
+        int end = min(written + 65536, coded.length);
+        peer.socket.add(Uint8List.sublistView(coded, written, end));
+        await peer.socket.flush();
+        written = end;
+      }
+    });
+    DoxHttpClientStreamedResponse res = await client.sendStreamed(
+      'GET',
+      server.url,
+    );
+    await wait(500);
+    int before = written;
+    expect(before, lessThan(coded.length ~/ 2));
+    await wait(200);
+    expect(written, before);
+    Uint8List body = await collect(res.body);
+    expect(body.length, text.length);
+    expect(sha256.convert(body), sha256.convert(text));
   });
 
   group('a small body that decodes to 64 MiB', () {

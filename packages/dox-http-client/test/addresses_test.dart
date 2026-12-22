@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dox_http_client/src/addresses.dart';
 import 'package:test/test.dart';
@@ -75,17 +74,5 @@ void main() {
       expect(order(1, -1, false, 4), <int>[1, 2, 3]);
       expect(dialAdvance(1, -1, false, 2), 3);
     });
-  });
-
-  test('the blocks hold the family and the address', () {
-    Uint8List blocks = encodeAddresses(<InternetAddress>[v4(7), v6(9)]);
-    expect(blocks.length, 2 * addressBlock);
-    expect(blocks[0], 4);
-    expect(blocks.sublist(3, 7), <int>[192, 0, 2, 7]);
-    expect(blocks[addressBlock], 6);
-    expect(
-      blocks.sublist(addressBlock + 3, addressBlock + 19),
-      v6(9).rawAddress,
-    );
   });
 }

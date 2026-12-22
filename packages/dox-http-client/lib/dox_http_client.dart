@@ -1,5 +1,5 @@
-/// A fast HTTP client (HTTP/1.1 and HTTP/2) for Dart. Rust owns the sockets and parses the
-/// answers through dart:ffi, on the thread of the isolate.
+/// A fast HTTP client (HTTP/1.1 and HTTP/2) for Dart, on the sockets of the
+/// system, on the thread of the isolate.
 library;
 
 export 'src/base_client.dart';

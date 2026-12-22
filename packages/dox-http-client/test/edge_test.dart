@@ -7,8 +7,7 @@ import 'dart:typed_data';
 import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
-/// The edge cases of native/src/client/tests.rs, with servers that write
-/// their bytes to a plain socket. They run on both engines (`DOX_ENGINE`).
+/// The edge cases, with servers that write their bytes to a plain socket.
 
 const String hello =
     'HTTP/1.1 200 OK\r\nContent-Length: 5\r\nX-A: 1\r\n\r\n'
@@ -629,6 +628,35 @@ void main() {
         failsWith(DoxHttpFailure.connectionClosed),
       );
       expect(ProcessInfo.currentRss - before, lessThan(500 << 20));
+    });
+
+    test('streamed, can be over 4 GiB', () async {
+      const int length = 5000000000;
+      RawServer server = await RawServer.start((Peer peer) async {
+        await peer.head();
+        peer.write('HTTP/1.1 200 OK\r\nContent-Length: $length\r\n\r\n');
+        peer.socket.add(Uint8List(1000));
+      });
+      DoxHttpClientStreamedResponse res = await client.sendStreamed(
+        'GET',
+        server.url,
+      );
+      expect(res.header('content-length'), '$length');
+      int got = 0;
+      await for (Uint8List part in res.body) {
+        got += part.length;
+        if (got == 1000) break;
+      }
+      // a whole one must fit in memory, and a limit is still a limit
+      await expectLater(
+        client.get(server.url),
+        failsWith(DoxHttpFailure.responseTooBig),
+      );
+      res = await make(maxResponseSize: 500).sendStreamed('GET', server.url);
+      await expectLater(
+        res.body.drain<void>(),
+        failsWith(DoxHttpFailure.responseTooBig),
+      );
     });
 
     test('a paused listener leaves the socket alone', () async {

@@ -1,6 +1,6 @@
 part of 'client.dart';
 
-/// Where a [_DConn] is in its answer.
+/// Where a [_Conn] is in its answer.
 const int _mHead = 0;
 
 /// a body with a length
@@ -10,7 +10,7 @@ const int _mChunked = 2;
 /// a body that ends with the connection
 const int _mEnd = 3;
 
-/// The errors of a request, as in native/src/client.rs. The parsers of
+/// The errors of a request. The parsers of
 /// answer.dart give 4 (bad) and 5 (too big).
 const int _eConnect = 1;
 const int _eTimeout = 2;
@@ -51,12 +51,12 @@ class _Answer {
   bool restClean = false;
 }
 
-/// One connection of [_DartEngine]. With HTTP/1.1 it has one request at a
+/// One connection of [_Engine]. With HTTP/1.1 it has one request at a
 /// time, and the fields of [_Answer] are for that one.
-class _DConn extends _Answer implements Finalizable {
-  _DConn(this.pool);
+class _Conn extends _Answer implements Finalizable {
+  _Conn(this.pool);
 
-  final _DPool pool;
+  final _Pool pool;
 
   /// The socket, -1 while a race runs. A finalizer closes it when nobody
   /// uses the client any more, and when the isolate ends.
@@ -78,7 +78,7 @@ class _DConn extends _Answer implements Finalizable {
 
   /// The state of an HTTP/2 connection: it has the requests, and [req] is
   /// null.
-  _DH2? h2;
+  _H2? h2;
 
   /// The TLS handshake goes on: the certificate is not checked yet.
   bool shaking = false;
@@ -86,9 +86,9 @@ class _DConn extends _Answer implements Finalizable {
   /// TLS has records that the socket did not take yet.
   bool waits = false;
 
-  /// It is in [_DartEngine._looks].
+  /// It is in [_Engine._looks].
   bool looks = false;
-  _DRace? race;
+  _Race? race;
 
   /// how many addresses the connect tried, 0 when it had only one
   int tried = 0;
@@ -137,11 +137,11 @@ class _DConn extends _Answer implements Finalizable {
 }
 
 /// The connect race of a connection with more than one address (RFC 8305):
-/// when an address has not connected after [_DartEngine._raceDelay], the
+/// when an address has not connected after [_Engine._raceDelay], the
 /// next one starts too. One that fails starts the next one at once. The
 /// first one that connects wins.
-class _DRace {
-  _DRace(this.total);
+class _Race {
+  _Race(this.total);
 
   /// how many addresses there are, and the place of the next one
   final int total;
@@ -149,12 +149,12 @@ class _DRace {
 
   /// when the next one starts
   int nextAt = 0;
-  final List<_DDial> dials = <_DDial>[];
+  final List<_Dial> dials = <_Dial>[];
 }
 
 /// One connect of a race.
-class _DDial implements Finalizable {
-  _DDial(this.fd, this.place);
+class _Dial implements Finalizable {
+  _Dial(this.fd, this.place);
 
   final int fd;
   final int place;
@@ -162,20 +162,20 @@ class _DDial implements Finalizable {
 
 /// The connections to one address and port. For `https://` also to one server
 /// name: the certificate of a connection was checked for that name only.
-class _DPool {
-  _DPool(this.key, this.address, this.port, this.host, this.waits);
+class _Pool {
+  _Pool(this.key, this.address, this.port, this.host, this.waits);
 
-  /// its key in [_DartEngine._pools]
+  /// its key in [_Engine._pools]
   final int key;
   final Uint8List address;
   final int port;
 
   /// the host of the URL for `https://`, null for `http://`
   final String? host;
-  final List<_DConn> idle = <_DConn>[];
+  final List<_Conn> idle = <_Conn>[];
 
   /// The HTTP/2 connections. They are never in [idle].
-  List<_DConn>? h2;
+  List<_Conn>? h2;
 
   /// open connections, busy and idle
   int count = 0;
@@ -190,12 +190,12 @@ class _DPool {
   /// requests that wait for a connection
   Queue<_Pending>? queue;
 
-  /// [_DartEngine._pump] works on it
+  /// [_Engine._pump] works on it
   bool pumping = false;
 }
 
-/// The engine in Dart, on the sockets of the OS. TLS and the decoding of bodies
-/// are in the native library, see native.dart. HTTP/2 is in dart_h2.dart.
+/// The engine of a client, on the sockets of the OS. TLS and the decoding of bodies
+/// are in the native library, see native.dart. HTTP/2 is in engine_h2.dart.
 ///
 /// All work is in [submit] (the request goes out at once) and in [_tick],
 /// which reads the sockets that are ready. After a tick with events the next
@@ -205,8 +205,8 @@ class _DPool {
 /// Code of the user (a listener, the source of a body) can run inside of the
 /// calls to a [_StreamPending]. It can start or stop requests and close the
 /// client: after such a call, the state of the connection is checked again.
-class _DartEngine {
-  _DartEngine(
+class _Engine {
+  _Engine(
     this.client,
     int maxPerHost,
     int maxBody,
@@ -216,7 +216,7 @@ class _DartEngine {
       _maxWhole = maxBody <= 0 || maxBody > _bodyLimit ? _bodyLimit : maxBody,
       _maxStream = maxBody <= 0 ? noLimit : maxBody,
       _idleTime = idleTimeout.inMicroseconds {
-    _waker = _wakerOf(WeakReference<_DartEngine>(this), _poller);
+    _waker = _wakerOf(WeakReference<_Engine>(this), _poller);
     _collected.attach(this, (_waker, _poller), detach: this);
   }
 
@@ -230,12 +230,11 @@ class _DartEngine {
 
   /// The waker does not hold the engine: a client that nobody uses can be
   /// collected.
-  static Waker _wakerOf(WeakReference<_DartEngine> engine, Poller poller) =>
-      Waker(
-        poller,
-        () => engine.target?._onWake(),
-        onDue: () => engine.target?._onDue(),
-      );
+  static Waker _wakerOf(WeakReference<_Engine> engine, Poller poller) => Waker(
+    poller,
+    () => engine.target?._onWake(),
+    onDue: () => engine.target?._onDue(),
+  );
 
   /// For a client that was collected. The finalizers of its connections
   /// close them.
@@ -251,17 +250,16 @@ class _DartEngine {
   final int _maxWhole;
   final int _maxStream;
 
-  /// The biggest whole body when the caller gives no limit: 4 GiB, as in the
-  /// Rust engine.
-  static const int _bodyLimit = 0xffffffff - maxHead - 24;
+  /// The biggest whole body when the caller gives no limit: 4 GiB.
+  static const int _bodyLimit = 0xffffffff;
 
   /// 0 or less: idle connections stay open.
   final int _idleTime;
 
-  final Map<int, _DPool> _pools = <int, _DPool>{};
+  final Map<int, _Pool> _pools = <int, _Pool>{};
 
   /// The connections by socket. One that connects can have more sockets.
-  final Map<int, _DConn> _conns = <int, _DConn>{};
+  final Map<int, _Conn> _conns = <int, _Conn>{};
 
   /// requests with no whole answer
   int _busy = 0;
@@ -315,19 +313,19 @@ class _DartEngine {
 
   /// The connections that have more bytes, but no event will say it: TLS or
   /// a decoder holds them. The next tick goes on with them.
-  List<_DConn> _looks = <_DConn>[];
+  List<_Conn> _looks = <_Conn>[];
 
   /// The HTTP/2 connections with bytes to send. [_batching]: something sends
   /// them soon.
-  final List<_DConn> _marked = <_DConn>[];
+  final List<_Conn> _marked = <_Conn>[];
   bool _batching = false;
 
   /// The HTTP/2 answers with coded bytes that wait for their listener, and
   /// now can go on.
-  List<_DStream> _rests = <_DStream>[];
+  List<_Stream> _rests = <_Stream>[];
 
   /// Those that need no connection any more: the server sent all of it.
-  final Set<_DStream> _ending = <_DStream>{};
+  final Set<_Stream> _ending = <_Stream>{};
 
   /// The servers with no HTTP/2, as `host:port`.
   final Set<String> _old = <String>{};
@@ -368,7 +366,7 @@ class _DartEngine {
   /// The pool of an address. The key of an IPv4 address is the address and
   /// the port. That of an IPv6 address or of `https://` is a hash: the next
   /// key when another one has it.
-  _DPool _pool(Uint8List address, int port, String? host) {
+  _Pool _pool(Uint8List address, int port, String? host) {
     int key = port;
     if (address.length == 4) {
       for (int i = 0; i < 4; i++) {
@@ -382,13 +380,13 @@ class _DartEngine {
     }
     if (host != null) key = (key ^ host.hashCode << 20) | 1 << 61;
     while (true) {
-      _DPool? pool = _pools[key];
+      _Pool? pool = _pools[key];
       if (pool == null) {
         bool waits =
             host != null &&
             client.http2 &&
             (_old.isEmpty || !_old.contains('$host:$port'));
-        return _pools[key] = _DPool(key, address, port, host, waits);
+        return _pools[key] = _Pool(key, address, port, host, waits);
       }
       if (pool.port == port &&
           pool.host == host &&
@@ -408,10 +406,10 @@ class _DartEngine {
   }
 
   /// Sends [req] on an idle connection or on a new one, or lets it wait.
-  void _begin(_DPool pool, _Pending req) {
+  void _begin(_Pool pool, _Pending req) {
     if (pool.h2 != null && _share(pool, req)) return;
     while (pool.idle.isNotEmpty) {
-      _DConn conn = pool.idle.removeLast();
+      _Conn conn = pool.idle.removeLast();
       // Read first. The server may have closed the connection, or sent
       // bytes nobody asked for: they must not become the answer to this
       // request.
@@ -435,7 +433,7 @@ class _DartEngine {
   }
 
   /// [pool] may have one more connection.
-  bool _canOpen(_DPool pool) {
+  bool _canOpen(_Pool pool) {
     if (pool.waits && pool.starting > 0) return false;
     if (_maxPerHost == 0) return true;
     int count = pool.count;
@@ -443,7 +441,7 @@ class _DartEngine {
     return count < _maxPerHost;
   }
 
-  void _assign(_DConn conn, _Pending req) {
+  void _assign(_Conn conn, _Pending req) {
     req.conn = conn;
     conn
       ..req = req
@@ -462,7 +460,7 @@ class _DartEngine {
 
   /// Starts the requests that wait for a connection to [pool], while there
   /// is a free one. Drops a pool with nothing. Call it after each [_drop].
-  void _pump(_DPool pool) {
+  void _pump(_Pool pool) {
     // a request that starts can end at once and come here again
     if (pool.pumping || client._closed) return;
     pool.pumping = true;
@@ -483,8 +481,8 @@ class _DartEngine {
 
   // ---- connect ----
 
-  void _open(_DPool pool, _Pending req) {
-    _DConn conn = _DConn(pool);
+  void _open(_Pool pool, _Pending req) {
+    _Conn conn = _Conn(pool);
     pool.count++;
     if (pool.host != null) pool.starting++;
     _connecting++;
@@ -497,7 +495,7 @@ class _DartEngine {
     );
     req.sent = total;
     if (total > 1) {
-      conn.race = _DRace(total);
+      conn.race = _Race(total);
       return _dialNext(conn);
     }
     int slot = dialSlot(req.index, req.best, req.bestTried, 0);
@@ -508,7 +506,7 @@ class _DartEngine {
 
   /// Starts a connect to [address]: the socket, or -1 when it failed at
   /// once.
-  int _dial(_DConn conn, InternetAddress address) {
+  int _dial(_Conn conn, InternetAddress address) {
     Uint8List raw = address.rawAddress;
     if (raw.length != 4 && raw.length != 16) return -1;
     int fd = c.dialSocket(raw);
@@ -527,7 +525,7 @@ class _DartEngine {
   }
 
   /// [fd] is the socket of [conn] from now on.
-  void _own(_DConn conn, int fd) {
+  void _own(_Conn conn, int fd) {
     c.closer.attach(conn, c.token(fd), detach: conn);
     conn
       ..fd = fd
@@ -542,8 +540,8 @@ class _DartEngine {
 
   /// Starts the next address of the race of [conn]. The request fails when
   /// there is none and no other connect runs.
-  void _dialNext(_DConn conn) {
-    _DRace race = conn.race!;
+  void _dialNext(_Conn conn) {
+    _Race race = conn.race!;
     _Pending req = conn.req!;
     race.nextAt = _never;
     while (race.next < race.total) {
@@ -551,7 +549,7 @@ class _DartEngine {
       int slot = dialSlot(req.index, req.best, req.bestTried, place);
       int fd = _dial(conn, req.addresses[slot]);
       if (fd < 0) continue;
-      _DDial dial = _DDial(fd, place);
+      _Dial dial = _Dial(fd, place);
       c.closer.attach(dial, c.token(fd), detach: dial);
       race.dials.add(dial);
       if (race.next < race.total) {
@@ -563,22 +561,22 @@ class _DartEngine {
     if (race.dials.isEmpty) _lost(conn, _eConnect | race.total << 8);
   }
 
-  void _closeDial(_DDial dial) {
+  void _closeDial(_Dial dial) {
     c.closer.detach(dial);
     _close(dial.fd);
   }
 
   /// An event of the socket [fd] of a connection that connects.
-  void _dialed(_DConn conn, int fd, int events) {
+  void _dialed(_Conn conn, int fd, int events) {
     int state = c.dialState(fd, events & (c.epollErr | c.epollHup) != 0);
     if (state == 0) return;
-    _DRace? race = conn.race;
+    _Race? race = conn.race;
     if (race == null) {
       if (state < 0) return _lost(conn, _eConnect);
     } else {
-      int at = race.dials.indexWhere((_DDial dial) => dial.fd == fd);
+      int at = race.dials.indexWhere((_Dial dial) => dial.fd == fd);
       if (at < 0) return;
-      _DDial dial = race.dials.removeAt(at);
+      _Dial dial = race.dials.removeAt(at);
       if (state < 0) {
         _closeDial(dial);
         // any failure starts the next address at once
@@ -586,7 +584,7 @@ class _DartEngine {
       }
       c.closer.detach(dial);
       _own(conn, fd);
-      for (_DDial other in race.dials) {
+      for (_Dial other in race.dials) {
         _closeDial(other);
       }
       conn
@@ -607,7 +605,7 @@ class _DartEngine {
   // ---- TLS ----
 
   /// Starts the TLS handshake of [conn].
-  void _secure(_DConn conn) {
+  void _secure(_Conn conn) {
     String host = conn.pool.host!;
     InternetAddress? ip = InternetAddress.tryParse(host);
     Tls? tls = Tls.create(
@@ -626,13 +624,13 @@ class _DartEngine {
 
   /// Goes on with the handshake. The request goes out only after it: then the
   /// certificate is good.
-  void _shake(_DConn conn) {
+  void _shake(_Conn conn) {
     Tls tls = conn.tls!;
     int result = tls.handshake();
     switch (result) {
       case > 0:
         conn.shaking = false;
-        _DPool pool = conn.pool;
+        _Pool pool = conn.pool;
         pool.starting--;
         if (result & Tls.h2 != 0) {
           _adopt(conn);
@@ -654,7 +652,7 @@ class _DartEngine {
 
   /// The server of [pool] has no HTTP/2: no request waits for a connection
   /// that it could share.
-  void _isOld(_DPool pool) {
+  void _isOld(_Pool pool) {
     pool.waits = false;
     if (_old.length >= _oldMax) _old.clear();
     _old.add('${pool.host}:${pool.port}');
@@ -662,7 +660,7 @@ class _DartEngine {
   }
 
   /// The next tick goes on with [conn], also with no event.
-  void _look(_DConn conn) {
+  void _look(_Conn conn) {
     if (!conn.looks) {
       conn.looks = true;
       _looks.add(conn);
@@ -671,9 +669,9 @@ class _DartEngine {
   }
 
   void _lookAgain() {
-    List<_DConn> list = _looks;
-    _looks = <_DConn>[];
-    for (_DConn conn in list) {
+    List<_Conn> list = _looks;
+    _looks = <_Conn>[];
+    for (_Conn conn in list) {
       conn.looks = false;
       Uint8List? rest = conn.rest;
       if (conn.closed) continue;
@@ -699,7 +697,7 @@ class _DartEngine {
   // ---- send ----
 
   /// Sends what is left of the request of [conn].
-  void _write(_DConn conn) {
+  void _write(_Conn conn) {
     _flush(conn);
     _Pending? req = conn.req;
     if (req != null && req.flags & DoxHttpClient._upload != 0) {
@@ -707,7 +705,7 @@ class _DartEngine {
     }
   }
 
-  void _flush(_DConn conn) {
+  void _flush(_Conn conn) {
     Tls? tls = conn.tls;
     if (tls != null) return _flushTls(conn, tls);
     int sent = conn.sent;
@@ -741,8 +739,8 @@ class _DartEngine {
     );
   }
 
-  /// [_flush] through TLS. [_DConn.sent] is what TLS took.
-  void _flushTls(_DConn conn, Tls tls) {
+  /// [_flush] through TLS. [_Conn.sent] is what TLS took.
+  void _flushTls(_Conn conn, Tls tls) {
     int start = conn.sent;
     while (!conn.broken) {
       int n = tls.write(conn.out, conn.sent, conn.outLen);
@@ -763,7 +761,7 @@ class _DartEngine {
     );
   }
 
-  void _want(_DConn conn, int events) {
+  void _want(_Conn conn, int events) {
     if (conn.events == events) return;
     if (events == 0) {
       _poller.ignore(conn.fd);
@@ -775,7 +773,7 @@ class _DartEngine {
 
   /// Tells an upload how many bytes went out. The first call also says that
   /// the connection works.
-  void _progress(_DConn conn, _StreamPending req) {
+  void _progress(_Conn conn, _StreamPending req) {
     if (conn.wrote <= conn.told) return;
     conn.told = conn.wrote;
     if (req.deadline != 0) {
@@ -792,10 +790,11 @@ class _DartEngine {
 
   /// More bytes of the body of [req].
   void body(_StreamPending req, Uint8List bytes) {
+    if (client._closed) return;
     req.handed += bytes.length;
-    _DStream? stream = req.stream;
+    _Stream? stream = req.stream;
     if (stream != null) return _h2Send(stream, bytes, false);
-    _DConn? conn = req.conn;
+    _Conn? conn = req.conn;
     if (conn == null || !conn.more || conn.aborted || conn.broken) return;
     if (req.flags & DoxHttpClient._chunked != 0) {
       for (int at = 0; at < bytes.length; at += _chunkMax) {
@@ -819,7 +818,7 @@ class _DartEngine {
 
   /// Sends [bytes] after what waits. [borrowed]: the caller may change them
   /// later, so what does not go out now is copied.
-  void _append(_DConn conn, Uint8List bytes, bool borrowed) {
+  void _append(_Conn conn, Uint8List bytes, bool borrowed) {
     int waits = conn.outLen - conn.sent;
     if (waits == 0) {
       conn
@@ -858,12 +857,13 @@ class _DartEngine {
   /// The body of [req] is whole, or the caller stops it ([aborted]): then
   /// the connection is not used again.
   void endBody(_StreamPending req, bool aborted) {
-    _DStream? stream = req.stream;
+    if (client._closed) return;
+    _Stream? stream = req.stream;
     if (stream != null) {
       if (!aborted) return _h2Send(stream, _noLines, true);
       return stream.conn.h2!.proto.abort(stream);
     }
-    _DConn? conn = req.conn;
+    _Conn? conn = req.conn;
     if (conn == null || !conn.more) return;
     conn.more = false;
     if (aborted) {
@@ -910,7 +910,7 @@ class _DartEngine {
       n = _poller.waitNow();
       for (int i = 0; i < n; i++) {
         int fd = _poller.fdAt(i);
-        _DConn? conn = _conns[fd];
+        _Conn? conn = _conns[fd];
         if (conn == null || conn.born == _turn) continue;
         int events = _poller.eventsAt(i);
         if (conn.connecting) {
@@ -946,7 +946,7 @@ class _DartEngine {
   /// WSAPoll of an old Windows does not tell of a connect that failed.
   void _lookAtDials() {
     for (int fd in _conns.keys.toList()) {
-      _DConn? conn = _conns[fd];
+      _Conn? conn = _conns[fd];
       if (conn != null && conn.connecting) _dialed(conn, fd, 0);
     }
   }
@@ -963,7 +963,7 @@ class _DartEngine {
 
   /// Reads at most [n] bytes of [conn] into [buf] at [at]: the count, or 0 and
   /// below for [_noBytes].
-  int _recv(_DConn conn, Uint8List buf, int at, int n) {
+  int _recv(_Conn conn, Uint8List buf, int at, int n) {
     Tls? tls = conn.tls;
     if (tls == null) {
       return c.recv(conn.fd, at == 0 ? buf : Uint8List.sublistView(buf, at), n);
@@ -973,7 +973,7 @@ class _DartEngine {
     return got;
   }
 
-  void _read(_DConn conn) {
+  void _read(_Conn conn) {
     _Pending? req = conn.req;
     Uint8List? body = conn.body;
     if (body != null && conn.mode == _mLength) {
@@ -1014,7 +1014,7 @@ class _DartEngine {
   }
 
   /// The body of a whole answer goes from the socket to its place.
-  void _readBody(_DConn conn, Uint8List body) {
+  void _readBody(_Conn conn, Uint8List body) {
     int have = conn.bodyLen;
     int left = body.length - have;
     int n = _recv(conn, body, have, left < _readMax ? left : _readMax);
@@ -1029,7 +1029,7 @@ class _DartEngine {
   }
 
   /// A read gave no byte: nothing is there, or the connection ended.
-  void _noBytes(_DConn conn, int n) {
+  void _noBytes(_Conn conn, int n) {
     if (conn.tls != null) {
       if (n == TlsResult.wait) return;
       if (n == TlsResult.failed) return _lost(conn, _eTls);
@@ -1047,7 +1047,7 @@ class _DartEngine {
     _lost(conn, _eClosed);
   }
 
-  void _readHead(_DConn conn, _Pending req, Uint8List buf, int n) {
+  void _readHead(_Conn conn, _Pending req, Uint8List buf, int n) {
     bool streamed = req.flags & DoxHttpClient._stream != 0;
     AnswerHead head = _head;
     int at = head.parse(
@@ -1126,7 +1126,7 @@ class _DartEngine {
   }
 
   /// Keeps buf[from, n) until more bytes come.
-  void _hold(_DConn conn, Uint8List buf, int from, int n) {
+  void _hold(_Conn conn, Uint8List buf, int from, int n) {
     if (from == n) {
       conn.held = null;
       return;
@@ -1138,7 +1138,7 @@ class _DartEngine {
   }
 
   /// The bytes buf[p, n) are the next ones of the body.
-  void _take(_DConn conn, _Pending req, Uint8List buf, int p, int n) {
+  void _take(_Conn conn, _Pending req, Uint8List buf, int p, int n) {
     int end = n;
     bool whole = false;
     bool clean = true;
@@ -1266,7 +1266,7 @@ class _DartEngine {
   /// [_step] for an HTTP/1.1 connection. [clean]: no byte came after the
   /// body.
   void _inflate(
-    _DConn conn,
+    _Conn conn,
     _StreamPending req,
     Uint8List buf,
     int p,
@@ -1355,7 +1355,7 @@ class _DartEngine {
   // ---- the end of a request ----
 
   /// The whole answer of [conn] is there. [clean]: no byte came after it.
-  void _finish(_DConn conn, Uint8List body, bool clean) {
+  void _finish(_Conn conn, Uint8List body, bool clean) {
     _WholePending req = conn.req! as _WholePending;
     int status = conn.status;
     Uint8List lines = conn.lines;
@@ -1394,7 +1394,7 @@ class _DartEngine {
   }
 
   /// The streamed answer of [conn] is whole.
-  void _finishStream(_DConn conn, _StreamPending req, bool clean) {
+  void _finishStream(_Conn conn, _StreamPending req, bool clean) {
     req.onEnd();
     _touched.add(req);
     bool sent = !conn.unsent && !conn.more && !conn.aborted;
@@ -1403,9 +1403,9 @@ class _DartEngine {
   }
 
   /// The request of [conn] is over. [again]: the next one can use it.
-  void _release(_DConn conn, bool again) {
+  void _release(_Conn conn, bool again) {
     conn.req!.conn = null;
-    _DPool pool = conn.pool;
+    _Pool pool = conn.pool;
     conn
       ..req = null
       ..used = true
@@ -1451,7 +1451,7 @@ class _DartEngine {
 
   /// The request of [conn] failed with [error]. It goes again when the
   /// connection was a kept one with no answer byte.
-  void _lost(_DConn conn, int error) {
+  void _lost(_Conn conn, int error) {
     _Pending? req = conn.req;
     bool again =
         req != null &&
@@ -1462,7 +1462,7 @@ class _DartEngine {
         !req.retried &&
         req.flags & DoxHttpClient._again != 0 &&
         req.flags & DoxHttpClient._upload == 0;
-    _DPool pool = conn.pool;
+    _Pool pool = conn.pool;
     // no request waits for a server that takes no connection
     if (pool.waits && (conn.tls == null || conn.shaking)) pool.waits = false;
     _drop(conn);
@@ -1481,16 +1481,16 @@ class _DartEngine {
   }
 
   /// Closes [conn] and its connects. Call [_pump] after it.
-  void _drop(_DConn conn) {
+  void _drop(_Conn conn) {
     if (conn.closed) return;
     conn.closed = true;
     if (conn.connecting) _connecting--;
-    _DPool pool = conn.pool;
+    _Pool pool = conn.pool;
     pool.count--;
     if (pool.host != null && (conn.tls == null || conn.shaking)) {
       pool.starting--;
     }
-    _DH2? h2 = conn.h2;
+    _H2? h2 = conn.h2;
     if (h2 != null) {
       h2.proto.kill();
       pool.h2!.remove(conn);
@@ -1498,9 +1498,9 @@ class _DartEngine {
       pool.idle.remove(conn);
     }
     conn.req = null;
-    _DRace? race = conn.race;
+    _Race? race = conn.race;
     if (race != null) {
-      for (_DDial dial in race.dials) {
+      for (_Dial dial in race.dials) {
         _closeDial(dial);
       }
       conn.race = null;
@@ -1516,12 +1516,13 @@ class _DartEngine {
 
   /// Forgets a streamed request and closes its connection, or its stream.
   void cancel(_StreamPending req) {
-    _DStream? stream = req.stream;
+    if (client._closed) return;
+    _Stream? stream = req.stream;
     if (stream != null) {
       _h2Stop(stream);
       return _settle(stream.conn);
     }
-    _DConn? conn = req.conn;
+    _Conn? conn = req.conn;
     if (conn != null) {
       req.conn = null;
       _drop(conn);
@@ -1529,7 +1530,7 @@ class _DartEngine {
       return _pump(conn.pool);
     }
     // it waits for a connection, or it is over
-    for (_DPool pool in _pools.values) {
+    for (_Pool pool in _pools.values) {
       if (pool.queue?.remove(req) ?? false) {
         _less();
         return _pump(pool);
@@ -1539,9 +1540,10 @@ class _DartEngine {
 
   /// The listener of [req] took bytes: its connection reads again.
   void resume(_StreamPending req) {
-    _DStream? stream = req.stream;
+    if (client._closed) return;
+    _Stream? stream = req.stream;
     if (stream != null) return _h2Resume(stream, req);
-    _DConn? conn = req.conn;
+    _Conn? conn = req.conn;
     if (conn == null || conn.events != 0) return;
     // what the decoder holds goes first, see [_inflate]
     if (conn.rest == null) {
@@ -1573,7 +1575,7 @@ class _DartEngine {
     // The queues first: a connection that closes below gives its place to a
     // request that waits, and that one must not be over its timeout too.
     List<_Pending> late = <_Pending>[];
-    for (_DPool pool in _pools.values) {
+    for (_Pool pool in _pools.values) {
       pool.queue?.removeWhere((_Pending req) {
         if (!_isLate(req, now)) return false;
         late.add(req);
@@ -1586,10 +1588,10 @@ class _DartEngine {
       if (client._closed) return;
     }
     int next = _never;
-    for (_DConn conn in _conns.values.toList()) {
+    for (_Conn conn in _conns.values.toList()) {
       if (conn.closed) continue;
       _Pending? req = conn.req;
-      _DH2? h2 = conn.h2;
+      _H2? h2 = conn.h2;
       if (h2 != null && h2.proto.streams.isNotEmpty) {
         int at = _h2Late(conn, now);
         if (client._closed) return;
@@ -1618,7 +1620,7 @@ class _DartEngine {
         continue;
       }
       if (req.deadline != 0 && req.deadline < next) next = req.deadline;
-      _DRace? race = conn.race;
+      _Race? race = conn.race;
       if (race != null) {
         // this sets the next time of the race
         if (race.nextAt <= now) {
@@ -1628,7 +1630,7 @@ class _DartEngine {
         }
       }
     }
-    for (_DPool pool in _pools.values) {
+    for (_Pool pool in _pools.values) {
       for (_Pending req in pool.queue ?? const <_Pending>[]) {
         if (req.deadline != 0 && req.deadline < next) next = req.deadline;
       }
@@ -1644,12 +1646,12 @@ class _DartEngine {
   void close() {
     _collected.detach(this);
     List<_Pending> open = <_Pending>[
-      for (_DPool pool in _pools.values) ...?pool.queue,
+      for (_Pool pool in _pools.values) ...?pool.queue,
     ];
-    for (_DConn conn in _conns.values.toList()) {
+    for (_Conn conn in _conns.values.toList()) {
       _Pending? req = conn.req;
       for (H2Stream s in conn.h2?.proto.streams.values ?? const <H2Stream>[]) {
-        open.add((s as _DStream).req);
+        open.add((s as _Stream).req);
         _endDecoder(s);
       }
       _drop(conn);
@@ -1657,7 +1659,7 @@ class _DartEngine {
       req.conn = null;
       open.add(req);
     }
-    for (_DStream s in _ending) {
+    for (_Stream s in _ending) {
       open.add(s.req);
       _endDecoder(s);
     }

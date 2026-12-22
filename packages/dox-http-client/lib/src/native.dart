@@ -1,4 +1,4 @@
-// The native library of the Dart engine: TLS (BoringSSL), gzip (zlib-ng) and
+// The native library of the engine: TLS (BoringSSL), gzip (zlib-ng) and
 // Brotli, see tool/native/dox_client.cc. The build hook ships it as the code
 // asset of this file. Plain `http://` works without it.
 //
@@ -31,7 +31,7 @@ UnsupportedError noNative(String what) => UnsupportedError(
   'dox_http_client: $what needs the native library of the package, and the '
   'build hook has none for this platform. Build it with '
   'tool/build_native.sh (Windows: tool/build_native.ps1) and set the '
-  '`client_lib_path` user define of dox_http_client in pubspec.yaml.',
+  '`lib_path` user define of dox_http_client in pubspec.yaml.',
 );
 
 /// The results of the calls of [Tls] that give no bytes.

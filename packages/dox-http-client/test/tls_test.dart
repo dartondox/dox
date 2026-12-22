@@ -10,7 +10,7 @@ import 'package:test/test.dart';
 import 'edge_test.dart' show Peer, RawServer, collect, failsWith, isPattern;
 import 'edge_test.dart' show pattern, wait;
 
-// `https://` over HTTP/1.1, on both engines (`DOX_ENGINE`). The certificates
+// `https://` over HTTP/1.1. The certificates
 // are made with openssl.
 
 /// A certificate with its key.
@@ -202,6 +202,9 @@ class Proxy {
   final int step;
   int? cutAfter;
 
+  /// bytes that go to the client with the next ones of the server
+  Uint8List? after;
+
   /// bytes of the server so far
   int seen = 0;
   Socket? _client;
@@ -221,7 +224,9 @@ class Proxy {
       onError: (Object _) => server.destroy(),
     );
     try {
-      await for (Uint8List bytes in server) {
+      await for (Uint8List read in server) {
+        Uint8List bytes = Uint8List.fromList(<int>[...read, ...?after]);
+        after = null;
         int size = step == 0 ? bytes.length : step;
         for (int at = 0; at < bytes.length; at += size) {
           int end = min(at + size, bytes.length);
@@ -479,24 +484,20 @@ void main() {
     return (server, at == 0 ? int.parse(line.split(':').last) : at);
   }
 
-  test(
-    'TLS 1.3: 16 connections at once use a session each',
-    () async {
-      (Process, int) server = await pages(good, '1.3');
-      DoxHttpClient client = make(trust: root.pem + middle.pem);
-      Future<List<bool>> wave() => Future.wait(<Future<bool>>[
-        for (int i = 0; i < 16; i++)
-          client
-              .get(url('a.test', server.$2))
-              .then((DoxHttpClientResponse res) => res.body.contains('Reused')),
-      ]);
-      await wave();
-      for (int i = 0; i < 3; i++) {
-        expect(await wave(), everyElement(isTrue));
-      }
-    },
-    skip: Platform.environment['DOX_ENGINE'] == 'dart' ? false : 'Rust keeps 8',
-  );
+  test('TLS 1.3: 16 connections at once use a session each', () async {
+    (Process, int) server = await pages(good, '1.3');
+    DoxHttpClient client = make(trust: root.pem + middle.pem);
+    Future<List<bool>> wave() => Future.wait(<Future<bool>>[
+      for (int i = 0; i < 16; i++)
+        client
+            .get(url('a.test', server.$2))
+            .then((DoxHttpClientResponse res) => res.body.contains('Reused')),
+    ]);
+    await wave();
+    for (int i = 0; i < 3; i++) {
+      expect(await wave(), everyElement(isTrue));
+    }
+  });
 
   for (String version in <String>['1.2', '1.3']) {
     test('TLS $version only, a page that ends with TLS', () async {
@@ -615,6 +616,18 @@ void main() {
           make().get(url('a.test', proxy.port)),
           failsWith(DoxHttpFailure.connectionClosed),
           reason: '$cut',
+        );
+      }
+      expect(server.requests, 0);
+    });
+
+    test('to a name that no certificate can have fails', () async {
+      TlsServer server = await TlsServer.start(good, chain: <Cert>[middle]);
+      for (String host in <String>['not a name', 'a..test', '-', 'a_b\x01']) {
+        await expectLater(
+          make().get(Uri(scheme: 'https', host: host, port: server.port)),
+          failsWith(DoxHttpFailure.tlsFailed),
+          reason: host,
         );
       }
       expect(server.requests, 0);
@@ -776,6 +789,30 @@ void main() {
     });
   });
 
+  test('a whole answer before bytes that are no TLS is an answer', () async {
+    late Proxy proxy;
+    TlsServer server = await TlsServer.start(
+      good,
+      chain: <Cert>[middle],
+      answer: (Peer peer) async {
+        while (await peer.head() != null) {
+          // the last bytes of the handshake go out first
+          await wait(50);
+          proxy.after = Uint8List(64)..fillRange(0, 64, 0xff);
+          peer.write('HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello');
+        }
+      },
+    );
+    proxy = await Proxy.start(server.port);
+    DoxHttpClient client = make();
+    for (int i = 0; i < 2; i++) {
+      DoxHttpClientResponse res = await client.get(url('a.test', proxy.port));
+      expect(res.body, 'hello');
+    }
+    // the connection was not kept
+    expect(server.connections, 2);
+  });
+
   test('a changed byte in a record fails', () async {
     // a server that breaks its own records after the handshake
     TlsServer server = await TlsServer.start(good, chain: <Cert>[middle]);
@@ -846,6 +883,34 @@ void main() {
       expect(isPattern(got.toBytes()), isTrue);
       expect(got.length, size);
       expect(server.connections, 1);
+    });
+
+    test('a paused listener leaves the socket alone', () async {
+      const int size = 32 << 20;
+      int written = 0;
+      TlsServer server = await TlsServer.start(
+        good,
+        chain: <Cert>[middle],
+        answer: (Peer peer) async {
+          await peer.head();
+          peer.write('HTTP/1.1 200 OK\r\nContent-Length: $size\r\n\r\n');
+          for (; written < size; written += 65536) {
+            peer.socket.add(pattern(written, 65536));
+            await peer.socket.flush();
+          }
+        },
+      );
+      DoxHttpClientStreamedResponse res = await make().sendStreamed(
+        'GET',
+        url('a.test', server.port),
+      );
+      await wait(500);
+      int before = written;
+      expect(before, lessThan(size ~/ 2));
+      await wait(200);
+      expect(written, before);
+      Uint8List body = await collect(res.body);
+      expect((body.length, isPattern(body)), (size, true));
     });
 
     test('an answer before the whole request', () async {

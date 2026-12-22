@@ -38,7 +38,7 @@ abstract class DoxHttpClientResponseHead {
 
   final int statusCode;
 
-  /// The header lines from Rust: `name:value\n`, names in lower case.
+  /// The header lines: `name:value\n`, names in lower case.
   final Uint8List _lines;
 
   /// The values of an answer that the caller built. Null for an answer of
@@ -169,7 +169,7 @@ abstract class DoxHttpClientResponseHead {
   String? _reason() {
     _Built? built = _built;
     if (built != null) return built.reasonPhrase;
-    // Rust gives it as a first line with no name: `:OK\n`
+    // It is a first line with no name: `:OK\n`
     if (_lines.isEmpty || _lines[0] != 0x3a) return null;
     int end = _lines.indexOf(0x0a);
     return latin1.decode(_lines.sublist(1, end < 0 ? _lines.length : end));

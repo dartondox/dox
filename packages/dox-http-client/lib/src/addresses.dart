@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'dart:io';
 
 /// The addresses of a host in the sequence to try them (RFC 8305, 4):
@@ -19,22 +18,6 @@ List<InternetAddress> interleaveAddresses(List<InternetAddress> found) {
   for (int i = 0; i < same.length || i < other.length; i++) {
     if (i < same.length) out.add(same[i]);
     if (i < other.length) out.add(other[i]);
-  }
-  return out;
-}
-
-/// The bytes of one address in a request record: the family, a u16 port
-/// (0 here, the request puts its own) and 16 bytes of address.
-const int addressBlock = 19;
-
-/// All [found] as blocks, one after the other, made once for a lookup.
-Uint8List encodeAddresses(List<InternetAddress> found) {
-  Uint8List out = Uint8List(found.length * addressBlock);
-  for (int i = 0; i < found.length; i++) {
-    Uint8List raw = found[i].rawAddress;
-    int at = i * addressBlock;
-    out[at] = raw.length == 16 ? 6 : 4;
-    out.setRange(at + 3, at + 3 + raw.length, raw);
   }
   return out;
 }

@@ -310,10 +310,16 @@ void main() {
       ],
     );
     addTearDown(mine.close);
+    Stopwatch watch = Stopwatch()..start();
     DoxHttpClientResponse res = await mine.get(
       Uri.parse('http://many.invalid:${server.port}/echo'),
     );
     expect(res.statusCode, 200);
+    // The failure starts the next address, not the timer of the race. Windows
+    // tries a port with no server again for 2 seconds.
+    if (!Platform.isWindows) {
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    }
   }, timeout: const Timeout(Duration(seconds: 10)));
 
   test('8 stalled addresses of one family do not hide the other family', () async {
@@ -548,7 +554,7 @@ void main() {
     addTearDown(short.close);
     expect((await short.get(base)).statusCode, 200);
     expect(server.connectionsInfo().total, 1);
-    // no request and no call into Rust: the helper thread closes it
+    // no request comes: the timer of the pool closes it
     await Future<void>.delayed(const Duration(milliseconds: 600));
     expect(server.connectionsInfo().total, 0);
     expect((await short.get(base)).statusCode, 200);

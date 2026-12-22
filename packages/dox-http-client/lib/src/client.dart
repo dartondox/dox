@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:developer' show Timeline;
 import 'dart:ffi';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -16,59 +15,16 @@ import 'package:dox_io/waker.dart';
 
 import 'addresses.dart';
 import 'answer.dart';
-import 'bindings.dart';
 import 'h2/h2.dart';
 import 'native.dart';
 
-part 'dart_engine.dart';
-part 'dart_h2.dart';
+part 'engine.dart';
+part 'engine_h2.dart';
 part 'methods.dart';
 part 'multipart.dart';
 part 'request.dart';
 part 'response.dart';
 part 'whole_call.dart';
-
-/// True when the native library is loaded and works. A static is per
-/// isolate, so each isolate checks the library and calls `dox_client_init`
-/// once.
-bool? _available;
-
-/// Why [_available] is false, or null.
-String? _loadError;
-
-/// Throws an [UnsupportedError] that says why the native library did not
-/// load and how to fix it. Does nothing when it loaded.
-void _ensureAvailable() {
-  if (_available ??= _load()) return;
-  throw UnsupportedError(
-    'dox_http_client did not load: $_loadError.\n'
-    'Fix: install Rust (cargo, see https://rustup.rs), then run the app '
-    'again with `dart run` or `dart build cli`. The build hook then builds '
-    'the library from source. When you set `lib_path` in pubspec.yaml, '
-    'rebuild that library: `cargo build --release` in '
-    'packages/dox-http-client/native.',
-  );
-}
-
-bool _load() {
-  try {
-    int version = doxClientVersion();
-    if (version != abiVersion) {
-      _loadError = 'native library ABI $version, expected $abiVersion';
-      return false;
-    }
-    int rc = doxClientInit(NativeApi.initializeApiDLData);
-    if (rc != 0) {
-      _loadError = 'dox_client_init failed ($rc)';
-      return false;
-    }
-    return true;
-  } catch (error) {
-    // the build hook found no library for this platform
-    _loadError = '$error';
-    return false;
-  }
-}
 
 /// Why a request of a [DoxHttpClient] failed.
 enum DoxHttpFailure {
@@ -174,10 +130,7 @@ abstract class _Pending {
   List<InternetAddress> addresses = const <InternetAddress>[];
   int index = 0;
 
-  /// The addresses as blocks of a request record, see [encodeAddresses].
-  Uint8List blocks = _noBlocks;
-
-  /// How many addresses the last record had.
+  /// How many addresses the last connect had.
   int sent = 1;
 
   /// The place in [addresses] of an address that goes first, or -1. A
@@ -194,22 +147,19 @@ abstract class _Pending {
   /// 0: none, or not such a request.
   int uploadWait = 0;
 
-  /// The id of the record in Rust.
-  int id = 0;
+  /// The connection that has it, or null.
+  _Conn? conn;
 
-  /// The Dart engine: the connection that has it, or null.
-  _DConn? conn;
+  /// The stream that has it, on an HTTP/2 connection.
+  _Stream? stream;
 
-  /// The Dart engine: the stream that has it, on an HTTP/2 connection.
-  _DStream? stream;
-
-  /// The Dart engine: it was sent a second time. Never a third time.
+  /// It was sent a second time. Never a third time.
   bool retried = false;
 
   void fail(Object error, StackTrace trace);
 }
 
-/// A request with the whole answer in one record.
+/// A request that gets its answer when all of it is there.
 class _WholePending extends _Pending {
   _WholePending(
     super.url,
@@ -267,12 +217,12 @@ class _StreamPending extends _Pending {
   late final StreamController<Uint8List> controller;
 
   // the answer body
-  /// Parts from Rust that the listener did not get yet.
+  /// Parts that the listener did not get yet.
   final Queue<Uint8List> queue = Queue<Uint8List>();
   bool gotHead = false;
   bool listened = false;
 
-  /// Rust has sent the end, or the failure.
+  /// The end came, or the failure.
   bool streamEnded = false;
   Object? failure;
   StackTrace? failureTrace;
@@ -281,11 +231,11 @@ class _StreamPending extends _Pending {
   bool finished = false;
   bool _pumping = false;
 
-  /// Bytes that went to the listener, and bytes of that Rust knows.
+  /// Bytes that went to the listener, and how many of them the engine knows.
   int consumed = 0;
   int credited = 0;
 
-  /// The Dart engine: bytes that came in [onPart].
+  /// Bytes that came in [onPart].
   int received = 0;
 
   // the request body
@@ -296,8 +246,8 @@ class _StreamPending extends _Pending {
   bool uploadOver = false;
   bool _paused = false;
 
-  /// Bytes given to Rust (the head and the body), and
-  /// bytes that went out.
+  /// Bytes given to the engine (the head and the body), and bytes that went
+  /// out.
   int handed = 0;
   int wrote = 0;
 
@@ -347,8 +297,8 @@ class _StreamPending extends _Pending {
     client._cancelStream(this);
   }
 
-  /// Gives the parts to the listener while it does not pause, and tells
-  /// Rust how many bytes went there.
+  /// Gives the parts to the listener while it does not pause, and tells the
+  /// engine that it may read on.
   void pump() {
     if (_pumping || finished) return;
     _pumping = true;
@@ -370,14 +320,14 @@ class _StreamPending extends _Pending {
       }
       if (!streamEnded && consumed - credited >= DoxHttpClient._creditStep) {
         credited = consumed;
-        client._sendCredit(this);
+        client._engine.resume(this);
       }
     } finally {
       _pumping = false;
     }
   }
 
-  /// Rust says that [total] bytes of the request went out.
+  /// [total] bytes of the request went out.
   void onProgress(int total) {
     if (total > wrote) wrote = total;
     if (upload == null || uploadOver) return;
@@ -411,7 +361,10 @@ class _StreamPending extends _Pending {
       return;
     }
     given += n;
-    client._sendBody(this, data is Uint8List ? data : Uint8List.fromList(data));
+    client._engine.body(
+      this,
+      data is Uint8List ? data : Uint8List.fromList(data),
+    );
     if (!_paused && handed - wrote > DoxHttpClient._highWater) {
       _paused = true;
       _sub?.pause();
@@ -429,7 +382,7 @@ class _StreamPending extends _Pending {
       return;
     }
     uploadOver = true;
-    client._sendEnd(this, false);
+    client._engine.endBody(this, false);
   }
 
   void _onUploadError(Object error, StackTrace trace) {
@@ -452,7 +405,7 @@ class _StreamPending extends _Pending {
     pump();
   }
 
-  /// Stops the upload with no word to Rust: the request is over there.
+  /// Stops the upload with no word to the engine: the request is over there.
   void _stopUpload() {
     uploadOver = true;
     StreamSubscription<List<int>>? sub = _sub;
@@ -471,10 +424,11 @@ class _StreamPending extends _Pending {
     }
   }
 
-  /// Stops the upload and tells Rust: the connection is not used again.
+  /// Stops the upload and tells the engine: the connection is not used
+  /// again.
   void _abortUpload() {
     _stopUpload();
-    client._sendEnd(this, true);
+    client._engine.endBody(this, true);
   }
 }
 
@@ -500,18 +454,12 @@ class _Preferred {
   final int until;
 }
 
-/// For a request that has no lookup blocks.
-final Uint8List _noBlocks = Uint8List(0);
-
 /// The addresses of a host name, kept for [DoxHttpClient._lookupTime].
 class _Lookup {
   _Lookup(this.until);
 
   /// The addresses, when the lookup is done.
   List<InternetAddress>? addresses;
-
-  /// The addresses as blocks of a request record.
-  Uint8List blocks = _noBlocks;
 
   /// The place of the address that won the connect race, by port. -1: no
   /// address won. A port that is not in it is not known yet.
@@ -543,7 +491,7 @@ typedef DoxHttpRequestHeaders = Map<String, String>? Function(
   Map<String, String>? headers,
 );
 
-/// A fast HTTP client. Rust owns the sockets and parses the answers,
+/// A fast HTTP client. It reads and writes the sockets of the system itself,
 /// on the thread of the isolate.
 ///
 /// ```dart
@@ -561,7 +509,7 @@ typedef DoxHttpRequestHeaders = Map<String, String>? Function(
 ///
 /// It speaks HTTP/1.1, and HTTP/2 over `https://` when the server has it.
 /// It follows redirects and decodes a gzip or brotli answer body.
-class DoxHttpClient with DoxHttpMethods implements Finalizable {
+class DoxHttpClient with DoxHttpMethods {
   /// Called after each request of [send] (and `get`, `post` and the
   /// others) and of [sendStreamed] of every client, with the method, the
   /// url, the request headers, the answer and the time, eg. for a debug
@@ -642,70 +590,29 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
     String? trustedCertificates,
     Future<List<InternetAddress>> Function(String host)? lookup,
   }) : _lookup = lookup ?? InternetAddress.lookup {
-    if (_mode == 'dart') {
-      Uint8List pem = utf8.encode(trustedCertificates ?? '');
-      TlsContext? tls;
-      // with no library an https:// request says so
-      if (pem.isNotEmpty && hasNative) {
-        tls = TlsContext.create(pem, http2);
-        if (tls == null) {
-          throw ArgumentError.value(
-            trustedCertificates,
-            'trustedCertificates',
-            'must be certificates as PEM text',
-          );
-        }
-      }
-      _engine = _DartEngine(
-        this,
-        maxConnectionsPerHost,
-        maxResponseSize,
-        idleTimeout,
-        tls,
-      );
-      return;
-    }
-    _ensureAvailable();
-    Uint8List ca = utf8.encode(trustedCertificates ?? '');
-    Pointer<Uint8> caPtr = doxClientAlloc(ca.length);
-    caPtr.asTypedList(ca.length).setAll(0, ca);
-    // The port must not hold the client: a client that nobody uses can
-    // then be collected, and the finalizers close it.
-    WeakReference<DoxHttpClient> weak = WeakReference<DoxHttpClient>(this);
-    _receive = RawReceivePort((Object? _) => weak.target?._onWake())
-      ..keepIsolateAlive = false;
-    _handle = doxClientNew(
-      _receive.sendPort.nativePort,
-      maxConnectionsPerHost,
-      maxResponseSize,
-      _ceilMs(idleTimeout.inMicroseconds),
-      caPtr,
-      ca.length,
-      http2 ? 1 : 0,
-    );
-    doxClientFree(caPtr, ca.length);
-    if (_handle <= 0) {
-      _receive.close();
-      if (_handle == -3) {
+    Uint8List pem = utf8.encode(trustedCertificates ?? '');
+    TlsContext? tls;
+    // with no library an https:// request says so
+    if (pem.isNotEmpty && hasNative) {
+      tls = TlsContext.create(pem, http2);
+      if (tls == null) {
         throw ArgumentError.value(
           trustedCertificates,
           'trustedCertificates',
           'must be certificates as PEM text',
         );
       }
-      throw StateError('dox_client_new failed ($_handle)');
     }
-    _finalizer.attach(this, Pointer<Void>.fromAddress(_handle), detach: this);
-    _ports.attach(this, _receive, detach: this);
-    _sizeOut(_outSize);
-    _sizeIn(_inSize);
+    _engine = _Engine(
+      this,
+      maxConnectionsPerHost,
+      maxResponseSize,
+      idleTimeout,
+      tls,
+    );
   }
 
-  /// The engine: `rust`, `rustfix` (with the fix of the redirect check) or
-  /// `dart`.
-  static final String _mode = Platform.environment['DOX_ENGINE'] ?? 'rust';
-  static final bool _statusFirst = _mode != 'rust';
-  _DartEngine? _engine;
+  late final _Engine _engine;
 
   /// The timeout of a request that gives none.
   final Duration timeout;
@@ -724,17 +631,6 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
   /// Gives the addresses of a host name.
   final Future<List<InternetAddress>> Function(String host) _lookup;
 
-  /// Closes the native client (sockets, helper thread, buffers) of a
-  /// client that was collected or whose isolate ended.
-  static final NativeFinalizer _finalizer = NativeFinalizer(
-    Native.addressOf<NativeFinalizerFunction>(doxClientClose),
-  );
-
-  /// Closes the port of a client that was collected.
-  static final Finalizer<RawReceivePort> _ports = Finalizer<RawReceivePort>(
-    (RawReceivePort port) => port.close(),
-  );
-
   /// The clients with an open request. A client in this set is not
   /// collected, so each of its requests gets its answer.
   static final Set<DoxHttpClient> _busy = <DoxHttpClient>{};
@@ -742,30 +638,11 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
   /// The most host names with kept addresses before the old ones go.
   static const int _maxLookups = 256;
 
-  /// The most bytes of one request (head and body).
+  /// The most bytes of one request (head and body). macOS takes no more in one
+  /// send.
   static const int _maxRequest = 0x7FFFFFFF;
 
-  /// [microseconds] in milliseconds for Rust, not below 1 when it is not 0.
-  static int _ceilMs(int microseconds) {
-    if (microseconds <= 0) return 0;
-    return ((microseconds + 999) ~/ 1000).clamp(1, 0xFFFFFFFF);
-  }
-
-  static const int _reqHead = 40;
-
-  /// The most addresses after the first that go with a request.
-  static const int _maxExtra = 7;
-
-  /// The bytes of one extra address in a request record.
-  static const int _altSize = 19;
-  static const int _resHead = 24;
-  static const int _outSize = 1 << 16;
-  static const int _inSize = 1 << 18;
-
-  /// A buffer over this size is not kept after a call.
-  static const int _keepSize = 1 << 20;
-
-  /// Request flags, see native/src/client.rs.
+  /// Request flags.
   static const int _headOnly = 1;
   static const int _again = 2;
   static const int _tls = 4;
@@ -774,29 +651,14 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
   static const int _upload = 32;
   static const int _chunked = 64;
 
-  /// Request kinds and answer kinds, see native/src/client.rs.
-  static const int _qPart = 1;
-  static const int _qEnd = 2;
-  static const int _qCredit = 3;
-  static const int _qCancel = 4;
-  static const int _rWhole = 0;
-  static const int _rHead = 1;
-  static const int _rPart = 2;
-  static const int _rEnd = 3;
-  static const int _rProgress = 4;
-  static const int _rWon = 5;
-
   /// A request body stream is paused while more than [_highWater] bytes
   /// that it gave did not go out. It goes on at [_lowWater].
   static const int _highWater = 256 * 1024;
   static const int _lowWater = _highWater ~/ 2;
 
-  /// Dart tells Rust how many answer body bytes it used at each step of
-  /// this size, so Rust may read on. Rust stops to read at 256 KiB.
+  /// A streamed answer goes on at each step of this many bytes that its
+  /// listener used, see [_Engine._high].
   static const int _creditStep = 64 * 1024;
-
-  /// The most bytes of a request body in one record.
-  static const int _partMax = 256 * 1024;
 
   /// The most bytes of a redirect body that the client reads to keep the
   /// connection. After them it closes the connection.
@@ -837,30 +699,12 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
     'content-type',
   };
 
-  static final Uint8List _noName = Uint8List(0);
   static final RegExp _token = RegExp(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$");
   static final RegExp _badValue = RegExp(r'[\r\n\x00]');
 
-  late final RawReceivePort _receive;
-  late final int _handle;
   final Stopwatch _clock = Stopwatch()..start();
   bool _closed = false;
 
-  /// The request records for the next [_run]. Rust owns the memory of
-  /// both buffers and frees it with the client.
-  int _outCap = 0;
-  late Pointer<Uint8> _outPtr;
-  late Uint8List _out;
-  int _len = 0;
-
-  /// The answer records of the last [_run].
-  int _inCap = 0;
-  late Pointer<Uint8> _inPtr;
-  late Uint8List _in;
-
-  int _nextId = 1;
-  bool _queued = false;
-  final Map<int, _Pending> _open = <int, _Pending>{};
   final Map<String, _Lookup> _lookups = <String, _Lookup>{};
 
   /// The address that connected, when it was not the first one, by host
@@ -1234,13 +1078,10 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
     int hop,
     int maxRedirects,
   ) {
-    if (_statusFirst && !_redirects.contains(res.statusCode)) return null;
+    // first the status: `header` reads all lines of the answer
+    if (!_redirects.contains(res.statusCode)) return null;
     String? location = res.header('location');
-    if (location == null ||
-        location.isEmpty ||
-        !_redirects.contains(res.statusCode)) {
-      return null;
-    }
+    if (location == null || location.isEmpty) return null;
     Uri url = res.url;
     Uri next;
     try {
@@ -1306,7 +1147,7 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
     int flags = _idempotent.contains(method) ? _again : 0;
     if (method == 'HEAD') flags |= _headOnly;
     if (tls) flags |= _tls;
-    // the client asks for a coded body, so Rust decodes it
+    // The client asks for a coded body, so it decodes it.
     // Not for a part of a body (`range`): a part of a gzip body can not
     // be decoded.
     bool coded =
@@ -1319,9 +1160,8 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
       headers,
       body,
       bodyBytes,
-      coded && (_engine == null || hasNative),
+      coded && hasNative,
     );
-    // the length of a request record is 32 bits
     if (request.length > _maxRequest) {
       throw ArgumentError('the request is too big (over 2 GiB)');
     }
@@ -1383,7 +1223,7 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
       headers,
       null,
       null,
-      coded && (_engine == null || hasNative),
+      coded && hasNative,
       stream: body != null,
       streamLength: contentLength,
     );
@@ -1400,7 +1240,7 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
     );
     if (body != null) pending.uploadWait = wait;
     _start(pending);
-    // Rust forgets the request and closes its connection
+    // the engine forgets the request and closes its connection
     abort?.then(
       (_) => pending._uploadFailed(
         DoxHttpClientException(DoxHttpFailure.aborted, url),
@@ -1412,7 +1252,7 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
 
   /// Looks up the host of [pending] and sends it.
   void _start(_Pending pending) {
-    if (_engine != null && pending.flags & _tls != 0 && !hasNative) {
+    if (pending.flags & _tls != 0 && !hasNative) {
       return pending.fail(noNative('https://'), StackTrace.current);
     }
     InternetAddress? address = InternetAddress.tryParse(pending.url.host);
@@ -1429,33 +1269,13 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
   void close() {
     if (_closed) return;
     _closed = true;
-    _DartEngine? engine = _engine;
-    if (engine != null) return engine.close();
-    _finalizer.detach(this);
-    _ports.detach(this);
-    _busy.remove(this);
-    // Rust also frees the 2 buffers
-    doxClientClose(Pointer<Void>.fromAddress(_handle));
-    _receive.close();
-    List<_Pending> open = _open.values.toList();
-    _open.clear();
-    for (_Pending pending in open) {
-      _fail(pending, DoxHttpFailure.clientClosed);
-    }
+    _engine.close();
   }
 
-  /// Rust forgets the request of [pending], and the client does too.
+  /// The engine forgets the request of [pending].
   void _forget(_StreamPending pending) {
-    _DartEngine? engine = _engine;
-    if (engine != null) {
-      pending._stopUpload();
-      return engine.cancel(pending);
-    }
-    _open.remove(pending.id);
     pending._stopUpload();
-    if (_closed) return;
-    _record(pending.id, _qCancel, 0);
-    _idleCheck();
+    _engine.cancel(pending);
   }
 
   /// The listener canceled the answer body, or nobody could listen to it.
@@ -1464,79 +1284,6 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
     pending.finished = true;
     pending.queue.clear();
     _forget(pending);
-  }
-
-  /// No request is open: the isolate may end.
-  void _idleCheck() {
-    if (_open.isEmpty) {
-      _receive.keepIsolateAlive = false;
-      _busy.remove(this);
-    }
-  }
-
-  /// Writes a record of [kind] for request [id], with [payload] bytes of
-  /// data after its head. Returns the start of the data in [_out].
-  int _record(int id, int kind, int payload) {
-    int size = _reqHead + payload;
-    if (_len + size > _outCap) {
-      int cap = _outCap;
-      while (cap < _len + size) {
-        cap *= 2;
-      }
-      _sizeOut(cap);
-    }
-    int at = _len;
-    _out.fillRange(at, at + _reqHead, 0);
-    ByteData data = ByteData.sublistView(_out, at, at + _reqHead);
-    data.setUint32(0, size, Endian.little);
-    data.setUint64(4, id, Endian.little);
-    data.setUint8(38, kind);
-    _len += size;
-    if (!_queued) {
-      // one call for all records of this turn of the event loop
-      _queued = true;
-      scheduleMicrotask(_run);
-    }
-    return at + _reqHead;
-  }
-
-  /// Gives Rust bytes of the request body of [pending], in parts. Rust
-  /// does the framing: it knows if the connection is HTTP/1.1 or HTTP/2.
-  void _sendBody(_StreamPending pending, Uint8List bytes) {
-    if (_closed) return;
-    _DartEngine? engine = _engine;
-    if (engine != null) return engine.body(pending, bytes);
-    for (int at = 0; at < bytes.length; at += _partMax) {
-      int end = at + _partMax < bytes.length ? at + _partMax : bytes.length;
-      int start = _record(pending.id, _qPart, end - at);
-      _out.setRange(start, start + end - at, bytes, at);
-      pending.handed += end - at;
-    }
-  }
-
-  /// The request body is whole, or the caller stops it ([aborted]).
-  void _sendEnd(_StreamPending pending, bool aborted) {
-    if (_closed) return;
-    _DartEngine? engine = _engine;
-    if (engine != null) return engine.endBody(pending, aborted);
-    _record(pending.id, _qEnd, 0);
-    // the flag is in the head of the record
-    int at = _len - _reqHead;
-    _out[at + 16] = aborted ? 1 : 0;
-  }
-
-  /// Tells Rust how many answer body bytes the listener got.
-  void _sendCredit(_StreamPending pending) {
-    if (_closed) return;
-    _DartEngine? engine = _engine;
-    if (engine != null) return engine.resume(pending);
-    _record(pending.id, _qCredit, 0);
-    int at = _len - _reqHead;
-    ByteData.sublistView(
-      _out,
-      at,
-      at + _reqHead,
-    ).setUint64(16, pending.consumed, Endian.little);
   }
 
   static bool _hasHeader(Map<String, String>? headers, String name) {
@@ -1593,7 +1340,7 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
       }
     }
     if (stream) {
-      // the body goes in later records
+      // the body goes later
       head.write(
         streamLength == null
             ? 'transfer-encoding: chunked\r\n'
@@ -1634,7 +1381,6 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
       fresh.pending = Future<List<InternetAddress>>.sync(() => _lookup(host))
           .then((List<InternetAddress> addresses) {
             List<InternetAddress> sorted = interleaveAddresses(addresses);
-            fresh.blocks = encodeAddresses(sorted);
             fresh.addresses = sorted;
             fresh.pending = null;
             return sorted;
@@ -1673,7 +1419,6 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
   /// for its host and port.
   void _take(_Pending pending, _Lookup lookup, List<InternetAddress> found) {
     pending.addresses = found;
-    pending.blocks = lookup.blocks;
     pending.best = -1;
     if (found.length < 2) return;
     int port = pending.url.port;
@@ -1699,215 +1444,24 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
     );
   }
 
-  /// Writes the request record of [pending] for the next [_run].
+  /// Gives [pending] to the engine.
   void _submit(_Pending pending) {
     // aborted while the lookup ran
     if (pending is _StreamPending && pending.finished) return;
     if (pending.index >= pending.addresses.length) {
       return _fail(pending, DoxHttpFailure.lookupFailed);
     }
-    // what is left of the timeout: a lookup or an address with no server
-    // took a part of it
-    int timeoutMs = 0;
-    if (pending.deadline != 0) {
-      int left = pending.deadline - _clock.elapsedMicroseconds;
-      if (left <= 0) return _fail(pending, DoxHttpFailure.timeout);
-      timeoutMs = _ceilMs(left);
-      // The timeout of an upload starts again each time bytes go out, so
-      // Rust needs all of it, not what a lookup left.
-      if (pending.uploadWait != 0) timeoutMs = _ceilMs(pending.uploadWait);
+    // a lookup or an address with no server took a part of the timeout
+    if (pending.deadline != 0 &&
+        pending.deadline <= _clock.elapsedMicroseconds) {
+      return _fail(pending, DoxHttpFailure.timeout);
     }
-    _DartEngine? engine = _engine;
-    if (engine != null) return engine.submit(pending);
-    InternetAddress address = pending.addresses[pending.index];
-    Uint8List request = pending.request;
-    // the server name, to check the certificate against
-    Uint8List name = pending.flags & _tls != 0
-        ? utf8.encode(pending.url.host)
-        : _noName;
-    // The next addresses go along: Rust races them against this one, see
-    // native/src/client.rs. An address that won before goes first. Then
-    // the first address of the record is only the key of the connection,
-    // so the requests of the host keep sharing connections.
-    int total = dialCount(
-      pending.addresses.length,
-      pending.index,
-      pending.best,
-      pending.bestTried,
-    );
-    int covered = total < _maxExtra + 1 ? total : _maxExtra + 1;
-    bool all = pending.best > pending.index && !pending.bestTried;
-    int extra = all ? covered : covered - 1;
-    pending.sent = covered;
-    int size = _reqHead + name.length + request.length + extra * _altSize;
-    if (_len + size > _outCap) {
-      int cap = _outCap;
-      while (cap < _len + size) {
-        cap *= 2;
-      }
-      _sizeOut(cap);
-    }
-
-    int id = _nextId++;
-    pending.id = id;
-    if (pending is _StreamPending) pending.handed = request.length;
-    Uint8List raw = address.rawAddress;
-    ByteData data = ByteData.sublistView(_out, _len, _len + _reqHead);
-    data.setUint32(0, size, Endian.little);
-    data.setUint64(4, id, Endian.little);
-    data.setUint8(12, raw.length == 16 ? 6 : 4);
-    data.setUint8(13, pending.flags);
-    data.setUint16(14, pending.url.port, Endian.little);
-    data.setUint64(16, 0);
-    data.setUint64(24, 0);
-    _out.setRange(_len + 16, _len + 16 + raw.length, raw);
-    data.setUint32(32, timeoutMs, Endian.little);
-    data.setUint16(36, name.length, Endian.little);
-    // a new request: kind 0
-    data.setUint16(38, 0);
-    data.setUint8(39, all ? extra | 0x80 : extra);
-    int at = _len + _reqHead;
-    _out.setRange(at, at + name.length, name);
-    _out.setRange(at + name.length, at + name.length + request.length, request);
-    // each extra address is a block of the lookup, with the port of the URL
-    int tail = _len + size - extra * _altSize;
-    int port = pending.url.port;
-    for (int i = all ? 0 : 1; i < covered; i++) {
-      int slot = dialSlot(pending.index, pending.best, pending.bestTried, i);
-      _out.setRange(tail, tail + _altSize, pending.blocks, slot * _altSize);
-      _out[tail + 1] = port & 0xff;
-      _out[tail + 2] = port >> 8;
-      tail += _altSize;
-    }
-    _len += size;
-
-    if (_open.isEmpty) {
-      _receive.keepIsolateAlive = true;
-      _busy.add(this);
-    }
-    _open[id] = pending;
-    if (!_queued) {
-      // one call for all requests of this turn of the event loop
-      _queued = true;
-      scheduleMicrotask(_run);
-    }
-  }
-
-  /// Gives the request buffer [size] bytes. It keeps its records.
-  void _sizeOut(int size) {
-    _outPtr = doxClientBuffer(_handle, 0, size);
-    _outCap = size;
-    _out = _outPtr.asTypedList(size);
-  }
-
-  /// Gives the answer buffer [size] bytes.
-  void _sizeIn(int size) {
-    _inPtr = doxClientBuffer(_handle, 1, size);
-    _inCap = size;
-    _in = _inPtr.asTypedList(size);
-  }
-
-  void _onWake() {
-    if (!_queued) _run();
-  }
-
-  void _run() {
-    _queued = false;
-    if (_closed) return;
-    int n = doxClientRun(_handle, _outPtr, _len, _inPtr, _inCap);
-    _len = 0;
-    if (_outCap > _keepSize) _sizeOut(_outSize);
-    if (n < 0) {
-      // one answer needs a bigger buffer
-      _sizeIn(-n);
-      n = doxClientRun(_handle, _outPtr, 0, _inPtr, _inCap);
-    }
-    // 0: Rust posts to the port when there is an answer
-    if (n <= 0) return;
-    ByteData data = ByteData.sublistView(_in, 0, n);
-    int p = 0;
-    // the streams that got parts: their listeners get them after the loop,
-    // when the buffer is not needed any more
-    Set<_StreamPending> touched = <_StreamPending>{};
-    while (p < n) {
-      int size = data.getUint32(p, Endian.little);
-      int id = data.getUint64(p + 4, Endian.little);
-      int status = data.getUint16(p + 12, Endian.little);
-      int error = data.getUint16(p + 14, Endian.little);
-      int lines = data.getUint32(p + 16, Endian.little);
-      int kind = data.getUint8(p + 20);
-      if (kind == _rWon) {
-        _won(_open[id], error);
-        p += size;
-        continue;
-      }
-      _Pending? pending = kind == _rWhole ? _open.remove(id) : _open[id];
-      if (pending is _WholePending) {
-        if (status != 0) {
-          Uint8List copy = Uint8List.fromList(
-            Uint8List.sublistView(_in, p + _resHead, p + size),
-          );
-          pending.completer.complete(
-            DoxHttpClientResponse._(
-              pending.url,
-              status,
-              Uint8List.sublistView(copy, 0, lines),
-              Uint8List.sublistView(copy, lines),
-            ).._setSent(
-              pending.url,
-              pending.method,
-              pending.headers,
-              pending.body,
-            ),
-          );
-        } else {
-          _failed(pending, error);
-        }
-      } else if (pending is _StreamPending) {
-        switch (kind) {
-          case _rHead:
-            pending.onHead(
-              status,
-              Uint8List.fromList(
-                Uint8List.sublistView(_in, p + _resHead, p + _resHead + lines),
-              ),
-            );
-          case _rPart:
-            pending.onPart(
-              Uint8List.fromList(
-                Uint8List.sublistView(_in, p + _resHead + lines, p + size),
-              ),
-            );
-          case _rProgress:
-            pending.onProgress(data.getUint64(p + _resHead, Endian.little));
-          case _rEnd:
-            _open.remove(id);
-            pending.onEnd();
-          case _:
-            // the request failed
-            _failed(pending, error);
-        }
-        touched.add(pending);
-      }
-      p += size;
-    }
-    if (_inCap > _keepSize) _sizeIn(_inSize);
-    for (_StreamPending pending in touched) {
-      pending.pump();
-    }
-    if (_open.isEmpty) {
-      _receive.keepIsolateAlive = false;
-      _busy.remove(this);
-    } else if (!_queued) {
-      // more answers may wait: look again after a turn of the event loop
-      _queued = true;
-      Timer.run(_run);
-    }
+    _engine.submit(pending);
   }
 
   /// A connect that was not the first address won: try that address first
   /// for [_preferTime], also after a new lookup. [place] is its place in
-  /// the last record of [pending].
+  /// the race of [pending].
   void _won(_Pending? pending, int place) {
     if (pending == null) return;
     int slot = dialSlot(pending.index, pending.best, pending.bestTried, place);
@@ -1942,14 +1496,14 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
     if (bests != null) bests[port] = -1;
   }
 
-  /// Rust gave [error] for [pending], see native/src/client.rs.
+  /// [pending] failed with [error], an `_e` number of the engine. For
+  /// [_eConnect], the bits from 8 on say how many addresses were tried.
   void _failed(_Pending pending, int error) {
     int tried = error >> 8;
     error &= 0xff;
-    if (error == 1) {
-      // Nothing was sent. Rust says how many places of the record it
-      // tried (0: one address, or all of the record, as the first
-      // version said): only the next ones are left.
+    if (error == _eConnect) {
+      // Nothing was sent. Only the addresses that were not tried are left
+      // (0: all of them were).
       _dropWinner(pending);
       if (tried == 0 || tried > pending.sent) tried = pending.sent;
       bool head = pending.best > pending.index && !pending.bestTried;
@@ -1979,10 +1533,10 @@ class DoxHttpClient with DoxHttpMethods implements Finalizable {
       );
     }
     _fail(pending, switch (error) {
-      2 => DoxHttpFailure.timeout,
-      3 => DoxHttpFailure.connectionClosed,
-      5 => DoxHttpFailure.responseTooBig,
-      6 => DoxHttpFailure.tlsFailed,
+      _eTimeout => DoxHttpFailure.timeout,
+      _eClosed => DoxHttpFailure.connectionClosed,
+      _eTooBig => DoxHttpFailure.responseTooBig,
+      _eTls => DoxHttpFailure.tlsFailed,
       _ => DoxHttpFailure.badResponse,
     });
   }

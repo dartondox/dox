@@ -1,13 +1,13 @@
 part of 'client.dart';
 
 /// One request on an HTTP/2 connection.
-class _DStream extends _Answer with H2Stream {
-  _DStream(this.conn, this.req, this.reads);
+class _Stream extends _Answer with H2Stream {
+  _Stream(this.conn, this.req, this.reads);
 
-  final _DConn conn;
+  final _Conn conn;
   final _Pending req;
 
-  /// [_DH2.reads] when the request started
+  /// [_H2.reads] when the request started
   final int reads;
 
   /// the length of the head as the client wrote it: [_Pending] counts it
@@ -21,11 +21,11 @@ class _DStream extends _Answer with H2Stream {
 
 /// An HTTP/2 connection: its protocol state. It gives what comes to the
 /// engine.
-class _DH2 implements H2Listener {
-  _DH2(this.engine, this.conn);
+class _H2 implements H2Listener {
+  _H2(this.engine, this.conn);
 
-  final _DartEngine engine;
-  final _DConn conn;
+  final _Engine engine;
+  final _Conn conn;
   late final H2 proto = H2(this);
 
   /// how many reads gave bytes
@@ -34,32 +34,32 @@ class _DH2 implements H2Listener {
   /// [H2.recv] runs
   bool reading = false;
 
-  /// It has no request, and [_DConn.idleSince] says since when.
+  /// It has no request, and [_Conn.idleSince] says since when.
   bool idle = false;
 
-  /// It is in [_DartEngine._marked].
+  /// It is in [_Engine._marked].
   bool marked = false;
 
   @override
   void onHead(H2Stream s, int status, Uint8List lines, int coding, int length) {
-    engine._h2Head(s as _DStream, status, lines, coding, length);
+    engine._h2Head(s as _Stream, status, lines, coding, length);
   }
 
   @override
   void onData(H2Stream s, Uint8List b, int from, int to, bool last) {
-    engine._h2Data(s as _DStream, b, from, to, last);
+    engine._h2Data(s as _Stream, b, from, to, last);
   }
 
   @override
-  void onEnd(H2Stream s) => engine._h2End(s as _DStream);
+  void onEnd(H2Stream s) => engine._h2End(s as _Stream);
 
   @override
   void onReset(H2Stream s, {required bool bad, required bool unused}) {
-    engine._h2Fail(s as _DStream, bad ? _eBad : _eClosed, unused, false);
+    engine._h2Fail(s as _Stream, bad ? _eBad : _eClosed, unused, false);
   }
 
   @override
-  void onWrote(H2Stream s, int total) => engine._h2Wrote(s as _DStream, total);
+  void onWrote(H2Stream s, int total) => engine._h2Wrote(s as _Stream, total);
 }
 
 /// The HTTP/2 part of the engine. The requests to one server share a
@@ -68,21 +68,21 @@ class _DH2 implements H2Listener {
 /// The frames for the server wait in [H2.out] until the end of the tick, or
 /// of the code that runs now (see [_mark]): what many requests write goes out
 /// together.
-extension _DartEngineH2 on _DartEngine {
+extension _EngineH2 on _Engine {
   // ---- the connections ----
 
   /// The server of [conn] chose HTTP/2: the request of the connection is its
   /// first stream.
-  void _adopt(_DConn conn) {
+  void _adopt(_Conn conn) {
     _Pending req = conn.req!;
-    _DPool pool = conn.pool;
+    _Pool pool = conn.pool;
     conn
       ..req = null
       ..more = false
       ..out = _noLines
       ..outLen = 0
-      ..h2 = _DH2(this, conn);
-    (pool.h2 ??= <_DConn>[]).add(conn);
+      ..h2 = _H2(this, conn);
+    (pool.h2 ??= <_Conn>[]).add(conn);
     if (!pool.waits) {
       pool.waits = true;
       _old.remove('${pool.host}:${pool.port}');
@@ -92,8 +92,8 @@ extension _DartEngineH2 on _DartEngine {
   }
 
   /// A connection of [pool] that can take one more request.
-  _DConn? _sharedOf(_DPool pool) {
-    List<_DConn> list = pool.h2!;
+  _Conn? _sharedOf(_Pool pool) {
+    List<_Conn> list = pool.h2!;
     for (int i = 0; i < list.length; i++) {
       if (list[i].h2!.proto.hasRoom) return list[i];
     }
@@ -101,9 +101,9 @@ extension _DartEngineH2 on _DartEngine {
   }
 
   /// Sends [req] on an HTTP/2 connection of [pool]. False: none has room.
-  bool _share(_DPool pool, _Pending req) {
+  bool _share(_Pool pool, _Pending req) {
     while (true) {
-      _DConn? conn = _sharedOf(pool);
+      _Conn? conn = _sharedOf(pool);
       if (conn == null) return false;
       // Read first, as for an idle HTTP/1.1 connection: the server may have
       // closed it or said GOAWAY.
@@ -114,12 +114,12 @@ extension _DartEngineH2 on _DartEngine {
   }
 
   /// Reads what came for the idle [conn]. False: look for a connection again.
-  bool _isFresh(_DConn conn) {
-    _DH2 h2 = conn.h2!;
+  bool _isFresh(_Conn conn) {
+    _H2 h2 = conn.h2!;
     if (h2.reading) return true;
     int n = conn.tls!.read(_raw, _one, 0, 1);
     if (n == TlsResult.wait) return true;
-    _DPool pool = conn.pool;
+    _Pool pool = conn.pool;
     // the caller works on the pool
     bool pumping = pool.pumping;
     pool.pumping = true;
@@ -145,19 +145,19 @@ extension _DartEngineH2 on _DartEngine {
   /// one long answer makes all other requests wait. But not without end: a
   /// server that says GOAWAY on each one gets at most the limit one more
   /// time.
-  int _leaving(_DPool pool) {
+  int _leaving(_Pool pool) {
     int n = 0;
-    for (_DConn conn in pool.h2!) {
+    for (_Conn conn in pool.h2!) {
       if (conn.h2!.proto.goaway) n++;
     }
     return n < _maxPerHost ? n : _maxPerHost;
   }
 
   /// Makes [req] a stream of [conn].
-  void _openStream(_DConn conn, _Pending req) {
-    _DH2 h2 = conn.h2!;
+  void _openStream(_Conn conn, _Pending req) {
+    _H2 h2 = conn.h2!;
     h2.idle = false;
-    _DStream s = _DStream(conn, req, h2.reads);
+    _Stream s = _Stream(conn, req, h2.reads);
     req.stream = s;
     bool upload = req.flags & DoxHttpClient._upload != 0;
     s.headLength = h2.proto.open(
@@ -173,8 +173,8 @@ extension _DartEngineH2 on _DartEngine {
 
   /// [conn] has bytes to send. They go out at the end of the tick, or after
   /// the code that runs now.
-  void _mark(_DConn conn) {
-    _DH2 h2 = conn.h2!;
+  void _mark(_Conn conn) {
+    _H2 h2 = conn.h2!;
     if (h2.marked) return;
     h2.marked = true;
     _marked.add(conn);
@@ -186,14 +186,14 @@ extension _DartEngineH2 on _DartEngine {
   void _sendMarked() {
     // sending can run code of the user, and that can mark more
     while (_marked.isNotEmpty) {
-      _DConn conn = _marked.removeLast();
+      _Conn conn = _marked.removeLast();
       conn.h2!.marked = false;
       if (!conn.closed) _flushH2(conn);
     }
     _batching = false;
   }
 
-  void _flushH2(_DConn conn) {
+  void _flushH2(_Conn conn) {
     H2 proto = conn.h2!.proto;
     Tls tls = conn.tls!;
     while (!conn.broken) {
@@ -218,8 +218,8 @@ extension _DartEngineH2 on _DartEngine {
   }
 
   /// Reads [conn] once, with [buf]. False: nothing was there.
-  bool _h2Read(_DConn conn, Uint8List buf) {
-    _DH2 h2 = conn.h2!;
+  bool _h2Read(_Conn conn, Uint8List buf) {
+    _H2 h2 = conn.h2!;
     int have = conn.heldLen;
     if (have > 0) buf.setRange(0, have, conn.held!);
     int n = _recv(conn, buf, have, buf.length - have);
@@ -251,10 +251,10 @@ extension _DartEngineH2 on _DartEngine {
 
   /// Call it after a stream of [conn] ended. Not in [H2.recv]: it comes after
   /// it.
-  void _settle(_DConn conn) {
-    _DH2 h2 = conn.h2!;
+  void _settle(_Conn conn) {
+    _H2 h2 = conn.h2!;
     if (conn.closed || h2.reading) return;
-    _DPool pool = conn.pool;
+    _Pool pool = conn.pool;
     if (h2.proto.streams.isEmpty) {
       if (h2.proto.goaway) {
         _drop(conn);
@@ -270,15 +270,15 @@ extension _DartEngineH2 on _DartEngine {
   }
 
   /// [conn] ended with [error]: so do its requests with no whole answer.
-  void _h2Lost(_DConn conn, int error) {
-    _DPool pool = conn.pool;
+  void _h2Lost(_Conn conn, int error) {
+    _Pool pool = conn.pool;
     // the newest first: each goes in front of the requests that wait
     List<H2Stream> open = conn.h2!.proto.streams.values.toList();
     bool pumping = pool.pumping;
     pool.pumping = true;
     _drop(conn);
     for (H2Stream s in open.reversed) {
-      _h2Fail(s as _DStream, error, false, error == _eClosed);
+      _h2Fail(s as _Stream, error, false, error == _eClosed);
     }
     pool.pumping = pumping;
     _pump(pool);
@@ -292,7 +292,7 @@ extension _DartEngineH2 on _DartEngine {
   ///   (RFC 9113, 8.7).
   /// - [closed]: the connection closed before a head came. The server may have
   ///   done the work, so only for a request that can go out again.
-  void _h2Fail(_DStream s, int error, bool unused, bool closed) {
+  void _h2Fail(_Stream s, int error, bool unused, bool closed) {
     _Pending req = s.req;
     // code of the user stopped it
     if (!identical(req.stream, s)) return;
@@ -316,8 +316,8 @@ extension _DartEngineH2 on _DartEngine {
   }
 
   /// Stops the request of [s] with RST_STREAM. The caller tells it.
-  void _h2Stop(_DStream s) {
-    _DConn conn = s.conn;
+  void _h2Stop(_Stream s) {
+    _Conn conn = s.conn;
     s.req.stream = null;
     _ending.remove(s);
     _endDecoder(s);
@@ -327,7 +327,7 @@ extension _DartEngineH2 on _DartEngine {
     _mark(conn);
   }
 
-  void _h2Wrote(_DStream s, int total) {
+  void _h2Wrote(_Stream s, int total) {
     _Pending req = s.req;
     if (req is! _StreamPending || req.flags & DoxHttpClient._upload == 0) {
       return;
@@ -340,7 +340,7 @@ extension _DartEngineH2 on _DartEngine {
   }
 
   /// More of the request body, or its end.
-  void _h2Send(_DStream s, Uint8List bytes, bool end) {
+  void _h2Send(_Stream s, Uint8List bytes, bool end) {
     if (s.conn.closed) return;
     s.conn.h2!.proto.send(s, bytes, end);
     if (!s.conn.closed) _mark(s.conn);
@@ -348,13 +348,7 @@ extension _DartEngineH2 on _DartEngine {
 
   // ---- the answers ----
 
-  void _h2Head(
-    _DStream s,
-    int status,
-    Uint8List lines,
-    int coding,
-    int length,
-  ) {
+  void _h2Head(_Stream s, int status, Uint8List lines, int coding, int length) {
     _Pending req = s.req;
     int flags = req.flags;
     bool none =
@@ -372,7 +366,7 @@ extension _DartEngineH2 on _DartEngine {
     req.onHead(status, s.coding == 0 ? lines : decodedLines(lines));
   }
 
-  void _h2Data(_DStream s, Uint8List b, int from, int to, bool last) {
+  void _h2Data(_Stream s, Uint8List b, int from, int to, bool last) {
     _Pending req = s.req;
     H2 proto = s.conn.h2!.proto;
     int size = to - from;
@@ -408,7 +402,7 @@ extension _DartEngineH2 on _DartEngine {
     if (!last) proto.release(s, size);
   }
 
-  void _h2End(_DStream s) {
+  void _h2End(_Stream s) {
     _Pending req = s.req;
     if (!identical(req.stream, s)) return;
     if (req is _StreamPending) {
@@ -417,12 +411,12 @@ extension _DartEngineH2 on _DartEngine {
     }
     req.stream = null;
     _less();
-    Uint8List body = _DartEngine._bodyOf(s);
+    Uint8List body = _Engine._bodyOf(s);
     _answer(req as _WholePending, s.status, s.lines, s.coding, body);
   }
 
   /// The streamed answer of [s] is whole.
-  void _h2Finish(_DStream s, _StreamPending req) {
+  void _h2Finish(_Stream s, _StreamPending req) {
     req.stream = null;
     _ending.remove(s);
     _endDecoder(s);
@@ -432,7 +426,7 @@ extension _DartEngineH2 on _DartEngine {
   }
 
   /// The client does not take the answer of [s].
-  void _h2Refuse(_DStream s, int error) {
+  void _h2Refuse(_Stream s, int error) {
     _h2Stop(s);
     client._failed(s.req, error);
   }
@@ -440,7 +434,7 @@ extension _DartEngineH2 on _DartEngine {
   /// The coded bytes b[p, end) of [s] came, or its listener has room again.
   /// [whole]: they are the last.
   void _unpack(
-    _DStream s,
+    _Stream s,
     _StreamPending req,
     Uint8List b,
     int p,
@@ -462,14 +456,14 @@ extension _DartEngineH2 on _DartEngine {
     }
     int result = _step(s, req, b, p, end, whole);
     switch (result) {
-      case _DartEngine._stepFull:
+      case _Engine._stepFull:
         s.restWhole = whole;
         if (whole) _ending.add(s);
-      case _DartEngine._stepMore:
+      case _Engine._stepMore:
         s.rest = null;
-      case _DartEngine._stepDone:
+      case _Engine._stepDone:
         return _h2Finish(s, req);
-      case _DartEngine._stepSkip:
+      case _Engine._stepSkip:
         // it does not wait for the end of a body that it does not read
         if (!s.conn.closed) s.conn.h2!.proto.reset(s, h2Cancel);
         return _h2Finish(s, req);
@@ -486,7 +480,7 @@ extension _DartEngineH2 on _DartEngine {
   }
 
   /// The listener of [s] took bytes.
-  void _h2Resume(_DStream s, _StreamPending req) {
+  void _h2Resume(_Stream s, _StreamPending req) {
     if (s.rest != null) {
       _rests.add(s);
       return _soon();
@@ -499,9 +493,9 @@ extension _DartEngineH2 on _DartEngine {
 
   /// Goes on with the bytes that waited for a listener.
   void _unpackRests() {
-    List<_DStream> list = _rests;
-    _rests = <_DStream>[];
-    for (_DStream s in list) {
+    List<_Stream> list = _rests;
+    _rests = <_Stream>[];
+    for (_Stream s in list) {
       _Pending req = s.req;
       if (s.rest == null || !identical(req.stream, s)) continue;
       _unpack(s, req as _StreamPending, _noLines, 0, 0, s.restWhole);
@@ -515,12 +509,12 @@ extension _DartEngineH2 on _DartEngine {
 
   /// Fails the requests of [conn] that are over their timeout. The connection
   /// stays. Gives the time of the next one.
-  int _h2Late(_DConn conn, int now) {
-    _DH2 h2 = conn.h2!;
-    int next = _DartEngine._never;
+  int _h2Late(_Conn conn, int now) {
+    _H2 h2 = conn.h2!;
+    int next = _Engine._never;
     bool late = false;
     for (H2Stream stream in h2.proto.streams.values.toList()) {
-      _DStream s = stream as _DStream;
+      _Stream s = stream as _Stream;
       _Pending req = s.req;
       if (!s.isOpen || req.deadline == 0) continue;
       if (req.deadline > now) {

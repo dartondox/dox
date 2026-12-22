@@ -1,6 +1,5 @@
 # Builds dox_client.dll: BoringSSL (TLS), zlib-ng (gzip), the decoder of
-# google/brotli and tool/native/dox_client.cc in one DLL, for the Dart engine
-# on Windows x64. The Windows twin of tool/build_native.sh: the same pinned
+# google/brotli and tool/native/dox_client.cc in one DLL, for Windows x64. The Windows twin of tool/build_native.sh: the same pinned
 # sources. Only the doxc_* functions are exported.
 #
 # Needs git, cmake, ninja, NASM (the x64 assembly of BoringSSL) and Visual

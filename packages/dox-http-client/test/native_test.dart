@@ -9,15 +9,12 @@ final String library = Platform.isWindows
     ? 'build/native/dox_client.dll'
     : 'build/native/libdox_client.${Platform.isMacOS ? 'dylib' : 'so'}';
 
-/// The Rust engine works without the library.
-final bool _needed = hasNative || Platform.environment['DOX_ENGINE'] == 'dart';
-
 void main() {
   test('the library is there, with all root certificates', () {
     expect(hasNative, isTrue);
     String roots = File('tool/native/roots.inc').readAsStringSync();
     expect(nativeRootCount(), '\n{"'.allMatches(roots).length);
-  }, skip: _needed ? false : 'no build of the library');
+  });
 
   test('no name of BoringSSL, zlib-ng or Brotli is exported', () {
     // The VM has its own BoringSSL, and an app can have one more: a name that
@@ -49,7 +46,6 @@ void main() {
     ProcessResult result = await Process.run(
       Platform.resolvedExecutable,
       <String>[kernel],
-      environment: <String, String>{'DOX_ENGINE': 'dart'},
     );
     expect(result.stdout, 'ok', reason: '${result.stderr}');
   }, timeout: const Timeout(Duration(seconds: 90)));

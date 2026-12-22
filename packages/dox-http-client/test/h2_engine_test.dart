@@ -10,10 +10,7 @@ import '_frames.dart';
 import 'edge_test.dart' show Peer, collect, failsWith, pattern, wait;
 import 'tls_test.dart' show Authority, Cert;
 
-// HTTP/2 with a server that writes the frames by hand, on both engines
-// (`DOX_ENGINE`).
-
-final bool dartEngine = Platform.environment['DOX_ENGINE'] == 'dart';
+// HTTP/2 with a server that writes the frames by hand.
 
 /// The window of a stream: what the client takes before its reader does.
 const int window = 256 * 1024;
@@ -411,7 +408,7 @@ void main() {
     ]);
     expect(all, <String>[for (int i = 0; i < 50; i++) 'GET /$i 0']);
     expect(server.count, 1);
-  }, skip: dartEngine ? false : 'the Rust engine opens one for each');
+  });
 
   test('2000 requests that wait for one connection', () async {
     H2Server server = await H2Server.start(echo);
@@ -625,7 +622,7 @@ void main() {
             }),
     ]);
     expect(seen, hasLength(3));
-    if (dartEngine) expect(most, 3);
+    expect(most, 3);
     for (Asked asked in seen) {
       expect(asked.body, all);
       // no HTTP/1.1 framing in HTTP/2

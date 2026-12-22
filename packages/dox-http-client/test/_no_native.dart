@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:dox_http_client/dox_http_client.dart';
 import 'package:dox_http_client/src/native.dart';
 
-/// For native_test.dart, with `DOX_ENGINE=dart` and no native library: plain
+/// For native_test.dart, with no native library: plain
 /// `http://` works, and the rest says what is missing.
 Future<void> main() async {
   if (hasNative) throw StateError('the library is there');

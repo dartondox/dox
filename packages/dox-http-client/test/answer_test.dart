@@ -4,8 +4,6 @@ import 'dart:typed_data';
 import 'package:dox_http_client/src/answer.dart';
 import 'package:test/test.dart';
 
-/// The parsers of the Dart engine: the cases of `head_*` and `chunked_*` in
-/// native/src/client/tests.rs.
 void main() {
   AnswerHead head = AnswerHead();
 

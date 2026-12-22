@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds libdox_client: BoringSSL (TLS), zlib-ng (gzip), the decoder of
-# google/brotli and tool/native/dox_client.cc in one shared library, for the
-# Dart engine. Only the doxc_* functions are exported.
+# google/brotli and tool/native/dox_client.cc in one shared library. Only the
+# doxc_* functions are exported.
 # The CI builds it once per CPU; users get the result from the release, they
 # build nothing. tool/build_native.ps1 is the same for Windows.
 #
@@ -118,7 +118,8 @@ else
   lib=$out/libdox_client.so
   echo '{ global: doxc_*; local: *; };' >"$src/exports"
   # -static-libstdc++ -static-libgcc: a `FROM scratch` image with only the
-  # Dart /runtime/ files has neither (tool/check_linux_lib.sh checks it)
+  # Dart /runtime/ files has neither (dox-http-server/tool/check_linux_lib.sh
+  # checks it)
   g++ -shared -o "$lib" "$src/dox_client.o" "${libs[@]}" \
     -Wl,--version-script="$src/exports" -Wl,--gc-sections \
     -static-libstdc++ -static-libgcc -Wl,-Bsymbolic -Wl,-z,now -Wl,-z,relro \

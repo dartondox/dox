@@ -1,4 +1,4 @@
-// The native library of the Dart engine (lib/src/dart_engine.dart): TLS with
+// The native library of the client (lib/src/engine.dart): TLS with
 // BoringSSL, gzip with zlib-ng and Brotli with google/brotli. The Dart side
 // is lib/src/native.dart.
 //
@@ -882,9 +882,9 @@ static int DecodeBrotli(doxc_decoder *d, const uint8_t *in, int64_t n,
 }
 
 /// Decodes in[0, n) into out[0, size). `end`: 1 when no more input comes, 2
-/// when it is also not a stream: then bytes after a Brotli body are dropped,
-/// as the Rust engine does. The bytes
-/// that it used and made are in counts[0] and counts[1], also when it fails.
+/// when it is also not a stream: then bytes after a Brotli body are dropped.
+/// The bytes that it used and made are in counts[0] and counts[1], also when
+/// it fails.
 EXPORT int32_t doxc_decode(doxc_decoder *d, const uint8_t *in, int64_t n,
                            int32_t end, uint8_t *out, int64_t size,
                            int64_t *counts) {
