@@ -47,7 +47,15 @@ final class NativeSocket implements Finalizable {
   }) {
     _isClosedWrite = isListening;
     // the socket closes when nothing holds this object, or the isolate ends
-    if (_listener == null) c.closer.attach(this, c.token(fd), detach: this);
+    if (_listener != null) return;
+    if (isListening) {
+      // It is not bound yet. ponytail: a kill in here leaves it open, with no
+      // port and no client.
+      OpenFds.give(fd);
+      c.nativeCloser.attach(this, c.token(fd), detach: this);
+    } else {
+      c.closer.attach(this, c.token(fd), detach: this);
+    }
   }
 
   /// A socket for the fd of a connected socket that this object owns now.
@@ -91,14 +99,20 @@ final class NativeSocket implements Finalizable {
   }
 
   static int _create(InternetAddress address) {
+    // first: with no file left it throws, and no socket is open then
+    SocketLoop.current;
     int fd = c.streamSocket(SocketAddress.familyOf(address));
     return fd < 0 ? throw osError(c.errno()) : fd;
   }
 
   /// Closes a socket that nothing uses yet.
   void _discard() {
-    if (isListening) c.stopListening(fd);
-    c.closer.detach(this);
+    if (isListening) {
+      c.stopListening(fd);
+      c.nativeCloser.detach(this);
+    } else {
+      c.closer.detach(this);
+    }
     c.closeSocket(fd);
   }
 
@@ -425,12 +439,17 @@ final class NativeSocket implements Finalizable {
   /// Asks the poller for the events that it does not give yet.
   void _ask() {
     int want = _wanted();
+    if (_loop == null) want |= _soon();
     // Only what is new goes to the poller. What is not wanted any more goes
     // off when an event comes: a short pause costs no call.
     if (_inPoller ? want & ~_interest != 0 : _loop == null || want != 0) {
       _watch(want);
     }
   }
+
+  /// A new socket: the app most often reads next, so this is no second change.
+  /// It goes off at the first bytes when the app does not.
+  int _soon() => isListening || isConnecting || isClosedRead ? 0 : _reads;
 
   int _wanted() {
     int want = 0;
@@ -469,6 +488,7 @@ final class NativeSocket implements Finalizable {
   /// For [SocketLoop]: [events] are epoll bits.
   void onEvents(int events) {
     if (isClosing) return;
+    bool connects = isConnecting;
     bool hangUp = events & c.epollHup != 0;
     if (hangUp || events & c.epollErr != 0) {
       int error = c.socketError(fd);
@@ -485,6 +505,7 @@ final class NativeSocket implements Finalizable {
     }
     if (isClosing) return;
     int want = _wanted();
+    if (connects) want |= _soon();
     if (want == 0 && hangUp) {
       // the poller gives a hang-up always, also when nothing is wanted
       _loop!.ignore(this);
@@ -696,8 +717,6 @@ final class NativeSocket implements Finalizable {
       if (error == c.eMFile || error == c.eNFile) _restAccept();
       return null;
     }
-    // it has a finalizer
-    OpenFds.remove(client);
     return NativeSocket._(client, address).._localPort = _localPort;
   }
 
