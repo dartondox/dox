@@ -7,11 +7,15 @@ import 'package:dox_io/src/socket.dart';
 
 /// A `Socket` of `dart:io` that an `IOOverrides` gave, as the [Socket] of this
 /// package.
-final class OverrideSocket extends StreamView<Uint8List> implements Socket {
-  OverrideSocket._(this._socket) : super(_socket);
+base class OverrideSocket extends StreamView<Uint8List> implements Socket {
+  OverrideSocket(this._socket) : super(_socket);
 
   static Socket of(io.Socket socket) =>
-      socket is Socket ? socket : OverrideSocket._(socket);
+      socket is Socket ? socket : OverrideSocket(socket);
+
+  /// The reverse of [of].
+  static io.Socket unwrap(io.Socket socket) =>
+      socket is OverrideSocket ? socket._socket : socket;
 
   final io.Socket _socket;
 

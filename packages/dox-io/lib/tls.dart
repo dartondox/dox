@@ -88,19 +88,23 @@ final class TlsContext implements Finalizable {
     'the ALPN protocols',
   );
 
-  /// The form of a list of protocols in TLS. Each name has 1 to 255 bytes.
+  /// The form of a list of protocols in TLS. Each name has 1 to 255 bytes, and
+  /// all of them less than 2^13.
   static Uint8List encodeAlpn(List<String> protocols) {
     BytesBuilder out = BytesBuilder();
     for (String protocol in protocols) {
       Uint8List name = utf8.encode(protocol);
       if (name.isEmpty || name.length > 255) {
         throw ArgumentError(
-          'Length of protocol must be between 1 and 255 (was: ${name.length})',
+          'Length of protocol must be between 1 and 255 (was: ${name.length}).',
         );
       }
       out
         ..addByte(name.length)
         ..add(name);
+    }
+    if (out.length >= 1 << 13) {
+      throw ArgumentError('The maximum message length supported is 2^13-1.');
     }
     return out.takeBytes();
   }
@@ -354,6 +358,9 @@ final class Tls implements Finalizable {
 
   /// The records to send: valid until the next TLS call.
   static Pointer<Uint8> get outData => Pointer<Uint8>.fromAddress(_pipe[1]);
+
+  /// A view of [outData].
+  static Uint8List get outBytes => outData.asTypedList(outLength);
 
   /// The records in [outData] are taken.
   static void outClear() => _pipe[2] = 0;

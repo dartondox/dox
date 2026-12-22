@@ -3,13 +3,15 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import 'sdk/expect.dart' show endMark, startMark;
+
 /// The socket tests of `dart:io` in the Dart SDK (`tests/standalone/io`), with
 /// the import of `package:dox_io/dox_io.dart`.
 ///
 /// Each one is a process of its own: it passes only when its isolate also ends
-/// by itself, with no socket that keeps it alive.
+/// by itself, with no socket that keeps it alive, and after its last `asyncEnd`.
 ///
-/// Not here: the tests of what `dox_io` exports from `dart:io` (TLS, HTTP,
+/// Not here: the tests of what `dox_io` exports from `dart:io` (HTTP,
 /// WebSocket, datagrams, `RawSynchronousSocket`, address lookup), and those that
 /// need the build of the SDK (`socket_finalizer`, `socket_sigpipe`,
 /// `socket_connect_dwarf_stacktrace`).
@@ -21,7 +23,11 @@ void main() {
   ]..sort();
 
   // parts of other tests
-  for (String part in <String>['test_utils.dart', 'testing_server.dart']) {
+  for (String part in <String>[
+    'secure_unauthorized_client.dart',
+    'test_utils.dart',
+    'testing_server.dart',
+  ]) {
     names.remove(part);
   }
 
@@ -49,4 +55,9 @@ Future<void> runSdkTest(String path) async {
     process.stderr.transform(utf8.decoder).join(),
   ]);
   expect(await process.exitCode, 0, reason: output.join());
+  expect(
+    endMark.allMatches(output.first).length,
+    startMark.allMatches(output.first).length,
+    reason: 'it ended too early: ${output.join()}',
+  );
 }

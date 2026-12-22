@@ -201,49 +201,6 @@ void main() {
       await server.close();
     });
 
-    test('TLS: RawSecureSocket takes our socket, SecureSocket not', () async {
-      io.Directory dir = io.Directory.systemTemp.createTempSync('dox_io');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      io.ProcessResult made = await io.Process.run('openssl', <String>[
-        ...'req -x509 -newkey rsa:2048 -nodes -days 300'.split(' '),
-        ...<String>['-keyout', '${dir.path}/key', '-out', '${dir.path}/cert'],
-        ...<String>['-subj', '/CN=localhost'],
-        ...<String>['-addext', 'subjectAltName=DNS:localhost'],
-        ...<String>['-addext', 'extendedKeyUsage=serverAuth'],
-      ]);
-      expect(made.exitCode, 0, reason: '${made.stderr}');
-
-      RawPair p = await RawPair.open(Kit.doxIo);
-      Future<RawSecureSocket> accepted = RawSecureSocket.secureServer(
-        p.server,
-        SecurityContext()
-          ..useCertificateChain('${dir.path}/cert')
-          ..usePrivateKey('${dir.path}/key'),
-      );
-      RawSecureSocket client = await RawSecureSocket.secure(
-        p.client,
-        host: 'localhost',
-        context: SecurityContext()..setTrustedCertificates('${dir.path}/cert'),
-      );
-      RawSecureSocket server = await accepted;
-      client.write(utf8.encode('over TLS'));
-      await server.firstWhere(
-        (RawSocketEvent event) =>
-            event == RawSocketEvent.read && server.available() > 0,
-      );
-      expect(utf8.decode(server.read()!), 'over TLS');
-      await client.close();
-      await server.close();
-
-      ({Socket client, Socket server}) q = await pair();
-      await expectLater(
-        () => SecureSocket.secure(q.client),
-        throwsNoSuchMethodError,
-      );
-      q.client.destroy();
-      q.server.destroy();
-    }, testOn: '!windows');
-
     test('an IOOverrides gives the sockets', () async {
       io.ServerSocket server = await io.ServerSocket.bind('127.0.0.1', 0);
       io.Socket other = await io.Socket.connect('127.0.0.1', server.port);
