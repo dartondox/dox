@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
+import 'package:dox_convert/dox_convert.dart' as fast show jsonDecode;
 import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_convert/json_bytes_encoder.dart';
 import 'package:dox_convert/json_reader.dart';
@@ -159,7 +160,7 @@ class JSON {
   /// ```
   static dynamic parse(Object input) {
     if (input is String) {
-      return jsonDecode(input);
+      return fast.jsonDecode(input);
     }
     if (input is List<int>) {
       return JsonReader.decode(

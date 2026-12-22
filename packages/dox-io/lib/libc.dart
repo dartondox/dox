@@ -19,6 +19,7 @@ library;
 
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io' show OSError, SocketException;
 import 'dart:typed_data';
 
 import 'package:dox_io/open_fds.dart';
@@ -234,27 +235,69 @@ external int write(int fd, Pointer<Uint8> buf, int length);
 )
 external int _readFd(int fd, Pointer<Uint8> buf, int length);
 
-/// Linux and macOS: bytes read from a pipe into [buf] (0: the other end is
+/// Linux and macOS: bytes read from a file into [buf] (0: the other end is
 /// closed), or -1
 int read(int fd, Uint8List buf) => _readFd(fd, buf.address, buf.length);
 
-@Native<Int32 Function(Pointer<Int32>)>(symbol: 'pipe', isLeaf: true)
-external int _pipe(Pointer<Int32> ends);
+/// Linux and macOS: `*to = value` for [count] 1 (`wchar_t` has 4 bytes there).
+///
+/// `Isolate.kill` stops Dart code at the start of a function or in a loop, also
+/// at the start of a plain store when the JIT did not optimize the code yet.
+/// The start of this call has no such check. So nothing comes between a call of
+/// the OS and a [keep] of its result in the next statement.
+///
+/// Never inlined: each copy would look up the symbol again.
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:never-inline')
+@Native<Pointer<Int32> Function(Pointer<Int32>, Int32, Size)>(
+  symbol: 'wmemset',
+  isLeaf: true,
+)
+external Pointer<Int32> keep(Pointer<Int32> to, int value, int count);
 
-@Native<Int32 Function(Pointer<Int32>, Int32)>(symbol: 'pipe2', isLeaf: true)
-external int _pipe2(Pointer<Int32> ends, int flags);
+@Native<Int32 Function(Int32, Int32, Int32, Pointer<Int32>)>(
+  symbol: 'socketpair',
+  isLeaf: true,
+)
+external int _socketPair(int family, int type, int protocol, Pointer<Int32> to);
 
-/// Linux and macOS: a non-blocking pipe, the end to read and the end to
-/// write. Null when there is none.
-List<int>? pipe() {
-  Int32List ends = Int32List(2);
-  int rc = isMac
-      ? _pipe(ends.address)
-      : _pipe2(ends.address, sockNonBlock | sockCloExec);
-  if (rc != 0) return null;
-  nonBlocking(ends[0]);
-  nonBlocking(ends[1]);
-  return ends;
+/// Linux and macOS: puts two connected sockets in [ends], and then 1 in [made].
+/// 0, or the error.
+///
+/// With no 1 in [made], do not use [ends]: a call that failed can leave two
+/// numbers there that are files of others now (Linux writes them first).
+///
+/// Linux makes them non-blocking and close-on-exec in the same call. macOS has
+/// no such call, only [nonBlocking] after it: a process that starts at that
+/// moment keeps a copy of them.
+int socketPair(Pointer<Int32> ends, Pointer<Int32> made) {
+  int type = sockStream | sockNonBlock | sockCloExec;
+  // the second call says the same error, see [callError]
+  for (int i = 0; i < 2; i++) {
+    if (_socketPair(afUnix, type, 0, ends) != 0) continue;
+    keep(made, 1, 1);
+    return 0;
+  }
+  return callError();
+}
+
+/// SO_RCVTIMEO
+final int _soMark = isMac ? 0x1006 : 20;
+
+/// Linux and macOS: puts [mark] on the socket [fd], 0 for none, so that
+/// [hasMark] knows it from another file that got its number. It is the timeout
+/// of a read, which a non-blocking socket does not use.
+void mark(int fd, int mark) => setsockopt(
+  fd,
+  solSocket,
+  _soMark,
+  Uint8List(16)..buffer.asInt64List()[0] = mark,
+);
+
+bool hasMark(int fd, int mark) {
+  Uint8List value = Uint8List(16);
+  return getOption(fd, solSocket, _soMark, value) == 0 &&
+      value.buffer.asInt64List()[0] == mark;
 }
 
 /// A socket closes at once (no SO_LINGER is set), so a leaf call is fine.
@@ -382,33 +425,33 @@ void nonBlocking(int fd) {
 
 final Uint8List _one = Uint8List(4)..[0] = 1;
 
-/// A new connection, non-blocking: its fd, or -1 and [errno].
+/// A new connection, non-blocking: its fd, or -1 and [errno]. It is in
+/// [OpenFds].
 int accept(int fd, Uint8List address, Uint32List len) {
-  int conn = _acceptOne(fd, address, len);
-  if (conn >= 0) OpenFds.add(conn);
-  return conn;
-}
-
-int _acceptOne(int fd, Uint8List address, Uint32List len) {
   if (isWindows) {
     // non-blocking like the listen socket it came from
     int conn = _wsAccept(fd, address.address, len.address);
-    if (conn != _invalidSocket) return conn;
-    _wsFailed(fd);
-    return -1;
+    if (conn == _invalidSocket) {
+      _wsFailed(fd);
+      return -1;
+    }
+    OpenFds.add(conn);
+    return conn;
   }
-  if (!isMac) {
-    return _accept4(
-      fd,
-      address.address,
-      len.address,
-      sockNonBlock | sockCloExec,
-    );
+  Pointer<Int32> fresh = OpenFds.fresh;
+  int conn;
+  if (isMac) {
+    conn = _accept(fd, address.address, len.address);
+    keep(fresh, conn, 1);
+    if (conn < 0) return conn;
+    OpenFds.add(conn);
+    nonBlocking(conn);
+    _noSigPipe(conn);
+    return conn;
   }
-  int conn = _accept(fd, address.address, len.address);
-  if (conn < 0) return conn;
-  nonBlocking(conn);
-  _noSigPipe(conn);
+  conn = _accept4(fd, address.address, len.address, sockNonBlock | sockCloExec);
+  keep(fresh, conn, 1);
+  if (conn >= 0) OpenFds.add(conn);
   return conn;
 }
 
@@ -598,7 +641,8 @@ void startup() {
   if (isWindows) _wsStartup();
 }
 
-/// a new TCP socket, non-blocking: its fd (a SOCKET on Windows), or -1
+/// A new TCP socket, non-blocking: its fd (a SOCKET on Windows), or -1. On
+/// Linux and macOS it is in [OpenFds].
 int socket(int family) {
   if (isWindows) {
     _wsStartup();
@@ -607,8 +651,13 @@ int socket(int family) {
     _wsNonBlocking(fd);
     return fd;
   }
-  int fd = _socket(family, sockStream | sockNonBlock | sockCloExec, 0);
-  if (fd >= 0) nonBlocking(fd);
+  Pointer<Int32> fresh = OpenFds.fresh;
+  int type = sockStream | sockNonBlock | sockCloExec;
+  int fd = _socket(family, type, 0);
+  keep(fresh, fd, 1);
+  if (fd < 0) return -1;
+  OpenFds.add(fd);
+  nonBlocking(fd);
   return fd;
 }
 
@@ -715,21 +764,63 @@ void stopListening(int fd) {
 
 /// closes a socket (closesocket on Windows)
 int closeSocket(int fd) {
+  if (!isWindows) return close(fd);
   OpenFds.remove(fd);
-  return isWindows ? _wsClose(fd) : _close(fd);
+  return _wsClose(fd);
 }
 
 /// closes a file, a poller or an eventfd (CloseHandle on Windows). A
 /// socket closes at once (no SO_LINGER is set), so a leaf call is fine.
 int close(int fd) {
   if (isWindows) return _closeHandle(fd);
+  if (!OpenFds.has(fd)) return _close(fd);
+  // until it is closed, a kill finds it here
+  Pointer<Int32> fresh = OpenFds.fresh;
+  fresh.value = fd;
   OpenFds.remove(fd);
-  return _close(fd);
+  int rc = _close(fd);
+  keep(fresh, -1, 1);
+  return rc;
 }
 
-/// Closes what a token of [token] stands for when its owner is collected or
-/// the isolate ends: a socket, or on Linux and macOS also a poller or a pipe.
-final NativeFinalizer closer = NativeFinalizer(
+/// Closes a socket or a poller when its owner is collected or the isolate ends.
+const FdCloser closer = FdCloser._();
+
+/// See [closer].
+///
+/// Linux and macOS: [OpenFds] has the fd from its first moment on, and is the
+/// only one that closes it after the end of the isolate. Windows: a native
+/// finalizer does it.
+final class FdCloser {
+  const FdCloser._();
+
+  static final Finalizer<int> _lost = Finalizer<int>(closeSocket);
+
+  void attach(Finalizable owner, Pointer<Void> token, {Object? detach}) {
+    int fd = token.address;
+    if (isWindows) {
+      OpenFds.remove(fd);
+      nativeCloser.attach(owner, token, detach: detach);
+      return;
+    }
+    OpenFds.guard();
+    OpenFds.add(fd);
+    _lost.attach(owner, fd, detach: detach);
+  }
+
+  void detach(Object owner) =>
+      isWindows ? nativeCloser.detach(owner) : _lost.detach(owner);
+}
+
+/// Closes a socket (Linux and macOS: also another fd) before the exit message
+/// of the isolate: the port of a socket that listens is free then. The fd must
+/// not be in [OpenFds]: it would close two times.
+///
+/// ponytail: the SDK keeps the entries of a finalizer in one `Set`. A kill in
+/// the middle of an attach or a detach can break it, and then another socket of
+/// this isolate that listens stays open until the process ends. Seen only in a
+/// loop that does nothing else.
+final NativeFinalizer nativeCloser = NativeFinalizer(
   isWindows
       ? Native.addressOf<NativeFinalizerFunction>(_wsCloseToken)
       : Native.addressOf<NativeFinalizerFunction>(_closeToken),
@@ -805,19 +896,23 @@ final Uint8List _name = Uint8List(128);
 final Uint32List _size = Uint32List(1);
 
 /// How the connect of [fd] is going: 1 it is up, -1 it failed, 0 it goes on.
-/// [ended]: the poller said that the socket has an error or a hang-up.
-int dialState(int fd, bool ended) {
+/// [events]: what the poller said of the socket (epoll bits), 0 for nothing.
+int dialState(int fd, int events) {
   _size[0] = 4;
   int rc = isWindows
       ? _wsGetsockopt(fd, solSocket, _soError, _name.address, _size.address)
       : _getsockopt(fd, solSocket, _soError, _name.address, _size.address);
   if (rc != 0 || _name[0] | _name[1] | _name[2] | _name[3] != 0) return -1;
+  if (isWindows) {
+    // getpeername also gives an address while the connect goes on, so only
+    // an event says that it is up. A connect that fails gives an error bit,
+    // or on an old Windows no event at all.
+    if (events & epollErr != 0) return -1;
+    return events & (epollOut | epollHup) != 0 ? 1 : 0;
+  }
   _size[0] = _name.length;
-  rc = isWindows
-      ? _wsGetpeername(fd, _name.address, _size.address)
-      : _getpeername(fd, _name.address, _size.address);
-  if (rc == 0) return 1;
-  return ended ? -1 : 0;
+  if (_getpeername(fd, _name.address, _size.address) == 0) return 1;
+  return events & (epollErr | epollHup) != 0 ? -1 : 0;
 }
 
 @Native<Int32 Function(IntPtr, Pointer<Uint8>, Int32)>(
@@ -884,23 +979,26 @@ final Uint32List _read = Uint32List(1);
   // a copy, not a spread: a spread walks the bytes one by one
   Uint8List bytes = utf8.encode(path);
   Uint8List name = Uint8List(bytes.length + 1)..setAll(0, bytes);
-  int fd = _open(name.address, oRdOnly | oCloExec);
+  Pointer<Int32> fresh = OpenFds.fresh;
+  int flags = oRdOnly | oCloExec;
+  int fd = _open(name.address, flags);
+  keep(fresh, fd, 1);
   if (fd < 0) {
     int err = errno();
     if (err != eNoEnt && err != eNotDir) openFileError = err;
     return null;
   }
+  OpenFds.add(fd);
   ByteData st = ByteData.sublistView(_stat);
   if (_fstat(fd) != 0 ||
       st.getUint32(statModeAt, Endian.host) & 0xf000 != 0x8000) {
-    _close(fd);
+    close(fd);
     return null;
   }
   int size = st.getInt64(statSizeAt, Endian.host);
   int ms =
       st.getInt64(statMtimeAt, Endian.host) * 1000 +
       st.getInt64(statMtimeAt + 8, Endian.host) ~/ 1000000;
-  OpenFds.add(fd);
   return (fd: fd, size: size, ms: ms);
 }
 
@@ -1009,18 +1107,26 @@ int streamSocket(int family) {
 /// The error of the call that just failed. The callers below do a failed call
 /// two times: it says the same, and no symbol lookup is between the second
 /// call and this read.
-int _callError() => isWindows ? _wsaGetLastError() : _errnoNow();
+int callError() => isWindows ? _wsaGetLastError() : _errnoNow();
+
+/// The error for a [what] of this package that the OS did not make.
+SocketException noFile(String what, int error) => SocketException(
+  error == eMFile || error == eNFile
+      ? 'dox_io: no $what, too many open files'
+      : 'dox_io: no $what',
+  osError: OSError(errorText(error), error),
+);
 
 /// Binds [fd] to [sockaddr]: 0, or the error.
 int bindTo(int fd, Uint8List sockaddr) {
   if (bind(fd, sockaddr, sockaddr.length) == 0) return 0;
-  return bind(fd, sockaddr, sockaddr.length) == 0 ? 0 : _callError();
+  return bind(fd, sockaddr, sockaddr.length) == 0 ? 0 : callError();
 }
 
 /// Starts to listen: 0, or the error.
 int listenOn(int fd, int backlog) {
   if (listen(fd, backlog) == 0) return 0;
-  return listen(fd, backlog) == 0 ? 0 : _callError();
+  return listen(fd, backlog) == 0 ? 0 : callError();
 }
 
 /// Starts a connect to [sockaddr]: 0 when it is up or goes on, or the error.
@@ -1031,7 +1137,7 @@ int connectTo(int fd, Uint8List sockaddr) {
         ? _wsConnect(fd, sockaddr.address, sockaddr.length)
         : _connect(fd, sockaddr.address, sockaddr.length);
     if (rc == 0) return 0;
-    error = _callError();
+    error = callError();
     if (_dialing.contains(error)) return 0;
   }
   return error;
@@ -1047,7 +1153,7 @@ int socketError(int fd) {
 /// Sets a socket option: 0, or the error.
 int setOption(int fd, int level, int name, Uint8List value) {
   if (setsockopt(fd, level, name, value) == 0) return 0;
-  return setsockopt(fd, level, name, value) == 0 ? 0 : _callError();
+  return setsockopt(fd, level, name, value) == 0 ? 0 : callError();
 }
 
 /// Reads a socket option into [value]: 0, or the error.
@@ -1055,7 +1161,7 @@ int getOption(int fd, int level, int name, Uint8List value) {
   _size[0] = value.length;
   if (getsockopt(fd, level, name, value, _size) == 0) return 0;
   _size[0] = value.length;
-  return getsockopt(fd, level, name, value, _size) == 0 ? 0 : _callError();
+  return getsockopt(fd, level, name, value, _size) == 0 ? 0 : callError();
 }
 
 /// The address of our side of [fd] as a sockaddr, or null and [errno].

@@ -236,7 +236,9 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       for (int fd = 0; fd < 200; fd++) {
         Uint8List? peer = c.peerName(fd);
-        if (peer != null && peer[2] << 8 | peer[3] == s.port) return (s, fd);
+        // a Unix socket has a shorter name
+        if (peer == null || peer.length < 16) continue;
+        if (peer[2] << 8 | peer[3] == s.port) return (s, fd);
       }
       throw StateError('no server side');
     }

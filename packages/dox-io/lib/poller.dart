@@ -7,6 +7,7 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/open_fds.dart';
 
 /// The readiness API of the OS, level triggered: epoll on Linux, kqueue on
 /// macOS, WSAPoll on Windows. Interest and events are epoll bits
@@ -16,19 +17,47 @@ import 'package:dox_io/libc.dart' as c;
 ///
 /// A poller that nothing uses is closed, also when its isolate ends.
 final class Poller implements Finalizable {
-  /// With no [finalizer], call [close].
-  Poller({bool finalizer = true})
-    : fd = c.isWindows
-          // every socket sets it, for the helper
-          ? c.createEvent(nullptr, 1, 0, nullptr)
-          : (c.isMac ? _kqueue() : c.epollCreate1(c.sockCloExec)) {
-    if (fd < 0) {
-      throw StateError('dox_io: no poller (errno ${c.errno()})');
+  /// A `SocketException` when the process has no file left.
+  factory Poller() {
+    if (c.isWindows) {
+      // every socket sets it, for the helper
+      return Poller._(c.createEvent(nullptr, 1, 0, nullptr));
     }
+    int fd = _make(OpenFds.fresh);
+    if (fd < 0) throw c.noFile('poller', -fd);
+    Poller poller = Poller._(fd);
+    c.closer.attach(poller, c.token(fd), detach: poller);
+    return poller;
+  }
+
+  Poller._(this.fd) {
     if (c.isMac) c.nonBlocking(fd);
-    if (finalizer && !c.isWindows) {
-      c.closer.attach(this, c.token(fd), detach: this);
+  }
+
+  /// Linux and macOS, for the helper of a `Waker`, which closes it: the fd is
+  /// also in [to], from its first moment on.
+  factory Poller.keptIn(Pointer<Int32> to) {
+    int fd = _make(to);
+    return fd < 0 ? throw c.noFile('poller', -fd) : Poller._(fd);
+  }
+
+  /// The fd, or minus the error.
+  static int _make(Pointer<Int32> to) {
+    int fd = -1;
+    // the second call says the same error, see [c.callError]
+    for (int i = 0; fd < 0 && i < 2; i++) {
+      if (c.isMac) {
+        fd = _kqueue();
+        c.keep(to, fd, 1);
+      } else {
+        int flags = c.sockCloExec;
+        fd = c.epollCreate1(flags);
+        c.keep(to, fd, 1);
+      }
     }
+    if (fd >= 0) return fd;
+    int error = c.callError();
+    return error > 0 ? -error : -1;
   }
 
   /// the epoll or kqueue fd; on Windows the event object (a HANDLE) that
@@ -89,7 +118,7 @@ final class Poller implements Finalizable {
       // event for the end, and one more when an error comes after it. With
       // [_read], a full Unix socket would be ready always: the kernel does not
       // take a NOTE_LOWAT that is higher than the buffer.
-      int flags = events & c.epollIn != 0 ? _off : _on | _evClear;
+      int flags = (events & c.epollIn != 0 ? _off : _on) | _evClear;
       _kev(_ch, changes++, file, _except, flags, use);
       _ch.setUint32(2 * _kevSize + 12, _noteLowat | _noteOob, Endian.host);
       _ch.setInt64(2 * _kevSize + 16, 0x7fffffff, Endian.host);

@@ -3,7 +3,9 @@
 // BSD-style license that can be found in the LICENSE file.
 
 // From the Dart SDK 3.14.0 (tests/standalone/io). The imports are changed, the end
-// of the test is marked with `asyncEnd`, and `dart format` ran.
+// of the test is marked with `asyncEnd`, and `dart format` ran. It has 100 rounds
+// and not 1000: its bug is one of Fuchsia, and 5000 connections in some seconds
+// fill the state table of a macOS firewall (pf, 10000 states).
 // ignore_for_file: type=lint
 
 // Regression test for b/524683625, use-after-free via zx_port packet key.
@@ -16,7 +18,7 @@ import 'dart:typed_data';
 
 import '../expect.dart';
 
-const int kIterations = 1000;
+const int kIterations = 100;
 const int kBurstCount = 64; // > 16 to drain TokenCounter<16>.
 
 Future<void> _main() async {

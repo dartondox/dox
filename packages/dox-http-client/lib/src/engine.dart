@@ -579,7 +579,7 @@ class _Engine {
 
   /// An event of the socket [fd] of a connection that connects.
   void _dialed(_Conn conn, int fd, int events) {
-    int state = c.dialState(fd, events & (c.epollErr | c.epollHup) != 0);
+    int state = c.dialState(fd, events);
     if (state == 0) return;
     _Race? race = conn.race;
     if (race == null) {

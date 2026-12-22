@@ -23,6 +23,7 @@
 - Fix: the source of a request body can close the client in its `onListen` or `onCancel` function. Before, this could cause an uncaught `Future already completed` error, or the client did not cancel the body.
 - The source code of this package is now in the repo [dartondox/dox](https://github.com/dartondox/dox). The native libraries come from the GitHub releases of that repo.
 - Faster: `json()`, `jsonAs()`, `body`, `bytesToString()` and the text bodies of requests use the JSON and UTF-8 code of `dox_core`. This code is now in the package `dox_convert`. The results do not change.
+- Fix: on Windows, the client could use a connection before its connect was complete. This occurred when other requests ran at the same time. The request then failed with `connectionFailed` or `connectionClosed`, also when the server was good.
 
 ## 0.0.10
 

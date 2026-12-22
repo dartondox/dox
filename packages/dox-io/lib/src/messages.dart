@@ -107,7 +107,10 @@ abstract final class ControlMessages {
       );
       int got = c.receiveMessage(socket.fd, message);
       if (!socket.received(got, size)) return null;
-      int space = c.isMac
+      // a call that failed gave no files, whatever is in the buffer
+      int space = got < 0
+          ? 0
+          : c.isMac
           ? (message + 40).cast<Uint32>().value
           : (message + 40).cast<Uint64>().value;
       return SocketMessage(
