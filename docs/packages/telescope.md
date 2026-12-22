@@ -480,9 +480,9 @@ or send the request without them: --without-hidden
 dox replay a3d7... --header="authorization: Bearer <token>" --set="user.password=<password>"
 ```
 
-The name of a field is its path, with dots: `user.password` for the query key `user[password]`, or for the JSON field `password` in `user`. An item of a list has its index in the path: `items.0.token`. When the query and the body have the same hidden field, `token` is the one of the body, and `query.token` is the one of the query.
+The name of a field is its path, with dots: `user.password` for the query key `user[password]`, or for the JSON field `password` in `user`. An item of a list has its index in the path: `items.0.token`. The query and the body can have the same hidden field. Then `token` is the field of the body, and `query.token` is the field of the query.
 
-When only a part of a URL is hidden, give the full URL: `--set="callback_url=https://x.com/cb?token=<token>"`. When the hidden JSON value was not a text, give a JSON value: `--set="token=1234"` then sends a number. `--set` gives only hidden values. The command stops when the request has no hidden value with that path. `--header` can also replace a header that is not hidden, or add a header.
+When only a part of a URL in a field is hidden, give the full URL of that field: `--set="callback_url=https://x.com/cb?token=<token>"`. When the hidden JSON value was not a text, give a JSON value: `--set="token=1234"` then sends a number. `--set` gives only hidden values. The command stops when the request has no hidden value with that path. `--header` can also replace a header that is not hidden, or add a header.
 
 !!! warning
     A value on the command line can stay in the history of your shell. The command does not print the values that you give, but the answer of the app can have them.
@@ -522,7 +522,9 @@ The record is not always the full request. The command refuses these requests, b
 - a request with a value that Telescope cut because it was too long, and an entry that was too large to record in full
 - a form that has the same field more than one time without brackets, for example `tags=a&tags=b`
 - a request that an older version of `dox_telescope` recorded. Send it one time to record it again.
-- a request with a URL that has a user name, a password or a `#` part, in a body field (for example `url` or `link`) or in a header (for example `Referer`). Telescope does not store these parts. For a URL in the query, the command usually asks for the value.
+- a request with a user name, a password or a `#` part in a URL, when Telescope removed that part. This applies to a body field (for example `url`) and to a header (for example `Referer`).
+
+For a URL in the query, the command can ask for the full value or send the recorded value.
 
 The command also refuses some rare requests, for example a text with a NUL character. The message gives the reason.
 
@@ -536,7 +538,15 @@ Telescope replaces secret values with `********` before it writes an entry. By d
 | Fields (`hiddenFields`) | `password`, `password_confirmation`, `current_password`, `token`, `access_token`, `refresh_token`, `secret`, `client_secret`, `api_key`, `_token`, `csrf_token` |
 | Cache and Redis keys (`hiddenKeyPrefixes`) | `session:`, `rate_limit:`, `auth:throttle:` |
 
-A field is hidden at all depths of the input, the query string, the session, the answer, the cache values and the log data. The hidden columns of a model and the passwords in a Redis command are hidden too. In the input, Telescope hides the secrets of a URL only in fields with these names: `url`, `uri`, `href`, `link`, `redirect`, `redirect_url`, `redirect_uri`, `return_url`, `callback_url`, `location` and `referer`. Add other fields to `hiddenFields`.
+A field is hidden at all depths of the input, the query string, the session, the answer, the cache values and the log data. The hidden columns of a model and the passwords in a Redis command are hidden too.
+
+In a URL, Telescope hides the user name, the password, the `#` part and the hidden fields of the query. It does this in these places:
+
+- the address of a request and of an outgoing HTTP request
+- the headers `Referer`, `Location`, `Content-Location` and `Refresh`
+- the fields with these names: `url`, `uri`, `href`, `link`, `redirect`, `redirect_url`, `redirect_uri`, `return_url`, `callback_url`, `location` and `referer`
+
+The recorded address of a request can still show the secrets of a URL that is a query value, for example `?url=https%3A%2F%2F...`. To hide the full value, add the name of the field to `hiddenFields`.
 
 ### Adding your own keys
 
