@@ -134,6 +134,16 @@ The JSON has the routes with their requests and responses, the models with their
 
 For all the options, see [`dox describe`](../reference/cli.md#dox-describe).
 
+## Check the code of the agent
+
+An agent can forget an auth middleware or a validation. Run `dox audit` after the agent changes the code:
+
+```bash
+dox audit
+```
+
+The command finds five usual security mistakes and says how to correct each one. See [Audit](../packages/audit.md).
+
 ## llms.txt and llms-full.txt
 
 For a chat or a tool with no skills, the docs site has two plain text files in the [llms.txt](https://llmstxt.org) format:

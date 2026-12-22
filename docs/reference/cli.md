@@ -162,6 +162,52 @@ dox update
 
 Installs the newest CLI with the same major version. It needs curl.
 
+### `dox project:upgrade`
+
+```
+dox project:upgrade [--dry-run]
+```
+
+Moves your app to the newest Dox. Use it when a new Dox is available and your app has older package versions. Commit your work first, so that `git diff` shows each change.
+
+```bash
+dox update                       # the newest CLI
+cd my_app
+dox project:upgrade --dry-run    # show the plan, change nothing
+dox project:upgrade
+dart test
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | Show the new versions and the steps, and change nothing. |
+
+The command does these steps:
+
+1. It writes the newest versions of the Dox packages that work together in `pubspec.yaml`. A package from a path or from git stays as it is.
+2. For an older app with the database queue, it adds `dox_queue_database`. It then changes the queue provider and the queue migration. It also changes the old builder name in `build.yaml`.
+3. It runs build_runner, if your app uses it.
+4. It runs `dart analyze`.
+5. It shows a list with the title `Check these by hand:`.
+
+The command does not correct the items of the list. Each item is a change in Dox that can change how your app works. For example:
+
+- The default server changed. To go back to the native server, set `DOX_SERVER=native`.
+- Code that needs the native server, with its file and line.
+- A health check that sends no Host header gets 400.
+- A queue provider that the command did not find.
+
+The exit code is 1 in these conditions:
+
+| Condition | Result |
+| --- | --- |
+| Your app can not get the newest Dox. | The command puts `pubspec.yaml` and `pubspec.lock` back. |
+| build_runner or `dart analyze` finds an error. | The new versions stay. Correct the error, then run the command again. |
+
+If you stop the command before it is complete, put your files back with git and start again.
+
+The command upgrades only an app with the same major version as the CLI. It does not upgrade an app in a pub workspace.
+
 ### `dox version`
 
 ```
@@ -308,6 +354,20 @@ You can join short options: `-mcr` is the same as `-m -c -r`. Each extra file is
 | `dox make:model Post -s` | `dox make:seeder Post` |
 
 If the model file exists, the command makes no file. If an extra file exists, only that file is skipped.
+
+### `dox make:feature`
+
+```
+dox make:feature <spec.yaml> [--dry-run]
+```
+
+Writes the models, migrations, DTOs, controllers, routes and tests of a YAML spec file. It needs `dox add orm`. Run `dox build_runner:build` after it.
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | List the files and write nothing. |
+
+It writes only the files that are not there, so you can add a model to the spec and run it again. See [Generate a feature](../digging-deeper/make-feature.md) for the spec format.
 
 ### `dox make:migration`
 
@@ -556,6 +616,8 @@ A package can add commands to the CLI. They show in `dox help` when the package 
 | `dox orm:install` | `dox_orm` | Set up the ORM and migrations. `dox add orm` runs it. |
 | `dox auth:install` | `dox_auth` | Set up access token auth. |
 | `dox auth:tokens-table` | `dox_auth` | Make a migration for the `auth_access_tokens` table. |
+| `dox audit [--json]` | `dox_audit` | Find security problems in the app. See [Audit](../packages/audit.md). |
+| `dox audit:install` | `dox_audit` | Write `lib/config/audit.dart`. `dox add audit` runs it. |
 | `dox permission:table` | `dox_permission` | Make a migration for the roles and permissions tables. |
 | `dox cache:install` | `dox_cache` | Set up the cache stores. |
 | `dox cache:table` | `dox_cache_database` | Make a migration for the cache table. |
@@ -598,6 +660,7 @@ See [Permission](../packages/permission.md).
 | --- | --- | --- |
 | `create` | | Project |
 | `add` | | Project |
+| `project:upgrade` | | Project |
 | `serve` | `server`, `s` | Development |
 | `make:controller` | `create:controller` | Development |
 | `make:middleware` | `create:middleware` | Development |
@@ -618,6 +681,7 @@ See [Permission](../packages/permission.md).
 | `env:generate` | | Generation |
 | `openapi:generate` | | Generation |
 | `client:generate` | | Generation |
+| `make:feature` | | Generation |
 | `migration:run` | `migrate` | Database |
 | `migration:rollback` | `migrate:rollback` | Database |
 | `migration:reset` | `migrate:reset` | Database |
