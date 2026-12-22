@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dox_http_client/src/tls_socket.dart';
 import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/poller.dart';
 import 'package:dox_io/tls.dart';
 import 'package:test/test.dart';
 
@@ -72,11 +73,22 @@ void main() {
     Uint8List address = InternetAddress.loopbackIPv4.rawAddress;
     int fd = c.dialSocket(address);
     fds.add(fd);
+    // Windows: only an event of a poller says that a connect is up.
+    Poller poller = Poller()..set(fd, c.epollOut, add: true);
     expect(c.connect(fd, address, server.port), isTrue);
-    for (int i = 0; c.dialState(fd, false) == 0; i++) {
+    for (int i = 0, state = 0; state == 0; i++) {
       expect(i, lessThan(1000));
       await Future<void>.delayed(const Duration(milliseconds: 5));
+      int events = 0;
+      for (int n = poller.waitNow(), k = 0; k < n; k++) {
+        if (poller.fdAt(k) == fd) events = poller.eventsAt(k);
+      }
+      state = c.dialState(fd, events);
+      expect(state, isNot(-1));
     }
+    poller
+      ..remove(fd)
+      ..close();
     TlsSocket socket = TlsSocket(
       fd,
       Tls.client(context, Uint8List.fromList('a.test'.codeUnits)),
