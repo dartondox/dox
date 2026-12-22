@@ -71,7 +71,7 @@ final class NativeSocket implements Finalizable {
     // it has a finalizer before the connect: a kill can come at any time
     NativeSocket socket = NativeSocket._(_create(address), address)
       // the first room to write says that it is up
-      .._writable = false;
+      ..isConnecting = true;
     int fd = socket.fd;
     int error = 0;
     if (from != null) {
@@ -149,13 +149,11 @@ final class NativeSocket implements Finalizable {
           socket._discard();
         }
       }
-      // After the bind: it is only the mark for [dupListener]. Before the bind,
-      // Linux would let a second socket take the port, with its own clients.
-      if (shared) c.setOption(fd, c.solSocket, sharedMark(unix: unix), _one);
+      if (shared) c.setOption(fd, c.solSocket, plainMark, _one);
       return socket;
     }
     bool named = port != 0 || unix;
-    if (named && shared && dupListener(name, fd)) {
+    if (named && shared && dupListener(name, fd, plainMark)) {
       if (!_otherV6Only(fd, address, name, v6Only)) return socket;
       socket._discard();
       throw _v6OnlyError;
@@ -350,11 +348,14 @@ final class NativeSocket implements Finalizable {
   final SharedListener? _listener;
   SocketLoop? _loop;
 
-  /// For [SocketLoop]: the turn in which it came.
-  int joined = -1;
+  /// The connect goes on. For the [SocketLoop] of Windows.
+  bool isConnecting = false;
 
   /// Gets the events. Set it before [setListening].
   SocketEvents? events;
+
+  /// see [_restAccept]
+  bool _resting = false;
 
   bool _shared = false;
   bool _v6Only = false;
@@ -384,8 +385,9 @@ final class NativeSocket implements Finalizable {
   bool _sendWriteEvents = false;
   bool _writeEventIssued = false;
 
-  /// false after a write that the OS did not take whole
-  bool _writable = true;
+  /// There is room to write. Not known before the first event or write. False
+  /// after a write that the OS did not take whole.
+  bool _writable = false;
 
   /// the epoll bits that the poller has now
   int _interest = 0;
@@ -404,8 +406,23 @@ final class NativeSocket implements Finalizable {
     if (isClosing) return;
     _sendReadEvents = read;
     _sendWriteEvents = write;
+    if (read && !isListening && !isClosedRead) _lookForBytes(write);
     if (read) _issueRead();
     if (write) _issueWrite();
+    _ask();
+  }
+
+  /// Bytes that wait give their event before the one for the room to write, as
+  /// in dart:io. There, that is so for a socket that had events before, and on
+  /// macOS also for a new client that wrote nothing.
+  void _lookForBytes(bool write) {
+    if (_loop == null ? c.isMac && !_writable : write && _writable) {
+      _readable = _readable || c.available(fd) > 0;
+    }
+  }
+
+  /// Asks the poller for the events that it does not give yet.
+  void _ask() {
     int want = _wanted();
     // Only what is new goes to the poller. What is not wanted any more goes
     // off when an event comes: a short pause costs no call.
@@ -416,10 +433,13 @@ final class NativeSocket implements Finalizable {
 
   int _wanted() {
     int want = 0;
-    if (!isClosedRead) {
-      want = isListening
-          ? (_sendReadEvents ? c.epollIn : 0)
-          : (_sendReadEvents ? _reads : c.epollRdHup);
+    if (isListening) {
+      if (_sendReadEvents && !_resting) want = c.epollIn;
+    } else if (!isClosedRead) {
+      want = _sendReadEvents ? _reads : c.epollRdHup;
+    } else if (c.isMac) {
+      // An error can come after the end. Linux and Windows always tell it.
+      want = c.epollRdHup;
     }
     if (_sendWriteEvents && !_writable && !_isClosedWrite) want |= c.epollOut;
     return want;
@@ -439,6 +459,12 @@ final class NativeSocket implements Finalizable {
     (_loop ??= SocketLoop.current).join(this, want);
   }
 
+  /// For [SocketLoop]: the connect or the socket failed.
+  void failed(int error) {
+    OSError reason = osError(_connectError(error));
+    _report(reason, null, reason.message);
+  }
+
   /// For [SocketLoop]: [events] are epoll bits.
   void onEvents(int events) {
     if (isClosing) return;
@@ -448,8 +474,7 @@ final class NativeSocket implements Finalizable {
       // Windows: a reset is an end, as in dart:io. A connect that failed is
       // the only error.
       if (error != 0 && !(c.isWindows && error == 10054)) {
-        OSError reason = osError(_connectError(error));
-        return _report(reason, null, reason.message);
+        return failed(error);
       }
     }
     if (isListening) {
@@ -483,6 +508,7 @@ final class NativeSocket implements Finalizable {
       }
     }
     if (events & c.epollOut != 0) {
+      isConnecting = false;
       _writable = true;
       _writeNow();
     }
@@ -604,8 +630,12 @@ final class NativeSocket implements Finalizable {
     if (left == 0) return _buffer.sublist(0, full);
     Uint8List data = Uint8List(full + left)..setRange(0, full, _buffer);
     int got = c.recv(fd, Uint8List.sublistView(data, full), left);
-    // an error comes again at the next read
-    if (got < 0) got = 0;
+    if (got < 0) {
+      // An error comes again at the next read. This one is not for the next
+      // call that fails.
+      c.errno();
+      got = 0;
+    }
     return got == left ? data : data.sublist(0, full + got);
   }
 
@@ -641,6 +671,8 @@ final class NativeSocket implements Finalizable {
     // Windows takes a part (see [c.sendPart]) and tells of new room only after
     // a send that found none.
     _writable = c.isWindows ? result >= 0 : result == count;
+    // the event that waits in a microtask does not come now
+    if (!_writable && _sendWriteEvents) _ask();
     if (result >= 0) return result;
     int error = c.errno();
     if (!c.isWait(error)) {
@@ -671,11 +703,14 @@ final class NativeSocket implements Finalizable {
   /// The process has no fd left: the client stays ready, so the loop would
   /// turn with no rest. ponytail: a fixed 100 ms.
   void _restAccept() {
+    if (_resting) return;
+    _resting = true;
     _watch(0);
     Zone.root.createTimer(const Duration(milliseconds: 100), _resumeAccept);
   }
 
   void _resumeAccept() {
+    _resting = false;
     if (!isClosing) _watch(_wanted());
   }
 
@@ -746,10 +781,12 @@ final class NativeSocket implements Finalizable {
       unawaited(close());
     } else {
       c.shutdown(fd, 0);
-      // The end comes only after the bytes that are left.
-      _endRead();
     }
     isClosedRead = true;
+    // The end comes only after the bytes that are left. Those of a socket that
+    // had no events yet do not come, as in dart:io.
+    _readable = _loop != null && c.available(fd) > 0;
+    _issueRead();
   }
 
   /// Closes the socket. Done when [SocketEvents.onDestroyed] came.
@@ -796,7 +833,6 @@ final class NativeSocket implements Finalizable {
   }
 
   void _report(OSError error, StackTrace? stack, String message) {
-    if (isClosing) return;
     events?.onError(
       SocketException(
         message,

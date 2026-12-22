@@ -46,6 +46,10 @@ final class SocketLoop {
   late final Waker _waker;
   final Map<int, NativeSocket> _sockets = <int, NativeSocket>{};
 
+  /// Windows: the sockets whose connect goes on. Before Windows 10 version
+  /// 2004, WSAPoll does not tell that a connect failed.
+  final Set<NativeSocket> _connecting = <NativeSocket>{};
+
   /// closed sockets that did not get [NativeSocket.onDestroyed] yet
   List<NativeSocket> _closed = <NativeSocket>[];
 
@@ -64,7 +68,7 @@ final class SocketLoop {
   /// [NativeSocket.onEvents] until [leave].
   void join(NativeSocket socket, int events) {
     _sockets[socket.fd] = socket;
-    socket.joined = _turn;
+    if (c.isWindows && socket.isConnecting) _connecting.add(socket);
     if (_sockets.length == 1) _waker.busy(true);
     _poller.set(socket.fd, events, add: true, select: _listener == null);
     // it is often ready now: that needs no waker
@@ -111,6 +115,19 @@ final class SocketLoop {
     _schedule();
   }
 
+  /// After the poll: that one took the event back which woke this loop, so a
+  /// connect that fails later wakes it again.
+  void _checkConnects() {
+    for (NativeSocket socket in _connecting.toList()) {
+      if (socket.isConnecting && !socket.isClosing) {
+        int error = c.socketError(socket.fd);
+        if (error == 0) continue;
+        socket.failed(error);
+      }
+      _connecting.remove(socket);
+    }
+  }
+
   void _schedule() {
     if (_scheduled) return;
     _scheduled = true;
@@ -154,9 +171,7 @@ final class SocketLoop {
         idle++;
         continue;
       }
-      // A socket that came in this turn can have the fd of one that closed in
-      // this turn: the event is of the old one.
-      if (socket == null || socket.joined == _turn) continue;
+      if (socket == null) continue;
       try {
         socket.onEvents(events);
       } on Object catch (error, stack) {
@@ -164,6 +179,7 @@ final class SocketLoop {
         Zone.root.handleUncaughtError(error, stack);
       }
     }
+    if (_connecting.isNotEmpty) _checkConnects();
     if (n > idle || _closed.isNotEmpty) {
       _schedule();
     } else {

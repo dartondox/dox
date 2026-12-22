@@ -288,7 +288,8 @@ class DoxHttpServer extends Stream<HttpRequest>
         int shared = c.socket(c.afInet);
         if (shared < 0) throw _error('socket', ip, port);
         OpenFds.add(shared);
-        if (dupListener(Uint8List.sublistView(addr, 0, length), shared)) {
+        Uint8List name = Uint8List.sublistView(addr, 0, length);
+        if (dupListener(name, shared, c.soReusePort)) {
           c.closeSocket(fd);
           return (fd: shared, port: port);
         }

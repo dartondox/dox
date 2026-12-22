@@ -41,7 +41,7 @@ final class Poller implements Finalizable {
   /// the events of the last [waitNow]
   final Uint8List _events = Uint8List(max * _kevSize);
   late final ByteData _ev = ByteData.sublistView(_events);
-  final Uint8List _change = Uint8List(2 * _kevSize);
+  final Uint8List _change = Uint8List(3 * _kevSize);
   late final ByteData _ch = ByteData.sublistView(_change);
 
   /// How many times each fd was added. The OS keeps the count with the fd and
@@ -81,22 +81,32 @@ final class Poller implements Finalizable {
       return;
     }
     // both filters every time: a disabled filter stays added (no ENOENT)
-    _kev(_ch, 0, file, _read, events & _reads != 0 ? _on : _off, use);
-    if (events & _reads == c.epollRdHup) {
-      // NOTE_LOWAT: more bytes than a socket holds. The end comes with any
-      // count.
-      _ch.setUint32(12, 1, Endian.host);
-      _ch.setInt64(16, 0x7fffffff, Endian.host);
-    }
+    _kev(_ch, 0, file, _read, events & c.epollIn != 0 ? _on : _off, use);
     _kev(_ch, 1, file, _write, events & c.epollOut != 0 ? _on : _off, use);
-    _kevent(fd, _change.address, 2, nullptr, 0, nullptr);
+    int changes = 2;
+    if (events & c.epollRdHup != 0) {
+      // Only the end, for a file whose bytes nobody reads now. EV_CLEAR: one
+      // event for the end, and one more when an error comes after it. With
+      // [_read], a full Unix socket would be ready always: the kernel does not
+      // take a NOTE_LOWAT that is higher than the buffer.
+      int flags = events & c.epollIn != 0 ? _off : _on | _evClear;
+      _kev(_ch, changes++, file, _except, flags, use);
+      _ch.setUint32(2 * _kevSize + 12, _noteLowat | _noteOob, Endian.host);
+      _ch.setInt64(2 * _kevSize + 16, 0x7fffffff, Endian.host);
+    }
+    _kevent(fd, _change.address, changes, nullptr, 0, nullptr);
   }
 
   /// No events at all of [file] any more, also no hang-up. The next [set]
   /// needs `add`.
   void ignore(int file) {
     if (c.isWindows) return remove(file);
-    if (c.isMac) return set(file, 0);
+    if (c.isMac) {
+      set(file, 0);
+      _kev(_ch, 0, file, _except, _evDelete);
+      _kevent(fd, _change.address, 1, nullptr, 0, nullptr);
+      return;
+    }
     c.epollCtl(fd, c.epollCtlDel, file, _change.address);
   }
 
@@ -286,11 +296,15 @@ final class Poller implements Finalizable {
 const int _kevSize = 32;
 const int _read = -1; // EVFILT_READ
 const int _write = -2; // EVFILT_WRITE
-const int _reads = c.epollIn | c.epollRdHup;
+const int _except = -15; // EVFILT_EXCEPT
+const int _noteLowat = 1;
+const int _noteOob = 2;
 const int _evAdd = 0x1;
+const int _evDelete = 0x2;
 const int _evEnable = 0x4;
 const int _evDisable = 0x8;
 const int _evOneShot = 0x10;
+const int _evClear = 0x20;
 const int _evError = 0x4000;
 const int _evEof = 0x8000;
 const int _on = _evAdd | _evEnable;
@@ -314,6 +328,8 @@ int _macEvents(ByteData d, int at) {
   int flags = d.getUint16(at + 10, Endian.host);
   if (flags & _evError != 0) return c.epollErr;
   int eof = flags & _evEof != 0 ? c.epollHup : 0;
+  // with no end, it is only a full buffer
+  if (filter == _except) return eof == 0 ? 0 : eof | c.epollRdHup;
   return (filter == _write ? c.epollOut : c.epollIn) | eof;
 }
 

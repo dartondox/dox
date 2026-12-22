@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
+import 'package:dox_io/dox_io.dart' as dox show ServerSocket;
 import 'package:dox_io/listener.dart' show dupListener;
 import 'package:dox_io/libc.dart' as c;
 import 'package:test/test.dart';
@@ -267,6 +268,28 @@ void main() {
     await server.close(force: true);
   }, testOn: 'linux');
 
+  test('a plain shared socket does not take the clients of a server', () async {
+    for (bool serverFirst in <bool>[true, false]) {
+      int port = await freePort();
+      Future<DoxHttpServer> bindServer() =>
+          DoxHttpServer.bind(port, address: InternetAddress.loopbackIPv4);
+      Future<dox.ServerSocket> bindPlain() => dox.ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        port,
+        shared: true,
+      );
+      if (serverFirst) {
+        DoxHttpServer server = await bindServer();
+        await expectLater(bindPlain(), throwsA(isA<SocketException>()));
+        await server.close(force: true);
+      } else {
+        dox.ServerSocket plain = await bindPlain();
+        await expectLater(bindServer(), throwsA(isA<SocketException>()));
+        await plain.close();
+      }
+    }
+  });
+
   test('a blocking listener of other code is not shared', () async {
     int port = await freePort();
     Uint8List address = Uint8List(16);
@@ -280,9 +303,9 @@ void main() {
       expect(c.bind(fd, address, 16), 0);
       int copy = c.socket(c.afInet);
       // bound, but it does not listen yet
-      expect(dupListener(address, copy), isFalse);
+      expect(dupListener(address, copy, c.soReusePort), isFalse);
       expect(c.listen(fd, 16), 0);
-      bool found = dupListener(address, copy);
+      bool found = dupListener(address, copy, c.soReusePort);
       c.closeSocket(copy);
       c.closeSocket(fd);
       return found;
