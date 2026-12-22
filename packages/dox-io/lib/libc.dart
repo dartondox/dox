@@ -132,12 +132,13 @@ int familyOf(Uint8List sockaddr) =>
     isMac ? sockaddr[1] : sockaddr[0] | sockaddr[1] << 8;
 
 /// Writes one event for [epollCtl] into [buf] (at least 16 bytes).
-void setEvent(Uint8List buf, int events, int fd) {
+/// [use]: a number that comes back with the event.
+void setEvent(Uint8List buf, int events, int fd, [int use = 0]) {
   ByteData d = ByteData.sublistView(buf);
   d.setUint32(0, events, Endian.host);
   d.setUint32(4, 0, Endian.host);
   d.setInt32(eventDataAt, fd, Endian.host);
-  d.setUint32(eventDataAt + 4, 0, Endian.host);
+  d.setUint32(eventDataAt + 4, use, Endian.host);
 }
 
 /// dladdr (Linux and macOS): `Dl_info` is 4 pointers, the base address of
@@ -638,9 +639,10 @@ int bind(int fd, Uint8List address, int length) => isWindows
 int listen(int fd, int backlog) =>
     isWindows ? _wsListen(fd, backlog) : _listen(fd, backlog);
 
-/// Linux and macOS
 int getsockopt(int fd, int level, int name, Uint8List value, Uint32List len) =>
-    _getsockopt(fd, level, name, value.address, len.address);
+    isWindows
+    ? _wsGetsockopt(fd, level, name, value.address, len.address)
+    : _getsockopt(fd, level, name, value.address, len.address);
 
 int getsockname(int fd, Uint8List address, Uint32List len) => isWindows
     ? _wsGetsockname(fd, address.address, len.address)
@@ -706,6 +708,25 @@ int sendNative(int fd, Pointer<Uint8> data, int n) {
   int sent = _wsSend(fd, data, n, 0);
   if (sent < 0) _wsFailed(fd);
   return sent;
+}
+
+@Native<Int32 Function(Int32, Int32)>(symbol: 'dup2', isLeaf: true)
+external int _dup2(int fd, int onto);
+
+/// Linux and macOS: [onto] is a second fd of the socket [fd] now. It is one
+/// call, so there is no moment with a new fd that no one knows of.
+bool duplicateOnto(int fd, int onto) {
+  if (_dup2(fd, onto) < 0) return false;
+  fcntl(onto, 2, 1); // F_SETFD FD_CLOEXEC
+  return true;
+}
+
+/// Before the close of a socket that listens. A kill can stop the isolate in
+/// the middle of the close, when no table and no finalizer has [fd] any more.
+/// So [fd] is no socket after this call, but stderr: what a kill leaves open
+/// takes no clients. Windows has no such call.
+void stopListening(int fd) {
+  if (!isWindows) duplicateOnto(2, fd);
 }
 
 /// closes a socket (closesocket on Windows)
@@ -985,6 +1006,245 @@ final Uint8List _stat = Uint8List(statSize);
 }
 
 final Uint8List _info = Uint8List(52);
+
+// ---- the sockets of `dox_io.dart` ----
+
+const int afUnix = 1;
+
+/// SO_EXCLUSIVEADDRUSE (Windows)
+const int soExclusiveAddrUse = -5;
+
+/// A new non-blocking stream socket: its fd, or -1 and [errno]. macOS: it
+/// gives no SIGPIPE.
+int streamSocket(int family) {
+  int fd = socket(family);
+  if (fd >= 0 && isMac) _noSigPipe(fd);
+  return fd;
+}
+
+/// The error of the call that just failed. The callers below do a failed call
+/// two times: it says the same, and no symbol lookup is between the second
+/// call and this read.
+int _callError() => isWindows ? _wsaGetLastError() : _errnoNow();
+
+/// Binds [fd] to [sockaddr]: 0, or the error.
+int bindTo(int fd, Uint8List sockaddr) {
+  if (bind(fd, sockaddr, sockaddr.length) == 0) return 0;
+  return bind(fd, sockaddr, sockaddr.length) == 0 ? 0 : _callError();
+}
+
+/// Starts to listen: 0, or the error.
+int listenOn(int fd, int backlog) {
+  if (listen(fd, backlog) == 0) return 0;
+  return listen(fd, backlog) == 0 ? 0 : _callError();
+}
+
+/// Starts a connect to [sockaddr]: 0 when it is up or goes on, or the error.
+int connectTo(int fd, Uint8List sockaddr) {
+  int error = 0;
+  for (int i = 0; i < 2; i++) {
+    int rc = isWindows
+        ? _wsConnect(fd, sockaddr.address, sockaddr.length)
+        : _connect(fd, sockaddr.address, sockaddr.length);
+    if (rc == 0) return 0;
+    error = _callError();
+    if (_dialing.contains(error)) return 0;
+  }
+  return error;
+}
+
+/// SO_ERROR of [fd], 0 for none. The read clears it.
+int socketError(int fd) {
+  _size[0] = 4;
+  if (getsockopt(fd, solSocket, _soError, _name, _size) != 0) return 0;
+  return ByteData.sublistView(_name).getInt32(0, Endian.host);
+}
+
+/// Sets a socket option: 0, or the error.
+int setOption(int fd, int level, int name, Uint8List value) {
+  if (setsockopt(fd, level, name, value) == 0) return 0;
+  return setsockopt(fd, level, name, value) == 0 ? 0 : _callError();
+}
+
+/// Reads a socket option into [value]: 0, or the error.
+int getOption(int fd, int level, int name, Uint8List value) {
+  _size[0] = value.length;
+  if (getsockopt(fd, level, name, value, _size) == 0) return 0;
+  _size[0] = value.length;
+  return getsockopt(fd, level, name, value, _size) == 0 ? 0 : _callError();
+}
+
+/// The address of our side of [fd] as a sockaddr, or null and [errno].
+Uint8List? localName(int fd) {
+  _size[0] = _name.length;
+  if (getsockname(fd, _name, _size) != 0) return null;
+  return Uint8List.sublistView(_name, 0, _size[0]).sublist(0);
+}
+
+/// The address of the other side of [fd] as a sockaddr, or null and [errno].
+Uint8List? peerName(int fd) {
+  _size[0] = _name.length;
+  int rc = isWindows
+      ? _wsGetpeername(fd, _name.address, _size.address)
+      : _getpeername(fd, _name.address, _size.address);
+  if (rc != 0) return null;
+  return Uint8List.sublistView(_name, 0, _size[0]).sublist(0);
+}
+
+/// FIONREAD: the bytes that [fd] has to read now
+int available(int fd) {
+  if (isWindows) {
+    return _ioctlsocket(fd, 0x4004667f, _size.address) == 0 ? _size[0] : 0;
+  }
+  int request = isMac ? 0x4004667f : 0x541b;
+  return _ioctl(fd, request, _size.address) == 0 ? _size[0] : 0;
+}
+
+/// Looks for one byte and leaves it in the socket: 1, 0 (end of stream), or
+/// -1 and [errno].
+int peek(int fd) {
+  if (isWindows) {
+    int got = _wsRecv(fd, _name.address, 1, 2);
+    if (got < 0) _wsFailed(fd);
+    return got;
+  }
+  int got = _recv(fd, _name.address, 1, 2);
+  if (got < 0 && _odd()) {
+    got = _recv(fd, _name.address, 1, 2);
+    if (got < 0) _odd(again: true);
+  }
+  return got;
+}
+
+/// Stops a side of a socket: 0 receive, 1 send.
+void shutdown(int fd, int how) {
+  if (isWindows) {
+    _wsShutdown(fd, how);
+  } else {
+    _shutdown(fd, how);
+  }
+}
+
+/// Linux and macOS: `sendmsg` with the `struct msghdr` at [message]: the bytes
+/// sent, or -1 and [errno].
+int sendMessage(int fd, Pointer<Uint8> message) {
+  int sent = _sendmsg(fd, message, msgNoSignal);
+  if (sent < 0 && _odd()) {
+    sent = _sendmsg(fd, message, msgNoSignal);
+    if (sent < 0) _odd(again: true);
+  }
+  return sent;
+}
+
+/// Linux and macOS: `recvmsg` into the `struct msghdr` at [message]: the bytes
+/// read, or -1 and [errno]. The files that come are closed on exec (macOS: the
+/// caller does it).
+int receiveMessage(int fd, Pointer<Uint8> message) {
+  int flags = isMac ? 0 : 0x40000000; // MSG_CMSG_CLOEXEC
+  int got = _recvmsg(fd, message, flags);
+  if (got < 0 && _odd()) {
+    got = _recvmsg(fd, message, flags);
+    if (got < 0) _odd(again: true);
+  }
+  return got;
+}
+
+/// macOS: closes [fd] on exec
+void closeOnExec(int fd) => fcntl(fd, 2, 1); // F_SETFD FD_CLOEXEC
+
+@Native<Int32 Function(Pointer<Uint8>)>(symbol: 'unlink', isLeaf: true)
+external int _unlink(Pointer<Uint8> path);
+
+/// Linux and macOS: deletes the file at [path].
+void unlink(String path) {
+  Uint8List bytes = utf8.encode(path);
+  Uint8List name = Uint8List(bytes.length + 1)..setAll(0, bytes);
+  _unlink(name.address);
+}
+
+/// The number of the network interface [name], 0 when there is none. Windows
+/// takes only a number.
+int interfaceIndex(String name) {
+  int? number = int.tryParse(name);
+  if (number != null || isWindows) return number ?? 0;
+  Uint8List bytes = utf8.encode(name);
+  return _ifNameToIndex(
+    (Uint8List(bytes.length + 1)..setAll(0, bytes)).address,
+  );
+}
+
+/// The text of the OS for [error].
+String errorText(int error) {
+  if (isWindows) {
+    Uint16List text = Uint16List(512);
+    // FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS
+    int n = _formatMessage(
+      0x1200,
+      nullptr,
+      error,
+      0x400,
+      text.address,
+      text.length,
+      nullptr,
+    );
+    if (n == 0) return 'OS Error $error';
+    String message = String.fromCharCodes(text, 0, n).trimRight();
+    return message.endsWith('.')
+        ? message.substring(0, message.length - 1)
+        : message;
+  }
+  Pointer<Uint8> text = _strerror(error);
+  int n = 0;
+  while (text[n] != 0) {
+    n++;
+  }
+  return utf8.decode(text.asTypedList(n), allowMalformed: true);
+}
+
+@Native<Int32 Function(Int32, UnsignedLong, VarArgs<(Pointer<Uint32>,)>)>(
+  symbol: 'ioctl',
+  isLeaf: true,
+)
+external int _ioctl(int fd, int request, Pointer<Uint32> value);
+
+@Native<IntPtr Function(Int32, Pointer<Uint8>, Int32)>(
+  symbol: 'sendmsg',
+  isLeaf: true,
+)
+external int _sendmsg(int fd, Pointer<Uint8> message, int flags);
+
+@Native<IntPtr Function(Int32, Pointer<Uint8>, Int32)>(
+  symbol: 'recvmsg',
+  isLeaf: true,
+)
+external int _recvmsg(int fd, Pointer<Uint8> message, int flags);
+
+@Native<Uint32 Function(Pointer<Uint8>)>(symbol: 'if_nametoindex', isLeaf: true)
+external int _ifNameToIndex(Pointer<Uint8> name);
+
+@Native<Pointer<Uint8> Function(Int32)>(symbol: 'strerror')
+external Pointer<Uint8> _strerror(int error);
+
+@Native<
+  Uint32 Function(
+    Uint32,
+    Pointer<Void>,
+    Uint32,
+    Uint32,
+    Pointer<Uint16>,
+    Uint32,
+    Pointer<Void>,
+  )
+>(symbol: 'FormatMessageW', isLeaf: true)
+external int _formatMessage(
+  int flags,
+  Pointer<Void> source,
+  int code,
+  int language,
+  Pointer<Uint16> text,
+  int size,
+  Pointer<Void> arguments,
+);
 
 // ---- Winsock (ws2_32) and Win32 (kernel32) ----
 

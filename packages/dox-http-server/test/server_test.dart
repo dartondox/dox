@@ -63,28 +63,6 @@ Future<String> raw(Object data, {List<int>? split}) async {
 
 int count(String text, String part) => part.allMatches(text).length;
 
-/// CPU ticks (utime + stime, 100 a second) of this process
-int cpuTicks() {
-  if (Platform.isMacOS) {
-    // no /proc: ps gives the CPU time as [h:]m:ss.cc
-    String t =
-        (Process.runSync('ps', <String>['-o', 'time=', '-p', '$pid']).stdout
-                as String)
-            .trim();
-    List<String> parts = t.split(':');
-    double seconds = 0;
-    for (String part in parts) {
-      seconds = seconds * 60 + double.parse(part);
-    }
-    return (seconds * 100).round();
-  }
-  List<String> f = File('/proc/self/stat')
-      .readAsStringSync()
-      .split(') ')[1]
-      .split(' ');
-  return int.parse(f[11]) + int.parse(f[12]);
-}
-
 void main() {
   setUp(() async {
     handler = _echo;
@@ -944,9 +922,12 @@ void main() {
       server.port,
     );
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    int before = cpuTicks();
-    await Future<void>.delayed(const Duration(seconds: 2));
-    int used = cpuTicks() - before;
+    ProcessResult result = await Process.run(
+      Platform.resolvedExecutable,
+      <String>['test/idle_worker.dart'],
+    );
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    int used = int.parse('${result.stdout}'.trim().split('\n').last);
     // 100 ticks a second: a busy poll would use about 200
     expect(used, lessThan(10), reason: 'CPU ticks in 2 s idle: $used');
     Stopwatch sw = Stopwatch()..start();
