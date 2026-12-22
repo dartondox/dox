@@ -246,6 +246,70 @@ void main() {
     });
   });
 
+  test('an import with a prefix is not in the names', () async {
+    Map<String, dynamic> json = (await _describe(<String, String>{
+      'a|lib/role.dart': '''
+import 'package:dox_orm/dox_orm.dart';
+enum Status { on }
+@DoxModel()
+class Role {}
+''',
+      'a|lib/user.dart': '''
+import 'package:dox_orm/dox_orm.dart';
+import 'role.dart' as o;
+@DoxModel()
+class User {
+  @Column()
+  List<o.Status>? status;
+  @BelongsTo(o.Role)
+  o.Role? role;
+  @HasManyThrough(o.Role, through: o.Role)
+  List<o.Role> roles = <o.Role>[];
+}
+''',
+    }))!;
+    Map<String, dynamic> user = _named(json['models'], 'User');
+    expect(_named(user['fields'], 'status')['type'], 'List<Status>');
+    expect(_named(user['relations'], 'role')['model'], 'Role');
+    expect(_named(user['relations'], 'roles')['through'], 'Role');
+  });
+
+  test('members that the code of the model sets', () async {
+    Map<String, dynamic> json = (await _describe(<String, String>{
+      'a|lib/models.dart': '''
+import 'package:dox_orm/dox_orm.dart';
+const List<String> secrets = <String>['a'];
+mixin Hides {
+  List<String> get hidden => <String>['b'];
+}
+@DoxModel(timestamps: false)
+class Own {
+  String get tableName => 'people';
+  List<String> hidden = <String>['x'];
+  List<String> get visibleFields => secrets;
+  @Column()
+  DateTime? createdAt;
+}
+@DoxModel()
+class Mixed with Hides {
+  String get tableName => 'a' + 'b';
+  List<String> get visibleFields => <String>[...secrets, 'c'];
+}
+''',
+    }))!;
+    Map<String, dynamic> own = _named(json['models'], 'Own');
+    expect(own['table'], 'people');
+    expect(own, isNot(contains('defaults')));
+    expect(own['timestamps'], isFalse);
+    expect(own['hidden'], <String>['x']);
+    // not a plain list: not known, and not empty
+    expect(own['visible'], isNull);
+    Map<String, dynamic> mixed = _named(json['models'], 'Mixed');
+    expect(mixed['table'], isNull);
+    expect(mixed['hidden'], <String>['b']);
+    expect(mixed['visible'], isNull);
+  });
+
   test('a package with no models gets no file', () async {
     expect(
       await _describe(<String, String>{'a|lib/a.dart': 'class A {}'}),

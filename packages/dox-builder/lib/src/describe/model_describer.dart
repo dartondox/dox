@@ -1,3 +1,4 @@
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/constant/value.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
@@ -26,22 +27,34 @@ class ModelDescriber {
     DartObject? options = annotations.first(model, 'DoxModel');
     String name = model.displayName;
     String? table = options?.getField('table')?.toStringValue();
+    // a getter in the class wins over the annotation
+    bool ownTable = _isOwn(model, 'tableName');
+    if (ownTable) {
+      Expression? value = await _value(model, 'tableName');
+      table = value is SimpleStringLiteral ? value.value : null;
+    }
     String primaryKey = _primaryKey(model);
     DartType? keyType = options?.getField('primaryKeyType')?.toTypeValue();
     ModelVisitor visitor = ModelVisitor();
     String keyField = toCamelCase(primaryKey);
     visitor.columns[keyField] = <String, dynamic>{
-      'type': keyType == null ? 'int' : typeCode(keyType, model.library),
+      'type': keyType == null ? 'int' : typeCode(keyType, null),
       'jsonKey': primaryKey,
       'nullable': false,
     };
     visitor.visitClass(model);
+    // the visitor writes types for the file of the model, like `o.Status`
+    for (FieldElement field in model.fields) {
+      visitor.columns[field.displayName]?['type'] = typeCode(field.type, null);
+    }
+    bool managed = false;
     bool timestamps = options?.getField('timestamps')?.toBoolValue() ?? true;
     for (String field in <String>['createdAt', 'updatedAt']) {
       String? column = timestamps
           ? options?.getField(field)?.toStringValue()
           : null;
       if (column == null) continue;
+      managed = true;
       visitor.columns[field] = <String, dynamic>{
         'type': 'DateTime?',
         'jsonKey': column,
@@ -50,12 +63,10 @@ class ModelDescriber {
     }
     return <String, dynamic>{
       'name': name,
-      'table': table ?? toSnakeCase(name),
-      if (table == null) 'defaults': <String>['table'],
+      'table': ownTable ? table : table ?? toSnakeCase(name),
+      if (table == null && !ownTable) 'defaults': <String>['table'],
       'primary_key': primaryKey,
-      'timestamps':
-          visitor.columns.containsKey('createdAt') ||
-          visitor.columns.containsKey('updatedAt'),
+      'timestamps': managed,
       'soft_deletes': options?.getField('softDelete')?.toBoolValue() ?? false,
       'file': file,
       'fields': <Map<String, dynamic>>[
@@ -102,8 +113,8 @@ class ModelDescriber {
       'name': name,
       'type': type,
       // a MorphTo can point to many models
-      if (type != 'MorphTo') 'model': code['model'],
-      'through': ?code['through'],
+      if (type != 'MorphTo') 'model': related?.displayName ?? code['model'],
+      'through': ?through?.displayName,
       if (type.startsWith('Morph')) 'morph_name': code['name'],
     };
     for (MapEntry<String, String?> key in keys.entries) {
@@ -198,11 +209,47 @@ class ModelDescriber {
         'id';
   }
 
-  /// The strings of the list [name] of [model], like `hidden`.
-  Future<List<String>> _strings(ClassElement model, String name) async {
-    GetterElement? getter = model.getGetter(name);
-    if (getter == null || getter.isStatic) return const <String>[];
-    Element source = getter.isOriginDeclaration ? getter : getter.variable;
-    return StringListCollector.of(await ast.of(source));
+  /// The strings of the list [name] of [model], like `hidden`. Null when
+  /// the code is not a plain list of strings, so the names are not known.
+  Future<List<String>?> _strings(ClassElement model, String name) async {
+    if (!_isOwn(model, name)) return const <String>[];
+    Expression? value = await _value(model, name);
+    if (value is! ListLiteral) return null;
+    List<String> names = <String>[];
+    for (CollectionElement item in value.elements) {
+      if (item is! SimpleStringLiteral) return null;
+      names.add(item.value);
+    }
+    return names;
+  }
+
+  /// True when the code of the app gives the getter or field [name] of
+  /// [model], and not dox_orm or the generated class.
+  bool _isOwn(ClassElement model, String name) {
+    Element? owner = model.thisType
+        .lookUpGetter(name, model.library)
+        ?.enclosingElement;
+    if (owner == null) return false;
+    return !'${owner.library?.uri}'.startsWith('package:dox_orm/') &&
+        !'${owner.firstFragment.libraryFragment?.source.uri}'.endsWith(
+          '.g.dart',
+        );
+  }
+
+  /// The only value that the getter or field [name] of [model] gives, or
+  /// null when the code has more than one.
+  Future<Expression?> _value(ClassElement model, String name) async {
+    PropertyAccessorElement? getter = model.thisType.lookUpGetter(
+      name,
+      model.library,
+    );
+    if (getter == null) return null;
+    AstNode? node = await ast.of(
+      getter.isOriginDeclaration ? getter : getter.variable,
+    );
+    if (node is VariableDeclaration) return node.initializer;
+    if (node is! MethodDeclaration) return null;
+    List<Expression> values = ReturnCollector.of(node.body);
+    return values.length == 1 ? values.first : null;
   }
 }
