@@ -1,6 +1,6 @@
-// Ships libdox_client (BoringSSL, zlib-ng and Brotli, see
-// tool/build_native.sh, and tool/build_native.ps1 on Windows) as a code
-// asset, for `https://` and for gzip and Brotli bodies.
+// Ships libdox_client (zlib-ng and Brotli, see tool/build_native.sh, and
+// tool/build_native.ps1 on Windows) as a code asset, for gzip and Brotli
+// bodies. The library for `https://` comes from the hook of dox_io.
 //
 // Where the library comes from, first match wins:
 // 1. The `lib_path` user define (for dev). In the root pubspec.yaml:
@@ -11,8 +11,8 @@
 // 2. A local build in `build/native/` of this package (same OS and CPU).
 //    The hook runs again when it shows up or changes.
 // 3. The ready-built library from the GitHub release, checked with sha256.
-// With none, no asset is added: plain `http://` works, and a request that
-// needs the library fails with an error that says so.
+// With none, no asset is added: the client then asks for no coded bodies, and
+// one that comes anyway fails with an error that says so.
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
@@ -107,7 +107,7 @@ Future<Uri?> _download(
   output.dependencies.add(file.uri);
   stderr.writeln(
     'dox_http_client: no native library for ${os.name}-${arch.name} ($url). '
-    'https:// and gzip do not work. Build it with tool/build_native.sh '
+    'gzip and Brotli do not work. Build it with tool/build_native.sh '
     '(Windows: tool/build_native.ps1), or set lib_path.',
   );
   return null;

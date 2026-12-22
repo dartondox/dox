@@ -216,7 +216,7 @@ extension _EngineH2 on _Engine {
 
   void _flushH2(_Conn conn) {
     H2 proto = conn.h2!.proto;
-    Tls tls = conn.tls!;
+    TlsSocket tls = conn.tls!;
     while (!conn.broken) {
       proto.flush();
       if (conn.closed) return;
@@ -370,6 +370,11 @@ extension _EngineH2 on _Engine {
       ..status = status
       ..length = length
       ..coding = !none && flags & DoxHttpClient._decode != 0 ? coding : 0;
+    if (s.coding != 0 && !hasNative) {
+      // a redirect is read for its `location`
+      if (status < 300 || status >= 400) return _h2Refuse(s, _eCoded);
+      s.coding = 0;
+    }
     if (req is! _StreamPending) {
       s.lines = lines;
       return;

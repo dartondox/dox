@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_http_client/dox_http_client.dart';
+import 'package:dox_http_client/src/native.dart';
 import 'package:http2/http2.dart';
 import 'package:test/test.dart';
 
@@ -226,6 +227,19 @@ void main() {
     expect(lastBody, body);
     res = await client.get(base.resolve('/big/${2 << 20}'));
     expect(res.bodyBytes, pattern(2 << 20));
+    expect(connections, 1);
+  });
+
+  test('a gzip body with no library for it fails', () async {
+    // the library for https:// is another one
+    bool before = hasNative;
+    hasNative = false;
+    addTearDown(() => hasNative = before);
+    Uri url = base.resolve('/gzip');
+    await expectLater(client.get(url), throwsUnsupportedError);
+    await expectLater(client.sendStreamed('GET', url), throwsUnsupportedError);
+    // the connection goes on
+    expect((await client.get(base)).body, 'Hello World');
     expect(connections, 1);
   });
 

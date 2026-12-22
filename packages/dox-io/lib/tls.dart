@@ -120,7 +120,8 @@ final class TlsContext implements Finalizable {
   set renegotiate(bool value) => _contextRenegotiate(_open, value ? 1 : 0);
 
   /// Only modern algorithms and RSA keys of 2048 bits or more, and the name of
-  /// a server must be in its subjectAltName. For clients of public servers.
+  /// a server must be in its subjectAltName. [Tls.client] takes no name that is
+  /// not a DNS name. For clients of public servers.
   void strict() => _done(_contextStrict(_open), 'the algorithms');
 
   /// A server with this context uses [other] (its certificate, its ALPN and

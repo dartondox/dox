@@ -1,10 +1,10 @@
-# Builds dox_client.dll: BoringSSL (TLS), zlib-ng (gzip), the decoder of
-# google/brotli and tool/native/dox_client.cc in one DLL, for Windows x64. The Windows twin of tool/build_native.sh: the same pinned
-# sources. Only the doxc_* functions are exported.
+# Builds dox_client.dll: zlib-ng (gzip), the decoder of google/brotli and
+# tool/native/dox_client.cc in one DLL, for Windows x64. The Windows twin of
+# tool/build_native.sh: the same pinned sources. Only the doxc_* functions are exported.
 #
-# Needs git, cmake, ninja, NASM (the x64 assembly of BoringSSL) and Visual
-# Studio 2022 or later with the C++ tools. When cl.exe is not on the PATH, the
-# script loads the MSVC environment itself (vswhere, vcvars64.bat).
+# Needs git, cmake, ninja and Visual Studio 2022 or later with the C++ tools.
+# When cl.exe is not on the PATH, the script loads the MSVC environment itself
+# (vswhere, vcvars64.bat).
 #
 # The C runtime is linked in (/MT): the DLL needs only DLLs of Windows itself,
 # no Visual C++ Redistributable. The script checks that, and the exports.
@@ -15,8 +15,6 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 # Keep them the same as in tool/build_native.sh.
-$SslTag = '0.20261105.0'
-$SslSha = '3dc4b63808921e914a3fb1fa61869abc3938781b'
 $ZlibTag = '2.3.3'
 $ZlibSha = '12731092979c6d07f42da27da673a9f6c7b13586'
 $BrotliTag = 'v1.2.1'
@@ -48,12 +46,7 @@ if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
     }
   }
 }
-# the NASM installer does not add itself to the PATH
-$nasmDir = Join-Path $env:ProgramFiles 'NASM'
-if (-not (Get-Command nasm.exe -ErrorAction SilentlyContinue) -and (Test-Path $nasmDir)) {
-  $env:PATH = "$nasmDir;$env:PATH"
-}
-foreach ($tool in 'git', 'cmake', 'ninja', 'nasm', 'cl') {
+foreach ($tool in 'git', 'cmake', 'ninja', 'cl') {
   if (-not (Get-Command "$tool.exe" -ErrorAction SilentlyContinue)) {
     throw "$tool is not on the PATH"
   }
@@ -74,10 +67,6 @@ $cmakeArgs = @('-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
   '-DBUILD_SHARED_LIBS=OFF', '-DCMAKE_C_COMPILER=cl', '-DCMAKE_CXX_COMPILER=cl',
   '-DCMAKE_POLICY_DEFAULT_CMP0091=NEW', '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded')
 try {
-  Get-Source 'https://boringssl.googlesource.com/boringssl' $SslTag $SslSha "$src\ssl"
-  Invoke-Tool cmake (@('-S', "$src\ssl", '-B', "$src\ssl\build") + $cmakeArgs)
-  Invoke-Tool ninja @('-C', "$src\ssl\build", 'ssl', 'crypto')
-
   Get-Source 'https://github.com/zlib-ng/zlib-ng' $ZlibTag $ZlibSha "$src\zlib"
   Invoke-Tool cmake (@('-S', "$src\zlib", '-B', "$src\zlib\build") + $cmakeArgs +
     @('-DBUILD_TESTING=OFF', '-DWITH_GZFILEOP=OFF'))
@@ -91,18 +80,16 @@ try {
     @('-DBROTLI_DISABLE_TESTS=ON'))
   Invoke-Tool ninja @('-C', "$src\brotli\build", 'brotlicommon', 'brotlidec')
 
-  # WIN32_LEAN_AND_MEAN and NOMINMAX: no old winsock.h, no min and max macros
   Invoke-Tool cl @('/nologo', '/c', '/O2', '/MT', '/std:c++17', '/utf-8', '/W3',
-    '/DNDEBUG', '/DWIN32_LEAN_AND_MEAN', '/DNOMINMAX', '/D_CRT_SECURE_NO_WARNINGS',
-    "/I$src\ssl\include", "/I$src\zlib\build", "/I$src\brotli\c\include",
+    '/DNDEBUG', "/I$src\zlib\build", "/I$src\brotli\c\include",
     (Join-Path $PSScriptRoot 'native\dox_client.cc'), "/Fo$src\dox_client.obj")
 
   $dll = Join-Path $outDir 'dox_client.dll'
   Invoke-Tool $link @('/NOLOGO', '/DLL', "/OUT:$dll", '/OPT:REF', '/OPT:ICF',
     "/IMPLIB:$src\dox_client.lib", "$src\dox_client.obj",
-    "$src\ssl\build\ssl.lib", "$src\ssl\build\crypto.lib", $zlib[0].FullName,
+    $zlib[0].FullName,
     "$src\brotli\build\brotlidec.lib", "$src\brotli\build\brotlicommon.lib",
-    'ws2_32.lib', 'bcrypt.lib', 'advapi32.lib', 'kernel32.lib')
+    'kernel32.lib')
 } finally {
   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $src
 }
@@ -124,4 +111,4 @@ if ($deps -match '(?i)(vcruntime|msvcp|api-ms-win-crt|ucrtbase)\S*\.dll') {
   throw "dox_client.dll needs $($Matches[0]): it must link the C runtime in (/MT)"
 }
 Write-Output $deps
-Write-Output "$dll (BoringSSL $SslTag, zlib-ng $ZlibTag, brotli $BrotliTag, $($exports.Count) exports)"
+Write-Output "$dll (zlib-ng $ZlibTag, brotli $BrotliTag, $($exports.Count) exports)"

@@ -11,12 +11,14 @@ import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_convert/json_reader.dart';
 import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/poller.dart';
+import 'package:dox_io/tls.dart';
 import 'package:dox_io/waker.dart';
 
 import 'addresses.dart';
 import 'answer.dart';
 import 'h2/h2.dart';
 import 'native.dart';
+import 'tls_socket.dart';
 
 part 'engine.dart';
 part 'engine_h2.dart';
@@ -596,9 +598,10 @@ class DoxHttpClient with DoxHttpMethods {
     Uint8List pem = utf8.encode(trustedCertificates ?? '');
     TlsContext? tls;
     // with no library an https:// request says so
-    if (pem.isNotEmpty && hasNative) {
-      tls = TlsContext.create(pem, http2);
-      if (tls == null) {
+    if (pem.isNotEmpty && Tls.hasLibrary) {
+      try {
+        tls = TlsSocket.context(pem, http2: http2);
+      } on TlsException {
         throw ArgumentError.value(
           trustedCertificates,
           'trustedCertificates',
@@ -1259,8 +1262,8 @@ class DoxHttpClient with DoxHttpMethods {
 
   /// Looks up the host of [pending] and sends it.
   void _start(_Pending pending) {
-    if (pending.flags & _tls != 0 && !hasNative) {
-      return pending.fail(noNative('https://'), StackTrace.current);
+    if (pending.flags & _tls != 0 && !Tls.hasLibrary) {
+      return pending.fail(noTls(), StackTrace.current);
     }
     InternetAddress? address = InternetAddress.tryParse(pending.url.host);
     if (address != null) {

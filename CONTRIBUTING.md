@@ -64,7 +64,7 @@ dart run --enable-vm-service=0 --no-pause-isolates-on-exit fuzz/http1.dart
 
 The arguments are the same as for dox_core. To log each new type of failure and then continue, set `FUZZ_KEEP_GOING=1`. CI stops at the first failure.
 
-The packages `dox-convert` and `dox-io` have one target each: `json_encode` and `hpack`. The package `dox-http-client` has two: `answer` and `h2_answer`. They need its native library. Run `tool/build_native.sh` in that package first.
+The packages `dox-convert` and `dox-io` have one target each: `json_encode` and `hpack`. The package `dox-http-client` has two: `answer` and `h2_answer`. They need its native library `libdox_client`. Run `tool/build_native.sh` in that package first.
 
 CI runs the targets of these 4 packages only when one of the packages changes (`.github/workflows/fuzz-http-server.yml`).
 

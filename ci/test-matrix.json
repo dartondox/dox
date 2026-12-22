@@ -3,7 +3,7 @@
   {"name": "core on dart:io", "packages": "dox-core", "vars": "DOX_TEST_SERVER=io", "group": "unit"},
   {"name": "core on dox_http_native", "packages": "dox-core", "vars": "DOX_TEST_SERVER=native", "tls": true, "group": "unit"},
   {"name": "http_server", "packages": "dox-http-server", "tls": true, "group": "unit"},
-  {"name": "http_client", "packages": "dox-http-client", "client": true, "group": "unit"},
+  {"name": "http_client", "packages": "dox-http-client", "tls": true, "client": true, "group": "unit"},
   {"name": "convert", "packages": "dox-convert", "text": true, "group": "unit"},
   {"name": "io", "packages": "dox-io", "tls": true, "group": "unit"},
   {"name": "builder", "packages": "dox-builder", "group": "unit"},

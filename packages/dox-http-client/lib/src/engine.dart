@@ -73,7 +73,7 @@ class _Conn extends _Answer implements Finalizable {
   bool connecting = true;
 
   /// TLS of an `https://` connection, from the end of its connect on.
-  Tls? tls;
+  TlsSocket? tls;
 
   /// The state of an HTTP/2 connection: it has the requests, and [req] is
   /// null.
@@ -197,8 +197,9 @@ class _Pool {
   bool pumping = false;
 }
 
-/// The engine of a client, on the sockets of the OS. TLS and the decoding of bodies
-/// are in the native library, see native.dart. HTTP/2 is in engine_h2.dart.
+/// The engine of a client, on the sockets of the OS. TLS is in
+/// tls_socket.dart, the decoding of bodies in native.dart, and HTTP/2 in
+/// engine_h2.dart.
 ///
 /// All work is in [submit] (the request goes out at once) and in [_tick],
 /// which reads the sockets that are ready. After a tick with events the next
@@ -419,7 +420,7 @@ class _Engine {
       // Read first. The server may have closed the connection, or sent
       // bytes nobody asked for: they must not become the answer to this
       // request.
-      Tls? tls = conn.tls;
+      TlsSocket? tls = conn.tls;
       bool quiet = tls != null
           ? tls.read(_raw, _one, 0, 1) == TlsResult.wait
           : c.recv(conn.fd, _one, 1) < 0 && c.isWait(c.errno());
@@ -619,16 +620,21 @@ class _Engine {
   void _secure(_Conn conn) {
     String host = conn.pool.host!;
     InternetAddress? ip = InternetAddress.tryParse(host);
-    Tls? tls = Tls.create(
-      _context ??= TlsContext.create(_noLines, client.http2)!,
-      conn.fd,
-      ip?.rawAddress ?? utf8.encode(host),
-      ip != null,
-      conn.pool.port,
-    );
-    if (tls == null) return _lost(conn, _eTls);
+    Tls tls;
+    try {
+      tls = Tls.client(
+        _context ??= TlsSocket.context(_noLines, http2: client.http2),
+        ip?.rawAddress ?? utf8.encode(host),
+        ip: ip != null,
+        port: conn.pool.port,
+        sessions: true,
+      );
+    } on TlsException {
+      // no certificate can have this name
+      return _lost(conn, _eTls);
+    }
     conn
-      ..tls = tls
+      ..tls = TlsSocket(conn.fd, tls)
       ..shaking = true;
     _shake(conn);
   }
@@ -636,20 +642,20 @@ class _Engine {
   /// Goes on with the handshake. The request goes out only after it: then the
   /// certificate is good.
   void _shake(_Conn conn) {
-    Tls tls = conn.tls!;
-    int result = tls.handshake();
+    TlsSocket tls = conn.tls!;
+    int result = tls.handshake(_raw);
     switch (result) {
       case > 0:
         conn.shaking = false;
         _Pool pool = conn.pool;
         pool.starting--;
-        if (result & Tls.h2 != 0) {
+        if (result & TlsSocket.h2 != 0) {
           _adopt(conn);
         } else {
           _write(conn);
           if (client.http2) _isOld(pool);
         }
-        if (result & Tls.held != 0 && !conn.closed) _look(conn);
+        if (result & TlsSocket.held != 0 && !conn.closed) _look(conn);
       case TlsResult.wait:
         _want(conn, tls.waits ? c.epollIn | c.epollOut : c.epollIn);
       case TlsResult.failed:
@@ -717,7 +723,7 @@ class _Engine {
   }
 
   void _flush(_Conn conn) {
-    Tls? tls = conn.tls;
+    TlsSocket? tls = conn.tls;
     if (tls != null) return _flushTls(conn, tls);
     int sent = conn.sent;
     int start = sent;
@@ -751,7 +757,7 @@ class _Engine {
   }
 
   /// [_flush] through TLS. [_Conn.sent] is what TLS took.
-  void _flushTls(_Conn conn, Tls tls) {
+  void _flushTls(_Conn conn, TlsSocket tls) {
     int start = conn.sent;
     while (!conn.broken) {
       int n = tls.write(conn.out, conn.sent, conn.outLen);
@@ -977,7 +983,7 @@ class _Engine {
   /// Reads at most [n] bytes of [conn] into [buf] at [at]: the count, or 0 and
   /// below for [_noBytes].
   int _recv(_Conn conn, Uint8List buf, int at, int n) {
-    Tls? tls = conn.tls;
+    TlsSocket? tls = conn.tls;
     if (tls == null) {
       return c.recv(conn.fd, at == 0 ? buf : Uint8List.sublistView(buf, at), n);
     }

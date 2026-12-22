@@ -1,10 +1,12 @@
 ## Unreleased
 
 - The client is Dart code now. It contains no Rust. Your code does not change, and the public API stays the same.
-- Changed: the native library is new. It does only the TLS work (BoringSSL) and the decoding of gzip and Brotli bodies.
+- Changed: the native library is new. It only decodes gzip and Brotli bodies.
   - There are builds for the same systems as before. On other systems, the build hook does not run `cargo` any more. Build the library with `tool/build_native.sh`, or with `tool/build_native.ps1` on Windows.
   - If you set `lib_path` for this package, give it the path of the new library (`libdox_client`). A library of an earlier version does not work.
-  - `http://` requests work with no library. Before, `DoxHttpClient()` failed with an `UnsupportedError` when there was no library. Now only an `https://` request, or a compressed answer that you did not ask for, fails with this error.
+  - `http://` requests work with no library. Before, `DoxHttpClient()` failed with an `UnsupportedError` when there was no library. Now these requests fail with this error: an `https://` request with no `libdox_tls`, and a request with a compressed answer that the client did not ask for, with no `libdox_client`.
+- Changed: the TLS code (BoringSSL and the root certificates of Mozilla) is now in the package `dox_io`, with its own library `libdox_tls`. `dox_http_server` uses the same library.
+  - If you build the libraries yourself, set `lib_path` for `dox_io` too.
 - Changed: when many requests to a new HTTP/2 server start at the same time, they share one connection. Before, each request opened a connection.
   - The other requests wait a maximum of 500 ms for this first connection. Then they open their own connections.
   - When one of these connections has HTTP/2, it takes the requests that did not go out yet. The client closes the other new connections.
