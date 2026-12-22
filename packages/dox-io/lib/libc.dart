@@ -661,11 +661,6 @@ int recv(int fd, Uint8List buf, int n) {
   return got;
 }
 
-/// Windows takes all bytes of a send while its buffer has any room, also 100
-/// MB. The sender then sees no backpressure, and it does not know that the
-/// peer reads nothing. So one call gives it at most this many.
-const int _wsSendMax = 64 * 1024;
-
 /// bytes of [data] sent, or -1 and [errno]
 int send(int fd, Uint8List data) {
   if (!isWindows) {
@@ -676,11 +671,27 @@ int send(int fd, Uint8List data) {
     }
     return sent;
   }
-  int n = data.length < _wsSendMax ? data.length : _wsSendMax;
-  int sent = _wsSend(fd, data.address, n, 0);
+  int sent = _wsSend(fd, data.address, data.length, 0);
   if (sent < 0) _wsFailed(fd);
   return sent;
 }
+
+/// [send], but on Windows with at most 64 KB of [data]. Windows takes all
+/// bytes of a send while its buffer has any room, also 100 MB. Use this one
+/// when the count of the bytes that went out must follow the peer, eg. for
+/// the progress of an upload.
+///
+/// It is no way to find a peer that reads nothing: also then, the buffer has
+/// room again after some seconds (most likely from the probes of the closed
+/// window), and Windows takes one part more each time.
+int sendPart(int fd, Uint8List data) => send(
+  fd,
+  isWindows && data.length > _partMax
+      ? Uint8List.sublistView(data, 0, _partMax)
+      : data,
+);
+
+const int _partMax = 64 * 1024;
 
 /// [send] of native memory
 int sendNative(int fd, Pointer<Uint8> data, int n) {
@@ -692,7 +703,7 @@ int sendNative(int fd, Pointer<Uint8> data, int n) {
     }
     return sent;
   }
-  int sent = _wsSend(fd, data, n < _wsSendMax ? n : _wsSendMax, 0);
+  int sent = _wsSend(fd, data, n, 0);
   if (sent < 0) _wsFailed(fd);
   return sent;
 }

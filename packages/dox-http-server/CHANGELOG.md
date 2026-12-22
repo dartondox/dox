@@ -10,7 +10,6 @@
 - Fixed: on Linux and macOS, an app with 3 or more ports in one isolate could write past the end of a small block of native memory. This occurred when requests came on 3 or more ports at the same time. The process could then stop with an error such as `free(): invalid size`. An app with 1 or 2 ports was not affected. Windows was not affected. All versions before this one have this error.
 - Fixed: with `compress: true`, the server could use memory that was already free. This occurred only after the system refused memory for a larger gzip buffer. Now the server keeps the old buffer until it has the new one.
 - Changed: the socket code and the HPACK code are now in the new package `dox_io`. Other Dox packages use the same code.
-- Fixed: on Windows, the system accepted a full large answer at one time, also when the client did not read it. The server then could not find a client that was too slow. Now the server gives the system a maximum of 64 KB in one call.
 - Fixed: on Windows, some sockets of a server isolate stayed open after an error. This occurred when the isolate had two or more servers and had closed the first one.
 
 ## 0.0.8
