@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
+import 'package:dox_convert/dox_utf8.dart';
+import 'package:dox_convert/json_bytes_encoder.dart';
+import 'package:dox_convert/json_reader.dart';
 import 'package:dox_core/app.dart';
-import 'package:dox_core/utils/dox_utf8.dart';
-import 'package:dox_core/utils/json_body_reader.dart';
-import 'package:dox_core/utils/json_bytes_encoder.dart';
 import 'package:dox_validation/dox_validation.dart' show DtoSchema;
 
 /// encodes json straight to utf8 bytes, without building a String first.
@@ -88,14 +88,6 @@ void giveBackJsonBytes(List<int> view) => _jsonBytesEncoder.giveBack(view);
 /// true while a result of [jsonBytesView] is not given back. For tests.
 bool get jsonBytesLent => _jsonBytesEncoder.isLent;
 
-/// The biggest body that `JSON.parse` reads with `JsonBodyReader`.
-const int _ownParseMax = 1 << 20;
-
-/// decodes utf8 bytes straight into json, without a middle String.
-final Converter<List<int>, Object?> _jsonUtf8Decoder = utf8.decoder.fuse(
-  json.decoder,
-);
-
 /// Small helper to turn data into JSON and JSON back into data.
 ///
 /// It works with a `String` or with UTF-8 bytes.
@@ -170,17 +162,9 @@ class JSON {
       return jsonDecode(input);
     }
     if (input is List<int>) {
-      Uint8List bytes = input is Uint8List ? input : Uint8List.fromList(input);
-      // the reader copies the body into native memory of twice its size:
-      // a big body would make a big spike, so the SDK reads it
-      if (bytes.length > _ownParseMax) return _jsonUtf8Decoder.convert(bytes);
-      try {
-        return JsonBodyReader.parse(bytes);
-      } on FormatException {
-        // bad JSON, or a form the reader leaves to the SDK: the SDK
-        // decoder gives the value or the error
-        return _jsonUtf8Decoder.convert(bytes);
-      }
+      return JsonReader.decode(
+        input is Uint8List ? input : Uint8List.fromList(input),
+      );
     }
     throw ArgumentError.value(
       input,

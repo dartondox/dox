@@ -1,6 +1,6 @@
 // Fills the `_sha256` map in hook/build.dart from a GitHub release.
 // The Release workflow (.github/workflows/publish.yaml) runs it on a
-// dox_http_server-v* tag. You can also run it by hand, in
+// dox_http_server-v* and a dox_convert-v* tag. You can also run it by hand, in
 // packages/dox-http-server:
 //
 //   dart run tool/native_hashes.dart dox_http_server-v<version>

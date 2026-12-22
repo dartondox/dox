@@ -19,7 +19,7 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_io/libc.dart' as c;
 import 'package:ffi/ffi.dart' show StringUtf8Pointer, Utf8, Utf8Pointer, malloc;
 
 /// The certificate and key files of an HTTPS port (PEM). Linux, macOS and

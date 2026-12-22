@@ -7,7 +7,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
-import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_http_server/src/listener.dart' show dupListener;
+import 'package:dox_io/libc.dart' as c;
 import 'package:test/test.dart';
 
 import 'shared_port_worker.dart';
@@ -226,9 +227,9 @@ void main() {
       expect(c.setsockopt(fd, c.solSocket, c.soReusePort, one), 0);
       expect(c.bind(fd, address, 16), 0);
       // bound, but it does not listen yet
-      expect(c.dupListener(address), -1);
+      expect(dupListener(address), -1);
       expect(c.listen(fd, 16), 0);
-      int copy = c.dupListener(address);
+      int copy = dupListener(address);
       if (copy >= 0) c.closeSocket(copy);
       c.closeSocket(fd);
       return copy >= 0;

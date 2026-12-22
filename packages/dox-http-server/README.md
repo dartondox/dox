@@ -94,13 +94,13 @@ More examples are in the [example](example) folder.
 
 ## The TLS library
 
-TLS, gzip and the fast text functions use a small native library (`libdox_tls`, with BoringSSL, libdeflate and simdutf). A build hook (`hook/build.dart`) gets the library. It tries these sources in this order:
+TLS and gzip use a small native library (`libdox_tls`, with BoringSSL and libdeflate). A build hook (`hook/build.dart`) gets the library. It tries these sources in this order:
 
 1. A path that you set in the `pubspec.yaml` of your app: `hooks: user_defines: dox_http_server: lib_path: ...`.
 2. A local build in `build/tls/` of this package (`tool/build_tls.sh`, or `tool/build_tls.ps1` on Windows).
 3. A ready-built library from the GitHub release. The hook checks its sha256. There are builds for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64).
 
-A server without TLS does not need the library. If the library is not there, a server with TLS gives a `TlsException` at bind, and gzip uses the system libdeflate, zlib or `dart:io`. Dox then changes text to UTF-8 with its Dart code.
+A server without TLS does not need the library. If the library is not there, a server with TLS gives a `TlsException` at bind, and gzip uses the system libdeflate, zlib or `dart:io`.
 
 Use `dart run`, `dart test` or `dart build cli`. `dart compile exe` does not run build hooks.
 

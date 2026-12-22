@@ -10,13 +10,13 @@ import 'package:ffi/ffi.dart' show malloc;
 import 'package:dox_http_server/src/connection/connection.dart';
 import 'package:dox_http_server/src/dox_adapter.dart';
 import 'package:dox_http_server/src/headers.dart';
-import 'package:dox_http_server/src/libc.dart' as c;
 import 'package:dox_http_server/src/listener.dart';
-import 'package:dox_http_server/src/open_fds.dart';
-import 'package:dox_http_server/src/poller.dart';
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/tls.dart';
-import 'package:dox_http_server/src/waker.dart';
+import 'package:dox_io/open_fds.dart';
+import 'package:dox_io/poller.dart';
+import 'package:dox_io/waker.dart';
+import 'package:dox_io/libc.dart' as c;
 
 /// HTTP/1.1 and HTTP/2 server in pure Dart on epoll (Linux), kqueue
 /// (macOS) or WSAPoll (Windows), through dart:ffi. It has the `dart:io`
@@ -58,9 +58,17 @@ class DoxHttpServer extends Stream<HttpRequest>
   }) : bodyMs = bodyTimeout.inMilliseconds,
        minBodyGraceMs = minBodyRateGrace.inMilliseconds,
        _listener = listener {
-    _waker = listener == null
-        ? Waker(_poller.fd, _wake)
-        : Waker(_poller.fd, _wake, listener: listener, onListen: _wakeListen);
+    _waker = Waker(
+      _poller,
+      _wake,
+      shared: listener == null
+          ? null
+          : (
+              event: listener.wakerEvent(),
+              onEvent: _wakeListen,
+              onIsolateEnd: listener.cleanUp,
+            ),
+    )..busy(true);
   }
 
   /// Opens [port] with SO_REUSEPORT, so each isolate can bind its own
@@ -185,7 +193,7 @@ class DoxHttpServer extends Stream<HttpRequest>
           open = (fd: listener.fd, port: listener.port);
         } else {
           open = c.isMac && port != 0
-              ? c.locked(() => _openSocket(ip, port, backlog))
+              ? locked(() => _openSocket(ip, port, backlog))
               : _openSocket(ip, port, backlog);
         }
       } catch (_) {
@@ -228,7 +236,6 @@ class DoxHttpServer extends Stream<HttpRequest>
       server._poller.set(fd, c.epollIn, add: true, select: listener == null);
       server._waker.arm();
       if (listener == null) OpenFds.add(fd);
-      if (!c.isWindows) OpenFds.add(poller.fd);
     } finally {
       Waker.release();
     }
@@ -276,7 +283,7 @@ class DoxHttpServer extends Stream<HttpRequest>
         length = 28;
       }
       if (c.isMac && port != 0) {
-        int shared = c.dupListener(Uint8List.sublistView(addr, 0, length));
+        int shared = dupListener(Uint8List.sublistView(addr, 0, length));
         if (shared >= 0) {
           c.closeSocket(fd);
           return (fd: shared, port: port);
@@ -988,7 +995,7 @@ class DoxHttpServer extends Stream<HttpRequest>
         _accepting = false;
         _poller.set(_listenFd, 0);
         if (_listener != null) {
-          _waker.accepting = false;
+          _waker.takesShared = false;
           // this tick may run on an accept wake: pass it on, else the
           // other servers sleep while clients wait (FD_ACCEPT comes again
           // only after an accept)
@@ -1005,7 +1012,7 @@ class DoxHttpServer extends Stream<HttpRequest>
           // and the loop spins. ponytail: fixed 100 ms pause.
           _accepting = false;
           _poller.set(_listenFd, 0);
-          if (_listener != null) _waker.accepting = false;
+          if (_listener != null) _waker.takesShared = false;
           Timer(const Duration(milliseconds: 100), _resumeAccept);
         }
         return; // EAGAIN, or a client that left (ECONNABORTED)
@@ -1074,7 +1081,7 @@ class DoxHttpServer extends Stream<HttpRequest>
     _accepting = true;
     _poller.set(_listenFd, c.epollIn);
     if (_listener != null) {
-      _waker.accepting = true;
+      _waker.takesShared = true;
       // no wake comes for the clients that already wait: poll for them
       _scheduleTick();
     }
@@ -1200,8 +1207,8 @@ class DoxHttpServer extends Stream<HttpRequest>
       if (listener == null) {
         c.closeSocket(_listenFd);
       } else {
-        _waker.accepting = false;
-        _waker.released();
+        _waker.takesShared = false;
+        _waker.leftShared();
         listener.release();
         // a tick that took an accept wake finds no listener now
         listener.giveBack();

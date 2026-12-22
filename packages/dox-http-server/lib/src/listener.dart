@@ -1,7 +1,8 @@
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_io/libc.dart' as c;
 
 typedef ListenerParts = ({
   int fd,
@@ -29,8 +30,7 @@ typedef ListenerParts = ({
 /// makes exactly one server create the socket. The last server to close
 /// closes the socket and that handle.
 final class SharedListener {
-  /// the listener of an isolate that ended, for its waker
-  SharedListener.ofParts(ListenerParts parts)
+  SharedListener._ofParts(ListenerParts parts)
     : this._(
         parts.fd,
         parts.port,
@@ -68,15 +68,21 @@ final class SharedListener {
   /// this server's handle to the accept event
   final int event;
 
-  /// what [SharedListener.ofParts] needs, for another isolate
-  ListenerParts get parts => (
+  /// For the waker, when the isolate ends with no [release].
+  void Function() get cleanUp => _cleanUp((
     fd: fd,
     port: port,
     key: _key,
     view: _view.address,
     mapping: _mapping,
     event: event,
-  );
+  ));
+
+  /// A function for another isolate: it holds only [parts].
+  static void Function() _cleanUp(ListenerParts parts) =>
+      () => SharedListener._ofParts(parts)
+        ..release()
+        ..giveBack(close: true);
 
   /// a new handle to the accept event, for the waker (it closes it)
   int wakerEvent() => c.namedEvent('${_key}_accept');
@@ -194,5 +200,62 @@ final class SharedListener {
   void giveBack({bool close = false}) {
     c.setWinEvent(event);
     if (close) c.close(event);
+  }
+}
+
+/// macOS: a new fd of the listening socket that another isolate of this
+/// process has on [address] (a sockaddr), or -1.
+/// ponytail: looks at the first 65536 fds (some ms, only at a bind).
+int dupListener(Uint8List address) {
+  for (int fd = 0; fd < 65536; fd++) {
+    if (!_hasAddress(fd, address)) continue;
+    // the checks are on the new fd: another isolate can close [fd] at any
+    // time, and its number can then be another file
+    int copy = c.fcntl(fd, 67, 0); // F_DUPFD_CLOEXEC
+    if (copy < 0) continue;
+    if (_hasAddress(copy, address) && _canShare(copy)) return copy;
+    c.close(copy);
+  }
+  return -1;
+}
+
+bool _hasAddress(int fd, Uint8List address) {
+  Uint8List name = Uint8List(128);
+  Uint32List size = Uint32List(1)..[0] = name.length;
+  if (c.getsockname(fd, name, size) < 0) return false;
+  if (size[0] != address.length) return false;
+  for (int i = 0; i < address.length; i++) {
+    if (name[i] != address[i]) return false;
+  }
+  return true;
+}
+
+/// True for a socket that listens, has SO_REUSEPORT (without it, a socket
+/// does not share its port) and does not block: an accept on a blocking
+/// socket of other code would stop the isolate.
+bool _canShare(int fd) {
+  if (c.fcntl(fd, 3, 0) & 0x4 == 0) return false; // F_GETFL, O_NONBLOCK
+  // TCP_CONNECTION_INFO: its first byte is the state, 1 is LISTEN (an
+  // accepted client has the same address). macOS has no SO_ACCEPTCONN.
+  Uint8List info = Uint8List(256);
+  Uint32List size = Uint32List(1)..[0] = info.length;
+  if (c.getsockopt(fd, c.ipprotoTcp, 0x106, info, size) < 0 || info[0] != 1) {
+    return false;
+  }
+  Uint8List reuse = Uint8List(4);
+  size[0] = 4;
+  return c.getsockopt(fd, c.solSocket, c.soReusePort, reuse, size) == 0 &&
+      reuse.any((int b) => b != 0);
+}
+
+/// macOS: runs [body] while no other isolate runs one. The lock is on the
+/// executable file: all isolates can open it, and no file is left behind.
+T locked<T>(T Function() body) {
+  int fd = c.openFile(Platform.resolvedExecutable)?.fd ?? -1;
+  if (fd >= 0) c.flock(fd, 2); // LOCK_EX
+  try {
+    return body();
+  } finally {
+    if (fd >= 0) c.close(fd); // and unlocks
   }
 }

@@ -1,6 +1,6 @@
-// Ships libdox_tls (BoringSSL, libdeflate and simdutf, see
+// Ships libdox_tls (BoringSSL and libdeflate, see
 // tool/build_tls.sh, and tool/build_tls.ps1 on Windows) as a code asset, for
-// the TLS, the gzip and the text of DoxHttpServer: Linux (.so), macOS (.dylib) and Windows (.dll).
+// the TLS and the gzip of DoxHttpServer: Linux (.so), macOS (.dylib) and Windows (.dll).
 //
 // Where the library comes from, first match wins:
 // 1. The `lib_path` user define (for dev). In the root pubspec.yaml:

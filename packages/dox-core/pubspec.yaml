@@ -18,6 +18,7 @@ dependencies:
   uuid: ^4.7.0
   dox_annotation: ^3.2.3
   dox_cache: ^3.2.0
+  dox_convert: ^0.0.1
   dox_http_native: ^3.2.10
   dox_http_server: ^0.0.8
   dox_openapi: ^3.2.1

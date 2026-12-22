@@ -21,7 +21,7 @@ class JsonBodyTarget extends FuzzTarget {
   String get name => 'json_body';
 
   @override
-  String get library => 'package:dox_core/utils/json_body_reader.dart';
+  String get library => 'package:dox_convert/json_reader.dart';
 
   static const List<DtoSchema<Object>> schemas = <DtoSchema<Object>>[
     $BodyAllDto,

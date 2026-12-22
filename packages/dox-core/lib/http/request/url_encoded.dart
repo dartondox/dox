@@ -1,8 +1,8 @@
 import 'dart:ffi';
 import 'dart:typed_data';
 
-import 'package:dox_core/utils/dox_utf8.dart';
-import 'package:dox_core/utils/native_buffer.dart';
+import 'package:dox_convert/dox_utf8.dart';
+import 'package:dox_convert/native_buffer.dart';
 
 /// Reads an urlencoded body in one pass over its bytes, with the result of
 /// `Uri.splitQueryString`.
