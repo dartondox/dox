@@ -3,11 +3,11 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
 import 'package:dox_core/http/request/small_multipart.dart';
 import 'package:dox_core/http/request/url_encoded.dart';
-import 'package:dox_core/utils/dox_utf8.dart';
 import 'package:test/test.dart';
 
 /// [body] as `Uri.splitQueryString` reads it, or null when it can not.

@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/http_request_body.dart';
 import 'package:dox_core/http/request/upload_temp_files.dart';
-import 'package:dox_core/utils/dox_utf8.dart';
 import 'package:mime/mime.dart';
 import 'package:string_scanner/string_scanner.dart';
 

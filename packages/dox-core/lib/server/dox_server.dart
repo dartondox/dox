@@ -7,7 +7,6 @@ import 'package:dox_core/http/request/trusted_proxy.dart';
 import 'package:dox_core/utils/log_buffer.dart';
 import 'package:dox_core/server/adapter/io_server_adapter.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
-import 'package:dox_core/utils/dox_utf8.dart';
 import 'package:dox_core/utils/strict_mode.dart';
 import 'package:dox_http_native/dox_http_native.dart' show NativeHttpServer;
 
@@ -186,7 +185,6 @@ class DoxServer {
 
     /// before the first request
     adapter = ServerAdapters.serving(server, main);
-    DoxUtf8.native = adapter.textCodec;
     _setsLength = !main.autoCompress;
     for (HttpServer s in <HttpServer>[main, ...more]) {
       _serve(s, onError);
@@ -340,7 +338,10 @@ class DoxServer {
   /// ```
   Future<void> close({bool force = false}) async {
     // see [shutdown]
-    if (_binds.isNotEmpty) await Future.wait(_binds);
+    if (_binds.isNotEmpty) {
+      Duration limit = Dox().config.shutdownTimeout;
+      await Future.wait(_binds).timeout(limit, onTimeout: _nothingList);
+    }
     StrictMode.stopWatchdog();
     _main = null;
     List<HttpServer> all = _open;

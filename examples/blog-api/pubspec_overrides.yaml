@@ -12,12 +12,16 @@ dependency_overrides:
     path: ../../packages/dox-builder
   dox_cache:
     path: ../../packages/dox-cache
+  dox_convert:
+    path: ../../packages/dox-convert
   dox_core:
     path: ../../packages/dox-core
   dox_http_native:
     path: ../../../dox-http-native/packages/dox-http-native
   dox_http_server:
     path: ../../packages/dox-http-server
+  dox_io:
+    path: ../../packages/dox-io
   dox_mailer:
     path: ../../../dox-mailer
   dox_migration:

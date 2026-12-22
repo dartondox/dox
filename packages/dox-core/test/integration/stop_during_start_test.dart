@@ -13,7 +13,12 @@ class _SlowProvider extends DoxProvider {
   final Duration time;
 
   @override
-  Future<void> setup() => Future<void>.delayed(time);
+  Future<void> setup() async {
+    await Future<void>.delayed(time);
+    // a `shutdown` before this one does not count
+    File file = File('$log/shutdown-${Dox().isolateId}');
+    if (file.existsSync()) file.deleteSync();
+  }
 
   @override
   Future<void> shutdown() async {
@@ -90,6 +95,21 @@ void main() {
     await start.timeout(const Duration(seconds: 5));
     await Future<void>.delayed(const Duration(milliseconds: 500));
     expect(await _isOpen(port), isFalse);
+    // also a provider that was set up after the stop
+    expect(File('${log.path}/shutdown-1').existsSync(), isTrue);
+  });
+
+  test('a stop right after startServer(), and then a new start', () async {
+    app(const Duration(milliseconds: 100));
+    Future<void> first = Dox().startServer();
+    await Dox().stop();
+    Future<void> second = Dox().startServer();
+    await first.timeout(const Duration(seconds: 5));
+    expect(await _isOpen(port), isFalse);
+    await second.timeout(const Duration(seconds: 5));
+    expect(await _isOpen(port), isTrue);
+    await Dox().stop();
+    expect(await _isOpen(port), isFalse);
   });
 
   test('a stop during the bind closes the port, no error', () async {
@@ -109,9 +129,12 @@ void main() {
   test('an isolate that closed its server still runs shutdown()', () async {
     app(Duration.zero);
     await Dox().startServer();
-    for (int i = 0; i < 500 && await _get(port, '/close') != '2'; i++) {
+    String id = '';
+    for (int i = 0; i < 500 && id != '2'; i++) {
+      id = await _get(port, '/close');
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
+    expect(id, '2');
     await Future<void>.delayed(const Duration(milliseconds: 200));
     await Dox().stop();
     expect(File('${log.path}/shutdown-1').existsSync(), isTrue);

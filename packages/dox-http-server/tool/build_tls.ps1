@@ -1,6 +1,5 @@
-# Builds dox_tls.dll: BoringSSL (libssl and libcrypto), libdeflate (gzip) and
-# the text functions of tool/dox_text.cpp (simdutf) in one DLL, for the TLS,
-# the gzip and the text of DoxHttpServer on Windows x64. The
+# Builds dox_tls.dll: BoringSSL (libssl and libcrypto) and libdeflate (gzip) in
+# one DLL, for the TLS and the gzip of DoxHttpServer on Windows x64. The
 # Windows twin of tool/build_tls.sh: the same pinned sources.
 #
 # Needs git, cmake, ninja, NASM (BoringSSL's x64 assembly) and Visual Studio
@@ -9,21 +8,19 @@
 #
 # The C runtime is linked in (/MT): the DLL needs only DLLs of Windows itself,
 # no Visual C++ Redistributable. The script checks that, and that the DLL
-# exports every symbol of lib/src/tls.dart, gzip.dart and text.dart.
+# exports every symbol of lib/src/tls.dart and gzip.dart.
 #
 # Usage: pwsh tool/build_tls.ps1 [<out dir>]   (default build/tls)
 param([string]$Out = 'build/tls')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# a BoringSSL, a libdeflate and a simdutf release, and the commits of the tags
+# a BoringSSL and a libdeflate release, and the commits of the tags
 # (a moved tag stops the build). Keep them the same as in tool/build_tls.sh.
 $Tag = '0.20261105.0'
 $DeflateTag = 'v1.27'
-$SimdutfTag = 'v9.6.0'
 $Sha = '3dc4b63808921e914a3fb1fa61869abc3938781b'
 $DeflateSha = 'd168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3'
-$SimdutfSha = '63c6779587cefaf043442fb248c594b71557336c'
 
 # runs a program, and stops when it fails
 function Invoke-Tool([string]$Exe, [string[]]$Arguments) {
@@ -94,21 +91,12 @@ try {
     @('-DLIBDEFLATE_BUILD_SHARED_LIB=OFF', '-DLIBDEFLATE_BUILD_GZIP=OFF'))
   Invoke-Tool ninja @('-C', "$src\deflate\build")
 
-  # One object with all of simdutf in it. It picks the vector code for the CPU
-  # at run time.
-  Get-Source 'https://github.com/simdutf/simdutf' $SimdutfTag $SimdutfSha "$src\simdutf"
-  $env:CFLAGS = ''
-  Invoke-Tool cl @('/nologo', '/c', '/O2', '/MT', '/EHsc', '/std:c++17', '/utf-8', '/DNDEBUG',
-    "/I$src\simdutf\include", "/I$src\simdutf\src",
-    (Join-Path $PSScriptRoot 'dox_text.cpp'), "/Fo$src\dox_text.obj")
-
   # One DLL. /WHOLEARCHIVE: every object, so every dllexport is in it.
   $dll = Join-Path $outDir 'dox_tls.dll'
   Invoke-Tool $link @('/NOLOGO', '/DLL', "/OUT:$dll", '/OPT:REF', '/OPT:ICF',
     "/WHOLEARCHIVE:$src\ssl\build\ssl.lib",
     "/WHOLEARCHIVE:$src\ssl\build\crypto.lib",
     "/WHOLEARCHIVE:$src\deflate\build\deflatestatic.lib",
-    "$src\dox_text.obj",
     'ws2_32.lib', 'bcrypt.lib', 'advapi32.lib', 'kernel32.lib')
   Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $outDir 'dox_tls.lib'), (Join-Path $outDir 'dox_tls.exp')
 } finally {
@@ -119,7 +107,7 @@ try {
 # every symbol that the Dart code looks up must be exported
 $exports = (& $dumpbin /NOLOGO /EXPORTS $dll | Out-String)
 $lib = Join-Path $PSScriptRoot '..\lib\src'
-$wanted = Select-String -Path "$lib\tls.dart", "$lib\gzip.dart", "$lib\text.dart" -Pattern "symbol: '(\w+)'" |
+$wanted = Select-String -Path "$lib\tls.dart", "$lib\gzip.dart" -Pattern "symbol: '(\w+)'" |
   ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique
 $missing = @($wanted | Where-Object { $exports -notmatch "(?m)\s$_\s*$" })
 if ($missing.Count -gt 0) { throw "dox_tls.dll does not export: $($missing -join ', ')" }
@@ -130,4 +118,4 @@ if ($deps -match '(?i)(vcruntime|msvcp|api-ms-win-crt|ucrtbase)\S*\.dll') {
   throw "dox_tls.dll needs $($Matches[0]): it must link the C runtime in (/MT)"
 }
 Write-Output $deps
-Write-Output "$dll ($Tag, libdeflate $DeflateTag, simdutf $SimdutfTag, $($wanted.Count) symbols checked)"
+Write-Output "$dll ($Tag, libdeflate $DeflateTag, $($wanted.Count) symbols checked)"

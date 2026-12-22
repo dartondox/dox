@@ -10,7 +10,6 @@ import 'headers.dart';
 import 'request.dart';
 import 'response.dart';
 import 'server.dart';
-import 'text.dart';
 import 'tls.dart';
 import 'websocket.dart';
 
@@ -192,9 +191,6 @@ final class DoxServerAdapter extends ServerAdapter {
     DoxFile? file = DoxFile.openCached(paths);
     return file == null ? null : _DoxServerFile(file);
   }
-
-  @override
-  TextCodec? get textCodec => NativeText.codec;
 
   @override
   GrpcStream? grpcStream(HttpRequest req) =>

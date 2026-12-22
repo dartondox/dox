@@ -10,10 +10,10 @@ name: Release
 # pub-check always runs on a tag: main CI used the sibling clones, so it
 # resolves and analyzes the package in a copy outside the workspace, with
 # every dependency from pub.dev.
-# dox_http_server has a native library (libdox_tls). Its tag also builds
-# the 5 libraries (server-native.yaml), uploads them to the GitHub release
-# of the tag, fills `_sha256` in hook/build.dart before the upload to
-# pub.dev, and then opens a PR with the new hashes. The main ruleset
+# dox_convert and dox_http_server have a native library. Their tags also
+# build the 5 libraries (convert-native.yaml, server-native.yaml), upload them to the GitHub release
+# of the tag, fill `_sha256` in hook/build.dart before the upload to
+# pub.dev, and then open a PR with the new hashes. The main ruleset
 # accepts PRs only. A PR of github.token starts no CI: merge it with
 # --admin.
 
@@ -23,8 +23,10 @@ on:
       - 'dox_annotation-v*'
       - 'dox_builder-v*'
       - 'dox_cache-v*'
+      - 'dox_convert-v*'
       - 'dox_core-v*'
       - 'dox_http_server-v*'
+      - 'dox_io-v*'
   workflow_dispatch:
     inputs:
       package:
@@ -35,8 +37,10 @@ on:
           - dox_annotation
           - dox_builder
           - dox_cache
+          - dox_convert
           - dox_core
           - dox_http_server
+          - dox_io
         default: all
 
 permissions:
@@ -160,24 +164,33 @@ jobs:
     permissions:
       contents: read
 
-  # dox_http_server only: puts the libraries on the GitHub release of the
+  # dox_convert only: the same with the 5 libdox_convert libraries.
+  convert-libs:
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'dox_convert-v')
+    uses: ./.github/workflows/convert-native.yaml
+    permissions:
+      contents: read
+
+  # A package with libraries only: puts them on the GitHub release of the
   # tag, after the tests passed. The hook downloads them from there.
-  server-release:
-    needs: [check-version, ci-passed, test, pub-check, server-libs]
+  libs-release:
+    needs: [check-version, ci-passed, test, pub-check, server-libs, convert-libs]
     if: >-
-      ${{ !cancelled() && startsWith(github.ref_name, 'dox_http_server-v')
+      ${{ !cancelled()
       && needs.check-version.result == 'success'
       && needs.pub-check.result == 'success'
-      && needs.server-libs.result == 'success'
+      && (needs.server-libs.result == 'success' || needs.convert-libs.result == 'success')
       && (needs.test.result == 'success'
       || (needs.test.result == 'skipped' && needs.ci-passed.outputs.passed == 'true')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # the GitHub release
     steps:
+      - name: The package of the tag
+        run: echo "PACKAGE=${GITHUB_REF_NAME%%-v*}" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dox_http_server-libraries
+          name: ${{ env.PACKAGE }}-libraries
           path: dist
       - name: Upload to the GitHub release
         env:
@@ -197,23 +210,25 @@ jobs:
           else
             # not the latest release of the repo: dox_core keeps that
             gh release create "$TAG" ./* --repo "$GITHUB_REPOSITORY" ${pre[@]+"${pre[@]}"} \
-              --latest=false --title "dox_http_server ${TAG#*-v}" \
-              --notes "Ready-built libdox_tls libraries of dox_http_server. See SHA256SUMS."
+              --latest=false --title "$PACKAGE ${TAG#*-v}" \
+              --notes "Ready-built libraries of $PACKAGE. See SHA256SUMS."
           fi
 
   # A skipped test job is fine only when the tests passed on main. A failed
-  # or cancelled test job stops the release. dox_http_server also needs its
-  # GitHub release; for the other packages server-release is skipped.
+  # or cancelled test job stops the release. A package with libraries also
+  # needs its GitHub release; for the others libs-release is skipped.
   publish:
-    needs: [check-version, ci-passed, test, pub-check, server-release]
+    needs: [check-version, ci-passed, test, pub-check, libs-release]
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref_type == 'tag'
       && needs.check-version.result == 'success'
       && needs.pub-check.result == 'success'
       && (needs.test.result == 'success'
       || (needs.test.result == 'skipped' && needs.ci-passed.outputs.passed == 'true'))
-      && (needs.server-release.result == 'success'
-      || (needs.server-release.result == 'skipped' && !startsWith(github.ref_name, 'dox_http_server-v'))) }}
+      && (needs.libs-release.result == 'success'
+      || (needs.libs-release.result == 'skipped'
+      && !startsWith(github.ref_name, 'dox_http_server-v')
+      && !startsWith(github.ref_name, 'dox_convert-v'))) }}
     runs-on: ubuntu-latest
     environment: pub.dev
     permissions:
@@ -235,21 +250,17 @@ jobs:
         run: ci/pub-get-retry.sh
       # The package on pub.dev must have the hashes of the libraries of
       # this release. The PR below puts them on main.
-      # `dart run` runs the hook of dox_http_server first. Its hashes are
-      # still those of the last release, so a download of this release's
-      # library fails the check. The hook takes build/tls/ first (git
-      # ignored, so not in the package): the linux library of this tag.
+      # `dart run` runs the hook of the package first. Its hashes are still
+      # those of the last release, so a download of this release's library
+      # fails the check. The hook takes build/ first (git ignored, so not in
+      # the package): the linux library of this tag.
       - name: The library of this release for the hook
-        if: startsWith(github.ref_name, 'dox_http_server-v')
-        working-directory: packages/dox-http-server
-        run: |
-          mkdir -p build/tls
-          curl -fsSL --retry 3 -o build/tls/libdox_tls.so \
-            "https://github.com/dartondox/dox/releases/download/$GITHUB_REF_NAME/dox_http_server-linux-x64.so"
+        if: startsWith(github.ref_name, 'dox_http_server-v') || startsWith(github.ref_name, 'dox_convert-v')
+        run: ci/release-library.sh
       - name: Fill the hashes of the libraries
-        if: startsWith(github.ref_name, 'dox_http_server-v')
-        working-directory: packages/dox-http-server
-        run: dart run tool/native_hashes.dart "$GITHUB_REF_NAME"
+        if: startsWith(github.ref_name, 'dox_http_server-v') || startsWith(github.ref_name, 'dox_convert-v')
+        working-directory: ${{ env.LIBRARY_PACKAGE }}
+        run: dart run ../dox-http-server/tool/native_hashes.dart "$GITHUB_REF_NAME"
       - name: Check the package (dry run)
         run: ci/publish-dry-run.sh
       # Stops when a sibling this package needs is not on pub.dev yet.
@@ -258,14 +269,14 @@ jobs:
       - name: Publish the package
         run: ci/publish.sh
 
-  # dox_http_server only: a PR with the hashes that the package on pub.dev
+  # A package with libraries only: a PR with the hashes that the package on pub.dev
   # has. Not in the publish job, so the job with the pub.dev token does not
   # also get write access to the repo.
   # `!cancelled()`: the `test` job before `publish` is skipped when
   # ci-passed is true. A bare `if` would then skip this job too.
-  server-hashes:
+  libs-hashes:
     needs: publish
-    if: ${{ !cancelled() && needs.publish.result == 'success' && startsWith(github.ref_name, 'dox_http_server-v') }}
+    if: ${{ !cancelled() && needs.publish.result == 'success' && (startsWith(github.ref_name, 'dox_http_server-v') || startsWith(github.ref_name, 'dox_convert-v')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # push the hashes branch
@@ -277,19 +288,15 @@ jobs:
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: stable
-      # `dart run` runs the hook of dox_http_server first. Its hashes are
-      # still those of the last release, so a download of this release's
-      # library fails the check. The hook takes build/tls/ first (git
-      # ignored, so not in the package): the linux library of this tag.
+      # `dart run` runs the hook of the package first. Its hashes are still
+      # those of the last release, so a download of this release's library
+      # fails the check. The hook takes build/ first (git ignored, so not in
+      # the package): the linux library of this tag.
       - name: The library of this release for the hook
-        working-directory: packages/dox-http-server
-        run: |
-          mkdir -p build/tls
-          curl -fsSL --retry 3 -o build/tls/libdox_tls.so \
-            "https://github.com/dartondox/dox/releases/download/$GITHUB_REF_NAME/dox_http_server-linux-x64.so"
+        run: ci/release-library.sh
       - name: Fill the hashes
-        working-directory: packages/dox-http-server
-        run: dart run tool/native_hashes.dart "$GITHUB_REF_NAME"
+        working-directory: ${{ env.LIBRARY_PACKAGE }}
+        run: dart run ../dox-http-server/tool/native_hashes.dart "$GITHUB_REF_NAME"
       - name: Open a PR with the hashes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -303,8 +310,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           branch="hashes/$GITHUB_REF_NAME"
+          tag_package=${GITHUB_REF_NAME%%-v*}
+          tag_package=${tag_package#dox_}
           git checkout -b "$branch"
-          git commit -am "[http_server] Hashes of the $GITHUB_REF_NAME libraries"
+          git commit -am "[$tag_package] Hashes of the $GITHUB_REF_NAME libraries"
           # a rerun replaces the branch; its open PR stays
           git push --force origin "$branch"
           if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[]')" ]; then
@@ -312,5 +321,5 @@ jobs:
             exit 0
           fi
           gh pr create --base main --head "$branch" \
-            --title "[http_server] Hashes of the $GITHUB_REF_NAME libraries" \
+            --title "[$tag_package] Hashes of the $GITHUB_REF_NAME libraries" \
             --body "The sha256 of the $GITHUB_REF_NAME libraries in hook/build.dart, the same as the package on pub.dev. A PR of github.token starts no CI, so merge it with --admin."

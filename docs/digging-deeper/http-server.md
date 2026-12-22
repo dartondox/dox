@@ -103,7 +103,7 @@ If your health check does not send a `Host` header, add one.
 
 ## The library for TLS and gzip
 
-The server needs no native library for plain HTTP. TLS, gzip and fast text functions use a small native library, `libdox_tls`. The library contains BoringSSL, libdeflate and simdutf.
+The server needs no native library for plain HTTP. TLS and gzip use a small native library, `libdox_tls`. The library contains BoringSSL and libdeflate.
 
 You do not build the library. A build hook gets a ready-built library when you build the app. There are builds for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64).
 
@@ -113,7 +113,6 @@ If the library is not there:
 
 - A server with [TLS](deployment.md#https-without-a-proxy) does not start. It gives a `TlsException`.
 - gzip uses the libdeflate or the zlib of the system, or `dart:io`.
-- Dox uses its Dart code for text.
 
 ### Set the path of the library
 
@@ -131,6 +130,8 @@ The hook uses the first source that it finds:
 1. The `lib_path` in `pubspec.yaml`.
 2. A local build in `build/tls/` of the package. To make it, run `tool/build_tls.sh`, or `tool/build_tls.ps1` on Windows.
 3. The ready-built library from the GitHub release. The hook checks its sha256.
+
+`dox_convert` has a second small library, `libdox_convert`, for long text. You can set its `lib_path` in the same way. If this library is not there, Dox uses its Dart code.
 
 ## Differences between the two servers
 

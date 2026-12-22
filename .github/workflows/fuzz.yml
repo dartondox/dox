@@ -16,9 +16,9 @@ name: Fuzz
 on:
   push:
     branches: [main]
-    paths: ['packages/dox-core/**', '.github/workflows/fuzz.yml']
+    paths: ['packages/dox-convert/**', 'packages/dox-core/**', '.github/workflows/fuzz.yml']
   pull_request:
-    paths: ['packages/dox-core/**', '.github/workflows/fuzz.yml']
+    paths: ['packages/dox-convert/**', 'packages/dox-core/**', '.github/workflows/fuzz.yml']
 
 permissions:
   contents: read

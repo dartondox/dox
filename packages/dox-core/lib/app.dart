@@ -241,6 +241,30 @@ class Dox {
   /// );
   /// ```
   Future<void> startServer({ServerAdapter? server}) async {
+    int stops = _stops;
+    Future<void>? before = _start;
+    // a start that a stop ended still runs: it uses the same providers and
+    // ports
+    if (before != null && _startStops != stops) {
+      await before;
+      if (_stops != stops) return;
+    }
+    Completer<void> done = Completer<void>();
+    _start = done.future;
+    _startStops = stops;
+    try {
+      await _startServer(server, stops);
+    } finally {
+      if (identical(_start, done.future)) _start = null;
+      done.complete();
+    }
+  }
+
+  /// the [startServer] that runs now, and [_stops] at its begin
+  Future<void>? _start;
+  int _startStops = 0;
+
+  Future<void> _startServer(ServerAdapter? server, int stops) async {
     checkAppKey();
     addProviders(config.providers);
     GroupIdentity? group = _group;
@@ -309,7 +333,7 @@ class Dox {
 
     isolateCount = isolatesToSpawn;
     isWebServer = true;
-    int stops = _stops;
+    if (_stops != stops) return;
     // each isolate group has its own slots, so there the warning is only
     // for the fallback
     bool tryGroups = config.flags.isolateGroups && isolatesToSpawn > 1;
@@ -323,6 +347,10 @@ class Dox {
     }
 
     await startProviders();
+    if (_stops != stops && !IsolateSpawner.ended) {
+      // the `shutdown()` of the stop came before these were set up
+      return _shutdownProviders();
+    }
     warnWebSocketOrigin();
     warnCorsCredentials();
     DoxServer().setResponseHandler(config.responseHandler);
@@ -365,6 +393,8 @@ class Dox {
         }
       }
     }
+    // a callback can stop the app
+    if (_stops != stops) return;
     if (!LiveServer.handlesSignals) _watchSignals();
     LiveServer.serving();
   }
@@ -502,8 +532,7 @@ class Dox {
     }
   }
 
-  Future<void> _stopIsolate() async {
-    await DoxServer().shutdown(_drainTime);
+  Future<void> _shutdownProviders() async {
     for (DoxProvider provider in doxProviders) {
       try {
         await provider.shutdown();
@@ -511,6 +540,11 @@ class Dox {
         config.exceptionHandler.report(error, stackTrace);
       }
     }
+  }
+
+  Future<void> _stopIsolate() async {
+    await DoxServer().shutdown(_drainTime);
+    await _shutdownProviders();
     // after the providers: they may still use the cache
     try {
       await cache.close();

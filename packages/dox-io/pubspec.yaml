@@ -1,0 +1,17 @@
+name: dox_io
+description: Non-blocking sockets (epoll, kqueue, WSAPoll) through dart:ffi and HPACK, for Dox packages.
+version: 0.0.1
+repository: https://github.com/dartondox/dox
+
+environment:
+  sdk: ^3.13.0
+resolution: workspace
+
+dependencies:
+  ffi: ^2.1.4
+
+dev_dependencies:
+  covfuzz: 0.1.1
+  http2: ^3.2.0
+  lints: ^6.1.0
+  test: ^1.34.0

@@ -5,21 +5,21 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:dox_convert/utf8_into.dart' show asciiInto, utf8Into;
 import 'package:dox_http_server/src/connection/out_buffer.dart';
 import 'package:dox_http_server/src/detached.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/gzip.dart';
 import 'package:dox_http_server/src/head_memo.dart';
-import 'package:dox_http_server/src/h2/hpack.dart';
+import 'package:dox_io/hpack.dart';
 import 'package:dox_http_server/src/headers.dart';
 import 'package:dox_http_server/src/target.dart';
-import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_io/libc.dart' as c;
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/response.dart';
 import 'package:dox_http_server/src/server.dart';
 import 'package:dox_http_server/src/syntax.dart';
 import 'package:dox_http_server/src/tls.dart';
-import 'package:dox_http_server/src/utf8.dart';
 import 'package:dox_http_server/src/websocket.dart';
 
 part '../h2/session.dart';

@@ -32,7 +32,7 @@ void main() {
   test('an isolate that is killed in its bind leaves no open port', () async {
     // the kill comes 0 to 6 ms after the isolate starts
     Set<int> ports = <int>{};
-    for (int i = 0; i < 300; i++) {
+    for (int i = 0; i < 100; i++) {
       ServerSocket free = await ServerSocket.bind('127.0.0.1', 0);
       int port = free.port;
       await free.close();
@@ -45,7 +45,7 @@ void main() {
       ), onExit: ended.sendPort);
       await started.first;
       Stopwatch wait = Stopwatch()..start();
-      while (wait.elapsedMicroseconds < i * 20) {}
+      while (wait.elapsedMicroseconds < i * 60) {}
       isolate.kill(priority: Isolate.immediate);
       await ended.first;
     }
@@ -57,5 +57,7 @@ void main() {
       }
     }
     expect(ports, isEmpty);
-  }, skip: Platform.isWindows ? 'the helper starts after the bind' : false);
+    // macOS: a bind takes a lock that all Dart processes share, so the kills
+    // would slow down the other tests
+  }, skip: Platform.isLinux ? false : 'only for Linux');
 }

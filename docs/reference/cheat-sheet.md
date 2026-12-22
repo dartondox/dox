@@ -53,6 +53,7 @@ dox make:command send_report       # run it with dox app:send-report
 dox make:mail Welcome [--no-view]
 dox make:view pages/about
 dox make:test Ping [--unit]
+dox make:feature specs/orders.yaml  # models, API and tests from a spec
 dox describe [part] [--pretty]     # the app as JSON, for AI agents
 dox route:list [--json]            # no server start
 dox migrate                        # migration:run
@@ -64,6 +65,8 @@ dox queue:work                     # run queued jobs
 dox schedule:work                  # run scheduled tasks
 dox openapi:generate [dir]
 dox client:generate ../app/lib/api.dart   # typed client, .dart or .ts
+dox audit [--json]                 # find security problems (dox_audit)
+dox project:upgrade [--dry-run]    # move the app to the newest Dox
 ```
 
 See [CLI](cli.md).
