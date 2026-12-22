@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:dox_io/dox_io.dart';
 import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/poller.dart';
 import 'package:dox_io/src/raw_socket.dart' show NativeRawSocket;
 import 'package:dox_io/src/socket_loop.dart';
 import 'package:test/test.dart';
@@ -116,7 +117,11 @@ int openFiles() {
 
 /// Runs a program that imports `dox_io`. It must end by itself. [files]: the
 /// most files that it can open.
-Future<io.ProcessResult> runProgram(String body, {int? files}) async {
+Future<io.ProcessResult> runProgram(
+  String body, {
+  int? files,
+  String? preload,
+}) async {
   io.Directory dir = io.Directory('.dart_tool/dox_io_test')
     ..createSync(recursive: true);
   io.File file = io.File('${dir.path}/program_${body.hashCode}_${io.pid}.dart');
@@ -129,7 +134,11 @@ $body
   addTearDown(file.deleteSync);
   String dart = io.Platform.resolvedExecutable;
   Future<io.ProcessResult> run = files == null
-      ? io.Process.run(dart, <String>[file.path])
+      ? io.Process.run(
+          dart,
+          <String>[file.path],
+          environment: <String, String>{'LD_PRELOAD': ?preload},
+        )
       : io.Process.run('/bin/sh', <String>[
           '-c',
           'ulimit -n $files; exec "\$0" "\$1"',
@@ -307,11 +316,29 @@ void main() {
       p.client.writeEventsEnabled = false;
       Log client = Log(p.client);
       p.client.shutdown(io.SocketDirection.send);
+      // dart:io shuts down on another thread, and takes a write until then
+      await p.server.firstWhere(
+        (io.RawSocketEvent event) => event == io.RawSocketEvent.readClosed,
+      );
       client.lines.add('wrote ${p.client.write(<int>[1])}');
       unawaited(p.client.close());
       await client.done;
       await p.server.close();
       return <List<String>>[client.lines];
+    });
+
+    // only ours: see above
+    test('a write in the same turn as the shutdown fails', () async {
+      RawPair p = await RawPair.open(Kit.doxIo);
+      p.client.writeEventsEnabled = false;
+      Log client = Log(p.client);
+      p.client.shutdown(io.SocketDirection.send);
+      client.lines.add('wrote ${p.client.write(<int>[1])}');
+      unawaited(p.client.close());
+      await client.done;
+      await p.server.close();
+      expect(client.lines.first, 'wrote 0');
+      expect(client.lines, contains('error SocketException'));
     });
 
     // not on Windows: dart:io gives no event for this reset there
@@ -418,6 +445,46 @@ void main() {
         () => io.Socket.connect('127.0.0.1', port),
         () => Socket.connect('127.0.0.1', port),
       );
+    });
+
+    test('no connect to a dead port looks connected on its way', () async {
+      // Windows takes 2 s to refuse, and getpeername gives an address before
+      ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+      int port = server.port;
+      await server.close();
+      Uint8List raw = InternetAddress.loopbackIPv4.rawAddress;
+      Poller poller = Poller();
+      Set<int> open = <int>{};
+      List<int> states = <int>[];
+      for (int i = 0; i < 50; i++) {
+        int fd = c.dialSocket(raw);
+        if (c.isWindows) poller.set(fd, c.epollIn | c.epollOut, add: true);
+        if (!c.connect(fd, raw, port)) {
+          states.add(-1);
+          c.closeSocket(fd);
+          continue;
+        }
+        if (!c.isWindows) poller.set(fd, c.epollIn | c.epollOut, add: true);
+        open.add(fd);
+      }
+      Stopwatch clock = Stopwatch()..start();
+      while (open.isNotEmpty && clock.elapsed < const Duration(seconds: 20)) {
+        int n = poller.waitNow();
+        Map<int, int> events = <int, int>{
+          for (int i = 0; i < n; i++) poller.fdAt(i): poller.eventsAt(i),
+        };
+        for (int fd in open.toList()) {
+          int state = c.dialState(fd, events[fd] ?? 0);
+          if (state == 0) continue;
+          states.add(state);
+          open.remove(fd);
+          poller.remove(fd);
+          c.closeSocket(fd);
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      poller.close();
+      expect(states, List<int>.filled(50, -1));
     });
 
     test('the port is taken by a socket of the other kind', () async {
@@ -965,6 +1032,302 @@ Future<void> _holdSockets(SendPort ready) async {
         await ended.first.timeout(const Duration(seconds: 10));
       }
       await first.close();
+    }, testOn: '!windows');
+
+    test('isolates that are killed leave no file open', () async {
+      io.ProcessResult result = await runProgram('''
+import 'dart:io' as io;
+import 'package:dox_io/poller.dart';
+import 'package:dox_io/waker.dart';
+$openFiles
+void waker((SendPort, int) up) {
+  up.\$1.send(0);
+  Waker(Poller(), () {})..busy(true)..arm();
+}
+Future<void> client((SendPort, int) up) async {
+  up.\$1.send(0);
+  while (true) {
+    try {
+      await (await RawSocket.connect('127.0.0.1', up.\$2)).close();
+    } on io.SocketException {
+      // the peer closed it before macOS said that it is up
+    }
+  }
+}
+Future<void> server((SendPort, int) up) async {
+  RawServerSocket server = await RawServerSocket.bind('127.0.0.1', 0);
+  up.\$1.send(server.port);
+  server.listen((RawSocket client) => client.close());
+}
+Future<void> binds((SendPort, int) up) async {
+  up.\$1.send(0);
+  while (true) {
+    await (await RawServerSocket.bind('127.0.0.1', 0)).close();
+  }
+}
+void main() async {
+  io.ServerSocket peer = await io.ServerSocket.bind('127.0.0.1', 0);
+  peer.listen((io.Socket socket) => socket.destroy());
+  Future<void> kill(void Function((SendPort, int)) body, int micros) async {
+    ReceivePort up = ReceivePort();
+    ReceivePort end = ReceivePort();
+    Isolate isolate = await Isolate.spawn(
+      body,
+      (up.sendPort, peer.port),
+      onExit: end.sendPort,
+    );
+    int port = await up.first as int;
+    Stopwatch time = Stopwatch()..start();
+    while (time.elapsedMicroseconds < micros) {
+      if (port == 0) continue;
+      try {
+        (await io.Socket.connect('127.0.0.1', port)).destroy();
+      } on io.SocketException {
+        break;
+      }
+    }
+    isolate.kill(priority: Isolate.immediate);
+    await end.first;
+  }
+  List<void Function((SendPort, int))> bodies =
+      <void Function((SendPort, int))>[waker, client, server, binds];
+  for (void Function((SendPort, int)) body in bodies) {
+    await kill(body, 0);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    int before = openFiles();
+    for (int i = 0; i < 100; i++) {
+      await kill(body, i * (body == waker ? 25 : 50));
+    }
+    int left = 1;
+    for (int i = 0; i < 50 && left > 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      left = openFiles() - before;
+    }
+    print(left);
+  }
+  io.exit(0);
+}
+''');
+      expect(result.stderr, '');
+      expect(result.stdout, '0\n0\n0\n0\n');
+    }, testOn: '!windows');
+
+    // Guards the step of a server socket from the table to its finalizer and
+    // back: at each point of it, the socket closes, and closes only one time.
+    test('a socket between two owners closes one time', () async {
+      await expectOk('''
+import 'dart:ffi';
+import 'dart:io' as io;
+import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/open_fds.dart';
+final class Owner implements Finalizable {}
+Owner? owner;
+void body((SendPort, int) to) {
+  int fd = c.socket(c.afInet);
+  OpenFds.hand(fd);
+  if (to.\$2 > 0) {
+    c.nativeCloser.attach(owner = Owner(), c.token(fd), detach: owner);
+  }
+  if (to.\$2 > 1) {
+    c.nativeCloser.detach(owner!);
+  }
+  Isolate.exit(to.\$1, fd);
+}
+Future<void> main() async {
+  for (int step = 0; step < 3; step++) {
+    ReceivePort port = ReceivePort();
+    ReceivePort end = ReceivePort();
+    await Isolate.spawn(body, (port.sendPort, step), onExit: end.sendPort);
+    int fd = await port.first as int;
+    await end.first;
+    if (step == 1) {
+      // the finalizer closed it: another file gets the number and keeps it
+      if (c.fcntl(0, 0, fd) != fd) print('open after the exit');
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (c.fcntl(fd, 1, 0) < 0) print('closed two times');
+      continue;
+    }
+    for (int i = 0; i < 100 && c.fcntl(fd, 1, 0) >= 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    if (c.fcntl(fd, 1, 0) >= 0) print('open after step \$step');
+  }
+  print('ok');
+  io.exit(0);
+}
+''');
+    }, testOn: '!windows');
+
+    test('a helper that stops while a child process has its files', () async {
+      await expectOk('''
+import 'dart:io' as io;
+import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/open_fds.dart';
+Set<int> open() => <int>{
+  for (int fd = 0; fd < 256; fd++)
+    if (c.fcntl(fd, 1, 0) >= 0) fd,
+};
+Future<void> main() async {
+  Set<int> before = open();
+  OpenFds.guard();
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  List<int> files = open().difference(before).toList();
+  List<int> copies = <int>[for (int file in files) c.fcntl(file, 0, 0)];
+  // it stops after 2 seconds with no work
+  Set<int> left = files.toSet();
+  for (int i = 0; i < 80 && left.isNotEmpty; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    left = open().difference(before)..removeAll(copies);
+  }
+  print(left.isEmpty && copies.length == 3 ? 'ok' : 'left \$left');
+  io.exit(0);
+}
+''');
+    }, testOn: '!windows');
+
+    // Linux writes the two numbers before it makes the sockets, which can fail.
+    // A library before libc does the same here.
+    test('a socket pair that fails closes no file of others', () async {
+      io.Directory dir = io.Directory.systemTemp.createTempSync('dox_io_pair');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      io.File('${dir.path}/fail.c').writeAsStringSync('''
+#include <errno.h>
+#include <unistd.h>
+int socketpair(int family, int type, int protocol, int ends[2]) {
+  ends[0] = dup(0);
+  ends[1] = dup(0);
+  close(ends[0]);
+  close(ends[1]);
+  errno = ENFILE;
+  return -1;
+}
+''');
+      try {
+        io.ProcessResult built = await io.Process.run('cc', <String>[
+          '-shared',
+          '-fPIC',
+          '-o',
+          '${dir.path}/fail.so',
+          '${dir.path}/fail.c',
+        ]);
+        expect(built.exitCode, 0, reason: '${built.stderr}');
+      } on io.ProcessException {
+        markTestSkipped('no C compiler');
+        return;
+      }
+      io.ProcessResult result = await runProgram('''
+import 'dart:io' as io;
+import 'package:dox_io/open_fds.dart';
+Future<void> main() async {
+  int failed = 0;
+  int closed = 0;
+  for (int round = 0; round < 20; round++) {
+    try {
+      OpenFds.guard();
+    } on io.SocketException {
+      failed++;
+    }
+    // these get the two numbers
+    List<io.RandomAccessFile> files = <io.RandomAccessFile>[
+      for (int i = 0; i < 4; i++)
+        io.File(io.Platform.resolvedExecutable).openSync(),
+    ];
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    for (io.RandomAccessFile file in files) {
+      try {
+        file.readByteSync();
+        file.closeSync();
+      } on io.FileSystemException {
+        closed++;
+      }
+    }
+  }
+  print('failed \$failed, closed \$closed');
+  io.exit(0);
+}
+''', preload: '${dir.path}/fail.so');
+      expect(result.stdout, 'failed 20, closed 0\n');
+    }, testOn: 'linux');
+
+    test('a killed isolate whose files a child process has', () async {
+      await expectOk('''
+import 'dart:io' as io;
+import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/open_fds.dart';
+Future<void> body(SendPort to) async {
+  OpenFds.guard();
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  to.send(c.socket(c.afInet));
+  // it stays
+  await ReceivePort().first;
+}
+Set<int> open() => <int>{
+  for (int fd = 0; fd < 256; fd++)
+    if (c.fcntl(fd, 1, 0) >= 0) fd,
+};
+Future<void> main() async {
+  ReceivePort port = ReceivePort();
+  Set<int> before = open();
+  Isolate isolate = await Isolate.spawn(body, port.sendPort);
+  int fd = await port.first as int;
+  // like a child: the end of the socket that stops the helper never comes
+  List<int> files = open().difference(before).toList()..remove(fd);
+  List<int> copies = <int>[for (int file in files) c.fcntl(file, 0, 0)];
+  isolate.kill(priority: Isolate.immediate);
+  Set<int> left = <int>{};
+  for (int i = 0; i < 200; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    left = open().difference(before)..removeAll(copies);
+    if (left.isEmpty) break;
+  }
+  print(left.isEmpty && copies.length >= 3 ? 'ok' : 'left \$left');
+  io.exit(0);
+}
+''');
+    }, testOn: '!windows');
+
+    test('with no file left, the error says it and nothing leaks', () async {
+      io.ProcessResult result = await runProgram('''
+import 'dart:io' as io;
+import 'package:dox_io/poller.dart';
+import 'package:dox_io/waker.dart';
+$openFiles
+Future<void> main() async {
+  await Future<void>.delayed(const Duration(milliseconds: 100));
+  // for each count of free files: the pipe, then the pollers do not fit
+  for (int free = 0; free < 4; free++) {
+    List<int> held = <int>[];
+    for (int fd; (fd = c.fcntl(0, 0, 0)) >= 0;) held.add(fd);
+    for (int i = 0; i < free; i++) c.close(held.removeLast());
+    int before = openFiles();
+    for (Future<Object?> Function() open in <Future<Object?> Function()>[
+      () async => Poller(),
+      Waker.hold,
+      () => RawServerSocket.bind('127.0.0.1', 0),
+      () => RawSocket.connect('127.0.0.1', 9),
+    ]) {
+      if (free > 0 && open != Waker.hold) continue;
+      try {
+        await open().timeout(const Duration(seconds: 5));
+        Waker.release();
+        print('open');
+      } on io.SocketException catch (error) {
+        print(error.osError!.errorCode == c.eMFile);
+      }
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    print(openFiles() - before);
+    held.forEach(c.close);
+  }
+  io.exit(0);
+}
+''', files: 200);
+      expect(result.stderr, '');
+      expect(
+        result.stdout,
+        // the pipe and the outer poller are 3 files
+        '${'true\n' * 4}0\n${'true\n0\n' * 2}open\n3\n',
+      );
     }, testOn: '!windows');
 
     test('with no file left, the accept waits and then goes on', () async {

@@ -12,6 +12,16 @@ import 'package:test/test.dart';
 
 final Uint8List _loopback = Uint8List.fromList(<int>[127, 0, 0, 1]);
 
+/// Windows: only an event says that a connect is up.
+int _eventsOf(Poller poller, int fd) {
+  if (!c.isWindows) return 0;
+  int n = poller.waitNow();
+  for (int i = 0; i < n; i++) {
+    if (poller.fdAt(i) == fd) return poller.eventsAt(i);
+  }
+  return 0;
+}
+
 /// A connection that is up, on our side.
 Future<int> _dial(Poller poller, int port) async {
   int fd = c.dialSocket(_loopback);
@@ -19,7 +29,7 @@ Future<int> _dial(Poller poller, int port) async {
   poller.set(fd, c.epollIn | c.epollOut, add: true);
   // no expect: an isolate of a test calls this too
   if (!c.connect(fd, _loopback, port)) throw StateError('no connection');
-  for (int i = 0; c.dialState(fd, false) != 1; i++) {
+  for (int i = 0; c.dialState(fd, _eventsOf(poller, fd)) != 1; i++) {
     if (i == 500) throw StateError('no connection');
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
@@ -95,7 +105,7 @@ void main() {
     for (int i = 0; goesOn && state == 0 && i < 1000; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
       if (poller.waitNow() > 0) {
-        state = c.dialState(fd, poller.eventsAt(0) & c.epollErr != 0);
+        state = c.dialState(fd, poller.eventsAt(0));
       }
     }
     expect(goesOn ? state : -1, -1);

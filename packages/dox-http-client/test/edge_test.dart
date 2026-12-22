@@ -416,11 +416,13 @@ void main() {
       );
       expect(all.every((DoxHttpClientResponse r) => r.body == 'hello'), isTrue);
       expect(server.count, 2);
+      // not 2: Windows takes 2 s to refuse a connect
+      DoxHttpClient many = make(maxConnectionsPerHost: 50);
       Uri dead = Uri.parse('http://127.0.0.1:${await _deadPort()}/');
       await Future.wait(<Future<void>>[
         for (int i = 0; i < 200; i++)
           expectLater(
-            two.get(dead),
+            many.get(dead),
             failsWith(DoxHttpFailure.connectionFailed),
           ),
       ]);
