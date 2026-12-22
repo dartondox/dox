@@ -1,9 +1,14 @@
+/// One listening socket for several isolates of the process.
+///
+/// Only for the Dox packages: the API can change in each version.
+library;
+
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_io/libc.dart' as c;
-import 'package:dox_io/open_fds.dart';
+import 'package:dox_io/src/address.dart';
 
 typedef ListenerParts = ({
   int fd,
@@ -59,7 +64,7 @@ final class SharedListener {
   final String _key;
 
   /// socket 0, servers 8, port 16, the socket's event handle 24, kind 32
-  /// (1 HTTP, 2 HTTPS) (64-bit each)
+  /// (see [open]) (64-bit each)
   Pointer<Int64> _view;
 
   /// the mapping's handle: open while this server runs, so the next bind
@@ -95,45 +100,52 @@ final class SharedListener {
   static String _lockName() => 'Local\\DOX_LISTEN_LOCK_$pid';
 
   /// The socket of [ip] (null: all interfaces) and [port] in this
-  /// process, made by [create] when no server has it. A server with [tls]
-  /// does not join one without it, nor the reverse: a bind error, like a
-  /// port that another process holds.
+  /// process, made by [create] when no server has it. A server joins only one
+  /// of its own [kind] (1 HTTP, 2 HTTPS, 3 a plain socket): else a bind error,
+  /// like a port that another process holds.
   static SharedListener open(
     InternetAddress? ip,
     int port,
     int backlog,
-    bool tls,
+    int kind,
     ({int fd, int port}) Function(InternetAddress?, int, int) create,
   ) {
-    // the session namespace: the pid keeps other processes out
-    String key = 'Local\\DOX_LISTEN_${pid}_${ip?.address ?? '*'}_$port';
     // every isolate, also one that only joins (see c.startup)
     c.startup();
+    // with no port, the OS picks one: it is a new socket always
+    bool unix = ip?.type == InternetAddressType.unix;
+    ({int fd, int port})? made;
+    if (port == 0 && !unix) {
+      made = create(ip, port, backlog);
+      port = made.port;
+    }
+    // the session namespace: the pid keeps other processes out
+    String host = unix ? _nameOf(ip!.address) : ip?.address ?? '*';
+    String key = 'Local\\DOX_LISTEN_${pid}_${host}_$port';
     int mutex = c.lock(_lockName());
     ({Pointer<Int64> view, int handle})? shared;
     int event = 0;
     try {
       shared = c.sharedMemory('${key}_map', 40);
       if (shared == null) {
-        throw SocketException('dox_http_server: no shared memory for $key');
+        throw SocketException('dox_io: no shared memory for $key');
       }
       Pointer<Int64> view = shared.view;
       event = c.namedEvent('${key}_accept');
       if (event == 0) {
-        throw SocketException('dox_http_server: no accept event for $key');
+        throw SocketException('dox_io: no accept event for $key');
       }
-      int kind = tls ? 2 : 1;
       if (view[1] != 0 && view[4] != kind) {
         throw SocketException(
-          'dox_http_server: bind failed: the port has a server '
-          '${view[4] == 2 ? 'with' : 'without'} TLS in this process',
+          'dox_io: bind failed: the port has a server of another kind in this '
+          'process (HTTP, HTTPS or a plain socket)',
           osError: const OSError('', 10048), // WSAEADDRINUSE
           address: ip,
           port: port,
         );
       }
       if (view[1] == 0) {
-        ({int fd, int port}) made = create(ip, port, backlog);
+        made ??= create(ip, port, backlog);
         // FD_ACCEPT sets the shared event, never a server's own one. The
         // socket gets a handle of its own that lives as long as it does:
         // Winsock keeps the handle value and gives it to each accepted
@@ -142,10 +154,9 @@ final class SharedListener {
         int own = c.namedEvent('${key}_accept');
         if (own == 0 || c.wsaEventSelect(made.fd, own, 8) != 0) {
           int err = c.errno();
-          c.closeSocket(made.fd);
           if (own != 0) c.close(own);
           throw SocketException(
-            'dox_http_server: WSAEventSelect failed',
+            'dox_io: WSAEventSelect failed',
             osError: OSError('', err),
             port: port,
           );
@@ -165,6 +176,7 @@ final class SharedListener {
         event,
       );
     } catch (_) {
+      if (made != null) c.closeSocket(made.fd);
       if (shared != null) c.unmap(shared.view, shared.handle);
       if (event != 0) c.close(event);
       rethrow;
@@ -173,13 +185,31 @@ final class SharedListener {
     }
   }
 
-  /// This server stops taking clients: the last one closes the socket.
-  /// For an isolate that ends with no close, its waker does it.
-  void release() {
-    if (_view == nullptr) return;
-    int mutex = c.lock(_lockName());
+  /// The path of a Unix socket for the name of a mapping, which can have no
+  /// `\`. The folder can have more than one spelling, and Windows ignores the
+  /// case.
+  static String _nameOf(String path) {
+    File file = File(path);
+    String folder;
     try {
-      int left = _view[1] - 1;
+      folder = file.parent.resolveSymbolicLinksSync();
+    } on FileSystemException {
+      // no such folder: the bind says it
+      folder = file.parent.absolute.path;
+    }
+    return '$folder/${file.uri.pathSegments.last}'
+        .replaceAll('\\', '/')
+        .toLowerCase();
+  }
+
+  /// This server stops taking clients: the last one closes the socket (true).
+  /// For an isolate that ends with no close, its waker does it.
+  bool release() {
+    if (_view == nullptr) return false;
+    int mutex = c.lock(_lockName());
+    int left;
+    try {
+      left = _view[1] - 1;
       _view[1] = left;
       if (left <= 0) {
         c.closeSocket(fd);
@@ -194,6 +224,7 @@ final class SharedListener {
     }
     c.unmap(_view, _mapping);
     _view = nullptr;
+    return left <= 0;
   }
 
   /// A wake that this server may have taken goes to another server, then
@@ -204,60 +235,116 @@ final class SharedListener {
   }
 }
 
-/// macOS: a new fd of the listening socket that another isolate of this
-/// process has on [address] (a sockaddr), or -1.
+/// Linux and macOS: makes the socket [onto] a second fd of the listening socket
+/// that another isolate of this process has on [address] (a sockaddr) and
+/// shares. False when there is none: then [onto] is of no more use.
 /// ponytail: looks at the first 65536 fds (some ms, only at a bind).
-int dupListener(Uint8List address) {
+bool dupListener(Uint8List address, int onto, int mark) {
   for (int fd = 0; fd < 65536; fd++) {
-    if (!_hasAddress(fd, address)) continue;
+    if (fd == onto || !_hasAddress(fd, address)) continue;
     // the checks are on the new fd: another isolate can close [fd] at any
     // time, and its number can then be another file
-    int copy = c.fcntl(fd, 67, 0); // F_DUPFD_CLOEXEC
-    if (copy < 0) continue;
-    OpenFds.add(copy);
-    if (_hasAddress(copy, address) && _canShare(copy)) return copy;
-    c.close(copy);
+    if (c.duplicateOnto(fd, onto) &&
+        _hasAddress(onto, address) &&
+        _canShare(onto, mark)) {
+      return true;
+    }
   }
-  return -1;
+  return false;
 }
+
+/// Linux and macOS: true when a socket of this process listens on [address]
+/// (a sockaddr).
+bool hasListener(Uint8List address) {
+  for (int fd = 0; fd < 65536; fd++) {
+    if (_hasAddress(fd, address) && _listens(fd)) return true;
+  }
+  return false;
+}
+
+final Uint8List _name = Uint8List(128);
+final Uint32List _size = Uint32List(1);
 
 bool _hasAddress(int fd, Uint8List address) {
-  Uint8List name = Uint8List(128);
-  Uint32List size = Uint32List(1)..[0] = name.length;
-  if (c.getsockname(fd, name, size) < 0) return false;
-  if (size[0] != address.length) return false;
-  for (int i = 0; i < address.length; i++) {
-    if (name[i] != address[i]) return false;
+  _size[0] = _name.length;
+  if (c.getsockname(fd, _name, _size) < 0) return false;
+  int same = 0;
+  while (same < _size[0] &&
+      same < address.length &&
+      _name[same] == address[same]) {
+    same++;
   }
-  return true;
+  if (same == address.length && same == _size[0]) return true;
+  return c.familyOf(address) == c.afUnix &&
+      c.familyOf(_name) == c.afUnix &&
+      _samePath(Uint8List.sublistView(_name, 0, _size[0]), address);
 }
 
-/// True for a socket that listens, has SO_REUSEPORT (without it, a socket
-/// does not share its port) and does not block: an accept on a blocking
-/// socket of other code would stop the isolate.
-bool _canShare(int fd) {
-  if (c.fcntl(fd, 3, 0) & 0x4 == 0) return false; // F_GETFL, O_NONBLOCK
-  // TCP_CONNECTION_INFO: its first byte is the state, 1 is LISTEN (an
-  // accepted client has the same address). macOS has no SO_ACCEPTCONN.
-  Uint8List info = Uint8List(256);
-  Uint32List size = Uint32List(1)..[0] = info.length;
-  if (c.getsockopt(fd, c.ipprotoTcp, 0x106, info, size) < 0 || info[0] != 1) {
+/// The path of a Unix socket can have more than one spelling.
+bool _samePath(Uint8List a, Uint8List b) {
+  String path = SocketAddress.decode(a).address;
+  String other = SocketAddress.decode(b).address;
+  try {
+    // no path: a client, or a name of Linux that is no file
+    return path != '' &&
+        other != '' &&
+        FileSystemEntity.identicalSync(path, other);
+  } on FileSystemException {
+    // one of the files is gone
     return false;
   }
+}
+
+/// The mark of a plain socket that shares its address: SO_BROADCAST, which does
+/// nothing on a socket that listens. The mark of an HTTP server is
+/// SO_REUSEPORT. So none of the two takes the socket of the other.
+final int plainMark = c.isMac ? 0x20 : 6;
+
+/// True for a socket that listens, has the [mark] (without it, a socket
+/// does not share its port) and does not block: an accept on a blocking
+/// socket of other code would stop the isolate.
+bool _canShare(int fd, int mark) {
+  // F_GETFL, O_NONBLOCK
+  if (c.fcntl(fd, 3, 0) & (c.isMac ? 0x4 : 0x800) == 0) return false;
+  if (!_listens(fd)) return false;
   Uint8List reuse = Uint8List(4);
-  size[0] = 4;
-  return c.getsockopt(fd, c.solSocket, c.soReusePort, reuse, size) == 0 &&
+  Uint32List size = Uint32List(1)..[0] = 4;
+  return c.getsockopt(fd, c.solSocket, mark, reuse, size) == 0 &&
       reuse.any((int b) => b != 0);
 }
 
-/// macOS: runs [body] while no other isolate runs one. The lock is on the
-/// executable file: all isolates can open it, and no file is left behind.
+/// An accepted client has the address of its listening socket, so the address
+/// is not enough.
+bool _listens(int fd) {
+  Uint8List info = Uint8List(256);
+  Uint32List size = Uint32List(1)..[0] = info.length;
+  if (!c.isMac) {
+    // SO_ACCEPTCONN
+    return c.getsockopt(fd, c.solSocket, 30, info, size) == 0 && info[0] == 1;
+  }
+  // macOS has no SO_ACCEPTCONN. TCP_CONNECTION_INFO: its first byte is the
+  // state, 1 is LISTEN.
+  if (c.getsockopt(fd, c.ipprotoTcp, 0x106, info, size) == 0) {
+    return info[0] == 1;
+  }
+  // a Unix socket: ENOTCONN (a client that left gives EINVAL)
+  return c.peerName(fd) == null && c.errno() == 57;
+}
+
+/// Linux and macOS: runs [body] while no other isolate runs one. The lock is
+/// on the executable file: all isolates can open it, and no file is left
+/// behind.
 T locked<T>(T Function() body) {
   int fd = c.openFile(Platform.resolvedExecutable)?.fd ?? -1;
   if (fd >= 0) c.flock(fd, 2); // LOCK_EX
   try {
     return body();
   } finally {
-    if (fd >= 0) c.close(fd); // and unlocks
+    if (fd >= 0) {
+      // LOCK_UN: a kill can come before the close, and a process that just
+      // forked can have a copy of the fd
+      c.flock(fd, 8);
+      c.close(fd);
+    }
   }
 }

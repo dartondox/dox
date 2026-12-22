@@ -10,9 +10,9 @@ import 'package:ffi/ffi.dart' show malloc;
 import 'package:dox_http_server/src/connection/connection.dart';
 import 'package:dox_http_server/src/dox_adapter.dart';
 import 'package:dox_http_server/src/headers.dart';
-import 'package:dox_http_server/src/listener.dart';
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/tls.dart';
+import 'package:dox_io/listener.dart';
 import 'package:dox_io/open_fds.dart';
 import 'package:dox_io/poller.dart';
 import 'package:dox_io/waker.dart';
@@ -188,7 +188,7 @@ class DoxHttpServer extends Stream<HttpRequest>
             ip,
             port,
             backlog,
-            tls != null,
+            tls == null ? 1 : 2,
             _openSocket,
           );
           open = (fd: listener.fd, port: listener.port);
@@ -285,11 +285,15 @@ class DoxHttpServer extends Stream<HttpRequest>
         length = 28;
       }
       if (c.isMac && port != 0) {
-        int shared = dupListener(Uint8List.sublistView(addr, 0, length));
-        if (shared >= 0) {
+        int shared = c.socket(c.afInet);
+        if (shared < 0) throw _error('socket', ip, port);
+        OpenFds.add(shared);
+        Uint8List name = Uint8List.sublistView(addr, 0, length);
+        if (dupListener(name, shared, c.soReusePort)) {
           c.closeSocket(fd);
           return (fd: shared, port: port);
         }
+        c.closeSocket(shared);
       }
       _keepAlive(fd);
       if (c.bind(fd, addr, length) < 0 || c.listen(fd, backlog) < 0) {
@@ -1207,6 +1211,7 @@ class DoxHttpServer extends Stream<HttpRequest>
       _poller.remove(_listenFd);
       SharedListener? listener = _listener;
       if (listener == null) {
+        c.stopListening(_listenFd);
         c.closeSocket(_listenFd);
       } else {
         _waker.takesShared = false;

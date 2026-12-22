@@ -41,17 +41,37 @@ final class Poller implements Finalizable {
   /// the events of the last [waitNow]
   final Uint8List _events = Uint8List(max * _kevSize);
   late final ByteData _ev = ByteData.sublistView(_events);
-  final Uint8List _change = Uint8List(2 * _kevSize);
+  final Uint8List _change = Uint8List(3 * _kevSize);
   late final ByteData _ch = ByteData.sublistView(_change);
 
+  /// How many times each fd was added. The OS keeps the count with the fd and
+  /// gives it back with each event: [fdAt] drops an event with an old one.
+  ///
+  /// The OS gives the number of a closed file to the next one. On Linux, epoll
+  /// also goes on with a closed file while a process that just forked still has
+  /// a copy of it. Its events must not go to the new file. This costs no call
+  /// at the close; an EPOLL_CTL_DEL would be one more for each file.
+  Uint32List _added = Uint32List(c.isWindows ? 0 : 256);
+
+  void _countAdd(int file) {
+    if (file >= _added.length) {
+      _added = Uint32List(file * 2)..setAll(0, _added);
+    }
+    _added[file]++;
+  }
+
   /// [file] wants [events] (0: none, but an error or a hang-up still comes on
-  /// Linux and Windows, see [ignore]). [add] the first time. Windows: with
+  /// Linux and Windows, see [ignore]). [c.epollRdHup] with no [c.epollIn]: only
+  /// the end of the stream, not the bytes (Windows gives it always). [add] the
+  /// first time. Windows: with
   /// [select] off the socket does not set the event of this poller (a socket
   /// that several pollers share sets its own event).
   void set(int file, int events, {bool add = false, bool select = true}) {
     if (c.isWindows) return _winSet(file, events, select);
+    if (add) _countAdd(file);
+    int use = _added[file];
     if (!c.isMac) {
-      c.setEvent(_change, events, file);
+      c.setEvent(_change, events, file, use);
       c.epollCtl(
         fd,
         add ? c.epollCtlAdd : c.epollCtlMod,
@@ -61,16 +81,32 @@ final class Poller implements Finalizable {
       return;
     }
     // both filters every time: a disabled filter stays added (no ENOENT)
-    _kev(_ch, 0, file, _read, events & c.epollIn != 0 ? _on : _off);
-    _kev(_ch, 1, file, _write, events & c.epollOut != 0 ? _on : _off);
-    _kevent(fd, _change.address, 2, nullptr, 0, nullptr);
+    _kev(_ch, 0, file, _read, events & c.epollIn != 0 ? _on : _off, use);
+    _kev(_ch, 1, file, _write, events & c.epollOut != 0 ? _on : _off, use);
+    int changes = 2;
+    if (events & c.epollRdHup != 0) {
+      // Only the end, for a file whose bytes nobody reads now. EV_CLEAR: one
+      // event for the end, and one more when an error comes after it. With
+      // [_read], a full Unix socket would be ready always: the kernel does not
+      // take a NOTE_LOWAT that is higher than the buffer.
+      int flags = events & c.epollIn != 0 ? _off : _on | _evClear;
+      _kev(_ch, changes++, file, _except, flags, use);
+      _ch.setUint32(2 * _kevSize + 12, _noteLowat | _noteOob, Endian.host);
+      _ch.setInt64(2 * _kevSize + 16, 0x7fffffff, Endian.host);
+    }
+    _kevent(fd, _change.address, changes, nullptr, 0, nullptr);
   }
 
   /// No events at all of [file] any more, also no hang-up. The next [set]
   /// needs `add`.
   void ignore(int file) {
     if (c.isWindows) return remove(file);
-    if (c.isMac) return set(file, 0);
+    if (c.isMac) {
+      set(file, 0);
+      _kev(_ch, 0, file, _except, _evDelete);
+      _kevent(fd, _change.address, 1, nullptr, 0, nullptr);
+      return;
+    }
     c.epollCtl(fd, c.epollCtlDel, file, _change.address);
   }
 
@@ -100,11 +136,21 @@ final class Poller implements Finalizable {
     return n < 0 ? 0 : n;
   }
 
-  int fdAt(int i) => c.isWindows
-      ? _readyFd[i]
-      : c.isMac
-      ? _ev.getUint64(i * _kevSize, Endian.host)
-      : _ev.getInt32(i * c.eventSize + c.eventDataAt, Endian.host);
+  /// The file of event [i], or -1 for an event of a file that was closed.
+  int fdAt(int i) {
+    if (c.isWindows) return _readyFd[i];
+    int file;
+    int use;
+    if (c.isMac) {
+      file = _ev.getUint64(i * _kevSize, Endian.host);
+      use = _ev.getUint64(i * _kevSize + 24, Endian.host);
+    } else {
+      int at = i * c.eventSize + c.eventDataAt;
+      file = _ev.getInt32(at, Endian.host);
+      use = _ev.getUint32(at + 4, Endian.host);
+    }
+    return _added[file] == use ? file : -1;
+  }
 
   int eventsAt(int i) {
     if (c.isWindows) return _readyEvents[i];
@@ -145,9 +191,13 @@ final class Poller implements Finalizable {
   }
 
   /// [file] closes. Windows drops it from the list; epoll and kqueue drop a
-  /// closed file themselves.
+  /// closed file themselves (see [_added]).
   void remove(int file) {
     if (!c.isWindows) return;
+    // its events of this turn are not for the next file with this number
+    for (int i = 0; i < _readyCount; i++) {
+      if (_readyFd[i] == file) _readyFd[i] = -1;
+    }
     int? i = _slot.remove(file);
     if (i == null) return;
     int last = --_count;
@@ -167,6 +217,7 @@ final class Poller implements Finalizable {
   final Map<int, int> _slot = <int, int>{};
   final Int64List _readyFd = Int64List(max);
   final Int32List _readyEvents = Int32List(max);
+  int _readyCount = 0;
 
   static const int _pollRdNorm = 0x100;
   static const int _pollRdBand = 0x200;
@@ -198,7 +249,9 @@ final class Poller implements Finalizable {
   /// the slot (after slot 0) where the next scan of [_winWait] starts
   int _scanFrom = 0;
 
-  int _winWait() {
+  int _winWait() => _readyCount = _winPoll();
+
+  int _winPoll() {
     // before the poll: an event after it sets it again for the helper
     c.resetWinEvent(fd);
     if (_count == 0) return 0;
@@ -243,10 +296,15 @@ final class Poller implements Finalizable {
 const int _kevSize = 32;
 const int _read = -1; // EVFILT_READ
 const int _write = -2; // EVFILT_WRITE
+const int _except = -15; // EVFILT_EXCEPT
+const int _noteLowat = 1;
+const int _noteOob = 2;
 const int _evAdd = 0x1;
+const int _evDelete = 0x2;
 const int _evEnable = 0x4;
 const int _evDisable = 0x8;
 const int _evOneShot = 0x10;
+const int _evClear = 0x20;
 const int _evError = 0x4000;
 const int _evEof = 0x8000;
 const int _on = _evAdd | _evEnable;
@@ -255,14 +313,14 @@ const int _off = _evAdd | _evDisable;
 /// a timeout of 0
 final Uint8List _zero = Uint8List(16);
 
-void _kev(ByteData d, int i, int ident, int filter, int flags) {
+void _kev(ByteData d, int i, int ident, int filter, int flags, [int use = 0]) {
   int at = i * _kevSize;
   d.setUint64(at, ident, Endian.host);
   d.setInt16(at + 8, filter, Endian.host);
   d.setUint16(at + 10, flags, Endian.host);
   d.setUint32(at + 12, 0, Endian.host);
   d.setInt64(at + 16, 0, Endian.host);
-  d.setUint64(at + 24, 0, Endian.host);
+  d.setUint64(at + 24, use, Endian.host);
 }
 
 int _macEvents(ByteData d, int at) {
@@ -270,6 +328,8 @@ int _macEvents(ByteData d, int at) {
   int flags = d.getUint16(at + 10, Endian.host);
   if (flags & _evError != 0) return c.epollErr;
   int eof = flags & _evEof != 0 ? c.epollHup : 0;
+  // with no end, it is only a full buffer
+  if (filter == _except) return eof == 0 ? 0 : eof | c.epollRdHup;
   return (filter == _write ? c.epollOut : c.epollIn) | eof;
 }
 

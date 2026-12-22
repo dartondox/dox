@@ -13,8 +13,9 @@ import 'package:ffi/ffi.dart';
 /// get connections that no one serves. The helper of a `Waker`, which
 /// outlives the isolate, closes them.
 ///
-/// `accept` and `openFile` add their descriptors. Add a socket that listens
-/// yourself. A socket with a finalizer (`closer`) must not be in here: it
+/// `accept` and `openFile` add their descriptors. Add a socket that will listen
+/// yourself, before it does: `Isolate.kill` stops the isolate also between two
+/// calls of code with no `await`. A socket with a finalizer (`closer`) must not be in here: it
 /// would close two times.
 ///
 /// One bit for each descriptor. Only the isolate itself writes it, and the
