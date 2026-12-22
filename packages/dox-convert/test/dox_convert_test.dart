@@ -8,6 +8,8 @@ import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
 import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/dox_utf8.dart';
+import 'package:dox_convert/src/native_text.dart';
 import 'package:test/test.dart';
 
 /// `package:dox_convert/dox_convert.dart` against `dart:convert`, with random
@@ -19,7 +21,7 @@ void main() {
 
     test('jsonDecode and bytes to JSON', () {
       Values values = Values(random);
-      for (int i = 0; i < 20000; i++) {
+      inAllModes(20000, (int i) {
         String text = sdk.JsonEncoder.withIndent(
           i % 7 == 0 ? ' ' : null,
           (_) => 'x',
@@ -44,12 +46,12 @@ void main() {
           () => json.fuse(utf8).decode(bytes),
           text,
         );
-      }
+      });
     });
 
     test('jsonEncode and JSON to bytes', () {
       Values values = Values(random);
-      for (int i = 0; i < 20000; i++) {
+      inAllModes(20000, (int i) {
         Object? value = values.any(0);
         same(() => sdk.jsonEncode(value), () => jsonEncode(value), '$i');
         same(
@@ -77,7 +79,7 @@ void main() {
           () => const JsonEncoder.withIndent('\t').convert(value),
           '$i',
         );
-      }
+      });
     });
 
     test('utf8', () {
@@ -252,6 +254,21 @@ void main() {
   });
 }
 
+/// Runs [body] for 0 to [count] with and without the native library, and with
+/// and without the functions of the VM.
+void inAllModes(int count, void Function(int i) body) {
+  bool native = NativeJson.isHere;
+  addTearDown(() => NativeJson.isHere = native);
+  for (int i = 0; i < count; i++) {
+    NativeJson.isHere = native && i % 3 != 0;
+    if (i % 4 == 0) {
+      DoxUtf8.debugWithoutVm(() => body(i));
+    } else {
+      body(i);
+    }
+  }
+}
+
 Object? _name(dynamic object) => object.runtimeType.toString();
 
 /// Runs both, and compares the results or the errors.
@@ -340,7 +357,10 @@ class Values {
     int from = random.nextInt(_parts.length);
     while (out.length < length) {
       String part = _parts[(from + random.nextInt(kinds)) % _parts.length];
-      out.write(part * (1 + random.nextInt(random.nextInt(8) == 0 ? 90 : 2)));
+      out.write(
+        part *
+            (1 + random.nextInt(random.nextInt(8) == 0 ? length ~/ 4 + 90 : 2)),
+      );
     }
     return out.toString();
   }
@@ -353,7 +373,13 @@ class Values {
       2 => random.nextInt(1 << 32) - (1 << 31),
       3 => random.nextDouble() * pow(10, random.nextInt(40) - 20),
       4 => random.nextInt(100).toDouble(),
-      5 || 6 => text(random.nextInt(random.nextInt(5) == 0 ? 400 : 12)),
+      5 || 6 => text(
+        random.nextInt(switch (random.nextInt(200)) {
+          0 => 6000,
+          < 40 => 400,
+          _ => 12,
+        }),
+      ),
       7 =>
         onlyJson || random.nextInt(12) > 0
             ? 1 << random.nextInt(64)

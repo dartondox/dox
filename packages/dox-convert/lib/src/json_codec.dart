@@ -1,7 +1,6 @@
 import 'dart:convert' as sdk;
 import 'dart:typed_data';
 
-import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_convert/json_bytes_encoder.dart';
 import 'package:dox_convert/json_reader.dart';
 import 'package:dox_convert/src/utf8_codec.dart';
@@ -219,40 +218,11 @@ String _encode(Object? object, _ToEncodable? custom) {
 
 dynamic _decode(String source, _Reviver? reviver) {
   if (reviver == null && source.length <= JsonReader.decodeMax) {
-    Uint8List? bytes = DoxUtf8.encodeAscii(source) ?? _dense(source);
-    if (bytes != null) {
-      try {
-        return JsonReader.parse(bytes);
-      } on FormatException {
-        // bad JSON, or a form that the reader leaves to the SDK
-      }
+    try {
+      return JsonReader.parseText(source);
+    } on FormatException {
+      // bad JSON, or a form that the reader leaves to the SDK
     }
   }
   return sdk.JsonDecoder(reviver).convert(source);
-}
-
-/// [source], which is not ASCII, as bytes when that is the faster way, else
-/// null.
-///
-/// The reader takes keys and numbers 2 times as fast as the SDK. But the SDK
-/// copies long text as it is, and here it goes to UTF-8 and back. So the
-/// quotes in 32 places of [source] tell how much of it is long text.
-Uint8List? _dense(String source) {
-  if (source.length < 96) return null;
-  int step = source.length >> 5;
-  int quotes = 0;
-  for (int i = 0; i < 32; i++) {
-    if (source.codeUnitAt(i * step) == 0x22) quotes++;
-  }
-  if (quotes < 4) return null;
-  Uint8List bytes = DoxUtf8.encode(source);
-  int last = bytes.length - 2;
-  for (int i = 0; i < last; i++) {
-    // U+FFFD: it can be half of a surrogate pair, which has no UTF-8 but
-    // stays in the values of the SDK
-    if (bytes[i] == 0xEF && bytes[i + 1] == 0xBF && bytes[i + 2] == 0xBD) {
-      return null;
-    }
-  }
-  return bytes;
 }

@@ -13,6 +13,7 @@ import 'package:dox_convert/native_buffer.dart';
 import 'package:dox_convert/json_block_writer.dart';
 import 'package:dox_convert/src/json_double.dart';
 import 'package:dox_convert/src/json_shape.dart';
+import 'package:dox_convert/src/native_text.dart';
 
 /// Encodes a value to JSON as UTF-8 bytes, in one pass, into one buffer.
 ///
@@ -94,6 +95,14 @@ class JsonBytesEncoder implements JsonBlockWriter {
     Pointer<Uint32>.fromAddress(address).value = bytes;
   }
 
+  @pragma('vm:prefer-inline')
+  static void _put2(int address, int bytes) {
+    Pointer<Uint16>.fromAddress(address).value = bytes;
+  }
+
+  @pragma('vm:prefer-inline')
+  static int _get4(int address) => Pointer<Uint32>.fromAddress(address).value;
+
   /// The key cache has this many places. A key goes to the place of its
   /// hash code, so two keys with the same place take it from each other.
   /// With 1024 places that is rare for the keys of one app.
@@ -151,43 +160,180 @@ class JsonBytesEncoder implements JsonBlockWriter {
     if (_busy || _lent != null) return _fresh().convertText(value);
     _isText = true;
     try {
-      return _join(_encode(value));
+      _encode(value);
+      return _text();
     } finally {
       _isText = false;
-      if (_pieces.isNotEmpty) {
-        _pieces.clear();
-        _places.clear();
-      }
+      _dropLarge();
+      _log = 0;
+      _logBits = 0;
+      if (_logged.bytes.length > _keepSize) _logged = NativeBuffer(_startSize);
     }
   }
 
   /// true in [convertText]
   bool _isText = false;
 
-  /// Only for [convertText]: long text that is not ASCII stays out of the
-  /// buffer. To make bytes of it and then text again took 2 times as long as
-  /// a copy. [_places] has the position of each piece in the buffer.
-  final List<String> _pieces = <String>[];
-  final List<int> _places = <int>[];
+  /// Only for [convertText]: text that is not plain ASCII goes here as UTF-16,
+  /// with its escapes, and not into the buffer. So the result is made with no
+  /// UTF-8 in between. Each entry has its place in the buffer and its count
+  /// of units, 4 bytes each, and then the units.
+  late NativeBuffer _logged = NativeBuffer(_startSize);
 
-  /// From this length, text that is not ASCII is a piece.
-  static const int _pieceFrom = 64;
+  /// the used bytes of [_logged]
+  int _log = 0;
 
-  /// The text of [bytes] with the pieces in their places.
-  String _join(Uint8List bytes) {
-    List<String> pieces = _pieces;
-    if (pieces.isEmpty) return DoxUtf8.decode(bytes);
-    StringBuffer text = StringBuffer();
-    int from = 0;
-    for (int i = 0; i < pieces.length; i++) {
-      int to = _places[i];
-      text
-        ..write(DoxUtf8.decode(Uint8List.sublistView(bytes, from, to)))
-        ..write(pieces[i]);
-      from = to;
+  /// all units of [_logged] in one number: under 0x100, the text is Latin-1
+  int _logBits = 0;
+
+  /// Makes room for [count] more bytes in [_logged].
+  void _reserveLog(int count) {
+    int size = _logged.bytes.length;
+    if (_log + count <= size) return;
+    while (size < _log + count) {
+      size *= 2;
     }
-    text.write(DoxUtf8.decode(Uint8List.sublistView(bytes, from)));
-    return text.toString();
+    NativeBuffer old = _logged;
+    _logged = NativeBuffer(size);
+    _logged.bytes.setRange(0, _log, old.bytes);
+  }
+
+  /// Puts [text] from [i] on into [_logged].
+  void _logText(String text, int i) {
+    int count = text.length;
+    while (i < count) {
+      int end = NativeJson.isHere ? _copyPart(text, i) : count;
+      // 6 units for a unit at most
+      _reserveLog(8 + (end - i) * 12);
+      int entry = _logged.address + _log;
+      int result = NativeJson.isHere
+          ? NativeJson.escapeUnits(_units.address, end - i, entry + 8)
+          : _escapeUnits(text, i, entry + 8);
+      int units = result & 0xFFFFFFFF;
+      _put4(entry, _length);
+      _put4(entry + 4, units);
+      _logBits |= result >>> 32;
+      _log += 8 + units * 2;
+      i = end;
+    }
+  }
+
+  /// `NativeJson.escapeUnits` for [text] from [i] on, with no library.
+  int _escapeUnits(String text, int i, int to) {
+    int count = text.length;
+    int start = to;
+    int bits = 0;
+    for (; i < count; i++) {
+      int char = text.codeUnitAt(i);
+      bits |= char;
+      if (char >= 0x20 && char != _quote && char != _backslash) {
+        if (char & 0xF800 != 0xD800) {
+          _put2(to, char);
+          to += 2;
+          continue;
+        }
+        int next = char < 0xDC00 && i + 1 < count ? text.codeUnitAt(i + 1) : 0;
+        if (next & 0xFC00 == 0xDC00) {
+          _put4(to, char | next << 16);
+          to += 4;
+          i++;
+          continue;
+        }
+      }
+      // the escape goes into the buffer and out of it again
+      int at = _length;
+      _writeEscaped(text, i, i + 1);
+      for (int k = at; k < _length; k++, to += 2) {
+        _put2(to, _buffer[k]);
+      }
+      _length = at;
+    }
+    return bits << 32 | (to - start) >> 1;
+  }
+
+  /// The text of the buffer, which is ASCII when [_logged] has entries, with
+  /// the entries in their places.
+  String _text() {
+    if (_log == 0) {
+      return DoxUtf8.decode(Uint8List.sublistView(_buffer, 0, _length));
+    }
+    // the copies below read and write whole words
+    room(_length);
+    int end = _log;
+    int start = (end + 7) & ~7;
+    _reserveLog(24 + (_length + end) * 2);
+    int entry = _logged.address;
+    int out = entry + start;
+    end += entry;
+    bool wide = _logBits > 0xFF;
+    int to = out;
+    int from = 0;
+    while (entry < end) {
+      int place = _get4(entry);
+      int units = _get4(entry + 4);
+      entry += 8;
+      to = _putAscii(from, place, to, wide);
+      from = place;
+      if (!wide) {
+        for (int i = 0; i < units; i += 4) {
+          int w = Pointer<Int64>.fromAddress(entry + i * 2).value;
+          w = (w | w >>> 8) & 0x0000FFFF0000FFFF;
+          _put4(to + i, w | w >>> 16);
+        }
+        to += units;
+      } else if (units < 64) {
+        for (int i = 0; i < units * 2; i += 8) {
+          _put8(to + i, Pointer<Int64>.fromAddress(entry + i).value);
+        }
+        to += units * 2;
+      } else {
+        int at = to - _logged.address;
+        _logged.bytes.setRange(
+          at,
+          at + units * 2,
+          _logged.bytes,
+          entry - _logged.address,
+        );
+        to += units * 2;
+      }
+      entry += units * 2;
+    }
+    to = _putAscii(from, _length, to, wide);
+    if (wide) {
+      String? text = DoxUtf8.fromUnits(out, (to - out) >> 1);
+      if (text != null) return text;
+    }
+    Uint8List bytes = Uint8List.sublistView(
+      _logged.bytes,
+      start,
+      start + to - out,
+    );
+    return String.fromCharCodes(wide ? Uint16List.sublistView(bytes) : bytes);
+  }
+
+  /// Copies the ASCII bytes of the buffer from [from] to [end] to the address
+  /// [to], with 2 bytes for each when [wide]. Gives the address after them.
+  @pragma('vm:prefer-inline')
+  int _putAscii(int from, int end, int to, bool wide) {
+    for (int i = from; i < end; i += 8, to += wide ? 16 : 8) {
+      int w = Pointer<Int64>.fromAddress(_base + i).value;
+      if (wide) {
+        _put8(to, _spread(w & 0xFFFFFFFF));
+        _put8(to + 8, _spread(w >>> 32));
+      } else {
+        _put8(to, w);
+      }
+    }
+    // the last word can hold bytes from after [end]
+    int more = -(end - from) & 7;
+    return to - (wide ? more * 2 : more);
+  }
+
+  /// 4 bytes as 4 units
+  @pragma('vm:prefer-inline')
+  static int _spread(int w) {
+    w = (w | w << 16) & 0x0000FFFF0000FFFF;
+    return (w | w << 8) & 0x00FF00FF00FF00FF;
   }
 
   /// Gives back the buffer that [convertView] lent with [view]. Another
@@ -228,11 +374,14 @@ class JsonBytesEncoder implements JsonBlockWriter {
         _open.fillRange(0, _level, null);
         _level = 0;
       }
-      // the result keeps the large buffer until it is not used any more
-      if (_buffer.length > _keepSize) {
-        _use(_startSize);
-      }
+      if (!_isText) _dropLarge();
     }
+  }
+
+  /// A result that is a part of the large buffer keeps it until it is not used
+  /// any more.
+  void _dropLarge() {
+    if (_buffer.length > _keepSize) _use(_startSize);
   }
 
   /// Makes room for [count] more bytes. It is called for each write, so
@@ -294,8 +443,7 @@ class JsonBytesEncoder implements JsonBlockWriter {
 
   /// what was written before an error: the text for [convertText], as in the
   /// errors of `JsonEncoder`, and null for bytes, as in `JsonUtf8Encoder`
-  String? get _partial =>
-      _isText ? _join(Uint8List.sublistView(_buffer, 0, _length)) : null;
+  String? get _partial => _isText ? _text() : null;
 
   /// Writes a value that is not a JSON value: it goes to [_toEncodable].
   void _writeCustom(Object object) {
@@ -554,6 +702,7 @@ class JsonBytesEncoder implements JsonBlockWriter {
   /// writes what `toEncodable` gives for the map in its place.
   bool _writeMap(Map<Object?, Object?> map, JsonShape owner) {
     int start = _length;
+    int log = _log;
     room(start);
     _byte(0x7B);
     _shape = _shapes.root;
@@ -570,10 +719,7 @@ class JsonBytesEncoder implements JsonBlockWriter {
     _badKey = false;
     if (bad) {
       _length = start;
-      while (_places.isNotEmpty && _places.last > start) {
-        _places.removeLast();
-        _pieces.removeLast();
-      }
+      _log = log;
       return false;
     }
     // each entry has a comma after it. The `}` goes over the last one.
@@ -977,6 +1123,14 @@ class JsonBytesEncoder implements JsonBlockWriter {
       _put8(to, word);
       return at + count;
     }
+    if (count >= _longFrom && NativeJson.isHere) {
+      if (at + count * 2 > _last) _growAt(at, count * 2);
+      to = _base + at;
+      if (DoxUtf8.asciiTo(text, to)) {
+        int plain = NativeJson.plainBytes(to, count);
+        return plain == count ? at + count : _putRest(at, text, plain);
+      }
+    }
     int last = count - 8;
     for (int i = 0; i < last; i += 8) {
       int word = _word8(text, i);
@@ -1064,67 +1218,57 @@ class JsonBytesEncoder implements JsonBlockWriter {
     return (special & 0x8080808080808080) != 0;
   }
 
-  /// Goes on with [text] from character [i], one character at a time. The
-  /// [i] characters before it are in the buffer already, from [at].
+  /// From this length, ASCII text is copied by the VM.
+  static const int _longFrom = 512;
+
+  /// From this length, text with other characters goes to the native library.
+  static const int _nativeFrom = 8;
+
+  /// The UTF-16 units of a part of a text, for the native library.
+  static final NativeBuffer _units = NativeBuffer(_part * 2);
+  static const int _part = 2048;
+
+  /// Copies the next units of [text] from [i] on into [_units]. Gives the
+  /// place after them: it is never between the two halves of a pair.
+  int _copyPart(String text, int i) {
+    int end = i + _part;
+    if (end >= text.length) {
+      end = text.length;
+    } else if (text.codeUnitAt(end - 1) & 0xFC00 == 0xD800) {
+      end--;
+    }
+    DoxUtf8.copyUnits(text, i, end, _units.address);
+    return end;
+  }
+
+  /// [_writeEscaped] from [start] to the end, with the native library.
+  void _writeNative(String text, int start) {
+    int count = text.length;
+    while (start < count) {
+      int end = _copyPart(text, start);
+      int length = end - start;
+      _reserve(length * 6);
+      _length += NativeJson.escape(_units.address, length, _base + _length);
+      start = end;
+    }
+  }
+
+  /// Goes on with [text] from character [i], which is not plain. The [i]
+  /// characters before it are in the buffer already, from [at].
   @pragma('vm:never-inline')
   int _putRest(int at, String text, int i) {
-    if (_isText && text.length - i >= _pieceFrom && _isWide(text, i)) {
-      // from the start: a text with no escape is then a piece as it is
-      _length = at;
-      _writePieces(text);
+    if (_isText) {
+      _length = at + i;
+      _logText(text, i);
+    } else if (text.length - i >= _nativeFrom && NativeJson.isHere) {
+      _length = at + i;
+      _writeNative(text, i);
     } else {
       _length = at + i;
       _writeEscaped(text, i, text.length);
     }
     room(_length);
     return _length;
-  }
-
-  /// true when one of the 8 characters from [i] is not ASCII
-  static bool _isWide(String text, int i) {
-    for (int end = i + 8; i < end; i++) {
-      if (text.codeUnitAt(i) > 0x7F) return true;
-    }
-    return false;
-  }
-
-  /// Writes [text]: the long parts with no escape are pieces.
-  void _writePieces(String text) {
-    int count = text.length;
-    int from = 0;
-    while (from < count) {
-      int to = _nextEscape(text, from);
-      if (to - from >= _pieceFrom) {
-        _places.add(_length);
-        _pieces.add(text.substring(from, to));
-        from = to;
-      }
-      int end = to < count ? to + 1 : count;
-      _writeEscaped(text, from, end);
-      from = end;
-    }
-  }
-
-  /// The place of the first character from [i] to escape, or the length.
-  @pragma('vm:unsafe:no-bounds-checks')
-  static int _nextEscape(String text, int i) {
-    int count = text.length;
-    for (; i < count; i++) {
-      int char = text.codeUnitAt(i);
-      if (char > _backslash) {
-        if (char < 0xD800 || char > 0xDFFF) continue;
-        // a whole pair stays as it is
-        if (char > 0xDBFF ||
-            i + 1 == count ||
-            text.codeUnitAt(i + 1) & 0xFC00 != 0xDC00) {
-          return i;
-        }
-        i++;
-      } else if (char < 0x20 || char == _quote || char == _backslash) {
-        return i;
-      }
-    }
-    return count;
   }
 
   /// Writes [text] from [start] to [count]: it has a character to escape or
