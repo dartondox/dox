@@ -640,6 +640,8 @@ void main() {
 
 /// the first certificate of a PEM file
 String _first(String pem) {
+  // Git on Windows can change the line ends
+  pem = pem.replaceAll('\r\n', '\n');
   const String end = '-----END CERTIFICATE-----\n';
   return pem.substring(0, pem.indexOf(end) + end.length);
 }

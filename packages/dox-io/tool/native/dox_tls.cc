@@ -14,10 +14,23 @@
 // function leaves an error in the queue of the thread: the isolate can be on
 // another thread at the next call.
 #ifdef _WIN32
-// before BoringSSL: it removes the macros of wincrypt.h
+// no winsock.h, and no macros `min` and `max`
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
+// after windows.h
 #include <wincrypt.h>
+// macros of wincrypt.h that are types in BoringSSL
+#undef OCSP_REQUEST
+#undef OCSP_RESPONSE
+#undef PKCS7_SIGNER_INFO
+#undef X509_CERT_PAIR
+#undef X509_EXTENSIONS
+#undef X509_NAME
 #define EXPORT extern "C" __declspec(dllexport)
 #else
 #include <sys/stat.h>

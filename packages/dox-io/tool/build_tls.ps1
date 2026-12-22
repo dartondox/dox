@@ -98,8 +98,9 @@ try {
   Invoke-Tool ninja @('-C', "$src\deflate\build")
 
   $native = Join-Path $PSScriptRoot 'native'
-  Invoke-Tool cl @('/nologo', '/std:c++17', '/O2', '/MT', '/W3', '/WX', '/GR-',
-    '/D_CRT_SECURE_NO_WARNINGS', "/I$src\ssl\include", '/c',
+  Invoke-Tool cl @('/nologo', '/std:c++17', '/O2', '/MT', '/W3', '/WX', '/EHsc', '/GR-',
+    '/D_CRT_SECURE_NO_WARNINGS', '/DWIN32_LEAN_AND_MEAN', '/DNOMINMAX',
+    "/I$src\ssl\include", '/c',
     "$native\dox_tls.cc", "/Fo$src\dox_tls.obj")
 
   # one DLL; dox_tls.cc has __declspec(dllexport) on its functions
