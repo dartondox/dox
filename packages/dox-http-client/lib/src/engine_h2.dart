@@ -371,8 +371,11 @@ extension _EngineH2 on _Engine {
       ..length = length
       ..coding = !none && flags & DoxHttpClient._decode != 0 ? coding : 0;
     if (s.coding != 0 && !hasNative) {
-      // a redirect is read for its `location`
-      if (status < 300 || status >= 400) return _h2Refuse(s, _eCoded);
+      // An answer with no body needs no decoder. A redirect is read for its
+      // `location`.
+      if (length != 0 && (status < 300 || status >= 400)) {
+        return _h2Refuse(s, _eCoded);
+      }
       s.coding = 0;
     }
     if (req is! _StreamPending) {
