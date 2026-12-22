@@ -166,8 +166,9 @@ class DoxHttpServer extends Stream<HttpRequest>
       context?.free();
       rethrow;
     }
-    // from here to the end no await: the socket is in the table of the
-    // helper before the isolate can die
+    // from here to the end no await. A kill with `Isolate.immediate` also
+    // stops code between two awaits: so each socket goes into the table of
+    // the helper as soon as it is open
     DoxHttpServer server;
     try {
       // Windows: the servers of the process on one port share one socket
@@ -196,6 +197,7 @@ class DoxHttpServer extends Stream<HttpRequest>
       Poller poller;
       try {
         poller = Poller();
+        if (!c.isWindows) OpenFds.add(poller.fd);
       } catch (_) {
         if (listener != null) {
           listener.release();
@@ -227,8 +229,6 @@ class DoxHttpServer extends Stream<HttpRequest>
       server._h2Flag = flag;
       server._poller.set(fd, c.epollIn, add: true, select: listener == null);
       server._waker.arm();
-      if (listener == null) OpenFds.add(fd);
-      if (!c.isWindows) OpenFds.add(poller.fd);
     } finally {
       Waker.release();
     }
@@ -250,6 +250,8 @@ class DoxHttpServer extends Stream<HttpRequest>
     bool v4 = ip != null && ip.type == InternetAddressType.IPv4;
     int fd = c.socket(v4 ? c.afInet : c.afInet6);
     if (fd < 0) throw _error('socket', ip, port);
+    // not the shared listener of Windows: other isolates use it too
+    if (!c.isWindows || port == 0) OpenFds.add(fd);
     Uint8List one = Uint8List(4)..[0] = 1;
     Uint8List addr = Uint8List(28);
     ByteData d = ByteData.sublistView(addr);
@@ -278,6 +280,7 @@ class DoxHttpServer extends Stream<HttpRequest>
       if (c.isMac && port != 0) {
         int shared = c.dupListener(Uint8List.sublistView(addr, 0, length));
         if (shared >= 0) {
+          OpenFds.add(shared);
           c.closeSocket(fd);
           return (fd: shared, port: port);
         }

@@ -264,6 +264,12 @@ void main() {
         live.cancel();
         await start;
         await live.stop();
+        // no port is open any more, and none opens later
+        await expectLater(
+          Socket.connect('127.0.0.1', _port),
+          throwsA(isA<SocketException>()),
+          reason: 'open after a stop at $ms ms',
+        );
         // an isolate that is left needs some time until it serves
         await Future<void>.delayed(const Duration(milliseconds: 150));
         await expectLater(

@@ -332,6 +332,8 @@ class Dox {
       ports: config.ports,
       server: server,
     );
+    // a stop during the bind closed the server again
+    await IsolateSpawner.parkIfEnded();
     List<int> others = <int>[
       ...config.additionalPorts,
       for (PortConfig p in config.ports) p.port,
