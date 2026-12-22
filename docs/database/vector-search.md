@@ -4,33 +4,156 @@ icon: lucide/ruler
 
 # Vector search
 
-Vector search finds the rows that are most similar to a text or an image, for example to show related articles or to search by meaning.
+Vector search lets the users of your app find things by meaning, not only by the exact words they type.
 
-An **embedding** is a list of numbers that an AI model makes from a text. Two texts with a similar meaning get similar numbers. You save the embedding of each row in a vector column, and then you sort the rows by their distance to the embedding of a search text.
+## What it does
 
-Vector search works on Postgres with the pgvector extension. MySQL, MariaDB and SQLite throw an `UnsupportedError`.
+A help center has an article with the title "Reset your password". A user searches for "I can't log in". The two texts share no words, so a normal search finds nothing. Vector search finds the article:
 
-## Setup
+| Article | Distance |
+|---|---|
+| Reset your password | 0.42 |
+| Change your email address | 0.61 |
+| Update your payment card | 0.83 |
 
-The Postgres server must have pgvector. The `postgres` Docker image does not have it, so use the `pgvector/pgvector` image:
+The distance tells how far the meaning of an article is from the search text. A smaller number is a better match. The numbers on this page are examples.
+
+This works because an AI model can change a text into a list of numbers, called an **embedding** or a vector. Texts with a similar meaning get similar numbers.
+
+## How it works
+
+Your app saves the embedding of each article. For a search, it gets the embedding of the search text, and Postgres finds the articles with the closest numbers:
+
+```mermaid
+flowchart TB
+  subgraph find [Search]
+    direction TB
+    b1[Search text] --> b2[Embedding API]
+    b2 --> b3[List of numbers]
+    b3 --> b4[(Postgres compares)]
+    b4 --> b5[Closest articles]
+  end
+  subgraph save [Save an article]
+    direction TB
+    a1[Article text] --> a2[Embedding API]
+    a2 --> a3[List of numbers]
+    a3 --> a4[(Saved in Postgres)]
+  end
+```
+
+Dox does the Postgres part. The embedding API is a service that you call, like the one of OpenAI.
+
+## Set it up
+
+### 1. Use Postgres with pgvector
+
+Vector search needs Postgres with the **pgvector** extension. The `postgres` Docker image does not have pgvector. In the `docker-compose.yml` of your app, change one line:
+
+```yaml title="docker-compose.yml"
+  postgres:
+    image: pgvector/pgvector:pg18 # was: postgres:18
+```
+
+With no compose file, start the database with this command:
 
 ```bash
 docker run -d --name my_app_db -p 5432:5432 \
-  -e POSTGRES_PASSWORD=password pgvector/pgvector:pg16
+  -e POSTGRES_DB=dox -e POSTGRES_PASSWORD=postgres \
+  pgvector/pgvector:pg18
 ```
 
-### The migration
+A new Dox app uses SQLite. To use Postgres, set these values:
 
-`ensureVectorExtension()` turns on pgvector in the database. `vector()` adds the column, and `vectorIndex()` adds an index that keeps the search fast:
+```bash title=".env"
+DB_CONNECTION=postgres
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=dox
+DB_USERNAME=postgres
+DB_PASSWORD=postgres
+```
 
-```dart title="db/migration/2026_10_21_120000_create_docs_table.dart"
+Then remove these two lines from `pubspec.yaml`, if they are there. They turn off the Postgres driver:
+
+```yaml title="pubspec.yaml"
+    dox_postgres_native:
+      skip: true
+```
+
+If your app already uses Postgres, only the database needs a change. On a hosted database, turn on the pgvector extension in the settings of your provider.
+
+### 2. Get an embedding
+
+Dox does not make embeddings. Your app gets them from an embedding API. This example uses OpenAI, and it needs the HTTP client and an API key:
+
+```bash
+dart pub add dox_http_client
+```
+
+```bash title=".env"
+OPENAI_API_KEY=sk-...
+```
+
+```dart title="lib/config/env.dart"
+String get openaiApiKey; // OPENAI_API_KEY, required
+```
+
+Then add a service that sends a text and returns its embedding:
+
+```dart title="lib/app/services/embedding.service.dart"
+import 'dart:convert';
+
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_http_client/dox_http_client.dart';
+import 'package:my_app/config/env.dart';
+
+final DoxHttpClient _client = DoxHttpClient();
+
+@Inject()
+class EmbeddingService {
+  Future<List<double>> embed(String text) async {
+    DoxHttpClientResponse res = await _client.post(
+      Uri.parse('https://api.openai.com/v1/embeddings'),
+      headers: <String, String>{
+        'authorization': 'Bearer ${env.openaiApiKey}',
+        'content-type': 'application/json',
+      },
+      body: jsonEncode(<String, String>{
+        'model': 'text-embedding-3-small',
+        'input': text,
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw StateError('Embedding API: ${res.statusCode} ${res.body}');
+    }
+    Map<String, dynamic> json = await res.json();
+    List<dynamic> numbers = json['data'][0]['embedding'];
+    return <double>[for (num n in numbers) n.toDouble()];
+  }
+}
+```
+
+This model returns 1536 numbers for each text. You can use any embedding API. Use the same model to save and to search.
+
+### 3. Add the model and the table
+
+Make the model and its migration:
+
+```bash
+dox make:model Article -m
+```
+
+In the migration, turn on pgvector and add a vector column with an index. The number 1536 must be the number of items that your embedding model returns:
+
+```dart title="db/migration/<date>_create_articles_table.dart"
+// ignore_for_file: file_names
 import 'package:dox_migration/dox_migration.dart';
 
-class CreateDocsTable extends Migration {
+class CreateArticlesTable extends Migration {
   @override
   Future<void> up(Schema schema) async {
     await schema.ensureVectorExtension();
-    await schema.create('docs', (Table table) {
+    await schema.create('articles', (Table table) {
       table.id();
       table.string('title');
       table.vector('embedding', 1536).nullable();
@@ -41,167 +164,201 @@ class CreateDocsTable extends Migration {
 
   @override
   Future<void> down(Schema schema) async {
-    await schema.dropIfExists('docs');
+    await schema.dropIfExists('articles');
   }
 }
 ```
 
-The number is the number of items in one embedding. It must be the same as the output of your embedding model. An index can have a maximum of 2000 dimensions.
+In the model, add the two columns. `VectorCast()` reads the vector column as a `List<double>`, and `hidden` keeps the long list out of the JSON:
 
-### The model
-
-Add `VectorCast()` to the column, and the model reads and saves it as a `List<double>`:
-
-```dart title="lib/app/models/doc/doc.model.dart"
+```dart title="lib/app/models/article/article.model.dart"
 import 'package:dox_orm/dox_orm.dart';
 
-part 'doc.model.g.dart';
+part 'article.model.g.dart';
 
-@DoxModel(table: 'docs')
-class Doc extends DocGenerator {
+@DoxModel(table: 'articles')
+class Article extends ArticleGenerator {
+  @override
+  List<String> get hidden => <String>['embedding'];
+
   @Column()
   String? title;
 
   @Column(cast: VectorCast())
   List<double>? embedding;
-
-  @override
-  List<String> get hidden => <String>['embedding'];
 }
 ```
 
-`hidden` keeps the long list out of the JSON of the model.
+Run the migration:
 
-## Saving an embedding
-
-The ORM does not make embeddings. Your app gets them from an embedding API. Write a function that sends a text to the API and returns a `List<double>` with as many items as the column has:
-
-```dart
-Future<List<double>> embed(String text) async {
-  // call your embedding API here
-}
+```bash
+dox migration:run
 ```
 
-Then save the list like any other value:
-
-```dart
-Doc doc = Doc()
-  ..title = 'How to bake bread'
-  ..embedding = await embed('How to bake bread');
-await doc.save();
+```text
+Migrating: <date>_create_articles_table
+Migrated: <date>_create_articles_table
 ```
 
-A list with the wrong number of items makes the save fail.
+### 4. Save articles with their embedding
 
-## Finding similar rows
+Get the embedding of the text, and save it with the article:
 
-`orderByVectorDistance()` puts the most similar rows first. Always add `limit()`, because Postgres uses the index only with a limit:
-
-```dart
-List<double> query = await embed('bread recipe');
-
-List<Doc> docs = await Doc()
-    .orderByVectorDistance('embedding', query)
-    .limit(5)
-    .get();
-```
-
-An index is approximate. With a large limit, or with `where` conditions, it can return fewer rows than match. If this occurs, increase `hnsw.ef_search` or turn on `hnsw.iterative_scan` in Postgres.
-
-`chunk()` and `lazy()` throw a `StateError` on a query with `orderByVectorDistance()`.
-
-### Keeping only close matches
-
-`whereVectorDistance()` keeps only the rows with a distance of at most `max`:
-
-```dart
-List<Doc> docs = await Doc()
-    .whereVectorDistance('embedding', query, max: 0.4)
-    .orderByVectorDistance('embedding', query)
-    .limit(5)
-    .get();
-```
-
-### Getting the distance
-
-`selectVectorDistance()` adds the distance to each row. Read it from `originalMap`:
-
-```dart
-List<Doc> docs = await Doc()
-    .selectVectorDistance('embedding', query)
-    .orderByVectorDistance('embedding', query)
-    .limit(5)
-    .get();
-
-double distance = docs.first.originalMap['distance'];
-```
-
-`as` gives the value another name:
-
-```dart
-Doc().selectVectorDistance('embedding', query, as: 'score');
-```
-
-Call `select()` before `selectVectorDistance()`, because `select()` replaces the columns.
-
-## A search route
-
-This controller takes a search text and returns the 5 most similar rows with their distance:
-
-```dart title="lib/app/http/controllers/search.controller.dart"
+```dart title="lib/app/http/controllers/article.controller.dart"
 import 'package:dox_core/dox_core.dart';
+import 'package:my_app/app/models/article/article.model.dart';
+import 'package:my_app/app/services/embedding.service.dart';
 
 @Inject()
-class SearchController {
-  Future<List<Map<String, dynamic>>> index(DoxRequest req) async {
-    List<double> query = await embed(req.input('q', ''));
+class ArticleController {
+  ArticleController(this.embeddings);
 
-    List<Doc> docs = await Doc()
-        .selectVectorDistance('embedding', query)
-        .whereVectorDistance('embedding', query, max: 0.6)
-        .orderByVectorDistance('embedding', query)
-        .limit(5)
-        .get();
+  final EmbeddingService embeddings;
 
-    return <Map<String, dynamic>>[
-      for (Doc doc in docs)
-        <String, dynamic>{
-          'id': doc.id,
-          'title': doc.title,
-          'distance': doc.originalMap['distance'],
-        },
-    ];
+  Future<Article> store(DoxRequest req) async {
+    String title = req.input('title');
+    Article article = Article()
+      ..title = title
+      ..embedding = await embeddings.embed(title);
+    await article.save();
+    return article;
   }
 }
 ```
 
 ```dart title="lib/routes/api.dart"
-Route.get('/search', (SearchController c) => c.index);
+Route.post('/articles', (ArticleController c) => c.store);
 ```
 
-## Choosing a distance
+Start the app with `dox s`, which also runs the generator for the new classes. Then add some articles:
 
-The distance is how pgvector compares two vectors. A smaller distance is always a better match:
+```bash
+curl -X POST http://localhost:3000/api/articles \
+  -H 'content-type: application/json' \
+  -d '{"title": "Reset your password"}'
+```
 
-| Distance | What it measures | Use it for |
-|---|---|---|
-| `VectorDistance.cosine` | The angle between the vectors, from 0 to 2. The default. | Text embeddings. |
-| `VectorDistance.l2` | The straight line between the vectors. | Embeddings where the length has a meaning. |
-| `VectorDistance.innerProduct` | The negative inner product. | Vectors of length 1, where it is the fastest. |
+```json
+{
+  "id": 1,
+  "title": "Reset your password",
+  "created_at": "2026-12-22T09:00:00.000000Z",
+  "updated_at": "2026-12-22T09:00:00.000000Z"
+}
+```
 
-The index and each query must use the same distance, or Postgres does not use the index:
+### 5. Search
+
+Get the embedding of the search text. Then `orderByVectorDistance()` puts the closest articles first, and `limit()` sets how many you get. Add this method to the controller:
+
+```dart title="lib/app/http/controllers/article.controller.dart"
+Future<List<Article>> search(DoxRequest req) async {
+  List<double> query = await embeddings.embed(req.input('q', ''));
+  return Article()
+      .orderByVectorDistance('embedding', query)
+      .limit(3)
+      .get();
+}
+```
+
+```dart title="lib/routes/api.dart"
+Route.get('/articles/search', (ArticleController c) => c.search);
+```
+
+Search for a text that is in no title:
+
+```bash
+curl -G http://localhost:3000/api/articles/search \
+  --data-urlencode "q=I can't log in"
+```
+
+```text
+[
+  { "id": 1, "title": "Reset your password", ... },
+  { "id": 2, "title": "Change your email address", ... },
+  { "id": 3, "title": "Update your payment card", ... }
+]
+```
+
+Always add `limit()`. Without it, Postgres does not use the index and the search is slow.
+
+## Make it better
+
+### Keep only close matches
+
+A search always returns the closest articles, also when none of them is a good match. `whereVectorDistance()` keeps only the articles with a distance of at most `max`:
+
+```dart
+List<Article> articles = await Article()
+    .whereVectorDistance('embedding', query, max: 0.6)
+    .orderByVectorDistance('embedding', query)
+    .limit(3)
+    .get();
+```
+
+The right `max` is different for each embedding model. Look at the distances of your own data first.
+
+### Show the distance
+
+`selectVectorDistance()` adds the distance to each article. Read it from `originalMap`:
+
+```dart
+List<Article> articles = await Article()
+    .selectVectorDistance('embedding', query)
+    .orderByVectorDistance('embedding', query)
+    .limit(3)
+    .get();
+
+return <Map<String, dynamic>>[
+  for (Article article in articles)
+    <String, dynamic>{
+      'title': article.title,
+      'distance': article.originalMap['distance'],
+    },
+];
+```
+
+```json
+[
+  { "title": "Reset your password", "distance": 0.42 },
+  { "title": "Change your email address", "distance": 0.61 },
+  { "title": "Update your payment card", "distance": 0.83 }
+]
+```
+
+## Choose a distance
+
+Most apps keep the default, cosine, and can skip this section.
+
+| Distance | What it measures |
+|---|---|
+| `VectorDistance.cosine` | The angle between two vectors, from 0 to 2. The usual choice for text. |
+| `VectorDistance.l2` | The straight line between two vectors. |
+| `VectorDistance.innerProduct` | The negative inner product. The fastest one for vectors of length 1. |
+
+Give the same distance to the index and to each query. If they are different, Postgres does not use the index:
 
 ```dart
 table.vectorIndex('embedding', distance: VectorDistance.l2);
 
-Doc().orderByVectorDistance('embedding', query,
+Article().orderByVectorDistance('embedding', query,
     distance: VectorDistance.l2);
 ```
 
-`whereVectorDistance()` and `selectVectorDistance()` take `distance` too. A second index on the same column needs its own `name`.
+## If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| `extension "vector" is not available` | The Postgres server has no pgvector. Do [step 1](#1-use-postgres-with-pgvector). |
+| `vector columns need Postgres with pgvector` | The app uses SQLite or MySQL. Change it to Postgres. |
+| `expected 1536 dimensions, not 3` | The embedding has another number of items than the column. Use the same number in `table.vector()`. |
+| `vector column cannot have more than 2000 dimensions for hnsw index` | An index takes a maximum of 2000 numbers. Use an embedding model with fewer numbers. |
+| `chunk() and lazy() can not be used with orderByVectorDistance()` | Use `limit()` and `get()`. |
+| The search is slow | Add `limit()`, and use the same distance in the index and in the query. |
+| You get fewer articles than `limit()` | The index is approximate. This can occur with a large limit or with `where` conditions. In Postgres, run `ALTER DATABASE my_db SET hnsw.ef_search = 100;` (the default is 40), or set `hnsw.iterative_scan` to `strict_order`. |
 
 ## Next steps
 
 - [Schema](schema.md): the other column types and indexes.
+- [Query builder](query-builder.md): add `where` conditions to a search.
 - [Attribute casts](model/casts.md): the other casts of a model.
-- [Query builder](query-builder.md): the other methods of a query.
