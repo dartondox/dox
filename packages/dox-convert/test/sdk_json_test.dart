@@ -1,7 +1,7 @@
 import 'dart:convert' as sdk;
 import 'dart:typed_data';
 
-import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/json_bytes_encoder.dart';
 import 'package:test/test.dart';
 
 import 'sdk_json/convert.dart';

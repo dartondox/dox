@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 
-import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/json_reader.dart';
 import 'package:dox_validation/dox_validation.dart';
 
-export 'package:dox_convert/dox_convert.dart' show JsonKeys;
+export 'package:dox_convert/json_reader.dart' show JsonKeys;
 
 /// Makes a DTO from the bytes of a JSON body, with no `Map` in between.
 /// dox_builder writes it for a `@Dto`. Do not call it in an app.

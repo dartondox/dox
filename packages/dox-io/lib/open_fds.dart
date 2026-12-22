@@ -1,15 +1,24 @@
+/// Closes the sockets of an isolate that died.
+///
+/// Only for the Dox packages: the API can change in each version.
+library;
+
 import 'dart:ffi';
 
-import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_io/libc.dart' as c;
 import 'package:ffi/ffi.dart';
 
 /// The descriptors that this isolate has open, in native memory. The OS
 /// does not close them when an isolate dies: a listening socket would then
-/// get clients that no one serves. The waker isolate, which outlives the
-/// server isolate, closes them (see `Waker`).
+/// get connections that no one serves. The helper of a `Waker`, which
+/// outlives the isolate, closes them.
+///
+/// `accept` and `openFile` add their descriptors. Add a socket that listens
+/// yourself. A socket with a finalizer (`closer`) must not be in here: it
+/// would close two times.
 ///
 /// One bit for each descriptor. Only the isolate itself writes it, and the
-/// waker reads it only after that isolate ended, so there is no lock.
+/// helper reads it only after that isolate ended, so there is no lock.
 abstract final class OpenFds {
   /// the address of the bits, and their count in words of 64 bits
   static final Pointer<Int64> _head = calloc<Int64>(2);
@@ -57,7 +66,7 @@ abstract final class OpenFds {
     if (old != nullptr) calloc.free(old);
   }
 
-  /// For the waker of an isolate that ended: closes all that is open in
+  /// For the helper of an isolate that ended: closes all that is open in
   /// the table at [address], and frees the table.
   static void closeAll(int address) {
     Pointer<Int64> head = Pointer<Int64>.fromAddress(address);

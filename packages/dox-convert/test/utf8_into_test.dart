@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/utf8_into.dart';
 import 'package:test/test.dart';
 
 /// [s] encoded with asciiInto and utf8Into at offset [at], the way the

@@ -1,1 +1,1 @@
-export 'package:dox_convert/dox_convert.dart' show JsonBytesEncoder;
+export 'package:dox_convert/json_bytes_encoder.dart' show JsonBytesEncoder;

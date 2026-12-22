@@ -1,3 +1,8 @@
+/// JSON written in blocks, for generated code.
+///
+/// Only for the Dox packages: the API can change in each version.
+library;
+
 import 'package:dox_annotation/dox_annotation.dart';
 
 /// The fast part of the JSON encoder, for the code that dox_builder makes.

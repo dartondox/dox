@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/json_reader.dart';
 import 'package:test/test.dart';
 
 import 'to_json.dart';

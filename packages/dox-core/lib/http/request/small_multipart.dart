@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_core/dox_core.dart';
 
 /// Reads a multipart body that is in memory already, with no stream.

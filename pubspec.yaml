@@ -13,6 +13,7 @@ workspace:
   - packages/dox-convert
   - packages/dox-core
   - packages/dox-http-server
+  - packages/dox-io
 
 dev_dependencies:
   melos: ^8.9.0

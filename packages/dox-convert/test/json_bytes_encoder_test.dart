@@ -3,7 +3,9 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
-import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/json_block_writer.dart';
+import 'package:dox_convert/json_bytes_encoder.dart';
+import 'package:dox_convert/json_reader.dart';
 import 'package:test/test.dart';
 
 import 'to_json.dart';

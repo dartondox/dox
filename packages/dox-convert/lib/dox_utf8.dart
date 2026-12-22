@@ -1,3 +1,8 @@
+/// UTF-8 bytes to text and back.
+///
+/// Only for the Dox packages: the API can change in each version.
+library;
+
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';

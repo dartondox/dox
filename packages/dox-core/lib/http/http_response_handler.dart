@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request_state.dart';
 import 'package:dox_core/server/dox_server.dart';

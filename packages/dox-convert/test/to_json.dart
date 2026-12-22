@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/json_bytes_encoder.dart';
 
 /// What `JSON` of dox_core does with a value that is not JSON.
 Object? toJson(dynamic object) =>

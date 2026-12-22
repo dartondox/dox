@@ -1,14 +1,16 @@
+/// HPACK (RFC 7541), the header compression of HTTP/2, for the Dox packages.
+/// The API can change in each version.
+///
+/// [HpackDecoder] reads the header blocks of one connection and keeps the
+/// dynamic table that the peer builds. [HpackEncoder] (fields as text) and
+/// [HpackBytes] (fields as bytes) write headers with no state. [HpackTable]
+/// is our side of the table that the peer keeps for our headers.
+library;
+
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'huffman.dart';
-
-/// HPACK (RFC 7541): the header compression of HTTP/2.
-///
-/// [HpackDecoder] reads the header blocks of one connection and keeps the
-/// dynamic table the client builds. [HpackEncoder] writes our answer headers
-/// with no state. [HpackTable] is our side of the table the client keeps for
-/// our answers.
+import 'src/huffman.dart';
 
 /// A header block that cannot be decoded. The connection must close with
 /// COMPRESSION_ERROR, because the dynamic table is now out of sync.
@@ -74,7 +76,7 @@ final class HpackFields {
     length = valueEnd;
   }
 
-  /// Name of field [i] as text (for tests and logs; the server reads [bytes] directly).
+  /// Name of field [i] as text (for tests and logs).
   String name(int i) => latin1.decode(
     Uint8List.sublistView(bytes, offsets[4 * i], offsets[4 * i + 1]),
   );
@@ -257,7 +259,7 @@ class HpackDecoder {
   /// Our SETTINGS_HEADER_TABLE_SIZE. A size update may not go over it.
   final int _limit;
 
-  /// The table size the client set with a size update. Starts at the limit.
+  /// The table size the peer set with a size update. Starts at the limit.
   int _max;
 
   /// Dynamic table as a ring: each entry is name and value back to back.
@@ -282,10 +284,10 @@ class HpackDecoder {
   int _eNameLen = 0;
 
   /// The last short Huffman string: its encoded bytes, then its decoded
-  /// bytes. A client sends the same `:path` again and again, and never
+  /// bytes. A peer sends the same `:path` again and again, and never
   /// indexes it (nghttp2, gRPC), so the decode is skipped when the bytes
   /// repeat. One entry per connection, made on first use.
-  /// ponytail: one entry; more when a client mixes several such strings.
+  /// ponytail: one entry; more when a peer mixes several such strings.
   Uint8List? _last;
   int _lastIn = -1;
   int _lastOut = 0;
@@ -349,7 +351,7 @@ class HpackDecoder {
         _lookup(_readInt(7));
         nlen = _eNameLen;
         vlen = _eData.length - nlen;
-        // over the limit nothing is kept: no copy (a client could repeat
+        // over the limit nothing is kept: no copy (a peer could repeat
         // a reference to a big entry many times)
         if (over) continue;
         out.ensureBytes(at + _eData.length);
@@ -517,7 +519,7 @@ abstract final class HpackEncoder {
   /// - else: literal without indexing, with a new name
   /// - a secret name (cookie ...): never indexed (RFC 7541 7.1.3)
   ///
-  /// With [indexing], a literal asks the client to keep the field in its
+  /// With [indexing], a literal asks the peer to keep the field in its
   /// dynamic table (not for a secret name).
   static int writeField(
     Uint8List out,
@@ -644,7 +646,98 @@ abstract final class HpackEncoder {
   }
 }
 
-/// Our side of the dynamic table that the client keeps for our answers
+/// The first static index of each name, by the hash of the name.
+final Map<int, int> _staticByHash = <int, int>{
+  for (int i = _staticNames.length; i > 0; i--)
+    _hash(_staticData[i - 1], 0, _staticNameLen[i - 1]): i,
+};
+
+int _hash(Uint8List b, int from, int to) {
+  int hash = 0;
+  for (int i = from; i < to; i++) {
+    hash = (hash * 31 + b[i]) & 0x3fffffff;
+  }
+  return hash;
+}
+
+/// [HpackEncoder] for fields that are bytes already, with no `String` in
+/// between. It does not look for a value in the static table.
+abstract final class HpackBytes {
+  /// Static indexes for the fields that each request has.
+  static const int authority = 1;
+  static const int method = 2;
+  static const int path = 4;
+
+  /// The static names of [HpackEncoder]'s secret fields.
+  static final Set<int> _secret = <int>{
+    for (int i = 1; i <= _staticNames.length; i++)
+      if (HpackEncoder._secret(_staticNames[i - 1])) i,
+  };
+
+  /// Writes the name src[from, nameEnd), in lower case, and the value
+  /// src[valueFrom, to) at out[at]: the new end. It takes at most 13 bytes
+  /// more than the text.
+  static int writeField(
+    Uint8List out,
+    int at,
+    Uint8List src,
+    int from,
+    int nameEnd,
+    int valueFrom,
+    int to,
+  ) {
+    int index = _staticByHash[_hash(src, from, nameEnd)] ?? 0;
+    if (index != 0) {
+      Uint8List data = _staticData[index - 1];
+      bool same = _staticNameLen[index - 1] == nameEnd - from;
+      for (int i = from; same && i < nameEnd; i++) {
+        same = data[i - from] == src[i];
+      }
+      if (!same) index = 0;
+    }
+    int flags = _secret.contains(index) ? 0x10 : 0;
+    at = HpackEncoder._writeInt(out, at, index, 4, flags);
+    if (index == 0) at = _writeString(out, at, src, from, nameEnd);
+    return _writeString(out, at, src, valueFrom, to);
+  }
+
+  /// [writeField] for the static name [index].
+  static int writeNamed(
+    Uint8List out,
+    int at,
+    int index,
+    Uint8List src,
+    int from,
+    int to,
+  ) => _writeString(
+    out,
+    HpackEncoder._writeInt(out, at, index, 4, 0),
+    src,
+    from,
+    to,
+  );
+
+  /// Writes the entry [index] of the static table, name and value.
+  static int writeStatic(Uint8List out, int at, int index) {
+    out[at] = 0x80 | index;
+    return at + 1;
+  }
+
+  static int _writeString(
+    Uint8List out,
+    int at,
+    Uint8List src,
+    int from,
+    int to,
+  ) {
+    int n = to - from;
+    at = HpackEncoder._writeInt(out, at, n, 7, 0);
+    out.setRange(at, at + n, src, from);
+    return at + n;
+  }
+}
+
+/// Our side of the dynamic table that the peer keeps for our headers
 /// (one per connection). A field goes in on its first use, and after that
 /// it is one byte. The caller gives only fields that most answers repeat.
 ///
@@ -653,7 +746,7 @@ abstract final class HpackEncoder {
 /// ponytail: no eviction; evict the oldest when apps fill the table with
 /// fields that do not repeat.
 final class HpackTable {
-  /// we use at most this much of the client's table
+  /// we use at most this much of the peer's table
   static const int maxSize = 4096;
 
   int _max = maxSize;
@@ -672,7 +765,7 @@ final class HpackTable {
   /// bytes only while it stays the same.
   int generation = 0;
 
-  /// The SETTINGS_HEADER_TABLE_SIZE of the client. A smaller size clears
+  /// The SETTINGS_HEADER_TABLE_SIZE of the peer. A smaller size clears
   /// the table on both sides (RFC 7541 4.2).
   void setMax(int max) {
     if (max > maxSize) max = maxSize;
@@ -685,17 +778,17 @@ final class HpackTable {
     generation++;
   }
 
-  /// Writes the size update that a new client size needs, at the start of a
+  /// Writes the size update that a new peer size needs, at the start of a
   /// header block. Returns the new end (at most 6 bytes).
   int start(Uint8List out, int at) {
     if (!_update) return at;
     _update = false;
-    // 0 first: the client empties its table, as we did
+    // 0 first: the peer empties its table, as we did
     at = HpackEncoder._writeInt(out, at, 0, 5, 0x20);
     return HpackEncoder._writeInt(out, at, _max, 5, 0x20);
   }
 
-  /// Writes one field: indexed when the client has it, else a literal that
+  /// Writes one field: indexed when the peer has it, else a literal that
   /// it keeps when there is room. The caller made sure out has
   /// HpackEncoder.fieldBound bytes free.
   int writeField(Uint8List out, int at, String name, String value) {

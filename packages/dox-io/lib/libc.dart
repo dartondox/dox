@@ -1,28 +1,33 @@
-// Linux libc through dart:ffi. Only the calls the server needs.
-//
-// Leaf calls (isLeaf: true) never block: the sockets are non-blocking and
-// epoll_wait gets a timeout of 0. They take Dart typed data
-// (`Uint8List.address`), so the kernel reads and writes Dart memory
-// during the one call, and no byte is copied to native memory. The one
-// blocking call, [epollWaitBlocking], is not a leaf call: the isolate
-// that makes it lets the VM run GC while it waits.
-//
-// Linux and macOS. The numbers are the same on x86_64 and arm64 Linux
-// (asm-generic), except the layout of `struct epoll_event` (see
-// [eventSize]). macOS has its own numbers and structs: the finals below
-// pick them. The readiness API (epoll or kqueue) is in poller.dart.
+/// The calls of the OS for sockets and files, through dart:ffi: Linux and
+/// macOS (libc) and Windows (Winsock, Win32).
+///
+/// Only for the Dox packages: the API can change in each version. Import it
+/// with a prefix.
+///
+/// Leaf calls (isLeaf: true) never block: the sockets are non-blocking and
+/// epoll_wait gets a timeout of 0. They take Dart typed data
+/// (`Uint8List.address`), so the kernel reads and writes Dart memory
+/// during the one call, and no byte is copied to native memory. The calls
+/// that wait are not leaf calls: the isolate that makes one lets the VM run
+/// GC while it waits.
+///
+/// The numbers are the same on x86_64 and arm64 Linux (asm-generic), except
+/// the layout of `struct epoll_event` (see [eventSize]). macOS and Windows
+/// have their own numbers and structs: the finals below pick them. The
+/// readiness API (epoll, kqueue or WSAPoll) is in `Poller`.
+library;
+
 import 'dart:convert';
 import 'dart:ffi';
-import 'dart:io' show Platform;
 import 'dart:typed_data';
 
-import 'package:dox_http_server/src/open_fds.dart';
+import 'package:dox_io/open_fds.dart';
 
-/// true on macOS (BSD sockets and kqueue), else Linux
 /// true on Windows (Winsock, WSAPoll, Win32 files)
 final bool isWindows =
     Abi.current() == Abi.windowsX64 || Abi.current() == Abi.windowsArm64;
 
+/// true on macOS (BSD sockets and kqueue)
 final bool isMac =
     Abi.current() == Abi.macosArm64 || Abi.current() == Abi.macosX64;
 
@@ -64,8 +69,8 @@ final int tcpKeepCount = isMac
 const int ipprotoIpv6 = 41;
 final int ipv6V6Only = isMac || isWindows ? 27 : 26;
 
-/// the readiness bits of the server (epoll's numbers; kqueue's events are
-/// turned into them)
+/// the readiness bits (epoll's numbers; the events of kqueue and WSAPoll
+/// are turned into them)
 const int epollIn = 0x001;
 const int epollOut = 0x004;
 const int epollErr = 0x008;
@@ -97,8 +102,8 @@ final int msgNoSignal = isMac || isWindows ? 0 : 0x4000;
 const int shutWr = 1;
 
 /// `struct epoll_event` is packed on x86_64 (12 bytes, data at byte 4) and
-/// naturally aligned elsewhere (16 bytes, data at byte 8). The server
-/// keeps the fd in the low 32 bits of the data.
+/// naturally aligned elsewhere (16 bytes, data at byte 8). The fd is in
+/// the low 32 bits of the data.
 final bool _packed = Abi.current() == Abi.linuxX64;
 final int eventSize = _packed ? 12 : 16;
 final int eventDataAt = _packed ? 4 : 8;
@@ -109,7 +114,7 @@ bool get isLinux =>
     Abi.current() == Abi.linuxArm64 ||
     Abi.current() == Abi.linuxRiscv64;
 
-/// true where the server runs: Linux (epoll), macOS (kqueue), Windows
+/// true where a `Poller` runs: Linux (epoll), macOS (kqueue), Windows
 /// (WSAPoll)
 bool get isSupported => isLinux || isMac || isWindows;
 
@@ -193,9 +198,21 @@ external int _getsockopt(
   Pointer<Uint32> length,
 );
 
+@Native<Int32 Function(Int32, Pointer<Uint8>, Uint32)>(
+  symbol: 'connect',
+  isLeaf: true,
+)
+external int _connect(int fd, Pointer<Uint8> address, int length);
+
+@Native<Int32 Function(Int32, Pointer<Uint8>, Pointer<Uint32>)>(
+  symbol: 'getpeername',
+  isLeaf: true,
+)
+external int _getpeername(int fd, Pointer<Uint8> address, Pointer<Uint32> len);
+
 /// No leaf call: it can wait for another isolate, which may need a GC.
 @Native<Int32 Function(Int32, Int32)>(symbol: 'flock')
-external int _flock(int fd, int operation);
+external int flock(int fd, int operation);
 
 @Native<Int32 Function(Int32, Pointer<Uint8>, Pointer<Uint32>, Int32)>(
   symbol: 'accept4',
@@ -226,6 +243,35 @@ external int _send(int fd, Pointer<Uint8> buf, int length, int flags);
 )
 external int write(int fd, Pointer<Uint8> buf, int length);
 
+@Native<IntPtr Function(Int32, Pointer<Uint8>, Size)>(
+  symbol: 'read',
+  isLeaf: true,
+)
+external int _readFd(int fd, Pointer<Uint8> buf, int length);
+
+/// Linux and macOS: bytes read from a pipe into [buf] (0: the other end is
+/// closed), or -1
+int read(int fd, Uint8List buf) => _readFd(fd, buf.address, buf.length);
+
+@Native<Int32 Function(Pointer<Int32>)>(symbol: 'pipe', isLeaf: true)
+external int _pipe(Pointer<Int32> ends);
+
+@Native<Int32 Function(Pointer<Int32>, Int32)>(symbol: 'pipe2', isLeaf: true)
+external int _pipe2(Pointer<Int32> ends, int flags);
+
+/// Linux and macOS: a non-blocking pipe, the end to read and the end to
+/// write. Null when there is none.
+List<int>? pipe() {
+  Int32List ends = Int32List(2);
+  int rc = isMac
+      ? _pipe(ends.address)
+      : _pipe2(ends.address, sockNonBlock | sockCloExec);
+  if (rc != 0) return null;
+  nonBlocking(ends[0]);
+  nonBlocking(ends[1]);
+  return ends;
+}
+
 /// A socket closes at once (no SO_LINGER is set), so a leaf call is fine.
 @Native<Int32 Function(Int32)>(symbol: 'close', isLeaf: true)
 external int _close(int fd);
@@ -233,7 +279,7 @@ external int _close(int fd);
 @Native<Int32 Function(Int32, Int32)>(symbol: 'shutdown', isLeaf: true)
 external int _shutdown(int fd, int how);
 
-/// Opens a file. A leaf call: like nginx, a disk call blocks the isolate
+/// Opens a file. A leaf call: a disk call blocks the isolate
 /// for its time (a page cache hit is a few microseconds). [path] ends
 /// with a 0 byte.
 @Native<Int32 Function(Pointer<Uint8>, Int32)>(symbol: 'open', isLeaf: true)
@@ -336,7 +382,7 @@ external int _accept(int fd, Pointer<Uint8> address, Pointer<Uint32> len);
   symbol: 'fcntl',
   isLeaf: true,
 )
-external int _fcntl(int fd, int cmd, int arg);
+external int fcntl(int fd, int cmd, int arg);
 
 /// macOS: O_NONBLOCK and FD_CLOEXEC on [fd] (Linux sets them at creation)
 void nonBlocking(int fd) {
@@ -345,83 +391,24 @@ void nonBlocking(int fd) {
     return;
   }
   if (!isMac) return;
-  _fcntl(fd, 4, 0x4); // F_SETFL O_NONBLOCK
-  _fcntl(fd, 2, 1); // F_SETFD FD_CLOEXEC
+  fcntl(fd, 4, 0x4); // F_SETFL O_NONBLOCK
+  fcntl(fd, 2, 1); // F_SETFD FD_CLOEXEC
 }
 
 final Uint8List _one = Uint8List(4)..[0] = 1;
 
-/// macOS: a new fd of the listening socket that another isolate of this
-/// process has on [address] (a sockaddr), or -1.
-/// ponytail: looks at the first 65536 fds (some ms, only at a bind).
-int dupListener(Uint8List address) {
-  for (int fd = 0; fd < 65536; fd++) {
-    if (!_hasAddress(fd, address)) continue;
-    // the checks are on the new fd: another isolate can close [fd] at any
-    // time, and its number can then be another file
-    int copy = _fcntl(fd, 67, 0); // F_DUPFD_CLOEXEC
-    if (copy < 0) continue;
-    if (_hasAddress(copy, address) && _canShare(copy)) return copy;
-    close(copy);
-  }
-  return -1;
-}
-
-bool _hasAddress(int fd, Uint8List address) {
-  Uint8List name = Uint8List(128);
-  Uint32List size = Uint32List(1)..[0] = name.length;
-  if (_getsockname(fd, name.address, size.address) < 0) return false;
-  if (size[0] != address.length) return false;
-  for (int i = 0; i < address.length; i++) {
-    if (name[i] != address[i]) return false;
-  }
-  return true;
-}
-
-/// True for a socket that listens, has SO_REUSEPORT (without it, a socket
-/// does not share its port) and does not block: an accept on a blocking
-/// socket of other code would stop the isolate.
-bool _canShare(int fd) {
-  if (_fcntl(fd, 3, 0) & 0x4 == 0) return false; // F_GETFL, O_NONBLOCK
-  // TCP_CONNECTION_INFO: its first byte is the state, 1 is LISTEN (an
-  // accepted client has the same address). macOS has no SO_ACCEPTCONN.
-  Uint8List info = Uint8List(256);
-  Uint32List size = Uint32List(1)..[0] = info.length;
-  if (_getsockopt(fd, ipprotoTcp, 0x106, info.address, size.address) < 0 ||
-      info[0] != 1) {
-    return false;
-  }
-  Uint8List reuse = Uint8List(4);
-  size[0] = 4;
-  return _getsockopt(fd, solSocket, soReusePort, reuse.address, size.address) ==
-          0 &&
-      reuse.any((int b) => b != 0);
-}
-
-/// macOS: runs [body] while no other isolate runs one. The lock is on the
-/// executable file: all isolates can open it, and no file is left behind.
-T locked<T>(T Function() body) {
-  int fd = openFile(Platform.resolvedExecutable)?.fd ?? -1;
-  if (fd >= 0) _flock(fd, 2); // LOCK_EX
-  try {
-    return body();
-  } finally {
-    if (fd >= 0) close(fd); // and unlocks
-  }
-}
-
-/// A new client, non-blocking: its fd, or -1 and [errno].
+/// A new connection, non-blocking: its fd, or -1 and [errno].
 int accept(int fd, Uint8List address, Uint32List len) {
-  int client = _acceptOne(fd, address, len);
-  if (client >= 0) OpenFds.add(client);
-  return client;
+  int conn = _acceptOne(fd, address, len);
+  if (conn >= 0) OpenFds.add(conn);
+  return conn;
 }
 
 int _acceptOne(int fd, Uint8List address, Uint32List len) {
   if (isWindows) {
     // non-blocking like the listen socket it came from
-    int client = _wsAccept(fd, address.address, len.address);
-    if (client != _invalidSocket) return client;
+    int conn = _wsAccept(fd, address.address, len.address);
+    if (conn != _invalidSocket) return conn;
     _wsFailed(fd);
     return -1;
   }
@@ -433,12 +420,11 @@ int _acceptOne(int fd, Uint8List address, Uint32List len) {
       sockNonBlock | sockCloExec,
     );
   }
-  int client = _accept(fd, address.address, len.address);
-  if (client < 0) return client;
-  nonBlocking(client);
-  // no SIGPIPE on a send to a closed socket
-  _setsockopt(client, solSocket, 0x1022, _one.address, 4); // SO_NOSIGPIPE
-  return client;
+  int conn = _accept(fd, address.address, len.address);
+  if (conn < 0) return conn;
+  nonBlocking(conn);
+  _noSigPipe(conn);
+  return conn;
 }
 
 @Native<Int32 Function(Int32)>(symbol: 'epoll_create1', isLeaf: true)
@@ -457,8 +443,8 @@ external int epollCtl(int epfd, int op, int fd, Pointer<Uint8> event);
 )
 external int epollWaitNow(int epfd, Pointer<Uint8> events, int max, int ms);
 
-/// The blocking wait of the waker isolate. Not a leaf call: the VM runs
-/// GC (and the other isolates) while it waits. [events] is native memory.
+/// The wait of the helper of a `Waker`. Not a leaf call: the VM runs GC
+/// (and the other isolates) while it waits. [events] is native memory.
 @Native<Int32 Function(Int32, Pointer<Uint8>, Int32, Int32)>(
   symbol: 'epoll_wait',
 )
@@ -468,9 +454,6 @@ external int epollWaitBlocking(
   int max,
   int ms,
 );
-
-@Native<Int32 Function(Uint32, Int32)>(symbol: 'eventfd', isLeaf: true)
-external int eventfd(int initval, int flags);
 
 @Native<Pointer<Int32> Function()>(symbol: '__errno_location', isLeaf: true)
 external Pointer<Int32> _errnoLocation();
@@ -501,8 +484,8 @@ int _errnoNow() => (isMac ? _errorMac() : _errnoLocation()).value;
 /// error is another one: do the call again and ask with [again].
 ///
 /// The VM does not keep errno: a symbol lookup or a safepoint between the
-/// call and the read can change it. The server then closed clients that had
-/// only not sent yet (EAGAIN read as EINVAL). A second call gives the same
+/// call and the read can change it. A socket that had only nothing to read
+/// then looked broken (EAGAIN read as EINVAL). A second call gives the same
 /// answer: "not now", or the socket is still broken.
 bool _odd({bool again = false}) {
   int err = _errnoNow();
@@ -519,14 +502,14 @@ final Uint8List _probe = Uint8List(16);
 /// The thread's last error is not kept by the VM: VM code that runs
 /// between the call and the read (a safepoint, a symbol lookup, a thread
 /// local read: TlsGetValue sets the last error to 0) can change it. A
-/// misread error made the server close clients that had only not sent yet
+/// socket that had only nothing to read then looked broken
 /// (WSAEWOULDBLOCK read as 0 or 127). So a value that is no Winsock code
 /// is believed only when the socket shows an error: WSAPoll reports an
 /// error or a hangup. Else it is "would block".
 void _wsFailed(int fd) {
   int err = _wsaGetLastError();
-  // a Winsock code (10000 to 11999) is believed, also a real WSAEMFILE
-  // (the server pauses accepts): only a code no socket call gives (0, 127
+  // a Winsock code (10000 to 11999) is believed, also a real WSAEMFILE:
+  // only a code no socket call gives (0, 127
   // from a symbol lookup) is checked
   if (err < 10000 || err > 11999) {
     ByteData p = ByteData.sublistView(_probe);
@@ -599,13 +582,13 @@ Uint16List _wide(String name) =>
 /// in between.
 int lock(String name) {
   int h = _createMutex(nullptr, 0, _wide(name).address);
-  if (h == 0) throw StateError('dox_http_server: no mutex $name');
+  if (h == 0) throw StateError('dox_io: no mutex $name');
   // not a leaf call: a leaf wait would hold up the GC of the isolate group
   // WAIT_OBJECT_0, or WAIT_ABANDONED (an isolate died holding it)
   int r = _waitForObject(h, 0xffffffff);
   if (r != 0 && r != 0x80) {
     _closeHandle(h);
-    throw StateError('dox_http_server: mutex $name failed ($r)');
+    throw StateError('dox_io: mutex $name failed ($r)');
   }
   return h;
 }
@@ -620,12 +603,12 @@ void unlock(int mutex) {
 int namedEvent(String name) =>
     _createEventNamed(nullptr, 0, 0, _wide(name).address);
 
-// ---- the calls of the server, for each OS ----
+// ---- the socket calls, for each OS ----
 
 /// Windows: WSAStartup and the warm-up of the error calls, once per
-/// isolate. A server that joins a shared listener makes no socket, and
-/// its first WSAGetLastError read 127 (the symbol lookup) instead of
-/// WSAEWOULDBLOCK: it closed the client.
+/// isolate. [socket] does it too. An isolate that uses a socket of another
+/// one calls this: else its first WSAGetLastError reads 127 (the symbol
+/// lookup) instead of WSAEWOULDBLOCK.
 void startup() {
   if (isWindows) _wsStartup();
 }
@@ -655,6 +638,10 @@ int bind(int fd, Uint8List address, int length) => isWindows
 int listen(int fd, int backlog) =>
     isWindows ? _wsListen(fd, backlog) : _listen(fd, backlog);
 
+/// Linux and macOS
+int getsockopt(int fd, int level, int name, Uint8List value, Uint32List len) =>
+    _getsockopt(fd, level, name, value.address, len.address);
+
 int getsockname(int fd, Uint8List address, Uint32List len) => isWindows
     ? _wsGetsockname(fd, address.address, len.address)
     : _getsockname(fd, address.address, len.address);
@@ -674,6 +661,11 @@ int recv(int fd, Uint8List buf, int n) {
   return got;
 }
 
+/// Windows takes all bytes of a send while its buffer has any room, also 100
+/// MB. The sender then sees no backpressure, and it does not know that the
+/// peer reads nothing. So one call gives it at most this many.
+const int _wsSendMax = 64 * 1024;
+
 /// bytes of [data] sent, or -1 and [errno]
 int send(int fd, Uint8List data) {
   if (!isWindows) {
@@ -684,7 +676,8 @@ int send(int fd, Uint8List data) {
     }
     return sent;
   }
-  int sent = _wsSend(fd, data.address, data.length, 0);
+  int n = data.length < _wsSendMax ? data.length : _wsSendMax;
+  int sent = _wsSend(fd, data.address, n, 0);
   if (sent < 0) _wsFailed(fd);
   return sent;
 }
@@ -699,7 +692,7 @@ int sendNative(int fd, Pointer<Uint8> data, int n) {
     }
     return sent;
   }
-  int sent = _wsSend(fd, data, n, 0);
+  int sent = _wsSend(fd, data, n < _wsSendMax ? n : _wsSendMax, 0);
   if (sent < 0) _wsFailed(fd);
   return sent;
 }
@@ -717,6 +710,127 @@ int close(int fd) {
   OpenFds.remove(fd);
   return _close(fd);
 }
+
+/// Closes what a token of [token] stands for when its owner is collected or
+/// the isolate ends: a socket, or on Linux and macOS also a poller or a pipe.
+final NativeFinalizer closer = NativeFinalizer(
+  isWindows
+      ? Native.addressOf<NativeFinalizerFunction>(_wsCloseToken)
+      : Native.addressOf<NativeFinalizerFunction>(_closeToken),
+);
+
+Pointer<Void> token(int fd) => Pointer<Void>.fromAddress(fd);
+
+@Native<Void Function(Pointer<Void>)>(symbol: 'close')
+external void _closeToken(Pointer<Void> fd);
+
+@Native<Void Function(Pointer<Void>)>(symbol: 'closesocket')
+external void _wsCloseToken(Pointer<Void> fd);
+
+// ---- a socket that connects ----
+
+final int _soError = isMac || isWindows ? 0x1007 : 4;
+
+/// The errors of a connect that goes on: in progress, already, is connected.
+final Set<int> _dialing = isWindows
+    // also WSAEINVAL: an old answer for "already"
+    ? <int>{10035, 10036, 10037, 10056, 10022}
+    : isMac
+    ? <int>{36, 37, 56, 35, 4}
+    : <int>{115, 114, 106, 11, 4};
+
+/// True for an [errno] that says "not now".
+bool isWait(int error) => error == eAgain || error == eIntr;
+
+/// A new non-blocking TCP socket for [connect], with no delay for small
+/// writes: its fd, or -1. [raw] is the address: 4 or 16 bytes.
+int dialSocket(Uint8List raw) {
+  int fd = socket(raw.length == 16 ? afInet6 : afInet);
+  if (fd < 0) return -1;
+  if (isMac) _noSigPipe(fd);
+  setsockopt(fd, ipprotoTcp, tcpNoDelay, _one);
+  return fd;
+}
+
+/// macOS: no SIGPIPE on a send to a closed socket
+void _noSigPipe(int fd) =>
+    _setsockopt(fd, solSocket, 0x1022, _one.address, 4); // SO_NOSIGPIPE
+
+/// Starts a connect to [raw] (the 4 or 16 bytes of an address) at [port].
+/// False: it failed at once.
+bool connect(int fd, Uint8List raw, int port) {
+  bool v6 = raw.length == 16;
+  int size = v6 ? 28 : 16;
+  Uint8List a = Uint8List(size)..setAll(v6 ? 8 : 4, raw);
+  ByteData d = ByteData.sublistView(a);
+  setFamily(d, v6 ? afInet6 : afInet, size);
+  d.setUint16(2, port);
+  // VM code between the call and the read can change the error. A second
+  // call says the same.
+  if (isWindows) {
+    // Only a Winsock code is an answer. With none after some calls, the
+    // connect goes on: [dialState] finds one that failed.
+    for (int i = 0; i < 4; i++) {
+      if (_wsConnect(fd, a.address, size) == 0) return true;
+      int error = _wsaGetLastError();
+      if (_dialing.contains(error)) return true;
+      if (error >= 10000 && error <= 11999) return false;
+    }
+    return true;
+  }
+  for (int i = 0; i < 2; i++) {
+    if (_connect(fd, a.address, size) == 0) return true;
+    if (_dialing.contains(_errnoNow())) return true;
+  }
+  return false;
+}
+
+final Uint8List _name = Uint8List(128);
+final Uint32List _size = Uint32List(1);
+
+/// How the connect of [fd] is going: 1 it is up, -1 it failed, 0 it goes on.
+/// [ended]: the poller said that the socket has an error or a hang-up.
+int dialState(int fd, bool ended) {
+  _size[0] = 4;
+  int rc = isWindows
+      ? _wsGetsockopt(fd, solSocket, _soError, _name.address, _size.address)
+      : _getsockopt(fd, solSocket, _soError, _name.address, _size.address);
+  if (rc != 0 || _name[0] | _name[1] | _name[2] | _name[3] != 0) return -1;
+  _size[0] = _name.length;
+  rc = isWindows
+      ? _wsGetpeername(fd, _name.address, _size.address)
+      : _getpeername(fd, _name.address, _size.address);
+  if (rc == 0) return 1;
+  return ended ? -1 : 0;
+}
+
+@Native<Int32 Function(IntPtr, Pointer<Uint8>, Int32)>(
+  symbol: 'connect',
+  isLeaf: true,
+)
+external int _wsConnect(int fd, Pointer<Uint8> address, int length);
+
+@Native<Int32 Function(IntPtr, Int32, Int32, Pointer<Uint8>, Pointer<Uint32>)>(
+  symbol: 'getsockopt',
+  isLeaf: true,
+)
+external int _wsGetsockopt(
+  int fd,
+  int level,
+  int name,
+  Pointer<Uint8> value,
+  Pointer<Uint32> length,
+);
+
+@Native<Int32 Function(IntPtr, Pointer<Uint8>, Pointer<Uint32>)>(
+  symbol: 'getpeername',
+  isLeaf: true,
+)
+external int _wsGetpeername(
+  int fd,
+  Pointer<Uint8> address,
+  Pointer<Uint32> len,
+);
 
 /// stops the sending side of a socket
 int shutdownWrite(int fd) =>
@@ -751,8 +865,7 @@ final Uint32List _read = Uint32List(1);
 ({int fd, int size, int ms})? openFile(String path) {
   openFileError = 0;
   if (isWindows) return _openWindows(path);
-  // a copy, not a spread: a spread walks the bytes one by one, and a
-  // static file answer opens two or three paths
+  // a copy, not a spread: a spread walks the bytes one by one
   Uint8List bytes = utf8.encode(path);
   Uint8List name = Uint8List(bytes.length + 1)..setAll(0, bytes);
   int fd = _open(name.address, oRdOnly | oCloExec);
@@ -882,7 +995,7 @@ void _wsStartup() {
 /// code that the JIT optimizes or inlines later. A lookup can set the last
 /// error (127, ERROR_PROC_NOT_FOUND). Between a recv that failed with
 /// WSAEWOULDBLOCK and the read of its error, a new copy of the error call
-/// read 127, and the server closed a client that had sent nothing yet. So
+/// read 127, and a socket that had nothing to read looked broken. So
 /// the two error calls are function pointers, looked up here once per
 /// isolate (before any call whose error they read): a call through them
 /// never looks anything up.
@@ -1012,7 +1125,7 @@ external int setWinEvent(int event);
 @Native<Int32 Function(IntPtr)>(symbol: 'ResetEvent', isLeaf: true)
 external int resetWinEvent(int event);
 
-/// The blocking wait of the waker isolate on Windows. Not a leaf call.
+/// The wait of the helper of a `Waker` on Windows. Not a leaf call.
 @Native<Uint32 Function(Uint32, Pointer<IntPtr>, Int32, Uint32)>(
   symbol: 'WaitForMultipleObjects',
 )

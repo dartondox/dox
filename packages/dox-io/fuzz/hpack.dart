@@ -2,21 +2,21 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:covfuzz/covfuzz.dart';
-import 'package:dox_http_server/src/h2/hpack.dart';
-import 'package:dox_http_server/src/h2/huffman.dart';
+import 'package:dox_io/hpack.dart';
+import 'package:dox_io/src/huffman.dart';
 // ignore: implementation_imports
 import 'package:http2/src/hpack/hpack.dart' show HPackDecoder, Header;
 // ignore: implementation_imports
 import 'package:http2/src/hpack/huffman_table.dart' show http2HuffmanCodec;
 
 import 'src/fuzz_target.dart';
-import 'src/h2_frames.dart';
+import 'src/hpack_blocks.dart';
 
 /// The HPACK decoder and the Huffman decoder, against the decoder of
 /// package:http2. The first byte of an input cuts the rest into two header
 /// blocks. One decoder of each kind reads the blocks in the order 1, 2, 2:
 /// the dynamic table carries over, and the third read hits the repeat
-/// cache of the Huffman strings. Each block the server decoder accepts must
+/// cache of the Huffman strings. Each block our decoder accepts must
 /// give the same fields as package:http2. The input as one Huffman string
 /// must decode the same in both, and encode then decode to itself.
 class HpackTarget extends FuzzTarget<Uint8List> {
@@ -26,33 +26,33 @@ class HpackTarget extends FuzzTarget<Uint8List> {
   String get name => 'hpack';
 
   @override
-  String get library => 'package:dox_http_server/src/h2/hpack.dart';
+  String get library => 'package:dox_io/hpack.dart';
 
   @override
   List<Uint8List> get seeds => <Uint8List>[
     _two(
-      H2Frames.request('GET', '/a?b=c'),
-      H2Frames.request('GET', '/a?b=c', huffman: true),
+      HpackBlocks.request('GET', '/a?b=c'),
+      HpackBlocks.request('GET', '/a?b=c', huffman: true),
     ),
     _two(
       <int>[
-        ...H2Frames.integer(100, 5, 0x20),
-        ...H2Frames.literal('x-a', 'one', kind: 0x40, huffman: true),
-        ...H2Frames.literal('cookie', 'a=b', kind: 0x10),
+        ...HpackBlocks.integer(100, 5, 0x20),
+        ...HpackBlocks.literal('x-a', 'one', kind: 0x40, huffman: true),
+        ...HpackBlocks.literal('cookie', 'a=b', kind: 0x10),
       ],
       <int>[
         0x80 | 62,
         0x80 | 2,
         0x40 | 1,
-        ...H2Frames.string('h', huffman: true),
+        ...HpackBlocks.string('h', huffman: true),
       ],
     ),
     _two(
       <int>[
-        ...H2Frames.literal('a' * 40, 'b' * 60, kind: 0x40, huffman: true),
-        ...H2Frames.literal('c', 'd' * 3000, kind: 0x40),
+        ...HpackBlocks.literal('a' * 40, 'b' * 60, kind: 0x40, huffman: true),
+        ...HpackBlocks.literal('c', 'd' * 3000, kind: 0x40),
       ],
-      <int>[0x20, 0x80 | 62, ...H2Frames.integer(4096, 5, 0x20)],
+      <int>[0x20, 0x80 | 62, ...HpackBlocks.integer(4096, 5, 0x20)],
     ),
   ];
 
@@ -89,7 +89,7 @@ class HpackTarget extends FuzzTarget<Uint8List> {
         expected = reference.decode(block);
       } on Object catch (e) {
         throw StateError(
-          'the server decoder accepts a block that '
+          'our decoder accepts a block that '
           'package:http2 rejects ($e)',
         );
       }
@@ -127,7 +127,7 @@ class HpackTarget extends FuzzTarget<Uint8List> {
     }
     if ((n < 0) != (expected == null)) {
       throw StateError(
-        'Huffman: the server decoder ${n < 0 ? 'rejects' : 'accepts'}'
+        'Huffman: our decoder ${n < 0 ? 'rejects' : 'accepts'}'
         ', package:http2 does not',
       );
     }

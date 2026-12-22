@@ -1,1 +1,1 @@
-export 'package:dox_convert/dox_convert.dart' show JsonBlockWriter;
+export 'package:dox_convert/json_block_writer.dart' show JsonBlockWriter;

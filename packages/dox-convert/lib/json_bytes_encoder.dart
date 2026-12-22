@@ -1,10 +1,15 @@
+/// An object as the UTF-8 bytes of its JSON.
+///
+/// Only for the Dox packages: the API can change in each version.
+library;
+
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
 import 'package:dox_convert/native_buffer.dart';
-import 'package:dox_convert/src/json_block_writer.dart';
+import 'package:dox_convert/json_block_writer.dart';
 import 'package:dox_convert/src/json_shape.dart';
 
 /// Encodes a value to JSON as UTF-8 bytes, in one pass, into one buffer.

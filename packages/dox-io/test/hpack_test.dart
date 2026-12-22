@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:dox_http_server/src/h2/hpack.dart';
+import 'package:dox_io/hpack.dart';
 import 'package:test/test.dart';
 
 Uint8List hex(String s) {

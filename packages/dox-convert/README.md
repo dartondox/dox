@@ -9,6 +9,13 @@ Part of [Dox](https://dartondox.dev), a web backend framework for Dart.
 
 This package is for the Dox packages. Its API can change in each version. In a Dox app, use the `JSON` class of `dox_core`.
 
+## Libraries
+
+- `package:dox_convert/json_reader.dart`: reads JSON from bytes.
+- `package:dox_convert/json_bytes_encoder.dart` and `package:dox_convert/json_block_writer.dart`: write JSON as bytes.
+- `package:dox_convert/dox_utf8.dart` and `package:dox_convert/utf8_into.dart`: change text to UTF-8 bytes. `DoxUtf8` also does the opposite.
+- `package:dox_convert/native_buffer.dart`: a buffer in native memory.
+
 ## The native library
 
 For long text, a small native library (`libdox_convert`, with simdutf) changes UTF-8 with the vector instructions of the CPU. If the library is not there, Dart code does the same work and gives the same results.

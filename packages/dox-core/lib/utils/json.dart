@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
-import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/dox_utf8.dart';
+import 'package:dox_convert/json_bytes_encoder.dart';
+import 'package:dox_convert/json_reader.dart';
 import 'package:dox_core/app.dart';
 import 'package:dox_validation/dox_validation.dart' show DtoSchema;
 

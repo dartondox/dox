@@ -3,7 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
-import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/json_bytes_encoder.dart';
 
 import '../test/to_json.dart';
 import 'src/fuzz_target.dart';
@@ -24,7 +24,7 @@ class JsonEncodeTarget extends FuzzTarget {
   String get name => 'json_encode';
 
   @override
-  String get library => 'package:dox_convert/src/json_bytes_encoder.dart';
+  String get library => 'package:dox_convert/json_bytes_encoder.dart';
 
   @override
   List<String> get seeds => <String>[

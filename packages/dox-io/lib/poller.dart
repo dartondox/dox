@@ -1,27 +1,38 @@
+/// The readiness API of the OS: which sockets can read or write now.
+///
+/// Only for the Dox packages: the API can change in each version.
+library;
+
 import 'dart:ffi';
 import 'dart:typed_data';
 
-import 'package:dox_http_server/src/libc.dart' as c;
-import 'package:ffi/ffi.dart';
+import 'package:dox_io/libc.dart' as c;
 
 /// The readiness API of the OS, level triggered: epoll on Linux, kqueue on
-/// macOS, WSAPoll on Windows. Interest and events are epoll bits ([c.epollIn], [c.epollOut]);
-/// kqueue's filters are turned into them. All calls are leaf calls that
-/// never block, except [waitBlocking] (for the waker isolate).
-final class Poller {
-  Poller()
+/// macOS, WSAPoll on Windows. Interest and events are epoll bits
+/// ([c.epollIn], [c.epollOut]); kqueue's filters are turned into them. All
+/// calls are leaf calls that never block, except [waitBlocking] (for the
+/// helper of a `Waker`).
+///
+/// A poller that nothing uses is closed, also when its isolate ends.
+final class Poller implements Finalizable {
+  /// With no [finalizer], call [close].
+  Poller({bool finalizer = true})
     : fd = c.isWindows
-          // the event that wakes the waker: every socket sets it
+          // every socket sets it, for the helper
           ? c.createEvent(nullptr, 1, 0, nullptr)
           : (c.isMac ? _kqueue() : c.epollCreate1(c.sockCloExec)) {
     if (fd < 0) {
-      throw StateError('dox_http_server: no poller (errno ${c.errno()})');
+      throw StateError('dox_io: no poller (errno ${c.errno()})');
     }
     if (c.isMac) c.nonBlocking(fd);
+    if (finalizer && !c.isWindows) {
+      c.closer.attach(this, c.token(fd), detach: this);
+    }
   }
 
   /// the epoll or kqueue fd; on Windows the event object (a HANDLE) that
-  /// any socket event sets
+  /// any socket event sets. The helper of the `Waker` closes the event.
   final int fd;
 
   /// most events one [waitNow] gives
@@ -33,9 +44,10 @@ final class Poller {
   final Uint8List _change = Uint8List(2 * _kevSize);
   late final ByteData _ch = ByteData.sublistView(_change);
 
-  /// [file] wants [events] (0: none). [add] the first time. Windows: with
-  /// [select] off the socket's events do not set this poller's event (a
-  /// shared listener sets its own).
+  /// [file] wants [events] (0: none, but an error or a hang-up still comes on
+  /// Linux and Windows, see [ignore]). [add] the first time. Windows: with
+  /// [select] off the socket does not set the event of this poller (a socket
+  /// that several pollers share sets its own event).
   void set(int file, int events, {bool add = false, bool select = true}) {
     if (c.isWindows) return _winSet(file, events, select);
     if (!c.isMac) {
@@ -54,8 +66,16 @@ final class Poller {
     _kevent(fd, _change.address, 2, nullptr, 0, nullptr);
   }
 
+  /// No events at all of [file] any more, also no hang-up. The next [set]
+  /// needs `add`.
+  void ignore(int file) {
+    if (c.isWindows) return remove(file);
+    if (c.isMac) return set(file, 0);
+    c.epollCtl(fd, c.epollCtlDel, file, _change.address);
+  }
+
   /// [file] is ready once, then it is off until [oneShot] again (the
-  /// waker's arm). epoll needs an add the first time.
+  /// arm of a `Waker`). epoll needs an add the first time.
   void oneShot(int file, {bool add = false}) {
     if (!c.isMac) {
       c.setEvent(_change, c.epollIn | c.epollOneShot, file);
@@ -92,62 +112,24 @@ final class Poller {
     return _macEvents(_ev, i * _kevSize);
   }
 
-  // ---- the waker's stop: an eventfd (Linux), a user event (macOS) ----
-
-  /// Adds a stop event: [stop] makes [waitBlocking] report [stopId]. The
-  /// eventfd to close later, or -1.
-  int addStop() {
-    if (!c.isMac) {
-      int efd = c.eventfd(0, c.sockNonBlock | c.sockCloExec);
-      if (efd < 0) {
-        throw StateError('dox_http_server: no eventfd (errno ${c.errno()})');
-      }
-      c.setEvent(_change, c.epollIn, efd);
-      c.epollCtl(fd, c.epollCtlAdd, efd, _change.address);
-      _stopFd = efd;
-      return efd;
-    }
-    _kev(_ch, 0, _userId, _user, _evAdd | _evClear);
-    _kevent(fd, _change.address, 1, nullptr, 0, nullptr);
-    return -1;
-  }
-
-  int _stopFd = -1;
-
-  /// what [waitBlocking] gives for the stop event
-  int get stopId => c.isMac ? _userId : _stopFd;
-
-  void stop() {
-    if (!c.isMac) {
-      Uint8List one = Uint8List(8)..[0] = 1;
-      c.write(_stopFd, one.address, 8);
-      return;
-    }
-    _kev(_ch, 0, _userId, _user, 0, fflags: _noteTrigger);
-    _kevent(fd, _change.address, 1, nullptr, 0, nullptr);
-  }
-
-  /// most ids one [waitBlocking] gives (the servers of an isolate, and the
-  /// stop)
+  /// most ids one [waitBlocking] gives
   static const int waitMax = 16;
 
-  /// For the waker isolate: waits up to 1 s on poller [fd]. Gives the count
+  /// For the helper: waits up to [ms] on poller [fd]. Gives the count
   /// of what came (see [waitedId]), or -1 on an error. Not a leaf call: the
   /// VM runs on while it waits. [buf] is native memory of [bufSize] bytes.
-  /// With [now] it does not wait.
-  static int waitBlocking(int fd, Pointer<Uint8> buf, {bool now = false}) {
+  static int waitBlocking(int fd, Pointer<Uint8> buf, int ms) {
     if (!c.isMac) {
-      return c.epollWaitBlocking(fd, buf, waitMax, now ? 0 : 1000);
+      return c.epollWaitBlocking(fd, buf, waitMax, ms);
     }
     // a timespec after the kevents
-    Pointer<Int64> second = buf.cast<Int64>() + waitMax * _kevSize ~/ 8;
-    second[0] = now ? 0 : 1;
-    second[1] = 0;
-    return _keventBlocking(fd, nullptr, 0, buf, waitMax, second.cast());
+    Pointer<Int64> time = buf.cast<Int64>() + waitMax * _kevSize ~/ 8;
+    time[0] = ms ~/ 1000;
+    time[1] = ms % 1000 * 1000000;
+    return _keventBlocking(fd, nullptr, 0, buf, waitMax, time.cast());
   }
 
-  /// The id (a file, or the stop id) of event [i] of the last
-  /// [waitBlocking] with [buf].
+  /// The file of event [i] of the last [waitBlocking] with [buf].
   static int waitedId(Pointer<Uint8> buf, int i) => c.isMac
       ? (buf + i * _kevSize).cast<Int64>().value
       : (buf + i * c.eventSize + c.eventDataAt).cast<Int32>().value;
@@ -156,38 +138,31 @@ final class Poller {
   static const int bufSize = waitMax * _kevSize + 16;
 
   void close() {
-    if (c.isWindows) {
-      // the waker isolate waits on the event: it closes it (see Waker)
-      if (_fds != nullptr) calloc.free(_fds);
-      _fds = nullptr;
-      return;
-    }
+    // Windows: the helper waits on the event and closes it
+    if (c.isWindows) return;
+    c.closer.detach(this);
     c.close(fd);
   }
 
-  /// For the server: [file] is closed (Windows drops it from the poll
-  /// list; epoll and kqueue drop a closed fd themselves).
+  /// [file] closes. Windows drops it from the list; epoll and kqueue drop a
+  /// closed file themselves.
   void remove(int file) {
     if (!c.isWindows) return;
     int? i = _slot.remove(file);
     if (i == null) return;
     int last = --_count;
-    if (i != last) {
-      // the last entry moves into the hole
-      int moved = (_fds + last * 16).cast<IntPtr>().value;
-      for (int k = 0; k < 16; k++) {
-        _fds[i * 16 + k] = _fds[last * 16 + k];
-      }
-      _slot[moved] = i;
-    }
+    if (i == last) return;
+    // the last entry moves into the hole
+    _slot[_list.getInt64(last * 16, Endian.host)] = i;
+    _fds.setRange(i * 16, i * 16 + 16, _fds, last * 16);
   }
 
-  // ---- Windows: WSAPoll over a list, WSAEventSelect for the waker ----
+  // ---- Windows: WSAPoll over a list, WSAEventSelect for the helper ----
 
   /// WSAPOLLFD {SOCKET fd 8; SHORT events 2; SHORT revents 2} (16 bytes
-  /// with the padding), native memory
-  Pointer<Uint8> _fds = nullptr;
-  int _cap = 0;
+  /// with the padding)
+  Uint8List _fds = Uint8List(c.isWindows ? 64 * 16 : 0);
+  late ByteData _list = ByteData.sublistView(_fds);
   int _count = 0;
   final Map<int, int> _slot = <int, int>{};
   final Int64List _readyFd = Int64List(max);
@@ -203,38 +178,34 @@ final class Poller {
   void _winSet(int file, int events, bool select) {
     int? i = _slot[file];
     if (i == null) {
-      if (_count == _cap) {
-        int cap = _cap == 0 ? 64 : _cap * 2;
-        Pointer<Uint8> grown = calloc<Uint8>(cap * 16);
-        for (int k = 0; k < _count * 16; k++) {
-          grown[k] = _fds[k];
-        }
-        if (_fds != nullptr) calloc.free(_fds);
-        _fds = grown;
-        _cap = cap;
+      if (_count * 16 == _fds.length) {
+        _fds = Uint8List(_fds.length * 2)..setAll(0, _fds);
+        _list = ByteData.sublistView(_fds);
       }
       i = _slot[file] = _count++;
-      (_fds + i * 16).cast<IntPtr>().value = file;
-      // any read, write, accept or close sets the event of the waker
-      if (select) c.wsaEventSelect(file, fd, 1 | 2 | 8 | 32);
+      _list.setInt64(i * 16, file, Endian.host);
+      // no events of the file that had this slot before
+      _list.setInt32(i * 16 + 8, 0, Endian.host);
+      // read, write, accept, connect and close set the event
+      if (select) c.wsaEventSelect(file, fd, 1 | 2 | 8 | 16 | 32);
     }
     int want =
         (events & c.epollIn != 0 ? _pollRdNorm : 0) |
         (events & c.epollOut != 0 ? _pollWrNorm : 0);
-    (_fds + i * 16 + 8).cast<Int16>().value = want;
+    _list.setInt16(i * 16 + 8, want, Endian.host);
   }
 
   /// the slot (after slot 0) where the next scan of [_winWait] starts
   int _scanFrom = 0;
 
   int _winWait() {
-    // before the poll: an event after it sets it again for the waker
+    // before the poll: an event after it sets it again for the helper
     c.resetWinEvent(fd);
     if (_count == 0) return 0;
-    int n = c.wsaPoll(_fds, _count, 0);
+    int n = c.wsaPoll(_fds.address, _count, 0);
     if (n <= 0) return 0;
-    // slot 0 (the first file set: the listener of the server) every
-    // time, then the others from where the last scan stopped. WSAPoll
+    // slot 0 (the first file set, eg. a socket that listens) every time,
+    // then the others from where the last scan stopped. WSAPoll
     // keeps no order (epoll and kqueue put a reported socket at the back),
     // so a scan from slot 1 each time never got past [max] ready sockets.
     int got = _winTake(0, 0);
@@ -252,14 +223,14 @@ final class Poller {
   /// adds slot [i] to the ready list at [got] when it has events: the
   /// new count
   int _winTake(int i, int got) {
-    int r = (_fds + i * 16 + 10).cast<Int16>().value;
+    int r = _list.getInt16(i * 16 + 10, Endian.host);
     if (r == 0) return got;
     int ev = 0;
     if (r & (_pollRdNorm | _pollRdBand) != 0) ev |= c.epollIn;
     if (r & _pollWrNorm != 0) ev |= c.epollOut;
     if (r & _pollHup != 0) ev |= c.epollHup;
     if (r & (_pollErr | _pollNval) != 0) ev |= c.epollErr;
-    _readyFd[got] = (_fds + i * 16).cast<IntPtr>().value;
+    _readyFd[got] = _list.getInt64(i * 16, Endian.host);
     _readyEvents[got] = ev;
     return got + 1;
   }
@@ -272,37 +243,24 @@ final class Poller {
 const int _kevSize = 32;
 const int _read = -1; // EVFILT_READ
 const int _write = -2; // EVFILT_WRITE
-const int _user = -10; // EVFILT_USER
 const int _evAdd = 0x1;
 const int _evEnable = 0x4;
 const int _evDisable = 0x8;
 const int _evOneShot = 0x10;
-const int _evClear = 0x20;
 const int _evError = 0x4000;
 const int _evEof = 0x8000;
 const int _on = _evAdd | _evEnable;
 const int _off = _evAdd | _evDisable;
-const int _noteTrigger = 0x01000000;
-
-/// the id of the stop event (no file has it)
-const int _userId = 0x7fffffff;
 
 /// a timeout of 0
 final Uint8List _zero = Uint8List(16);
 
-void _kev(
-  ByteData d,
-  int i,
-  int ident,
-  int filter,
-  int flags, {
-  int fflags = 0,
-}) {
+void _kev(ByteData d, int i, int ident, int filter, int flags) {
   int at = i * _kevSize;
   d.setUint64(at, ident, Endian.host);
   d.setInt16(at + 8, filter, Endian.host);
   d.setUint16(at + 10, flags, Endian.host);
-  d.setUint32(at + 12, fflags, Endian.host);
+  d.setUint32(at + 12, 0, Endian.host);
   d.setInt64(at + 16, 0, Endian.host);
   d.setUint64(at + 24, 0, Endian.host);
 }
@@ -355,6 +313,3 @@ external int _keventBlocking(
   int nEvents,
   Pointer<Uint8> timeout,
 );
-
-/// for [Poller.waitBlocking]'s callers
-Pointer<Uint8> pollerBuffer() => calloc<Uint8>(Poller.bufSize);
