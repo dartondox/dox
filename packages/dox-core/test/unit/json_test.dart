@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:convert' as sdk show Converter;
+import 'dart:convert' as sdk show Converter, jsonDecode;
 
 import 'package:dox_core/utils/json.dart';
 import 'package:test/test.dart';
@@ -86,6 +86,31 @@ void main() {
         Object? want = decoder.convert(bytes);
         Object? got = JSON.parse(bytes);
         expect('$got ${got.runtimeType}', '$want ${want.runtimeType}');
+      }
+    });
+
+    test('parse of a String gives the values and the errors of the SDK', () {
+      String answer(Object? Function(String) parse, String text) {
+        try {
+          Object? value = parse(text);
+          return '${value.runtimeType} $value';
+        } on FormatException catch (e) {
+          return '${e.runtimeType} ${e.message} ${e.offset} ${e.source}';
+        }
+      }
+
+      for (String text in <String>[
+        '0', '-0', '-0.0', '1.5', '9007199254740993', '1234567890123456789', //
+        '12345678901234567890', '0.30000000000000004', '1e400', '1e-400',
+        '[1,2.5,"a",true,false,null,{"k":[{}]}]', ' \n{ "x" : [ ] }\t',
+        '{"a":1,"a":2,"b":{"c":"é 日本 😀\\n\\u00e9\\ud83d"}}', '""', '"é"',
+        '"${String.fromCharCode(0xD83D)}"', '[${List<int>.filled(5000, 7)}]',
+        // bad
+        '', ' ', '{', '[1,]', '{"a":}', '{"a" 1}', '{a:1}', '01', '1.', '-',
+        '+1', 'nul', 'NaN', '"a', '"\n"', '"\\x"', '"\\u12"', '[1] 2', "'a'",
+        '\u00a01', '\ufeff1', '[1,\n é]', '{"é": 1,}', '/* */ 1',
+      ]) {
+        expect(answer(JSON.parse, text), answer(sdk.jsonDecode, text));
       }
     });
 
