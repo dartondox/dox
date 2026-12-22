@@ -4,7 +4,7 @@
   {"name": "core on dox_http_native", "packages": "dox-core", "vars": "DOX_TEST_SERVER=native", "group": "unit"},
   {"name": "http_server", "packages": "dox-http-server", "tls": true, "group": "unit"},
   {"name": "convert", "packages": "dox-convert", "text": true, "group": "unit"},
-  {"name": "io", "packages": "dox-io", "group": "unit"},
+  {"name": "io", "packages": "dox-io", "tls": true, "group": "unit"},
   {"name": "builder", "packages": "dox-builder", "group": "unit"},
   {"name": "small packages", "packages": "dox-annotation", "group": "unit"},
   {"name": "redis (cache)", "packages": "dox-cache", "services": "redis", "vars": "REDIS_PORT=6379", "group": "unit"}

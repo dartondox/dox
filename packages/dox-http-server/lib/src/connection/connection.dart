@@ -15,11 +15,11 @@ import 'package:dox_io/hpack.dart';
 import 'package:dox_http_server/src/headers.dart';
 import 'package:dox_http_server/src/target.dart';
 import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/tls.dart';
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/response.dart';
 import 'package:dox_http_server/src/server.dart';
 import 'package:dox_http_server/src/syntax.dart';
-import 'package:dox_http_server/src/tls.dart';
 import 'package:dox_http_server/src/websocket.dart';
 
 part '../h2/session.dart';
@@ -230,7 +230,7 @@ class Connection
   /// Reads what the socket has (at most 4 reads, so one busy client does
   /// not hold the isolate) and parses it.
   void read() {
-    if (ssl != nullptr) return _readTls();
+    if (tls != null) return _readTls();
     Uint8List buf = server.readBuffer;
     for (int turn = 0; turn < 4 && !destroyed; turn++) {
       int n = c.recv(fd, buf, buf.length);
@@ -690,7 +690,7 @@ class Connection
   }
 
   void _sendNow() {
-    if (ssl != nullptr) {
+    if (tls != null) {
       // the records that wait first, then new ones (256 KiB at a time, so
       // a full socket stops the encrypting early)
       if (!_sendCipher()) return _wakeRoom();
@@ -702,7 +702,7 @@ class Connection
       }
       if (destroyed) return;
     }
-    while (outEnd > outStart && ssl == nullptr) {
+    while (outEnd > outStart && tls == null) {
       int n = c.send(fd, Uint8List.sublistView(outBytes, outStart, outEnd));
       if (n < 0) {
         int err = c.errno();
@@ -761,10 +761,8 @@ class Connection
     if (destroyed) return;
     destroyed = true;
     if (_lingering) server.lingering--;
-    if (ssl != nullptr) {
-      Tls.free(ssl);
-      ssl = nullptr;
-    }
+    tls?.close();
+    tls = null;
     c.closeSocket(fd);
     outStart = outEnd = 0;
     releaseOut();

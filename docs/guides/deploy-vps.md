@@ -36,7 +36,7 @@ The result is in `build/bundle/`:
 ```text
 build/bundle/
   bin/server                         the AOT binary
-  lib/dox_http_server-linux-*.so     TLS and gzip for the HTTP server
+  lib/dox_io-linux-*.so              TLS and gzip for the HTTP server
   lib/dox_http_native-linux-*.so     the native HTTP server (DOX_SERVER=native)
   lib/dox_postgres_native-linux-*.so the native Postgres driver
   lib/dox_mysql_native-linux-*.so    the native MySQL driver

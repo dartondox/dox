@@ -10,8 +10,8 @@ name: Release
 # pub-check always runs on a tag: main CI used the sibling clones, so it
 # resolves and analyzes the package in a copy outside the workspace, with
 # every dependency from pub.dev.
-# dox_convert and dox_http_server have a native library. Their tags also
-# build the 5 libraries (convert-native.yaml, server-native.yaml), upload them to the GitHub release
+# dox_convert and dox_io have a native library. Their tags also
+# build the 5 libraries (convert-native.yaml, io-native.yaml), upload them to the GitHub release
 # of the tag, fill `_sha256` in hook/build.dart before the upload to
 # pub.dev, and then open a PR with the new hashes. The main ruleset
 # accepts PRs only. A PR of github.token starts no CI: merge it with
@@ -156,11 +156,11 @@ jobs:
       - name: Resolve and analyze against pub.dev
         run: ci/pub-check.sh
 
-  # dox_http_server only: the 5 libdox_tls libraries and SHA256SUMS, as the
-  # artifact dox_http_server-libraries. Read access only.
-  server-libs:
-    if: github.event_name == 'push' && startsWith(github.ref_name, 'dox_http_server-v')
-    uses: ./.github/workflows/server-native.yaml
+  # dox_io only: the 5 libdox_tls libraries and SHA256SUMS, as the
+  # artifact dox_io-libraries. Read access only.
+  io-libs:
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'dox_io-v')
+    uses: ./.github/workflows/io-native.yaml
     permissions:
       contents: read
 
@@ -174,12 +174,12 @@ jobs:
   # A package with libraries only: puts them on the GitHub release of the
   # tag, after the tests passed. The hook downloads them from there.
   libs-release:
-    needs: [check-version, ci-passed, test, pub-check, server-libs, convert-libs]
+    needs: [check-version, ci-passed, test, pub-check, io-libs, convert-libs]
     if: >-
       ${{ !cancelled()
       && needs.check-version.result == 'success'
       && needs.pub-check.result == 'success'
-      && (needs.server-libs.result == 'success' || needs.convert-libs.result == 'success')
+      && (needs.io-libs.result == 'success' || needs.convert-libs.result == 'success')
       && (needs.test.result == 'success'
       || (needs.test.result == 'skipped' && needs.ci-passed.outputs.passed == 'true')) }}
     runs-on: ubuntu-latest
@@ -227,7 +227,7 @@ jobs:
       || (needs.test.result == 'skipped' && needs.ci-passed.outputs.passed == 'true'))
       && (needs.libs-release.result == 'success'
       || (needs.libs-release.result == 'skipped'
-      && !startsWith(github.ref_name, 'dox_http_server-v')
+      && !startsWith(github.ref_name, 'dox_io-v')
       && !startsWith(github.ref_name, 'dox_convert-v'))) }}
     runs-on: ubuntu-latest
     environment: pub.dev
@@ -255,12 +255,12 @@ jobs:
       # fails the check. The hook takes build/ first (git ignored, so not in
       # the package): the linux library of this tag.
       - name: The library of this release for the hook
-        if: startsWith(github.ref_name, 'dox_http_server-v') || startsWith(github.ref_name, 'dox_convert-v')
+        if: startsWith(github.ref_name, 'dox_io-v') || startsWith(github.ref_name, 'dox_convert-v')
         run: ci/release-library.sh
       - name: Fill the hashes of the libraries
-        if: startsWith(github.ref_name, 'dox_http_server-v') || startsWith(github.ref_name, 'dox_convert-v')
+        if: startsWith(github.ref_name, 'dox_io-v') || startsWith(github.ref_name, 'dox_convert-v')
         working-directory: ${{ env.LIBRARY_PACKAGE }}
-        run: dart run ../dox-http-server/tool/native_hashes.dart "$GITHUB_REF_NAME"
+        run: dart run ../dox-io/tool/native_hashes.dart "$GITHUB_REF_NAME"
       - name: Check the package (dry run)
         run: ci/publish-dry-run.sh
       # Stops when a sibling this package needs is not on pub.dev yet.
@@ -276,7 +276,7 @@ jobs:
   # ci-passed is true. A bare `if` would then skip this job too.
   libs-hashes:
     needs: publish
-    if: ${{ !cancelled() && needs.publish.result == 'success' && (startsWith(github.ref_name, 'dox_http_server-v') || startsWith(github.ref_name, 'dox_convert-v')) }}
+    if: ${{ !cancelled() && needs.publish.result == 'success' && (startsWith(github.ref_name, 'dox_io-v') || startsWith(github.ref_name, 'dox_convert-v')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # push the hashes branch
@@ -296,7 +296,7 @@ jobs:
         run: ci/release-library.sh
       - name: Fill the hashes
         working-directory: ${{ env.LIBRARY_PACKAGE }}
-        run: dart run ../dox-http-server/tool/native_hashes.dart "$GITHUB_REF_NAME"
+        run: dart run ../dox-io/tool/native_hashes.dart "$GITHUB_REF_NAME"
       - name: Open a PR with the hashes
         env:
           GH_TOKEN: ${{ github.token }}

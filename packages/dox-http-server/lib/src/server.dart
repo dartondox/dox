@@ -17,6 +17,7 @@ import 'package:dox_io/open_fds.dart';
 import 'package:dox_io/poller.dart';
 import 'package:dox_io/waker.dart';
 import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/tls.dart';
 
 /// HTTP/1.1 and HTTP/2 server in pure Dart on epoll (Linux), kqueue
 /// (macOS) or WSAPoll (Windows), through dart:ffi. It has the `dart:io`
@@ -142,36 +143,33 @@ class DoxHttpServer extends Stream<HttpRequest>
       );
     }
     // the files first: a bad file opens no port
-    Pointer<Uint8> flag = nullptr;
     TlsContext? context;
     Pointer<IntPtr> slot = nullptr;
     int pem = 0;
     if (tls != null) {
       // read the files like a reload: the other isolates of the process
-      // with these files get the same certificate (see Tls.slot)
-      Pointer<Int64> read = Tls.readFiles(tls);
-      flag = malloc<Uint8>()..value = 0;
+      // with these files get the same certificate (see TlsFiles.slot)
+      Pointer<Int64> read = TlsFiles.read(tls);
       try {
-        context = Tls.context(tls, read, flag);
+        context = TlsFiles.context(tls, read, http2: false);
       } catch (_) {
-        malloc.free(flag);
         malloc.free(read);
         rethrow;
       }
-      slot = Tls.slot(tls);
+      slot = TlsFiles.slot(tls);
       slot.value = pem = read.address;
     }
     InternetAddress? ip;
     try {
       ip = await _resolve(address);
     } catch (_) {
-      context?.free();
+      context?.close();
       rethrow;
     }
     try {
       await Waker.hold();
     } catch (_) {
-      context?.free();
+      context?.close();
       rethrow;
     }
     // from here to the end no await. A kill with `Isolate.immediate` also
@@ -198,7 +196,7 @@ class DoxHttpServer extends Stream<HttpRequest>
               : _openSocket(ip, port, backlog);
         }
       } catch (_) {
-        context?.free();
+        context?.close();
         rethrow;
       }
       int fd = open.fd;
@@ -212,7 +210,7 @@ class DoxHttpServer extends Stream<HttpRequest>
         } else {
           c.closeSocket(fd);
         }
-        context?.free();
+        context?.close();
         rethrow;
       }
       server = DoxHttpServer._(
@@ -233,7 +231,6 @@ class DoxHttpServer extends Stream<HttpRequest>
       server._tls = context;
       server._slot = slot;
       server._seen = pem;
-      server._h2Flag = flag;
       server._poller.set(fd, c.epollIn, add: true, select: listener == null);
       server._waker.arm();
     } finally {
@@ -383,7 +380,8 @@ class DoxHttpServer extends Stream<HttpRequest>
   bool get http2 => _http2;
   set http2(bool value) {
     _http2 = value;
-    if (_h2Flag != nullptr) _h2Flag.value = value ? 1 : 0;
+    TlsContext? context = _tls;
+    if (context != null) TlsFiles.setHttp2(context, http2: value);
   }
 
   bool _http2 = false;
@@ -392,12 +390,8 @@ class DoxHttpServer extends Stream<HttpRequest>
   DoxTlsOptions? tls;
   TlsContext? _tls;
 
-  /// the ALPN flag of the TLS contexts (1: h2). Never freed: a handshake
-  /// may still read it after close. ponytail: one byte per bind.
-  Pointer<Uint8> _h2Flag = nullptr;
-
   /// the PEM bytes of the files of [tls] in the process, and the ones
-  /// this server has (see [Tls.slot])
+  /// this server has (see [TlsFiles.slot])
   Pointer<IntPtr> _slot = nullptr;
   int _seen = 0;
 
@@ -412,15 +406,15 @@ class DoxHttpServer extends Stream<HttpRequest>
       throw StateError('reloadCertificate: the server has no tls');
     }
     if (closing) throw StateError('reloadCertificate: the server is closed');
-    Pointer<Int64> pem = Tls.readFiles(options);
+    Pointer<Int64> pem = TlsFiles.read(options);
     TlsContext fresh;
     try {
-      fresh = Tls.context(options, pem, _h2Flag);
+      fresh = TlsFiles.context(options, pem, http2: http2);
     } catch (_) {
       malloc.free(pem);
       rethrow;
     }
-    _tls?.free();
+    _tls?.close();
     _tls = fresh;
     _slot.value = _seen = pem.address;
   }
@@ -428,12 +422,12 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// another isolate reloaded the certificate: load the same bytes
   void _catchUp() {
     _seen = _slot.value;
-    TlsContext fresh = Tls.context(
+    TlsContext fresh = TlsFiles.context(
       tls!,
       Pointer<Int64>.fromAddress(_seen),
-      _h2Flag,
+      http2: http2,
     );
-    _tls?.free();
+    _tls?.close();
     _tls = fresh;
   }
 
@@ -632,12 +626,6 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// of the app sees it), or to stderr when that is the root zone, where
   /// an uncaught error would stop the isolate.
   void connectionFailed(Connection conn, Object error, StackTrace stack) {
-    // the TLS BIOs are shared by all connections: a throw may have left
-    // bytes of this one in them
-    if (tls != null) {
-      Tls.dropIn();
-      Tls.outClear();
-    }
     try {
       conn.destroy();
     } on Object {
@@ -1030,8 +1018,10 @@ class DoxHttpServer extends Stream<HttpRequest>
       if (_slot != nullptr && _slot.value != _seen) _catchUp();
       TlsContext? context = _tls;
       if (context != null) {
-        conn.ssl = context.accept();
-        if (conn.ssl == nullptr) {
+        try {
+          conn.tls = Tls.server(context);
+        } on TlsException {
+          // no memory
           c.closeSocket(fd);
           continue;
         }
@@ -1289,7 +1279,7 @@ class DoxHttpServer extends Stream<HttpRequest>
     // a wake the stopped waker took goes to another server
     _listener?.giveBack(close: true);
     _poller.close();
-    _tls?.free();
+    _tls?.close();
     _tls = null;
     _drainedNow();
   }

@@ -59,7 +59,7 @@ mixin FileAnswer on OutBuffer, TlsChannel {
   /// Sends file bytes until the socket is full. true when the file is
   /// all sent (or failed): the answer is done.
   bool _pumpFile() {
-    if (ssl != nullptr || c.isWindows) return _pumpFileTls();
+    if (tls != null || c.isWindows) return _pumpFileTls();
     Int64List offset = _offset;
     while (_fileLeft > 0) {
       offset[0] = _filePos;
@@ -135,7 +135,7 @@ mixin FileAnswer on OutBuffer, TlsChannel {
       lastActive = _wroteAt = server.now;
       // the socket is full: the next EPOLLOUT sends the rest
       Uint8List part = Uint8List.sublistView(buf, 0, n);
-      if (ssl != nullptr ? !_tlsWrite(part) : !_sendPart(part)) return false;
+      if (tls != null ? !_tlsWrite(part) : !_sendPart(part)) return false;
     }
     _fileDone(null);
     return true;

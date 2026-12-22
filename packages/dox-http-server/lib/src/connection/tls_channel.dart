@@ -20,8 +20,8 @@ mixin TlsChannel on OutBuffer {
   void _take(Uint8List buf, int n);
   bool _wantRead();
 
-  /// the BoringSSL connection of an HTTPS port, else nullptr
-  Pointer<Void> ssl = nullptr;
+  /// the TLS of an HTTPS port, else null
+  Tls? tls;
 
   /// the TLS handshake is not done yet
   bool shaking = false;
@@ -35,53 +35,52 @@ mixin TlsChannel on OutBuffer {
   /// per tick (see [DoxHttpServer.tlsHandshakesPerTick])
   bool get greeting => shaking && _costly;
 
-  /// [read] for TLS: one recv of records, then all of them decrypted (the
-  /// in BIO of the isolate must be empty when this returns)
+  /// [read] for TLS: one recv of records, then all of them decrypted
   void _readTls() {
     Uint8List raw = server.tlsIn;
     Uint8List buf = server.readBuffer;
-    try {
-      for (int turn = 0; turn < 4 && !destroyed; turn++) {
-        int n = c.recv(fd, raw, raw.length);
-        if (n < 0) {
-          int err = c.errno();
-          if (err == c.eAgain) return;
-          if (err == c.eIntr) continue;
-          return destroy();
-        }
-        if (n == 0) return _eof();
-        // HTTP/2 counts whole frames only (see H2Session.parse)
-        if (h2 == null) lastActive = server.now;
-        if (_lingering && !_dropped(n)) return;
-        Tls.feed(raw, n);
-        if (shaking) {
-          int rc = Tls.handshake(ssl);
-          // each step that may be costly and answered uses one unit
-          if (_costly && Tls.outLength > 0) {
-            server.handshakeBudget--;
-            _costly = Tls.costlyAhead(ssl, ++_flights);
-          }
-          _tlsFlush();
-          if (destroyed) return;
-          if (rc != 1 && rc != Tls.wait) return destroy();
-          if (rc == Tls.wait) continue;
-          shaking = false;
-        }
-        while (!destroyed) {
-          int got = Tls.read(ssl, buf, buf.length);
-          if (got == Tls.wait) break;
-          if (got <= 0) {
-            _tlsFlush();
-            return got == Tls.closed ? _eof() : destroy();
-          }
-          if (!_lingering) _take(buf, got);
-        }
-        // a key update or a ticket may want an answer
-        _tlsFlush();
-        if (!_wantRead() || n < raw.length) return;
+    for (int turn = 0; turn < 4 && !destroyed; turn++) {
+      int n = c.recv(fd, raw, raw.length);
+      if (n < 0) {
+        int err = c.errno();
+        if (err == c.eAgain) return;
+        if (err == c.eIntr) continue;
+        return destroy();
       }
-    } finally {
-      Tls.dropIn();
+      if (n == 0) return _eof();
+      // HTTP/2 counts whole frames only (see H2Session.parse)
+      if (h2 == null) lastActive = server.now;
+      if (_lingering && !_dropped(n)) return;
+      Tls tls = this.tls!;
+      // raw[at, n): the records that TLS did not take yet
+      int at = 0;
+      if (shaking) {
+        int rc = tls.handshake(raw, 0, n);
+        at = Tls.used;
+        // each step that may be costly and answered uses one unit
+        if (_costly && Tls.outLength > 0) {
+          server.handshakeBudget--;
+          _costly = tls.costlyAhead(++_flights);
+        }
+        _tlsFlush();
+        if (destroyed) return;
+        if (rc != 1 && rc != Tls.wait) return destroy();
+        if (rc == Tls.wait) continue;
+        shaking = false;
+      }
+      bool more = at < n;
+      while (more && !destroyed) {
+        int got = tls.read(raw, at, n, buf);
+        at += Tls.used;
+        more = Tls.more;
+        // a key update may want an answer. Before [_take]: the answers use the
+        // same output
+        _tlsFlush();
+        if (got == Tls.wait || destroyed) break;
+        if (got <= 0) return got == Tls.closed ? _eof() : destroy();
+        if (!_lingering) _take(buf, got);
+      }
+      if (!_wantRead() || n < raw.length) return;
     }
   }
 
@@ -91,7 +90,7 @@ mixin TlsChannel on OutBuffer {
   int _cipherStart = 0;
   int _cipherEnd = 0;
 
-  /// Sends the records in the out BIO of the isolate (it is empty after).
+  /// Sends the records in [Tls.outData] (it is empty after).
   /// What the socket does not take waits in [_cipher].
   void _tlsFlush() {
     int n = Tls.outLength;
@@ -116,7 +115,7 @@ mixin TlsChannel on OutBuffer {
       _blocked = true;
       _keepCipher(data.asTypedList(n), at, n);
     }
-    Tls.outClear(); // the BIO must be empty for the next connection
+    Tls.outClear();
     if (failed) destroy();
   }
 
@@ -169,7 +168,7 @@ mixin TlsChannel on OutBuffer {
   /// Encrypts [bytes] and sends the records: false when the connection
   /// failed or the socket is full (the rest waits in [_cipher]).
   bool _tlsWrite(Uint8List bytes) {
-    if (!Tls.write(ssl, bytes)) {
+    if (!tls!.write(bytes)) {
       _tlsFlush();
       destroy();
       return false;

@@ -84,7 +84,7 @@ Or set `APP_PORT=3001` in `.env`.
 Symptom: An app with `AppConfig.tls` stops at start with this error:
 
 ```
-TlsException: dox_http_server: no TLS library (libdox_tls.so). Build it with tool/build_tls.sh, or set the lib_path user define of dox_http_server in the root pubspec.yaml.
+TlsException: dox_io: no TLS library (libdox_tls.so). Build it with tool/build_tls.sh of dox_io, or set the lib_path user define of dox_io in the root pubspec.yaml.
 ```
 
 Cause: The default server uses the library `libdox_tls` for TLS. The build hook did not get it. Common reasons:
