@@ -118,6 +118,37 @@ class DoxServer {
     List<PortConfig> ports = const <PortConfig>[],
     ServerAdapter? server,
   }) async {
+    Completer<void> done = Completer<void>();
+    _binds.add(done.future);
+    try {
+      return await _listen(
+        port,
+        address,
+        onError,
+        additionalPorts,
+        ports,
+        server,
+      );
+    } finally {
+      _binds.remove(done.future);
+      done.complete();
+    }
+  }
+
+  /// the calls of [listen] that still open their ports
+  final Set<Future<void>> _binds = <Future<void>>{};
+
+  /// True when this isolate has an open port, or opens one now.
+  bool get hasPorts => _open.isNotEmpty || _binds.isNotEmpty;
+
+  Future<HttpServer> _listen(
+    int port,
+    Object? address,
+    Function? onError,
+    List<int> additionalPorts,
+    List<PortConfig> ports,
+    ServerAdapter? server,
+  ) async {
     AppConfig config = Dox().config;
     checkPorts(port, additionalPorts, ports);
     checkBinder(server, config);
@@ -249,8 +280,12 @@ class DoxServer {
   }
 
   /// Graceful stop: no new connections, open requests get [timeout] to
-  /// finish. Then every connection is closed.
+  /// finish. Then every connection is closed. A [listen] that still opens
+  /// its ports ends first, else they would stay open.
   Future<void> shutdown(Duration timeout) async {
+    if (_binds.isNotEmpty) {
+      await Future.wait(_binds).timeout(timeout, onTimeout: _nothingList);
+    }
     StrictMode.stopWatchdog();
     // from now on `reloadCertificate` throws a StateError
     _main = null;
@@ -302,6 +337,11 @@ class DoxServer {
   /// server.close();
   /// ```
   Future<void> close({bool force = false}) async {
+    // see [shutdown]
+    if (_binds.isNotEmpty) {
+      Duration limit = Dox().config.shutdownTimeout;
+      await Future.wait(_binds).timeout(limit, onTimeout: _nothingList);
+    }
     StrictMode.stopWatchdog();
     _main = null;
     List<HttpServer> all = _open;

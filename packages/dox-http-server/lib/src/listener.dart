@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/open_fds.dart';
 
 typedef ListenerParts = ({
   int fd,
@@ -213,6 +214,7 @@ int dupListener(Uint8List address) {
     // time, and its number can then be another file
     int copy = c.fcntl(fd, 67, 0); // F_DUPFD_CLOEXEC
     if (copy < 0) continue;
+    OpenFds.add(copy);
     if (_hasAddress(copy, address) && _canShare(copy)) return copy;
     c.close(copy);
   }
