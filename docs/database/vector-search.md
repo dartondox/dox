@@ -54,7 +54,7 @@ Vector search needs Postgres with the **pgvector** extension. The `postgres` Doc
     image: pgvector/pgvector:pg18 # was: postgres:18
 ```
 
-Then start the database. The data of a `postgres:18` database stays:
+Then start the database. The data of a `postgres:18` database stays. If your file has another Postgres version, keep its number, for example `pgvector/pgvector:pg17`:
 
 ```bash
 docker compose up -d postgres
@@ -361,7 +361,7 @@ Article().orderByVectorDistance('embedding', query,
 | `vector column cannot have more than 2000 dimensions for hnsw index` | An index takes a maximum of 2000 numbers. Use an embedding model with fewer numbers. |
 | `chunk() and lazy() can not be used with orderByVectorDistance()` | Use `limit()` and `get()`. |
 | The search is slow | Add `limit()`, and use the same distance in the index and in the query. |
-| You get fewer articles than `limit()` | `whereVectorDistance()` removes the articles that are too far. With other `where` conditions on a big table, the index can also stop too soon. In Postgres, run `ALTER DATABASE my_db SET hnsw.max_scan_tuples = 100000;` and `ALTER DATABASE my_db SET hnsw.scan_mem_multiplier = 4;`, then restart the app. With pgvector older than 1.0, also set `hnsw.iterative_scan` to `strict_order`. |
+| You get fewer articles than `limit()` | `whereVectorDistance()` removes the articles that are too far. With other `where` conditions on a big table, the index can also stop too soon. In Postgres, run `ALTER DATABASE dox SET hnsw.max_scan_tuples = 100000;` and `ALTER DATABASE dox SET hnsw.scan_mem_multiplier = 4;` with the name of your database, then restart the app. Some searches become slower. If Postgres answers `permission denied to set parameter`, run `SELECT '[1]'::vector;` first in the same session. With pgvector older than 1.0, also set `hnsw.iterative_scan` to `strict_order`. |
 
 ## Next steps
 
