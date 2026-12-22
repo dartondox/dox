@@ -10,9 +10,9 @@ import 'package:ffi/ffi.dart' show malloc;
 import 'package:dox_http_server/src/connection/connection.dart';
 import 'package:dox_http_server/src/dox_adapter.dart';
 import 'package:dox_http_server/src/headers.dart';
-import 'package:dox_http_server/src/listener.dart';
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/tls.dart';
+import 'package:dox_io/listener.dart';
 import 'package:dox_io/open_fds.dart';
 import 'package:dox_io/poller.dart';
 import 'package:dox_io/waker.dart';
@@ -187,7 +187,7 @@ class DoxHttpServer extends Stream<HttpRequest>
             ip,
             port,
             backlog,
-            tls != null,
+            tls == null ? 1 : 2,
             _openSocket,
           );
           open = (fd: listener.fd, port: listener.port);

@@ -7,7 +7,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
-import 'package:dox_http_server/src/listener.dart' show dupListener;
+import 'package:dox_io/listener.dart' show dupListener;
 import 'package:dox_io/libc.dart' as c;
 import 'package:test/test.dart';
 
