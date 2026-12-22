@@ -522,7 +522,7 @@ The record is not always the full request. The command refuses these requests, b
 - a request with a value that Telescope cut because it was too long, and an entry that was too large to record in full
 - a form that has the same field more than one time without brackets, for example `tags=a&tags=b`
 - a request that an older version of `dox_telescope` recorded. Send it one time to record it again.
-- a request with a user name, a password or a `#` part in a URL, when Telescope removed that part. This applies to a body field (for example `url`) and to a header (for example `Referer`).
+- a request with a user name, a password or a `#` part in a URL, when Telescope removed that part. This applies to a body field (for example `url`) and to a header (for example `Referer`). If the same URL also has a hidden query field, the command asks for the full URL.
 
 For a URL in the query, the command can ask for the full value or send the recorded value.
 
@@ -546,7 +546,9 @@ In a URL, Telescope hides the user name, the password, the `#` part and the hidd
 - the headers `Referer`, `Location`, `Content-Location` and `Refresh`
 - the fields with these names: `url`, `uri`, `href`, `link`, `redirect`, `redirect_url`, `redirect_uri`, `return_url`, `callback_url`, `location` and `referer`
 
-The recorded address of a request can still show the secrets of a URL that is a query value, for example `?url=https%3A%2F%2F...`. To hide the full value, add the name of the field to `hiddenFields`.
+In a field with a different name, for example `webhook_url`, a URL is stored in full. Add that name to `hiddenFields`.
+
+The recorded address of a request can still show the secrets of a URL that is a query value, for example `?url=https%3A%2F%2F...`. To hide the full value, add the name of the field to `hiddenFields`. Do not add `uri`: this also hides the address of all recorded requests, and `dox replay` can not send them. `url` also hides the address of outgoing HTTP requests.
 
 ### Adding your own keys
 
