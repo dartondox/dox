@@ -31,7 +31,7 @@ Future<void> main() async {
 - `SecureSocket.secure` and `SecureSocket.secureServer` of `dart:io` do not accept a `Socket` of this package. `SecureSocket.connect` and `SecureServerSocket.bind` operate as before.
 - `HttpServer.listenOn` does not accept a `ServerSocket` of this package. If you use `IOOverrides`, it must supply a `ServerSocket` of `dart:io`.
 - `RawSocket.startConnect` gives a `RawConnectionTask`. It has the same members as `ConnectionTask`.
-- With `shared: true`, a new client goes to the first isolate that accepts it. `dart:io` gives the clients to the isolates in turn. On Windows, you cannot share a Unix socket.
+- With `shared: true`, a new client goes to the first isolate that accepts it. `dart:io` gives the clients to the isolates in turn.
 - If an isolate stops and does not close its Unix socket, the socket file stays on the disk.
 
 ## Libraries for the Dox packages

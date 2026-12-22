@@ -174,8 +174,6 @@ class DoxHttpServer extends Stream<HttpRequest>
       context?.free();
       rethrow;
     }
-    // from here to the end no await: the socket is in the table of the
-    // helper before the isolate can die
     DoxHttpServer server;
     try {
       // Windows: the servers of the process on one port share one socket
@@ -235,7 +233,6 @@ class DoxHttpServer extends Stream<HttpRequest>
       server._h2Flag = flag;
       server._poller.set(fd, c.epollIn, add: true, select: listener == null);
       server._waker.arm();
-      if (listener == null) OpenFds.add(fd);
     } finally {
       Waker.release();
     }
@@ -257,6 +254,9 @@ class DoxHttpServer extends Stream<HttpRequest>
     bool v4 = ip != null && ip.type == InternetAddressType.IPv4;
     int fd = c.socket(v4 ? c.afInet : c.afInet6);
     if (fd < 0) throw _error('socket', ip, port);
+    // Before it listens: a kill can come after each line here. The shared
+    // socket of Windows belongs to no isolate.
+    if (!c.isWindows || port == 0) OpenFds.add(fd);
     Uint8List one = Uint8List(4)..[0] = 1;
     Uint8List addr = Uint8List(28);
     ByteData d = ByteData.sublistView(addr);
@@ -283,11 +283,14 @@ class DoxHttpServer extends Stream<HttpRequest>
         length = 28;
       }
       if (c.isMac && port != 0) {
-        int shared = dupListener(Uint8List.sublistView(addr, 0, length));
-        if (shared >= 0) {
+        int shared = c.socket(c.afInet);
+        if (shared < 0) throw _error('socket', ip, port);
+        OpenFds.add(shared);
+        if (dupListener(Uint8List.sublistView(addr, 0, length), shared)) {
           c.closeSocket(fd);
           return (fd: shared, port: port);
         }
+        c.closeSocket(shared);
       }
       _keepAlive(fd);
       if (c.bind(fd, addr, length) < 0 || c.listen(fd, backlog) < 0) {
@@ -1205,6 +1208,7 @@ class DoxHttpServer extends Stream<HttpRequest>
       _poller.remove(_listenFd);
       SharedListener? listener = _listener;
       if (listener == null) {
+        c.stopListening(_listenFd);
         c.closeSocket(_listenFd);
       } else {
         _waker.takesShared = false;

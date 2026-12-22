@@ -709,6 +709,25 @@ int sendNative(int fd, Pointer<Uint8> data, int n) {
   return sent;
 }
 
+@Native<Int32 Function(Int32, Int32)>(symbol: 'dup2', isLeaf: true)
+external int _dup2(int fd, int onto);
+
+/// Linux and macOS: [onto] is a second fd of the socket [fd] now. It is one
+/// call, so there is no moment with a new fd that no one knows of.
+bool duplicateOnto(int fd, int onto) {
+  if (_dup2(fd, onto) < 0) return false;
+  fcntl(onto, 2, 1); // F_SETFD FD_CLOEXEC
+  return true;
+}
+
+/// Before the close of a socket that listens. A kill can stop the isolate in
+/// the middle of the close, when no table and no finalizer has [fd] any more.
+/// So [fd] is no socket after this call, but stderr: what a kill leaves open
+/// takes no clients. Windows has no such call.
+void stopListening(int fd) {
+  if (!isWindows) duplicateOnto(2, fd);
+}
+
 /// closes a socket (closesocket on Windows)
 int closeSocket(int fd) {
   OpenFds.remove(fd);
@@ -991,9 +1010,6 @@ final Uint8List _info = Uint8List(52);
 
 const int afUnix = 1;
 
-/// F_DUPFD_CLOEXEC
-final int _dupCloExec = isMac ? 67 : 1030;
-
 /// SO_EXCLUSIVEADDRUSE (Windows)
 const int soExclusiveAddrUse = -5;
 
@@ -1107,9 +1123,6 @@ void shutdown(int fd, int how) {
     _shutdown(fd, how);
   }
 }
-
-/// Linux and macOS: a second fd of the same socket, or -1.
-int duplicate(int fd) => fcntl(fd, _dupCloExec, 0);
 
 /// Linux and macOS: `sendmsg` with the `struct msghdr` at [message]: the bytes
 /// sent, or -1 and [errno].

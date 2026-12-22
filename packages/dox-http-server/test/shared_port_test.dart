@@ -226,13 +226,14 @@ void main() {
       Uint8List one = Uint8List(4)..[0] = 1;
       expect(c.setsockopt(fd, c.solSocket, c.soReusePort, one), 0);
       expect(c.bind(fd, address, 16), 0);
+      int copy = c.socket(c.afInet);
       // bound, but it does not listen yet
-      expect(dupListener(address), -1);
+      expect(dupListener(address, copy), isFalse);
       expect(c.listen(fd, 16), 0);
-      int copy = dupListener(address);
-      if (copy >= 0) c.closeSocket(copy);
+      bool found = dupListener(address, copy);
+      c.closeSocket(copy);
       c.closeSocket(fd);
-      return copy >= 0;
+      return found;
     }
 
     expect(shares(c.socket(c.afInet)), isTrue);

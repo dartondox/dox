@@ -27,7 +27,7 @@
 /// - [RawSocket.startConnect] gives a [RawConnectionTask], not a
 ///   `ConnectionTask<RawSocket>`.
 /// - With `shared: true`, a new client goes to the first isolate that takes it,
-///   not to one after the other. On Windows, Unix sockets can not be shared.
+///   not to one after the other.
 /// - The file of a Unix socket stays when its isolate ends with no close.
 /// - The developer tools do not show these sockets.
 library;

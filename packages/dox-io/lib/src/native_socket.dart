@@ -68,8 +68,11 @@ final class NativeSocket implements Finalizable {
     Uint8List? from = source == null
         ? null
         : SocketAddress.encode(source, sourcePort);
-    int fd = c.streamSocket(SocketAddress.familyOf(address));
-    if (fd < 0) throw osError(c.errno());
+    // it has a finalizer before the connect: a kill can come at any time
+    NativeSocket socket = NativeSocket._(_create(address), address)
+      // the first room to write says that it is up
+      .._writable = false;
+    int fd = socket.fd;
     int error = 0;
     if (from != null) {
       if (!c.isWindows && source!.type != InternetAddressType.unix) {
@@ -79,14 +82,24 @@ final class NativeSocket implements Finalizable {
     }
     if (error == 0) error = c.connectTo(fd, target);
     if (error != 0) {
-      c.closeSocket(fd);
+      socket._discard();
       throw osError(_connectError(error));
     }
-    // the first room to write says that it is up
-    NativeSocket socket = NativeSocket._(fd, address).._writable = false;
     Uint8List? name = c.localName(fd);
     if (name != null) socket._localPort = SocketAddress.portOf(name);
     return socket;
+  }
+
+  static int _create(InternetAddress address) {
+    int fd = c.streamSocket(SocketAddress.familyOf(address));
+    return fd < 0 ? throw osError(c.errno()) : fd;
+  }
+
+  /// Closes a socket that nothing uses yet.
+  void _discard() {
+    if (isListening) c.stopListening(fd);
+    c.closer.detach(this);
+    c.closeSocket(fd);
   }
 
   /// A socket that listens. An [OSError] when it fails.
@@ -97,12 +110,14 @@ final class NativeSocket implements Finalizable {
     bool v6Only,
     bool shared,
   ) {
-    if (c.isWindows && shared && port != 0) {
-      return NativeSocket._listenShared(address, port, backlog, v6Only);
+    NativeSocket socket;
+    if (c.isWindows && shared) {
+      socket = _listenShared(address, port, backlog, v6Only);
+    } else {
+      socket = shared
+          ? locked(() => _listen(address, port, backlog, v6Only, true))
+          : _listen(address, port, backlog, v6Only, false);
     }
-    NativeSocket socket = shared && !c.isWindows
-        ? locked(() => _listen(address, port, backlog, v6Only, true))
-        : _listen(address, port, backlog, v6Only, false);
     if (address.type != InternetAddressType.unix) socket.port;
     socket._join(0);
     return socket;
@@ -117,42 +132,46 @@ final class NativeSocket implements Finalizable {
   ) {
     Uint8List name = SocketAddress.encode(address, port);
     bool unix = address.type == InternetAddressType.unix;
-    int fd = _open(address, name, v6Only);
-    int error = c.bindTo(fd, name);
+    // it has a finalizer before it listens: a kill can come at any time
+    NativeSocket socket =
+        NativeSocket._(_create(address), address, isListening: true)
+          .._shared = shared
+          .._v6Only = v6Only;
+    int fd = socket.fd;
+    int error = _bind(fd, address, name, backlog, v6Only);
     if (error == 0) {
-      Uint8List bound = c.localName(fd)!;
-      if (port == 0 && !unix && SocketAddress.portOf(bound) == 65535) {
+      if (port == 0 && !unix && socket.port == 65535) {
         // some browsers do not open this port: take another one. This socket
         // stays open until then, else the OS can give the port again.
         try {
           return _listen(address, port, backlog, v6Only, shared);
         } finally {
-          c.closeSocket(fd);
+          socket._discard();
         }
       }
-      error = c.listenOn(fd, backlog > 0 ? backlog : _maxBacklog);
+      // After the bind: it is only the mark for [dupListener]. Before the bind,
+      // Linux would let a second socket take the port, with its own clients.
+      if (shared) c.setOption(fd, c.solSocket, sharedMark(unix: unix), _one);
+      return socket;
     }
-    if (error != 0) {
-      c.closeSocket(fd);
-      NativeSocket? twin = port == 0 && !unix || c.isWindows
-          ? null
-          : _joinShared(address, name, v6Only, shared);
-      if (twin != null) return twin;
-      throw unix && error == _inUse
-          ? const OSError('File exists with given unix domain address')
-          : osError(error);
+    bool named = port != 0 || unix;
+    if (named && shared && dupListener(name, fd)) {
+      if (!_otherV6Only(fd, address, name, v6Only)) return socket;
+      socket._discard();
+      throw _v6OnlyError;
     }
-    // After the bind: it is only the mark for [dupListener]. Before the bind,
-    // Linux would let a second socket take the port, with its own clients.
-    if (shared) c.setOption(fd, c.solSocket, sharedMark(unix: unix), _one);
-    return NativeSocket._(fd, address, isListening: true)
-      .._shared = shared
-      .._v6Only = v6Only;
+    socket._discard();
+    throw named ? _bindError(error, address, name) : osError(error);
   }
 
-  static int _open(InternetAddress address, Uint8List name, bool v6Only) {
-    int fd = c.streamSocket(SocketAddress.familyOf(address));
-    if (fd < 0) throw osError(c.errno());
+  /// Binds [fd] to [name] and listens: 0, or the error.
+  static int _bind(
+    int fd,
+    InternetAddress address,
+    Uint8List name,
+    int backlog,
+    bool v6Only,
+  ) {
     if (address.type != InternetAddressType.unix) {
       c.setOption(
         fd,
@@ -164,38 +183,44 @@ final class NativeSocket implements Finalizable {
     if (address.type == InternetAddressType.IPv6) {
       c.setOption(fd, c.ipprotoIpv6, c.ipv6V6Only, v6Only ? _one : _zero);
     }
-    return fd;
+    int error = c.bindTo(fd, name);
+    return error == 0
+        ? c.listenOn(fd, backlog > 0 ? backlog : _maxBacklog)
+        : error;
   }
 
-  /// Linux and macOS: the socket of this process that has the address [name]
-  /// already, with a second fd. Null when another process has it.
-  static NativeSocket? _joinShared(
+  static const OSError _v6OnlyError = OSError(
+    'The v6Only flag to bind() needs to be the same if binding multiple times '
+    'on the same (address, port) combination.',
+  );
+
+  /// The error of a bind to [name]. It says more when a socket of this process
+  /// (Windows: of this isolate) has the address.
+  static OSError _bindError(
+    int error,
     InternetAddress address,
     Uint8List name,
-    bool v6Only,
-    bool shared,
   ) {
-    int fd = shared ? dupListener(name) : -1;
-    if (fd < 0) {
-      if (!hasListener(name)) return null;
-      throw OSError(
-        address.type == InternetAddressType.unix
-            ? 'The shared flag to bind() needs to be `true` if binding '
-                  'multiple times on the same path.'
-            : 'The shared flag to bind() needs to be `true` if binding '
-                  'multiple times on the same (address, port) combination.',
+    bool unix = address.type == InternetAddressType.unix;
+    if (c.isWindows ? _hereOn(address, name) != null : hasListener(name)) {
+      return OSError(
+        'The shared flag to bind() needs to be `true` if binding multiple '
+        'times on the same ${unix ? 'path' : '(address, port) combination'}.',
       );
     }
-    if (_otherV6Only(fd, address, name, v6Only)) {
-      c.closeSocket(fd);
-      throw const OSError(
-        'The v6Only flag to bind() needs to be the same if binding multiple '
-        'times on the same (address, port) combination.',
-      );
+    return unix && error == _inUse
+        ? const OSError('File exists with given unix domain address')
+        : osError(error);
+  }
+
+  /// the socket of this isolate that listens on [name], the sockaddr of
+  /// [address]
+  static NativeSocket? _hereOn(InternetAddress address, Uint8List name) {
+    int port = SocketAddress.portOf(name);
+    for (NativeSocket other in _listening) {
+      if (other._localPort == port && other.address == address) return other;
     }
-    return NativeSocket._(fd, address, isListening: true)
-      .._shared = true
-      .._v6Only = v6Only;
+    return null;
   }
 
   static bool _otherV6Only(
@@ -212,59 +237,76 @@ final class NativeSocket implements Finalizable {
     }
     // The OS has no such option for IPv4, and Linux sets it for each address
     // that is not `::`. Only this isolate knows it.
-    int port = SocketAddress.portOf(name);
-    for (NativeSocket other in _listening) {
-      if (other._localPort == port && other.address == address) {
-        return other._v6Only != v6Only;
-      }
-    }
-    return false;
+    return (_hereOn(address, name)?._v6Only ?? v6Only) != v6Only;
   }
 
   static bool _isZero(int byte) => byte == 0;
 
   /// Windows: a socket that several isolates share, see [SharedListener].
-  factory NativeSocket._listenShared(
+  static NativeSocket _listenShared(
     InternetAddress address,
     int port,
     int backlog,
     bool v6Only,
   ) {
-    if (address.type == InternetAddressType.unix) {
-      throw const OSError('Windows has no shared Unix sockets');
-    }
     SharedListener listener;
     try {
-      listener = SharedListener.open(address, port, backlog, 3, (
-        InternetAddress? _,
-        int port,
-        int backlog,
-      ) {
-        Uint8List name = SocketAddress.encode(address, port);
-        int fd = _open(address, name, v6Only);
-        int error = c.bindTo(fd, name);
-        if (error == 0) {
-          error = c.listenOn(fd, backlog > 0 ? backlog : _maxBacklog);
-        }
-        if (error == 0) return (fd: fd, port: port);
-        c.closeSocket(fd);
-        throw osError(error);
-      });
+      listener = SharedListener.open(
+        address,
+        port,
+        backlog,
+        3,
+        (InternetAddress? _, int port, int backlog) =>
+            _createShared(address, port, backlog, v6Only),
+      );
     } on SocketException catch (e) {
       throw e.osError ?? OSError(e.message);
     }
-    NativeSocket socket =
-        NativeSocket._(
-            listener.fd,
-            address,
-            isListening: true,
-            listener: listener,
-          )
-          .._localPort = port
-          .._loop = SocketLoop(listener: listener)
-          .._shared = true;
-    socket._join(0);
-    return socket;
+    Uint8List name = SocketAddress.encode(address, listener.port);
+    if (_otherV6Only(listener.fd, address, name, v6Only)) {
+      listener
+        ..release()
+        ..giveBack(close: true);
+      throw _v6OnlyError;
+    }
+    return NativeSocket._(
+        listener.fd,
+        address,
+        isListening: true,
+        listener: listener,
+      )
+      .._localPort = listener.port
+      .._loop = SocketLoop(listener: listener)
+      .._shared = true
+      .._v6Only = v6Only;
+  }
+
+  static ({int fd, int port}) _createShared(
+    InternetAddress address,
+    int port,
+    int backlog,
+    bool v6Only,
+  ) {
+    Uint8List name = SocketAddress.encode(address, port);
+    int fd = _create(address);
+    int error = _bind(fd, address, name, backlog, v6Only);
+    if (error != 0) {
+      c.closeSocket(fd);
+      throw port == 0 && address.type != InternetAddressType.unix
+          ? osError(error)
+          : _bindError(error, address, name);
+    }
+    if (port != 0 || address.type == InternetAddressType.unix) {
+      return (fd: fd, port: port);
+    }
+    int bound = SocketAddress.portOf(c.localName(fd)!);
+    if (bound != 65535) return (fd: fd, port: bound);
+    // see [_listen]
+    try {
+      return _createShared(address, port, backlog, v6Only);
+    } finally {
+      c.closeSocket(fd);
+    }
   }
 
   /// EADDRINUSE
@@ -718,35 +760,32 @@ final class NativeSocket implements Finalizable {
     loop.leave(this, shared: _shared || duplicated);
     if (isListening) _listening.remove(this);
     if (_listener != null) {
-      _listener
-        ..release()
-        ..giveBack(close: true);
+      bool last = _listener.release();
+      _listener.giveBack(close: true);
+      if (last) _deletePath();
     } else {
-      c.closer.detach(this);
-      if (isListening && address.type == InternetAddressType.unix) {
-        _closePath();
-      } else {
-        c.closeSocket(fd);
+      Uint8List? name = isListening ? c.localName(fd) : null;
+      _discard();
+      // the file of a Unix socket goes with the last socket that listens on it
+      if (isListening && !(_shared && name != null && _othersOn(name))) {
+        _deletePath();
       }
     }
     SocketLoop.current.destroyLater(this);
     return _closed.future;
   }
 
-  /// The file of a Unix socket goes with the last socket that listens on it.
-  void _closePath() {
-    Uint8List? name = c.localName(fd);
-    c.closeSocket(fd);
+  bool _othersOn(Uint8List name) =>
+      address.type == InternetAddressType.unix && hasListener(name);
+
+  void _deletePath() {
+    if (address.type != InternetAddressType.unix) return;
     if (c.isLinux && address.address.startsWith('@')) return;
-    if (_shared && name != null && hasListener(name)) return;
-    if (c.isWindows) {
-      try {
-        File(address.address).deleteSync();
-      } on FileSystemException {
-        // it is gone
-      }
-    } else {
-      c.unlink(address.address);
+    if (!c.isWindows) return c.unlink(address.address);
+    try {
+      File(address.address).deleteSync();
+    } on FileSystemException {
+      // it is gone
     }
   }
 

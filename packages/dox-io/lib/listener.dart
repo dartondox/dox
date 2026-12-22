@@ -110,10 +110,18 @@ final class SharedListener {
     int kind,
     ({int fd, int port}) Function(InternetAddress?, int, int) create,
   ) {
-    // the session namespace: the pid keeps other processes out
-    String key = 'Local\\DOX_LISTEN_${pid}_${ip?.address ?? '*'}_$port';
     // every isolate, also one that only joins (see c.startup)
     c.startup();
+    // with no port, the OS picks one: it is a new socket always
+    bool unix = ip?.type == InternetAddressType.unix;
+    ({int fd, int port})? made;
+    if (port == 0 && !unix) {
+      made = create(ip, port, backlog);
+      port = made.port;
+    }
+    // the session namespace: the pid keeps other processes out
+    String host = unix ? _nameOf(ip!.address) : ip?.address ?? '*';
+    String key = 'Local\\DOX_LISTEN_${pid}_${host}_$port';
     int mutex = c.lock(_lockName());
     ({Pointer<Int64> view, int handle})? shared;
     int event = 0;
@@ -137,7 +145,7 @@ final class SharedListener {
         );
       }
       if (view[1] == 0) {
-        ({int fd, int port}) made = create(ip, port, backlog);
+        made ??= create(ip, port, backlog);
         // FD_ACCEPT sets the shared event, never a server's own one. The
         // socket gets a handle of its own that lives as long as it does:
         // Winsock keeps the handle value and gives it to each accepted
@@ -146,7 +154,6 @@ final class SharedListener {
         int own = c.namedEvent('${key}_accept');
         if (own == 0 || c.wsaEventSelect(made.fd, own, 8) != 0) {
           int err = c.errno();
-          c.closeSocket(made.fd);
           if (own != 0) c.close(own);
           throw SocketException(
             'dox_io: WSAEventSelect failed',
@@ -169,6 +176,7 @@ final class SharedListener {
         event,
       );
     } catch (_) {
+      if (made != null) c.closeSocket(made.fd);
       if (shared != null) c.unmap(shared.view, shared.handle);
       if (event != 0) c.close(event);
       rethrow;
@@ -177,13 +185,31 @@ final class SharedListener {
     }
   }
 
-  /// This server stops taking clients: the last one closes the socket.
-  /// For an isolate that ends with no close, its waker does it.
-  void release() {
-    if (_view == nullptr) return;
-    int mutex = c.lock(_lockName());
+  /// The path of a Unix socket for the name of a mapping, which can have no
+  /// `\`. The folder can have more than one spelling, and Windows ignores the
+  /// case.
+  static String _nameOf(String path) {
+    File file = File(path);
+    String folder;
     try {
-      int left = _view[1] - 1;
+      folder = file.parent.resolveSymbolicLinksSync();
+    } on FileSystemException {
+      // no such folder: the bind says it
+      folder = file.parent.absolute.path;
+    }
+    return '$folder/${file.uri.pathSegments.last}'
+        .replaceAll('\\', '/')
+        .toLowerCase();
+  }
+
+  /// This server stops taking clients: the last one closes the socket (true).
+  /// For an isolate that ends with no close, its waker does it.
+  bool release() {
+    if (_view == nullptr) return false;
+    int mutex = c.lock(_lockName());
+    int left;
+    try {
+      left = _view[1] - 1;
       _view[1] = left;
       if (left <= 0) {
         c.closeSocket(fd);
@@ -198,6 +224,7 @@ final class SharedListener {
     }
     c.unmap(_view, _mapping);
     _view = nullptr;
+    return left <= 0;
   }
 
   /// A wake that this server may have taken goes to another server, then
@@ -208,21 +235,23 @@ final class SharedListener {
   }
 }
 
-/// Linux and macOS: a new fd of the listening socket that another isolate of
-/// this process has on [address] (a sockaddr) and shares, or -1.
+/// Linux and macOS: makes the socket [onto] a second fd of the listening socket
+/// that another isolate of this process has on [address] (a sockaddr) and
+/// shares. False when there is none: then [onto] is of no more use.
 /// ponytail: looks at the first 65536 fds (some ms, only at a bind).
-int dupListener(Uint8List address) {
+bool dupListener(Uint8List address, int onto) {
   bool unix = c.familyOf(address) == c.afUnix;
   for (int fd = 0; fd < 65536; fd++) {
-    if (!_hasAddress(fd, address)) continue;
+    if (fd == onto || !_hasAddress(fd, address)) continue;
     // the checks are on the new fd: another isolate can close [fd] at any
     // time, and its number can then be another file
-    int copy = c.duplicate(fd);
-    if (copy < 0) continue;
-    if (_hasAddress(copy, address) && _canShare(copy, unix: unix)) return copy;
-    c.close(copy);
+    if (c.duplicateOnto(fd, onto) &&
+        _hasAddress(onto, address) &&
+        _canShare(onto, unix: unix)) {
+      return true;
+    }
   }
-  return -1;
+  return false;
 }
 
 /// Linux and macOS: true when a socket of this process listens on [address]
