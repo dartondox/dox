@@ -7,9 +7,11 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
 
+import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_convert/native_buffer.dart';
 import 'package:dox_convert/src/json_double.dart';
 import 'package:dox_convert/src/json_shape.dart';
+import 'package:dox_convert/src/native_text.dart';
 
 /// The keys of one DTO, as the bytes that are in a JSON body.
 final class JsonKeys {
@@ -63,13 +65,22 @@ final class JsonKeys {
 /// The body is copied into a [NativeBuffer], with zeros after it. No text,
 /// number or key goes past a zero, so nothing here looks for the end.
 base class JsonReader {
-  JsonReader(Uint8List body) : this._(body, _take(body.length));
+  JsonReader(Uint8List body) : this._(body.length, _take(body.length), body);
 
-  JsonReader._(Uint8List body, this._memory)
-    : _n = body.length,
-      _b = _memory.bytes,
+  /// Reads JSON text. Each unit of [source] is one byte here, so all places
+  /// are the same. A unit that is not ASCII is some byte over 0x7F: right in
+  /// a string only, and then the string is a part of [source].
+  JsonReader._text(String source)
+    : this._(source.length, _take(source.length), null, source);
+
+  JsonReader._(this._n, this._memory, Uint8List? body, [String? source])
+    : _b = _memory.bytes,
       _base = _memory.address {
-    _b.setRange(0, _n, body);
+    if (body != null) {
+      _b.setRange(0, _n, body);
+    } else if (!DoxUtf8.narrowTo(source!, _base)) {
+      _source = source;
+    }
     for (int i = 0; i < _zeros; i += 8) {
       Pointer<Int64>.fromAddress(_base + _n + i).value = 0;
     }
@@ -98,6 +109,9 @@ base class JsonReader {
   }
 
   final NativeBuffer _memory;
+
+  /// the text of [JsonReader._text] when it is not ASCII
+  String? _source;
 
   /// the length of the body
   final int _n;
@@ -152,8 +166,12 @@ base class JsonReader {
 
   /// [body] as [decode] gives it, or a `FormatException` when this reader can
   /// not take it: then the decoder of the SDK reads it.
-  static Object? parse(Uint8List body) {
-    JsonReader reader = JsonReader(body);
+  static Object? parse(Uint8List body) => _parse(JsonReader(body));
+
+  /// [parse] for JSON text.
+  static Object? parseText(String source) => _parse(JsonReader._text(source));
+
+  static Object? _parse(JsonReader reader) {
     try {
       Object? result = reader.tree();
       for (int i = reader._p; i < reader._n; i++) {
@@ -169,6 +187,7 @@ base class JsonReader {
   /// this body any more.
   void release() {
     if (_b.length <= _keepSize) _spare = _memory;
+    if ((_units?.bytes.length ?? 0) > _keepSize) _units = null;
   }
 
   /// Any value, with maps and lists of its own.
@@ -936,8 +955,6 @@ base class JsonReader {
     return text;
   }
 
-  static const Utf8Decoder _utf8 = Utf8Decoder();
-
   /// The first quote, backslash or control character from [p]. It passes a
   /// byte that is not ASCII: no byte changes the result of the next one here.
   int _stop(int p) {
@@ -955,13 +972,87 @@ base class JsonReader {
     }
   }
 
+  /// Room for the UTF-16 of one text. It is free again when the `String` is
+  /// made, so all readers use one.
+  static NativeBuffer? _units;
+
+  /// The address of room for [count] units.
+  static int _unitsFor(int count) {
+    NativeBuffer? units = _units;
+    if (units == null || units.bytes.length < count * 2) {
+      units = _units = NativeBuffer(count < 2048 ? 4096 : count * 2);
+    }
+    return units.address;
+  }
+
+  /// [_otherText] with the native library. Null when it can not take it.
+  String? _nativeText(int p) {
+    if (!NativeJson.isHere) return null;
+    int units = _unitsFor(_n);
+    int result = NativeJson.unescape(_base + p, _n - p, units);
+    if (result == 0) return null;
+    int length = result & 0x7FFFFFFF;
+    String? text = result & 0x80000000 != 0
+        ? String.fromCharCodes(_units!.bytes, 0, length)
+        : DoxUtf8.fromUnits(units, length);
+    if (text != null) _p = p + (result >>> 32);
+    return text;
+  }
+
+  /// [_otherText] for a reader of a [source] text.
+  String _sourceText(String source, int p) {
+    int end = _stopNative(p);
+    if (_b[end] == 0x22) {
+      _p = end + 1;
+      return source.substring(p, end);
+    }
+    int units = _unitsFor(_n);
+    int to = units;
+    int from = p;
+    while (true) {
+      DoxUtf8.copyUnits(source, from, end, to);
+      to += (end - from) * 2;
+      int c = _b[end];
+      if (c == 0x22) break;
+      if (c != 0x5c) giveUp();
+      from = end + 2;
+      int unit = switch (_b[end + 1]) {
+        int c && (0x22 || 0x5c || 0x2f) => c,
+        0x62 => 0x08,
+        0x66 => 0x0c,
+        0x6e => 0x0a,
+        0x72 => 0x0d,
+        0x74 => 0x09,
+        0x75 => _hex4(from),
+        _ => giveUp(),
+      };
+      if (_b[end + 1] == 0x75) from += 4;
+      Pointer<Uint16>.fromAddress(to).value = unit;
+      to += 2;
+      end = _stopNative(from);
+    }
+    _p = end + 1;
+    return DoxUtf8.fromUnits(units, (to - units) >> 1) ??
+        String.fromCharCodes(
+          Pointer<Uint16>.fromAddress(units).asTypedList((to - units) >> 1),
+        );
+  }
+
+  /// [_stop] with the native library, when it is there
+  @pragma('vm:prefer-inline')
+  int _stopNative(int p) => NativeJson.isHere
+      ? p + NativeJson.plainBytes(_base + p, _n - p)
+      : _stop(p);
+
   String _otherText(int p) {
+    if (_source case String source) return _sourceText(source, p);
+    if (_nativeText(p) case String text) return text;
     int end = _stop(p);
     // the decoder of the SDK takes a BOM at the start away: not in a text
     if (_b[p] == 0xef) return _slowText();
     if (_b[end] == 0x22) {
       _p = end + 1;
-      return _utf8.convert(_b, p, end);
+      return DoxUtf8.decode(Uint8List.sublistView(_b, p, end));
     }
     // the text with no escapes is never longer: it goes after the body
     int start = _n + _zeros;
@@ -1019,7 +1110,7 @@ base class JsonReader {
     }
     return all < 0x80
         ? String.fromCharCodes(_b, start, o)
-        : _utf8.convert(_b, start, o);
+        : DoxUtf8.decode(Uint8List.sublistView(_b, start, o));
   }
 
   int _hex4(int p) {

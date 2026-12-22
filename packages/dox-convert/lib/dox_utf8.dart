@@ -105,33 +105,6 @@ final class DoxUtf8 {
     return _copy(n);
   }
 
-  /// [text] as bytes, or null when it is not ASCII. It stops at the first
-  /// other character. Null too for a text that is too big for the buffer.
-  static Uint8List? encodeAscii(String text) => _shared._encodeAscii(text);
-
-  Uint8List? _encodeAscii(String text) {
-    int n = text.length;
-    if (n < 8) {
-      Uint8List out = _encode(text);
-      return out.length == n ? out : null;
-    }
-    if (n >= _asciiVm) {
-      Uint8List? out = _asciiByVm(text, n);
-      if (out != null) return out.length == n ? out : null;
-    }
-    if (!_reserve(n + 8)) return null;
-    int last = n - 8;
-    for (int i = 0; i < last; i += 8) {
-      int w = _word8(text, i);
-      if (w < 0) return null;
-      _put8(_base + i, w);
-    }
-    int w = _word8(text, last);
-    if (w < 0) return null;
-    _put8(_base + last, w);
-    return _copy(n);
-  }
-
   Uint8List _copy(int length) => _bytes.sublist(0, length);
 
   /// From these lengths, the VM copies the text out of the Dart heap. Its
@@ -145,12 +118,7 @@ final class DoxUtf8 {
   Uint8List? _asciiByVm(String text, int n) {
     _VmStrings? vm = _vm;
     if (vm == null || !_reserve(n)) return null;
-    // The VM is slow with many accents. 16 places in the text show them, also
-    // after a plain start (the head of an HTML page).
-    int step = (n - 8) ~/ 15;
-    for (int i = 0; i <= 15; i++) {
-      if (_word8(text, i * step) < 0) return null;
-    }
+    if (!_seemsAscii(text, n)) return null;
     if (!vm.isOneByte(text)) return null;
     if (_reserve(n * 2)) {
       // The VM reads the text for its length too, so do not ask before. The
@@ -163,6 +131,16 @@ final class DoxUtf8 {
     if (vm.utf8Length(text) != n) return null;
     vm.copyUtf8(text, _base, n);
     return _copy(n);
+  }
+
+  /// The VM is slow with many accents. 16 places in the text show them, also
+  /// after a plain start (the head of an HTML page).
+  static bool _seemsAscii(String text, int n) {
+    int step = (n - 8) ~/ 15;
+    for (int i = 0; i <= 15; i++) {
+      if (_word8(text, i * step) < 0) return false;
+    }
+    return true;
   }
 
   /// The functions of the native library, for long text that is not ASCII.
@@ -188,16 +166,16 @@ final class DoxUtf8 {
     if (wide && n >= _utf16Vm && vm != null) {
       vm.copyUtf16(text, units, n);
     } else {
-      _copyUnits(text, n, units);
+      copyUnits(text, 0, n, units);
     }
     int length = codec.utf16ToUtf8(units, n, _base);
     return length == 0 ? null : _copy(length);
   }
 
+  /// Writes the UTF-16 units of [text] from [i] to [end] at the address [to].
   @pragma('vm:unsafe:no-bounds-checks')
-  static void _copyUnits(String text, int n, int to) {
-    int i = 0;
-    for (; i + 4 <= n; i += 4, to += 8) {
+  static void copyUnits(String text, int i, int end, int to) {
+    for (; i + 4 <= end; i += 4, to += 8) {
       _put8(
         to,
         text.codeUnitAt(i) |
@@ -206,10 +184,74 @@ final class DoxUtf8 {
             text.codeUnitAt(i + 3) << 48,
       );
     }
-    for (; i < n; i++, to += 2) {
+    for (; i < end; i++, to += 2) {
       _put2(to, text.codeUnitAt(i));
     }
   }
+
+  /// The text of [length] UTF-16 units at the address [units]. Null when the
+  /// program can not do it.
+  static String? fromUnits(int units, int length) =>
+      _vm?.newString(units, length);
+
+  /// Writes the bytes of [text] at the address [to] when it is ASCII, or
+  /// gives false. It is for long text, and there must be room for 2 bytes for
+  /// each character.
+  static bool asciiTo(String text, int to) {
+    _VmStrings? vm = _vm;
+    int n = text.length;
+    if (vm == null || n < _asciiVm || !_seemsAscii(text, n)) return false;
+    if (!vm.isOneByte(text)) return false;
+    Pointer<Uint8> last = Pointer<Uint8>.fromAddress(to + n);
+    // no UTF-8 has an 0xFF: when it stays, the text took n bytes
+    last.value = 0xFF;
+    vm.copyUtf8(text, to, n * 2);
+    return last.value == 0xFF;
+  }
+
+  /// Writes one byte for each unit of [text] at the address [to]: an ASCII
+  /// character as it is, any other unit as a byte over 0x7F. True when all of
+  /// it is ASCII. There must be room for 2 bytes for each unit, and one more.
+  @pragma('vm:unsafe:no-bounds-checks')
+  static bool narrowTo(String text, int to) {
+    if (asciiTo(text, to)) return true;
+    int n = text.length;
+    int i = 0;
+    for (; i + 8 <= n; i += 8) {
+      int w = _word8(text, i);
+      if (w < 0) break;
+      _put8(to + i, w);
+    }
+    int all = 0;
+    for (; i + 4 <= n; i += 4) {
+      int w =
+          text.codeUnitAt(i) |
+          text.codeUnitAt(i + 1) << 16 |
+          text.codeUnitAt(i + 2) << 32 |
+          text.codeUnitAt(i + 3) << 48;
+      int other = w & _notAscii;
+      if (other != 0) {
+        // the top bit of the low byte of each unit that is not ASCII
+        w |= (((other >>> 1 & _half) + _half) >>> 8) & 0x0080008000800080;
+        all = 1;
+      }
+      w &= 0x00FF00FF00FF00FF;
+      w = (w | w >>> 8) & 0x0000FFFF0000FFFF;
+      _put4(to + i, w | w >>> 16);
+    }
+    for (; i < n; i++) {
+      int c = text.codeUnitAt(i);
+      if (c > 0x7F) {
+        c = 0x80;
+        all = 1;
+      }
+      Pointer<Uint8>.fromAddress(to + i).value = c;
+    }
+    return all == 0;
+  }
+
+  /// all bits but the top one of each of 4 units
+  static const int _half = 0x7FFF7FFF7FFF7FFF;
 
   /// The text of the [n] bytes at [p] with [codec]. It takes only the kinds
   /// of text that the vector code reads faster than the loops here: Latin-1,
