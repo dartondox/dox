@@ -92,6 +92,13 @@ Future<List<int>> bytesOf(Stream<List<int>> stream) async => <int>[
 ];
 
 /// Two connected sockets of `dox_io`.
+Future<void> _bindAndClose((int, SendPort) start) async {
+  start.$2.send(null);
+  while (true) {
+    await (await ServerSocket.bind('127.0.0.1', start.$1)).close();
+  }
+}
+
 Future<({Socket client, Socket server})> pair() async {
   ServerSocket listener = await ServerSocket.bind('127.0.0.1', 0);
   Future<Socket> server = listener.first;
@@ -597,6 +604,36 @@ void main() {
   });
 
   group('isolates', () {
+    // `Isolate.immediate` also stops code between two lines with no await
+    test('an isolate that is killed in its bind leaves no open port', () async {
+      Set<int> ports = <int>{};
+      for (int i = 0; i < 100; i++) {
+        ServerSocket free = await ServerSocket.bind('127.0.0.1', 0);
+        int port = free.port;
+        await free.close();
+        ports.add(port);
+        ReceivePort started = ReceivePort();
+        ReceivePort ended = ReceivePort();
+        Isolate isolate = await Isolate.spawn(_bindAndClose, (
+          port,
+          started.sendPort,
+        ), onExit: ended.sendPort);
+        await started.first;
+        // the kill comes 0 to 6 ms after the isolate starts
+        Stopwatch wait = Stopwatch()..start();
+        while (wait.elapsedMicroseconds < i * 60) {}
+        isolate.kill(priority: Isolate.immediate);
+        await ended.first;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      for (int port in ports) {
+        await expectLater(
+          Socket.connect('127.0.0.1', port),
+          throwsA(isA<SocketException>()),
+        );
+      }
+    }, testOn: '!windows');
+
     test('a shared port takes clients in each isolate', () async {
       ServerSocket first = await ServerSocket.bind(
         '127.0.0.1',

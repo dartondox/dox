@@ -174,6 +174,9 @@ class DoxHttpServer extends Stream<HttpRequest>
       context?.free();
       rethrow;
     }
+    // from here to the end no await. A kill with `Isolate.immediate` also
+    // stops code between two awaits: so each socket goes into the table of
+    // the helper as soon as it is open
     DoxHttpServer server;
     try {
       // Windows: the servers of the process on one port share one socket
@@ -254,8 +257,7 @@ class DoxHttpServer extends Stream<HttpRequest>
     bool v4 = ip != null && ip.type == InternetAddressType.IPv4;
     int fd = c.socket(v4 ? c.afInet : c.afInet6);
     if (fd < 0) throw _error('socket', ip, port);
-    // Before it listens: a kill can come after each line here. The shared
-    // socket of Windows belongs to no isolate.
+    // not the shared listener of Windows: other isolates use it too
     if (!c.isWindows || port == 0) OpenFds.add(fd);
     Uint8List one = Uint8List(4)..[0] = 1;
     Uint8List addr = Uint8List(28);

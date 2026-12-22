@@ -241,8 +241,35 @@ class Dox {
   /// );
   /// ```
   Future<void> startServer({ServerAdapter? server}) async {
+    int stops = _stops;
+    Future<void>? before = _start;
+    // a start that a stop ended still runs: it uses the same providers and
+    // ports
+    if (before != null && _startStops != stops) {
+      await before;
+      if (_stops != stops) return;
+    }
+    Completer<void> done = Completer<void>();
+    _start = done.future;
+    _startStops = stops;
+    try {
+      await _startServer(server, stops);
+    } finally {
+      if (identical(_start, done.future)) _start = null;
+      done.complete();
+    }
+  }
+
+  /// the [startServer] that runs now, and [_stops] at its begin
+  Future<void>? _start;
+  int _startStops = 0;
+
+  Future<void> _startServer(ServerAdapter? server, int stops) async {
     checkAppKey();
-    addProviders(config.providers);
+    // a second start has them already
+    for (DoxProvider provider in config.providers) {
+      if (!doxProviders.contains(provider)) addProvider(provider);
+    }
     GroupIdentity? group = _group;
     if (group != null) {
       // an isolate of its own group: the primary started it, so it only
@@ -309,22 +336,29 @@ class Dox {
 
     isolateCount = isolatesToSpawn;
     isWebServer = true;
+    if (_stops != stops) return;
     // each isolate group has its own slots, so there the warning is only
     // for the fallback
     bool tryGroups = config.flags.isolateGroups && isolatesToSpawn > 1;
     if (!tryGroups) warnIsolateSlots(isolatesToSpawn, IsolateSlots.available);
     if (isolatesToSpawn > 1) {
       bool groups = await _spawnIsolates(isolatesToSpawn, server);
+      if (_stops != stops) return;
       if (tryGroups && !groups) {
         warnIsolateSlots(isolatesToSpawn, IsolateSlots.available);
       }
     }
 
     await startProviders();
+    if (_stops != stops && !IsolateSpawner.ended) {
+      // the stop came before the last ones were set up. No port is open.
+      return stopIsolate();
+    }
     warnWebSocketOrigin();
     warnCorsCredentials();
     DoxServer().setResponseHandler(config.responseHandler);
     await IsolateSpawner.parkIfEnded();
+    if (_stops != stops) return;
     HttpServer httpServer = await DoxServer().listen(
       DoxServer.portFor(config.serverPort),
       address: DoxServer.hostFor(config.host),
@@ -332,6 +366,12 @@ class Dox {
       ports: config.ports,
       server: server,
     );
+    await IsolateSpawner.parkIfEnded();
+    if (_stops != stops) {
+      // the stop closed it, but not when the bind took too long
+      await DoxServer().close(force: true);
+      return;
+    }
     List<int> others = <int>[
       ...config.additionalPorts,
       for (PortConfig p in config.ports) p.port,
@@ -356,6 +396,8 @@ class Dox {
         }
       }
     }
+    // a callback can stop the app
+    if (_stops != stops) return;
     if (!LiveServer.handlesSignals) _watchSignals();
     LiveServer.serving();
   }
@@ -365,6 +407,7 @@ class Dox {
   /// is no file to start, or the VM refuses, it logs why and starts them
   /// the usual way, with [server] sent to each.
   Future<bool> _spawnIsolates(int count, ServerAdapter? server) async {
+    int stops = _stops;
     if (config.flags.isolateGroups) {
       Uri? snapshot = SnapshotLocator().find();
       if (snapshot == null) {
@@ -382,6 +425,8 @@ class Dox {
           await groups.stopServing(_drainTime);
           // the bus of this isolate stays: the app may listen on it
           groups.killIsolates(now: true);
+          // a stop ended them: no second try
+          if (_stops != stops) return true;
           if (error is! IsolateSpawnException) rethrow;
           stderr.writeln(
             isolateGroupsWarning(
@@ -443,17 +488,24 @@ class Dox {
     _signals.clear();
   }
 
+  /// How many times [stop] was called: a [startServer] that still runs
+  /// then opens no port.
+  int _stops = 0;
+
   /// Stop the server gracefully, in every isolate:
   /// 1. stop taking new connections
   /// 2. wait for open requests, up to `config.shutdownTimeout`
   /// 3. run `shutdown()` of every provider (eg. close database connections)
   /// 4. close the cache stores (eg. Redis connections)
   ///
+  /// A [startServer] that is not done yet ends and opens no port.
+  ///
   /// SIGTERM and SIGINT call this, then exit the process.
   /// ```
   /// await Dox().stop();
   /// ```
   Future<void> stop() async {
+    _stops++;
     _cancelSignals();
     try {
       await Future.wait(<Future<void>>[
