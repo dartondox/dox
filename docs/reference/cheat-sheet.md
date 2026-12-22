@@ -53,6 +53,7 @@ dox make:command send_report       # run it with dox app:send-report
 dox make:mail Welcome [--no-view]
 dox make:view pages/about
 dox make:test Ping [--unit]
+dox describe [part] [--pretty]     # the app as JSON, for AI agents
 dox route:list [--json]            # no server start
 dox migrate                        # migration:run
 dox migrate --seed                 # then run the seeders

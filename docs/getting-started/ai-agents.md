@@ -122,6 +122,18 @@ The starter project has one. It holds:
 
 The file is yours. Edit it when your app gets its own rules.
 
+## dox describe
+
+The skills and `AGENTS.md` do not know your routes and models. `dox describe` prints them as JSON, so the agent does not have to read each file:
+
+```bash
+dox describe
+```
+
+The JSON has the routes with their requests and responses, the models with their relations, the Dox packages and the migrations. The `dox-core-guide` skill tells the agent when to run the command.
+
+For all the options, see [`dox describe`](../reference/cli.md#dox-describe).
+
 ## llms.txt and llms-full.txt
 
 For a chat or a tool with no skills, the docs site has two plain text files in the [llms.txt](https://llmstxt.org) format:
