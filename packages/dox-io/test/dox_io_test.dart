@@ -1,0 +1,716 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io' as io;
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:dox_io/dox_io.dart';
+import 'package:dox_io/src/socket_loop.dart';
+import 'package:test/test.dart';
+
+typedef Listener = ({int port, Stream<io.RawSocket> clients});
+
+/// How a program gets its raw sockets, so that one test can run with the
+/// sockets of `dart:io` and of `dox_io`.
+class Kit {
+  const Kit(this.name, this.bind, this.connect);
+
+  final String name;
+  final Future<Listener> Function() bind;
+  final Future<io.RawSocket> Function(int port) connect;
+
+  static const Kit dartIo = Kit('dart:io', _bindIo, _connectIo);
+  static const Kit doxIo = Kit('dox_io', _bindDox, _connectDox);
+
+  static Future<Listener> _bindIo() async {
+    io.RawServerSocket server = await io.RawServerSocket.bind('127.0.0.1', 0);
+    return (port: server.port, clients: server);
+  }
+
+  static Future<Listener> _bindDox() async {
+    RawServerSocket server = await RawServerSocket.bind('127.0.0.1', 0);
+    return (port: server.port, clients: server);
+  }
+
+  static Future<io.RawSocket> _connectIo(int port) =>
+      io.RawSocket.connect('127.0.0.1', port);
+  static Future<io.RawSocket> _connectDox(int port) =>
+      RawSocket.connect('127.0.0.1', port);
+}
+
+/// Two connected raw sockets.
+class RawPair {
+  RawPair(this.client, this.server);
+
+  final io.RawSocket client;
+  final io.RawSocket server;
+
+  static Future<RawPair> open(Kit kit) async {
+    Listener listener = await kit.bind();
+    Future<io.RawSocket> server = listener.clients.first;
+    io.RawSocket client = await kit.connect(listener.port);
+    return RawPair(client, await server);
+  }
+}
+
+/// Writes down what a raw socket does.
+class Log {
+  Log(this.socket, {this.readBytes = 1 << 20, this.closeAtEnd = true}) {
+    subscription = socket.listen(_event, onError: _error, onDone: _finish);
+  }
+
+  final io.RawSocket socket;
+  final int readBytes;
+  final bool closeAtEnd;
+  late final StreamSubscription<io.RawSocketEvent> subscription;
+  final List<String> lines = <String>[];
+  final Completer<void> _done = Completer<void>();
+
+  Future<void> get done => _done.future.timeout(const Duration(seconds: 10));
+
+  void _event(io.RawSocketEvent event) {
+    String line = '$event'.split('.').last;
+    if (event == io.RawSocketEvent.read) {
+      line += ' ${socket.read(readBytes)?.length}';
+    }
+    lines.add(line);
+    if (event == io.RawSocketEvent.readClosed && closeAtEnd) {
+      socket.shutdown(io.SocketDirection.send);
+    }
+  }
+
+  void _error(Object error) => lines.add('error ${error.runtimeType}');
+
+  void _finish() {
+    lines.add('done');
+    _done.complete();
+  }
+}
+
+Future<List<int>> bytesOf(Stream<List<int>> stream) async => <int>[
+  await for (List<int> part in stream) ...part,
+];
+
+/// Two connected sockets of `dox_io`.
+Future<({Socket client, Socket server})> pair() async {
+  ServerSocket listener = await ServerSocket.bind('127.0.0.1', 0);
+  Future<Socket> server = listener.first;
+  Socket client = await Socket.connect('127.0.0.1', listener.port);
+  return (client: client, server: await server);
+}
+
+int openFiles() =>
+    io.Directory(io.Platform.isMacOS ? '/dev/fd' : '/proc/self/fd')
+        .listSync(followLinks: false)
+        .length;
+
+/// Runs a program that imports `dox_io`. It must end by itself.
+Future<io.ProcessResult> runProgram(String body) async {
+  io.Directory dir = io.Directory('.dart_tool/dox_io_test')
+    ..createSync(recursive: true);
+  io.File file = io.File('${dir.path}/program_${body.hashCode}_${io.pid}.dart');
+  file.writeAsStringSync("""
+import 'dart:async';
+import 'dart:isolate';
+import 'package:dox_io/dox_io.dart';
+$body
+""");
+  addTearDown(file.deleteSync);
+  return io.Process.run(io.Platform.resolvedExecutable, <String>[
+    file.path,
+  ]).timeout(const Duration(seconds: 30));
+}
+
+final class SocketsOnly extends IOOverrides {
+  SocketsOnly(this.server, this.client);
+
+  final io.ServerSocket server;
+  final io.Socket client;
+
+  @override
+  Future<io.ServerSocket> serverSocketBind(
+    dynamic address,
+    int port, {
+    int backlog = 0,
+    bool v6Only = false,
+    bool shared = false,
+  }) async => server;
+
+  @override
+  Future<io.Socket> socketConnect(
+    dynamic host,
+    int port, {
+    dynamic sourceAddress,
+    int sourcePort = 0,
+    Duration? timeout,
+  }) async => client;
+}
+
+void main() {
+  group('fits dart:io', () {
+    test('our sockets are sockets of dart:io', () async {
+      ({Socket client, Socket server}) p = await pair();
+      expect(p.client, isA<io.Socket>());
+      expect(p.server, isA<io.Socket>());
+      io.RawSocket raw = (await RawPair.open(Kit.doxIo)).client;
+      expect(raw, isA<RawSocket>());
+      p.client.destroy();
+      p.server.destroy();
+      await raw.close();
+    });
+
+    test('HttpClient takes a connection factory with our sockets', () async {
+      HttpServer server = await HttpServer.bind('127.0.0.1', 0);
+      server.listen((HttpRequest request) {
+        request.response
+          ..write('hello')
+          ..close();
+      });
+      HttpClient client = HttpClient()
+        ..connectionFactory = (Uri url, String? proxyHost, int? proxyPort) =>
+            Socket.startConnect(url.host, url.port);
+      HttpClientRequest request = await client.getUrl(
+        Uri.parse('http://127.0.0.1:${server.port}/'),
+      );
+      HttpClientResponse response = await request.close();
+      expect(await utf8.decodeStream(response), 'hello');
+      client.close();
+      await server.close();
+    });
+
+    test('WebSocket.fromUpgradedSocket takes our socket', () async {
+      ({Socket client, Socket server}) p = await pair();
+      WebSocket client = WebSocket.fromUpgradedSocket(
+        p.client,
+        serverSide: false,
+      );
+      WebSocket server = WebSocket.fromUpgradedSocket(
+        p.server,
+        serverSide: true,
+      );
+      server.listen((dynamic text) => server.add('re: $text'));
+      client.add('hi');
+      expect(await client.first, 're: hi');
+      await server.close();
+    });
+
+    test('TLS: RawSecureSocket takes our socket, SecureSocket not', () async {
+      io.Directory dir = io.Directory.systemTemp.createTempSync('dox_io');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      io.ProcessResult made = await io.Process.run('openssl', <String>[
+        ...'req -x509 -newkey rsa:2048 -nodes -days 300'.split(' '),
+        ...<String>['-keyout', '${dir.path}/key', '-out', '${dir.path}/cert'],
+        ...<String>['-subj', '/CN=localhost'],
+        ...<String>['-addext', 'subjectAltName=DNS:localhost'],
+        ...<String>['-addext', 'extendedKeyUsage=serverAuth'],
+      ]);
+      expect(made.exitCode, 0, reason: '${made.stderr}');
+
+      RawPair p = await RawPair.open(Kit.doxIo);
+      Future<RawSecureSocket> accepted = RawSecureSocket.secureServer(
+        p.server,
+        SecurityContext()
+          ..useCertificateChain('${dir.path}/cert')
+          ..usePrivateKey('${dir.path}/key'),
+      );
+      RawSecureSocket client = await RawSecureSocket.secure(
+        p.client,
+        host: 'localhost',
+        context: SecurityContext()..setTrustedCertificates('${dir.path}/cert'),
+      );
+      RawSecureSocket server = await accepted;
+      client.write(utf8.encode('over TLS'));
+      await server.firstWhere(
+        (RawSocketEvent event) =>
+            event == RawSocketEvent.read && server.available() > 0,
+      );
+      expect(utf8.decode(server.read()!), 'over TLS');
+      await client.close();
+      await server.close();
+
+      ({Socket client, Socket server}) q = await pair();
+      await expectLater(
+        () => SecureSocket.secure(q.client),
+        throwsNoSuchMethodError,
+      );
+      q.client.destroy();
+      q.server.destroy();
+    }, testOn: '!windows');
+
+    test('an IOOverrides gives the sockets', () async {
+      io.ServerSocket server = await io.ServerSocket.bind('127.0.0.1', 0);
+      io.Socket other = await io.Socket.connect('127.0.0.1', server.port);
+      await IOOverrides.runWithIOOverrides(() async {
+        ServerSocket ours = await ServerSocket.bind('ignored', 1);
+        expect(ours.port, server.port);
+        Socket client = await Socket.connect('ignored', 1);
+        expect(client.remotePort, server.port);
+        client.write('through');
+        await client.close();
+        Socket accepted = await ours.first;
+        expect(await utf8.decodeStream(accepted), 'through');
+        accepted.destroy();
+        client.destroy();
+      }, SocketsOnly(server, other));
+    });
+  });
+
+  group('the same events as dart:io |', () {
+    /// The logs of both kits must be equal.
+    void same(String name, Future<List<List<String>>> Function(Kit kit) run) {
+      test(name, () async {
+        List<List<String>> expected = await run(Kit.dartIo);
+        expect(await run(Kit.doxIo), expected);
+      });
+    }
+
+    same('close of one side', (Kit kit) async {
+      RawPair p = await RawPair.open(kit);
+      Log server = Log(p.server);
+      Log client = Log(p.client);
+      p.client.write(Uint8List(100));
+      p.client.shutdown(io.SocketDirection.send);
+      await Future.wait(<Future<void>>[server.done, client.done]);
+      return <List<String>>[server.lines, client.lines];
+    });
+
+    same('a read event comes again until all is read', (Kit kit) async {
+      RawPair p = await RawPair.open(kit);
+      p.client.write(Uint8List(100));
+      await p.client.close();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      Log server = Log(p.server, readBytes: 30);
+      await server.done;
+      // dart:io has no write event here on macOS, but on Linux it has one
+      server.lines.remove('write');
+      return <List<String>>[server.lines];
+    });
+
+    same('a paused subscription gets nothing', (Kit kit) async {
+      RawPair p = await RawPair.open(kit);
+      Log server = Log(p.server);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      server.subscription.pause();
+      p.client.write(Uint8List(10));
+      await p.client.close();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      server.lines.add('resume');
+      server.subscription.resume();
+      await server.done;
+      return <List<String>>[server.lines];
+    });
+
+    same('writeEventsEnabled gives one event each time', (Kit kit) async {
+      RawPair p = await RawPair.open(kit);
+      Log client = Log(p.client);
+      for (int i = 0; i < 3; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        client.lines.add('enabled ${p.client.writeEventsEnabled}');
+        p.client.writeEventsEnabled = true;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await p.client.close();
+      await client.done;
+      await p.server.close();
+      return <List<String>>[client.lines];
+    });
+
+    same('close while the other side sends', (Kit kit) async {
+      RawPair p = await RawPair.open(kit);
+      Log client = Log(p.client, closeAtEnd: false);
+      p.server.write(Uint8List(10));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      p.client.shutdown(io.SocketDirection.both);
+      await client.done;
+      await p.server.close();
+      return <List<String>>[client.lines];
+    });
+  });
+
+  group('the same errors as dart:io |', () {
+    Future<String> errorOf(Future<Object?> Function() run) async {
+      try {
+        await run();
+      } on Object catch (error) {
+        // the free port of a connect differs
+        return '${error.runtimeType} $error'.replaceAll(RegExp(r'\d{4,}'), 'N');
+      }
+      return 'no error';
+    }
+
+    Future<void> same(
+      Future<Object?> Function() dartIo,
+      Future<Object?> Function() doxIo,
+    ) async {
+      String expected = await errorOf(dartIo);
+      expect(expected, isNot('no error'));
+      expect(await errorOf(doxIo), expected);
+    }
+
+    test('nothing listens', () async {
+      io.ServerSocket server = await io.ServerSocket.bind('127.0.0.1', 0);
+      int port = server.port;
+      await server.close();
+      await same(
+        () => io.Socket.connect('127.0.0.1', port),
+        () => Socket.connect('127.0.0.1', port),
+      );
+    });
+
+    test('the port is taken by a socket of the other kind', () async {
+      io.ServerSocket theirs = await io.ServerSocket.bind('127.0.0.1', 0);
+      ServerSocket ours = await ServerSocket.bind('127.0.0.1', 0);
+      for (bool shared in <bool>[false, true]) {
+        expect(
+          await errorOf(
+            () => ServerSocket.bind('127.0.0.1', theirs.port, shared: shared),
+          ),
+          contains('Failed to create server socket'),
+        );
+      }
+      await theirs.close();
+      await ours.close();
+    });
+
+    test('the address is not of this machine', () async {
+      await same(
+        () => io.ServerSocket.bind('192.0.2.1', 0),
+        () => ServerSocket.bind('192.0.2.1', 0),
+      );
+      await same(
+        () => io.Socket.connect('127.0.0.1', 1, sourceAddress: '192.0.2.1'),
+        () => Socket.connect('127.0.0.1', 1, sourceAddress: '192.0.2.1'),
+      );
+    });
+
+    test('bad arguments', () async {
+      await same(
+        () => io.Socket.connect('127.0.0.1', 70000),
+        () => Socket.connect('127.0.0.1', 70000),
+      );
+      await same(
+        () => io.ServerSocket.bind('127.0.0.1', 0, backlog: -1),
+        () => ServerSocket.bind('127.0.0.1', 0, backlog: -1),
+      );
+    });
+
+    test('a path that is too long', () async {
+      InternetAddress address = InternetAddress(
+        '/tmp/${'a' * 200}',
+        type: InternetAddressType.unix,
+      );
+      await same(
+        () => io.Socket.connect(address, 0),
+        () => Socket.connect(address, 0),
+      );
+    }, testOn: '!windows');
+
+    test('the other side resets', () async {
+      Future<String> run(Future<io.Socket> Function(int port) connect) async {
+        io.ServerSocket server = await io.ServerSocket.bind('127.0.0.1', 0);
+        Future<io.Socket> accepted = server.first;
+        io.Socket client = await connect(server.port);
+        io.Socket peer = await accepted;
+        // a close with SO_LINGER 0 is a reset
+        peer.setRawOption(
+          io.RawSocketOption(
+            io.RawSocketOption.levelSocket,
+            io.Platform.isMacOS ? 0x80 : 13,
+            Uint8List.sublistView(Int32List.fromList(<int>[1, 0])),
+          ),
+        );
+        client.done.ignore();
+        Future<String> error = errorOf(() => client.drain<void>());
+        peer.destroy();
+        return error;
+      }
+
+      String expected = await run(
+        (int port) => io.Socket.connect('127.0.0.1', port),
+      );
+      expect(
+        await run((int port) => Socket.connect('127.0.0.1', port)),
+        expected,
+      );
+      expect(expected, contains('reset'));
+    }, testOn: '!windows');
+  });
+
+  group('streams', () {
+    test('10 MB both ways at once, with a slow reader', () async {
+      ({Socket client, Socket server}) p = await pair();
+      Uint8List data = Uint8List(10 << 20);
+      for (int i = 0; i < data.length; i++) {
+        data[i] = i * 7 + (i >> 9);
+      }
+      int slow = 0;
+      Stream<List<int>> slowly(Stream<Uint8List> stream) =>
+          stream.asyncMap((Uint8List part) async {
+            if (slow++ < 20) {
+              await Future<void>.delayed(const Duration(milliseconds: 2));
+            }
+            return part;
+          });
+      Future<List<int>> atServer = bytesOf(slowly(p.server));
+      Future<List<int>> atClient = bytesOf(p.client);
+      p.client.add(data);
+      await p.server.addStream(
+        Stream<List<int>>.fromIterable(<List<int>>[
+          for (int i = 0; i < data.length; i += 1 << 16)
+            Uint8List.sublistView(data, i, i + (1 << 16)),
+        ]),
+      );
+      await Future.wait(<Future<void>>[p.client.close(), p.server.close()]);
+      expect(await atServer, data);
+      expect(await atClient, data);
+    });
+
+    test('a paused reader stops the writer', () async {
+      ({Socket client, Socket server}) p = await pair();
+      StreamSubscription<Uint8List> reader = p.server.listen(null)..pause();
+      int sent = 0;
+      Stream<List<int>> endless() async* {
+        while (true) {
+          sent += 1 << 16;
+          yield Uint8List(1 << 16);
+        }
+      }
+
+      unawaited(p.client.addStream(endless()).then((_) {}, onError: (_) {}));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      int before = sent;
+      int turns = SocketLoop.current.turns;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(sent, before);
+      expect(sent, lessThan(64 << 20));
+      expect(SocketLoop.current.turns - turns, lessThan(5));
+      reader.resume();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(sent, greaterThan(before));
+      p.client.destroy();
+      await reader.cancel();
+      p.server.destroy();
+    });
+
+    test('a paused socket whose peer left does not spin', () async {
+      for (bool reset in <bool>[false, true]) {
+        ({Socket client, Socket server}) p = await pair();
+        StreamSubscription<Uint8List> reader = p.server.listen(
+          null,
+          onError: (Object _) {},
+        )..pause();
+        p.server.done.ignore();
+        p.client.add(Uint8List(100));
+        await p.client.flush();
+        if (reset) p.server.add(Uint8List(100));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        p.client.destroy();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        int turns = SocketLoop.current.turns;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(SocketLoop.current.turns - turns, lessThan(5), reason: '$reset');
+        await reader.cancel();
+        p.server.destroy();
+      }
+    });
+
+    test('callbacks run in the zone of their caller', () async {
+      ({Socket client, Socket server}) p = await pair();
+      Completer<Object?> zone = Completer<Object?>();
+      runZoned(
+        () => p.server.listen((_) => zone.complete(Zone.current[#name])),
+        zoneValues: <Object?, Object?>{#name: 'mine'},
+      );
+      p.client.write('x');
+      expect(await zone.future, 'mine');
+      p.client.destroy();
+      p.server.destroy();
+    });
+
+    test('an error in a callback goes to its zone, the others go on', () async {
+      ({Socket client, Socket server}) a = await pair();
+      ({Socket client, Socket server}) b = await pair();
+      Completer<Object> error = Completer<Object>();
+      runZonedGuarded(
+        () => a.server.listen((_) => throw StateError('mine')),
+        (Object e, StackTrace _) => error.complete(e),
+      );
+      a.client.write('x');
+      b.client.write('y');
+      expect('${await error.future}', contains('mine'));
+      expect(await b.server.first, <int>[121]);
+      for (Socket socket in <Socket>[a.client, a.server, b.client, b.server]) {
+        socket.destroy();
+      }
+    });
+  });
+
+  group('files', () {
+    test('no fd is left', () async {
+      Future<void> round() async {
+        ServerSocket server = await ServerSocket.bind('localhost', 0);
+        server.listen(
+          (Socket socket) => socket.addStream(socket).then((_) {
+            return socket.close();
+          }),
+        );
+        await Future.wait(<Future<void>>[
+          for (int i = 0; i < 20; i++) _echo(server.port, i),
+        ]);
+        ConnectionTask<Socket> task = await Socket.startConnect('192.0.2.1', 9);
+        task.socket.ignore();
+        task.cancel();
+        await server.close();
+        await Socket.connect(
+          '127.0.0.1',
+          server.port,
+        ).then((Socket socket) => socket.destroy(), onError: (Object _) {});
+      }
+
+      await round();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      int before = openFiles();
+      for (int i = 0; i < 5; i++) {
+        await round();
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(openFiles(), lessThanOrEqualTo(before + 1));
+    }, testOn: '!windows');
+
+    test('an isolate that dies leaves no fd', () async {
+      int before = openFiles();
+      for (int i = 0; i < 3; i++) {
+        ReceivePort ready = ReceivePort();
+        ReceivePort ended = ReceivePort();
+        Isolate isolate = await Isolate.spawn(
+          _holdSockets,
+          ready.sendPort,
+          onExit: ended.sendPort,
+        );
+        await ready.first;
+        isolate.kill(priority: Isolate.immediate);
+        await ended.first;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(openFiles(), lessThanOrEqualTo(before + 2));
+    }, testOn: '!windows');
+  });
+
+  group('isolates', () {
+    test('a shared port takes clients in each isolate', () async {
+      ServerSocket first = await ServerSocket.bind(
+        '127.0.0.1',
+        0,
+        shared: true,
+      );
+      ReceivePort names = ReceivePort();
+      Stream<Object?> messages = names.asBroadcastStream();
+      List<Isolate> isolates = <Isolate>[];
+      for (int i = 0; i < 3; i++) {
+        Future<Object?> ready = messages.first;
+        isolates.add(
+          await Isolate.spawn(_serveShared, (first.port, i, names.sendPort)),
+        );
+        await ready;
+      }
+      // the first server leaves: the others keep the port
+      await first.close();
+      Set<String> seen = <String>{};
+      for (int i = 0; i < 300 && seen.length < 3; i++) {
+        List<Socket> sockets = await Future.wait(<Future<Socket>>[
+          for (int k = 0; k < 8; k++) Socket.connect('127.0.0.1', first.port),
+        ]);
+        for (Socket socket in sockets) {
+          seen.add(await utf8.decodeStream(socket));
+          socket.destroy();
+        }
+      }
+      expect(seen, <String>{'0', '1', '2'});
+      // one dies: the port goes on
+      isolates.removeLast().kill(priority: Isolate.immediate);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      for (int i = 0; i < 30; i++) {
+        Socket socket = await Socket.connect('127.0.0.1', first.port);
+        expect(await utf8.decodeStream(socket), isIn(<String>['0', '1']));
+        socket.destroy();
+      }
+      for (Isolate isolate in isolates) {
+        isolate.kill(priority: Isolate.immediate);
+      }
+      names.close();
+    });
+
+    test('a program ends when its last socket is closed', () async {
+      io.ProcessResult result = await runProgram('''
+Future<void> main() async {
+  ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+  Future<Socket> accepted = server.first;
+  Socket client = await Socket.connect('127.0.0.1', server.port);
+  Socket other = await accepted;
+  client.destroy();
+  other.destroy();
+  print('end');
+}
+''');
+      expect(result.stderr, '');
+      expect(result.stdout, contains('end'));
+      expect(result.exitCode, 0);
+    });
+
+    test('a program lives while a socket is open', () async {
+      io.ProcessResult result = await runProgram('''
+Future<void> main() async {
+  ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+  server.listen((Socket socket) {
+    print('client');
+    socket.destroy();
+    server.close();
+  });
+  Isolate.spawn(connectLater, server.port);
+}
+Future<void> connectLater(int port) async {
+  await Future<void>.delayed(const Duration(milliseconds: 500));
+  (await Socket.connect('127.0.0.1', port)).destroy();
+}
+''');
+      expect(result.stderr, '');
+      expect(result.stdout, contains('client'));
+      expect(result.exitCode, 0);
+    });
+  });
+}
+
+Future<void> _echo(int port, int seed) async {
+  Socket socket = await Socket.connect('localhost', port);
+  List<int> data = List<int>.filled(1000, seed);
+  socket.add(data);
+  unawaited(socket.close());
+  expect(await bytesOf(socket), data);
+}
+
+Future<void> _holdSockets(SendPort ready) async {
+  ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+  List<Socket> held = <Socket>[];
+  server.listen(held.add);
+  for (int i = 0; i < 10; i++) {
+    held.add(await Socket.connect('127.0.0.1', server.port));
+  }
+  while (held.length < 20) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+  ready.send(null);
+}
+
+Future<void> _serveShared((int, int, SendPort) args) async {
+  ServerSocket server = await ServerSocket.bind(
+    '127.0.0.1',
+    args.$1,
+    shared: true,
+  );
+  server.listen((Socket socket) {
+    socket
+      ..write('${args.$2}')
+      ..close();
+  });
+  args.$3.send('ready');
+}
