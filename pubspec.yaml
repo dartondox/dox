@@ -12,6 +12,7 @@ workspace:
   - packages/dox-cache
   - packages/dox-convert
   - packages/dox-core
+  - packages/dox-http-client
   - packages/dox-http-server
   - packages/dox-io
 
