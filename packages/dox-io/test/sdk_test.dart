@@ -3,11 +3,13 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import 'sdk/expect.dart' show endMark;
+
 /// The socket tests of `dart:io` in the Dart SDK (`tests/standalone/io`), with
 /// the import of `package:dox_io/dox_io.dart`.
 ///
 /// Each one is a process of its own: it passes only when its isolate also ends
-/// by itself, with no socket that keeps it alive.
+/// by itself, with no socket that keeps it alive, and after it came to its end.
 ///
 /// Not here: the tests of what `dox_io` exports from `dart:io` (TLS, HTTP,
 /// WebSocket, datagrams, `RawSynchronousSocket`, address lookup), and those that
@@ -49,4 +51,5 @@ Future<void> runSdkTest(String path) async {
     process.stderr.transform(utf8.decoder).join(),
   ]);
   expect(await process.exitCode, 0, reason: output.join());
+  expect(output.first, contains(endMark), reason: output.join());
 }

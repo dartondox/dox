@@ -2,8 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-// From the Dart SDK 3.14.0 (tests/standalone/io). Only the imports are changed,
-// and `dart format` ran.
+// From the Dart SDK 3.14.0 (tests/standalone/io). The imports are changed, the end
+// of the test is marked with `asyncEnd`, and `dart format` ran.
 // ignore_for_file: type=lint
 
 // Regression test for b/524683625, use-after-free via zx_port packet key.
@@ -14,10 +14,12 @@ import 'package:dox_io/dox_io.dart';
 
 import 'dart:typed_data';
 
+import '../expect.dart';
+
 const int kIterations = 1000;
 const int kBurstCount = 64; // > 16 to drain TokenCounter<16>.
 
-Future<void> main() async {
+Future<void> _main() async {
   if (Platform.isWindows) return; // Especially slow on Windows.
 
   final server = await RawServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -121,3 +123,5 @@ Future<void> main() async {
 
   await server.close();
 }
+
+void main() => asyncTest(_main);

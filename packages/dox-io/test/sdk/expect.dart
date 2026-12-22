@@ -17,8 +17,14 @@ void asyncStart([int count = 1]) {
 
 void asyncEnd() {
   if (_open <= 0) Expect.fail('asyncEnd() without asyncStart()');
-  if (--_open == 0) _port!.close();
+  if (--_open > 0) return;
+  _port!.close();
+  print(endMark);
 }
+
+/// The last [asyncEnd] prints it. `sdk_test.dart` looks for it: a test whose
+/// socket loses an event can end early, with the exit code 0.
+const String endMark = 'the test came to its end';
 
 Future<void> asyncTest(Future<void> Function() test) async {
   asyncStart();

@@ -3,8 +3,8 @@
 // BSD-style license that can be found in the LICENSE file.
 //
 
-// From the Dart SDK 3.14.0 (tests/standalone/io). Only the imports are changed,
-// and `dart format` ran.
+// From the Dart SDK 3.14.0 (tests/standalone/io). The imports are changed, the end
+// of the test is marked with `asyncEnd`, and `dart format` ran.
 // ignore_for_file: type=lint
 
 import '../expect.dart';
@@ -17,9 +17,12 @@ const int serversCount = 10;
 
 void main(List<String> args) {
   if (args.isEmpty) {
+    asyncStart(serversCount);
     for (int i = 0; i < serversCount; ++i) {
       makeServer().then((server) {
-        runClientProcess(server.port).then((_) => server.close());
+        runClientProcess(server.port)
+            .then((_) => server.close())
+            .then((_) => asyncEnd());
       });
     }
   } else if (args[0] == '--client') {

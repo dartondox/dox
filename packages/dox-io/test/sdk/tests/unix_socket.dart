@@ -2,8 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-// From the Dart SDK 3.14.0 (tests/standalone/io). Only the imports are changed,
-// and `dart format` ran.
+// From the Dart SDK 3.14.0 (tests/standalone/io). The imports are changed, the end
+// of the test is marked with `asyncEnd`, and `dart format` ran.
 // ignore_for_file: type=lint
 
 import 'dart:async';
@@ -1197,8 +1197,8 @@ Future testFileCopy(String tempDirPath) async {
   Expect.isFalse(file1.existsSync());
 }
 
-void main(List<String> args) async {
-  runZonedGuarded(
+Future<void> _main(List<String> args) async {
+  await runZonedGuarded(
     () async {
       if (args.length > 0 && args[0] == '--start-stdio-message-test') {
         await withTempDir('unix_socket_test', (Directory dir) async {
@@ -1283,3 +1283,6 @@ void main(List<String> args) async {
     },
   );
 }
+
+void main(List<String> args) =>
+    args.isEmpty ? asyncTest(() => _main(args)) : _main(args);

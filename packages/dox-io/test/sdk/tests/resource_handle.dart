@@ -2,8 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-// From the Dart SDK 3.14.0 (tests/standalone/io). Only the imports are changed,
-// and `dart format` ran.
+// From the Dart SDK 3.14.0 (tests/standalone/io). The imports are changed, the end
+// of the test is marked with `asyncEnd`, and `dart format` ran.
 // ignore_for_file: type=lint
 
 // Most tests for [ResourceHandle] are in unix_socket_test.dart.
@@ -35,7 +35,7 @@ Future testToCallsAfterFromFile(String tempDirPath) async {
   throws(handle.toWritePipe, (e) => e is StateError);
 }
 
-void main(List<String> args) async {
+Future<void> _main() async {
   if (!Platform.isMacOS && !Platform.isLinux && !Platform.isAndroid) {
     return;
   }
@@ -44,3 +44,5 @@ void main(List<String> args) async {
     await testToCallsAfterFromFile('${dir.path}');
   });
 }
+
+void main() => asyncTest(_main);
