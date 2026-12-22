@@ -38,7 +38,8 @@ class DoxIsolateGroups extends IsolateSpawner {
     stopped = false;
     firstStart = true;
     try {
-      for (int i = 1; i < count; i++) {
+      // a stop can come during the loop
+      for (int i = 1; i < count && !stopped; i++) {
         await spawnOne(i + 1);
       }
       // a group runs `main()` of the app. When that does not reach

@@ -19,6 +19,9 @@ Future<bool> _isOpen(int port) async {
     return true;
   } on SocketException {
     return false;
+  } on OSError {
+    // a reset: the port closed during the connect. The next look tells.
+    return true;
   }
 }
 

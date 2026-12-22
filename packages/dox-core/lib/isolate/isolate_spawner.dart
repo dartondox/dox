@@ -44,11 +44,13 @@ abstract class IsolateSpawner {
   static RawReceivePort takeStop(SendPort? control) {
     RawReceivePort commands = RawReceivePort()..keepIsolateAlive = false;
     commands.handler = (Object? reply) async {
+      // also when the app closed the server of this isolate itself
+      bool served = commands.keepIsolateAlive;
       commands.close();
       ended = true;
-      // with no port it did not start yet: `shutdown()` of a provider must
-      // not run before its `setup()` is done
-      if (DoxServer().hasPorts) await Dox().stopIsolate();
+      // else it still starts: `shutdown()` of a provider must not run
+      // before its `setup()` is done
+      if (served || DoxServer().hasPorts) await Dox().stopIsolate();
       (reply as SendPort).send(true);
     };
     control?.send(commands.sendPort);
@@ -120,8 +122,10 @@ abstract class IsolateSpawner {
       }
     });
     List<Future<void>> waits = <Future<void>>[];
-    for (SendPort port in _stopPorts.values) {
+    _stopPorts.forEach((int id, SendPort port) {
       ReceivePort reply = ReceivePort();
+      // one that ends on an error, eg. of its bind, does not answer
+      isolates[id]?.addOnExitListener(reply.sendPort);
       port.send(reply.sendPort);
       waits.add(
         reply.first
@@ -129,7 +133,7 @@ abstract class IsolateSpawner {
             .timeout(timeout + const Duration(seconds: 1), onTimeout: _no)
             .whenComplete(reply.close),
       );
-    }
+    });
     await Future.wait(waits);
   }
 
@@ -165,6 +169,10 @@ abstract class IsolateSpawner {
     receivePorts.clear();
     sendPorts.clear();
     _stopPorts.clear();
+    // a `spawn` that still waits for them ends
+    for (Completer<bool> isReady in ready.values) {
+      if (!isReady.isCompleted) isReady.complete(false);
+    }
     ready.clear();
   }
 

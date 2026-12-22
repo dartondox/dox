@@ -339,6 +339,8 @@ class DoxServer {
   /// server.close();
   /// ```
   Future<void> close({bool force = false}) async {
+    // see [shutdown]
+    if (_binds.isNotEmpty) await Future.wait(_binds);
     StrictMode.stopWatchdog();
     _main = null;
     List<HttpServer> all = _open;

@@ -40,7 +40,8 @@ class DoxIsolate extends IsolateSpawner {
     _baseRoutes = List<RouteData>.of(Route().routes);
     _baseFallbacks = List<RouteData>.of(Route().fallbacks);
     _baseStatics = List<StaticFolder>.of(Route().statics);
-    for (int i = 1; i < count; i++) {
+    // a stop can come during the loop
+    for (int i = 1; i < count && !stopped; i++) {
       await spawnOne(i + 1);
     }
   }

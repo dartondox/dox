@@ -309,12 +309,14 @@ class Dox {
 
     isolateCount = isolatesToSpawn;
     isWebServer = true;
+    int stops = _stops;
     // each isolate group has its own slots, so there the warning is only
     // for the fallback
     bool tryGroups = config.flags.isolateGroups && isolatesToSpawn > 1;
     if (!tryGroups) warnIsolateSlots(isolatesToSpawn, IsolateSlots.available);
     if (isolatesToSpawn > 1) {
       bool groups = await _spawnIsolates(isolatesToSpawn, server);
+      if (_stops != stops) return;
       if (tryGroups && !groups) {
         warnIsolateSlots(isolatesToSpawn, IsolateSlots.available);
       }
@@ -325,6 +327,7 @@ class Dox {
     warnCorsCredentials();
     DoxServer().setResponseHandler(config.responseHandler);
     await IsolateSpawner.parkIfEnded();
+    if (_stops != stops) return;
     HttpServer httpServer = await DoxServer().listen(
       DoxServer.portFor(config.serverPort),
       address: DoxServer.hostFor(config.host),
@@ -332,8 +335,12 @@ class Dox {
       ports: config.ports,
       server: server,
     );
-    // a stop during the bind closed the server again
     await IsolateSpawner.parkIfEnded();
+    if (_stops != stops) {
+      // the stop closed it, but not when the bind took too long
+      await DoxServer().close(force: true);
+      return;
+    }
     List<int> others = <int>[
       ...config.additionalPorts,
       for (PortConfig p in config.ports) p.port,
@@ -367,6 +374,7 @@ class Dox {
   /// is no file to start, or the VM refuses, it logs why and starts them
   /// the usual way, with [server] sent to each.
   Future<bool> _spawnIsolates(int count, ServerAdapter? server) async {
+    int stops = _stops;
     if (config.flags.isolateGroups) {
       Uri? snapshot = SnapshotLocator().find();
       if (snapshot == null) {
@@ -384,6 +392,8 @@ class Dox {
           await groups.stopServing(_drainTime);
           // the bus of this isolate stays: the app may listen on it
           groups.killIsolates(now: true);
+          // a stop ended them: no second try
+          if (_stops != stops) return true;
           if (error is! IsolateSpawnException) rethrow;
           stderr.writeln(
             isolateGroupsWarning(
@@ -445,17 +455,24 @@ class Dox {
     _signals.clear();
   }
 
+  /// How many times [stop] was called: a [startServer] that still runs
+  /// then opens no port.
+  int _stops = 0;
+
   /// Stop the server gracefully, in every isolate:
   /// 1. stop taking new connections
   /// 2. wait for open requests, up to `config.shutdownTimeout`
   /// 3. run `shutdown()` of every provider (eg. close database connections)
   /// 4. close the cache stores (eg. Redis connections)
   ///
+  /// A [startServer] that is not done yet ends and opens no port.
+  ///
   /// SIGTERM and SIGINT call this, then exit the process.
   /// ```
   /// await Dox().stop();
   /// ```
   Future<void> stop() async {
+    _stops++;
     _cancelSignals();
     try {
       await Future.wait(<Future<void>>[
