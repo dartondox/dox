@@ -342,6 +342,7 @@ void main() {
       return <List<String>>[client.lines];
     });
 
+    // not on Windows: dart:io gives no event for this reset there
     same('a reset after the end of the read side', (Kit kit) async {
       RawPair p = await RawPair.open(kit);
       Log client = Log(p.client, closeAtEnd: false);
@@ -351,7 +352,7 @@ void main() {
       await p.server.close();
       await client.done;
       return <List<String>>[client.lines];
-    });
+    }, testOn: '!windows');
 
     // the order is not the same on each OS
     same('bytes that wait at the first listen', (Kit kit) async {
@@ -1048,13 +1049,8 @@ Future<void> _bindShared((int, SendPort) start) async {
 void _resetAtClose(io.RawSocket socket) => socket.setRawOption(
   io.RawSocketOption(
     io.RawSocketOption.levelSocket,
-    io.Platform.isLinux ? 13 : 0x80, // SO_LINGER
-    // on, 0 seconds: two u_short on Windows, two int elsewhere
-    Uint8List.sublistView(
-      io.Platform.isWindows
-          ? Uint16List.fromList(<int>[1, 0])
-          : Int32List.fromList(<int>[1, 0]),
-    ),
+    io.Platform.isMacOS ? 0x80 : 13, // SO_LINGER
+    Uint8List.sublistView(Int32List.fromList(<int>[1, 0])),
   ),
 );
 
