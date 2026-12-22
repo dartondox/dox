@@ -1386,8 +1386,10 @@ class _Engine {
     // The server may answer before it has the whole request (eg. 401 or 413
     // for a big body). It then still waits for the other bytes, and would
     // read the next request as those bytes.
-    _release(conn, clean && conn.keep && !conn.unsent);
+    // [_release] can start the next request, and that runs code of the user: a
+    // `close()` there must not fail this one.
     _less(req);
+    _release(conn, clean && conn.keep && !conn.unsent);
     _answer(req, status, lines, coding, body);
   }
 
@@ -1421,8 +1423,9 @@ class _Engine {
     req.onEnd();
     _touched.add(req);
     bool sent = !conn.unsent && !conn.more && !conn.aborted;
-    _release(conn, clean && conn.keep && sent);
+    // before [_release], see [_finish]
     _less(req);
+    _release(conn, clean && conn.keep && sent);
   }
 
   /// The request of [conn] is over. [again]: the next one can use it.

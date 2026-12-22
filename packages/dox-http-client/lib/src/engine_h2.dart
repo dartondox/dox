@@ -87,11 +87,29 @@ extension _EngineH2 on _Engine {
       ..h2 = _H2(this, conn);
     (pool.h2 ??= <_Conn>[]).add(conn);
     if (!pool.waits) {
-      pool.waits = true;
+      pool
+        ..waits = true
+        // an old time: nobody looks at it any more
+        ..waitsUntil = 0;
       _old.remove('${pool.host}:${pool.port}');
     }
     _openStream(conn, req);
+    if (pool.starting > 0) _gather(conn);
     if (!conn.closed) _pump(pool);
+  }
+
+  /// The other connections to the server of [conn] that still start are not
+  /// necessary: their requests go to [conn], as far as it has room. Nothing of
+  /// them went out yet.
+  void _gather(_Conn conn) {
+    for (_Conn other in _conns.values.toList()) {
+      if (conn.closed || !conn.h2!.proto.hasRoom) return;
+      if (other.closed || !identical(other.pool, conn.pool)) continue;
+      if (!other.connecting && !other.shaking) continue;
+      _Pending req = other.req!;
+      _drop(other);
+      _openStream(conn, req);
+    }
   }
 
   /// A connection of [pool] that can take one more request.

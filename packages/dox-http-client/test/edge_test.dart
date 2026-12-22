@@ -978,6 +978,93 @@ void main() {
   });
 
   group('code of the user in a listener', () {
+    for (bool streamed in <bool>[false, true]) {
+      String name = streamed ? 'a streamed' : 'a whole';
+      test('close() in the middle of the end of $name answer', () async {
+        RawServer server = await RawServer.start((Peer peer) async {
+          while (await peer.head() != null) {
+            await wait(50);
+            peer.write(hello);
+          }
+        });
+        DoxHttpClient one = DoxHttpClient(maxConnectionsPerHost: 1);
+        addTearDown(one.close);
+        Future<String> first = streamed
+            ? one.sendStreamed('GET', server.url).then((
+                DoxHttpClientStreamedResponse res,
+              ) async {
+                return latin1.decode(await collect(res.body));
+              })
+            : one.get(server.url).then((DoxHttpClientResponse res) => res.body);
+        // it gets the connection when the first answer ends
+        StreamController<List<int>> body = StreamController<List<int>>(
+          onListen: one.close,
+        );
+        Future<void> second = expectLater(
+          one.sendStreamed('POST', server.url, body: body.stream),
+          failsWith(DoxHttpFailure.clientClosed),
+        );
+        expect(await first.timeout(const Duration(seconds: 5)), 'hello');
+        await second;
+      });
+    }
+
+    test('close() in the onCancel of a body that an abort stops', () async {
+      RawServer server = await RawServer.start((Peer peer) async {});
+      DoxHttpClient one = DoxHttpClient();
+      addTearDown(one.close);
+      StreamController<List<int>> body = StreamController<List<int>>(
+        onCancel: one.close,
+      );
+      await expectLater(
+        one.sendStreamed(
+          'POST',
+          server.url,
+          body: body.stream,
+          abort: wait(100),
+        ),
+        failsWith(DoxHttpFailure.aborted),
+      );
+      await wait(20);
+    });
+
+    test('close() in the onCancel of a body after the head came', () async {
+      RawServer server = await RawServer.start((Peer peer) async {
+        await peer.head();
+        peer.write('HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhe');
+      });
+      DoxHttpClient one = DoxHttpClient();
+      addTearDown(one.close);
+      StreamController<List<int>> body = StreamController<List<int>>(
+        onCancel: one.close,
+      );
+      DoxHttpClientStreamedResponse res = await one.sendStreamed(
+        'POST',
+        server.url,
+        body: body.stream,
+      );
+      await expectLater(
+        collect(res.body).timeout(const Duration(seconds: 5)),
+        failsWith(DoxHttpFailure.clientClosed),
+      );
+    });
+
+    test('a body whose onListen closes the client is canceled', () async {
+      RawServer server = await RawServer.start((Peer peer) async {});
+      DoxHttpClient one = DoxHttpClient();
+      Completer<void> canceled = Completer<void>();
+      StreamController<List<int>> body = StreamController<List<int>>(
+        onListen: one.close,
+        onCancel: canceled.complete,
+      );
+      await expectLater(
+        one.sendStreamed('POST', server.url, body: body.stream),
+        failsWith(DoxHttpFailure.clientClosed),
+      );
+      await canceled.future.timeout(const Duration(seconds: 5));
+      expect(body.hasListener, isFalse);
+    });
+
     test('can close the client', () async {
       RawServer server = await RawServer.start((Peer peer) async {
         await peer.head();

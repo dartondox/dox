@@ -1207,6 +1207,152 @@ void main() {
     }
   });
 
+  group('slow handshakes', () {
+    /// A server that waits before each handshake: `delay` gives the time in
+    /// milliseconds for the number of the connection, null is for ever.
+    Future<(Uri, List<Socket>, Set<int>)> start(
+      int? Function(int number) delay, {
+      Map<int, int> first = const <int, int>{},
+      Future<void> Function(H2Peer peer)? serve,
+    }) async {
+      SecurityContext context = SecurityContext()
+        ..useCertificateChainBytes(utf8.encode(H2Server.cert.pem))
+        ..usePrivateKeyBytes(utf8.encode(H2Server.cert.key))
+        ..setAlpnProtocols(<String>['h2'], true);
+      ServerSocket server = await ServerSocket.bind(
+        '127.0.0.1',
+        0,
+        backlog: 500,
+      );
+      List<Socket> all = <Socket>[];
+      Set<int> open = <int>{};
+      server.listen((Socket socket) async {
+        int me = all.length;
+        all.add(socket);
+        open.add(me);
+        socket.done.ignore();
+        int? ms = delay(me);
+        if (ms == null) return;
+        await wait(ms);
+        try {
+          SecureSocket tls = await SecureSocket.secureServer(socket, context);
+          H2Peer peer = H2Peer(Peer(tls, me));
+          tls.add(settings(first));
+          serve?.call(peer).ignore();
+          if (serve == null) echo(peer).ignore();
+          await peer.read();
+        } on Object {
+          // the client closed it
+        }
+        open.remove(me);
+      });
+      addTearDown(() async {
+        await server.close();
+        for (Socket socket in all) {
+          socket.destroy();
+        }
+      });
+      return (Uri.parse('https://localhost:${server.port}/'), all, open);
+    }
+
+    test('one HTTP/2 connection takes the requests of the others', () async {
+      var (Uri url, List<Socket> all, Set<int> open) = await start(
+        (int number) => 700,
+      );
+      DoxHttpClient client = make();
+      List<String> got = await Future.wait(<Future<String>>[
+        for (int i = 0; i < 40; i++) text(client.get(url)),
+        // an upload that did not start goes too
+        client
+            .sendStreamed(
+              'POST',
+              url,
+              body: Stream<List<int>>.fromIterable(<List<int>>[
+                <int>[1, 2, 3],
+              ]),
+            )
+            .then((DoxHttpClientStreamedResponse res) => res.bytesToString()),
+      ]).timeout(const Duration(seconds: 8));
+      expect(got, <String>[...List<String>.filled(40, 'GET / 0'), 'POST / 3']);
+      // they did open a connection each
+      expect(all.length, 41);
+      await wait(1000);
+      expect(open.length, 1);
+      // and it is the one that the next request uses
+      expect(await text(client.get(url)), 'GET / 0');
+      expect(all.length, 41);
+    });
+
+    test('a request on a stuck handshake goes to the good one', () async {
+      var (Uri url, List<Socket> all, _) = await start(
+        (int number) => number == 0 ? null : 0,
+      );
+      DoxHttpClient client = make();
+      expect(
+        await Future.wait(<Future<String>>[
+          for (int i = 0; i < 2; i++) text(client.get(url)),
+        ]).timeout(const Duration(seconds: 5)),
+        <String>['GET / 0', 'GET / 0'],
+      );
+      expect(all.length, 2);
+    });
+
+    test('old stuck handshakes do not hold a new request', () async {
+      const int streams = 100; // what one connection takes before its SETTINGS
+      Completer<void> go = Completer<void>();
+      var (Uri url, List<Socket> all, _) = await start(
+        // the first one breaks, the second one is good, and the next two hang
+        (int number) => switch (number) {
+          1 => 700,
+          > streams + 2 => 0,
+          _ => null,
+        },
+        serve: (H2Peer peer) async {
+          while (true) {
+            Asked? asked = await peer.request();
+            if (asked == null) return;
+            if (asked.head.path == '/long') {
+              go.future
+                  .then((_) => peer.answer(asked.stream, 200, 'ok'.codeUnits))
+                  .ignore();
+            } else {
+              await peer.answer(asked.stream, 200, 'ok'.codeUnits);
+            }
+          }
+        },
+        first: <int, int>{3: streams},
+      );
+      DoxHttpClient client = make();
+      Future<void> first = expectLater(
+        client.get(url),
+        failsWith(DoxHttpFailure.connectionClosed),
+      );
+      List<Future<String>> long = <Future<String>>[
+        for (int i = 0; i < streams + 2; i++)
+          text(client.get(url.replace(path: '/long'))),
+      ];
+      while (all.isEmpty) {
+        await wait(5);
+      }
+      all.first.destroy();
+      await first;
+      await wait(1200);
+      expect(all.length, streams + 3);
+      // the second connection is full
+      expect(
+        await text(client.get(url).timeout(const Duration(seconds: 3))),
+        'ok',
+      );
+      go.complete();
+      for (Future<String> one in long.take(streams)) {
+        expect(await one, 'ok');
+      }
+      for (Future<String> one in long.skip(streams)) {
+        one.ignore();
+      }
+    });
+  });
+
   // The general rule: whatever happens to a connection, each request on it
   // ends with an answer or an error within its timeout.
   test('each request ends, whatever happens to its connection', () async {

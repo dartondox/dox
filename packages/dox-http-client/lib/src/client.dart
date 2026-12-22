@@ -255,16 +255,21 @@ class _StreamPending extends _Pending {
   int given = 0;
 
   @override
-  void fail(Object error, StackTrace trace) {
-    if (finished) return;
-    _stopUpload();
+  void fail(Object error, StackTrace trace) => _end(error, trace, _stopUpload);
+
+  /// The request fails with [error]. [stop] runs code of the user (the source
+  /// of the body), and that can close the client: the first error counts.
+  void _end(Object error, StackTrace trace, void Function() stop) {
+    if (finished || failure != null) return;
+    failure = error;
+    failureTrace = trace;
     if (!gotHead) {
       finished = true;
+      stop();
       head.completeError(error, trace);
       return;
     }
-    failure = error;
-    failureTrace = trace;
+    stop();
     streamEnded = true;
     pump();
   }
@@ -334,12 +339,18 @@ class _StreamPending extends _Pending {
     if (!_started) {
       _started = true;
       try {
-        _sub = upload!.listen(
+        StreamSubscription<List<int>> sub = upload!.listen(
           _onData,
           onError: _onUploadError,
           onDone: _onUploadDone,
           cancelOnError: true,
         );
+        if (uploadOver) {
+          // its `onListen` stopped the request
+          sub.cancel();
+        } else {
+          _sub = sub;
+        }
       } on Object catch (error, trace) {
         _uploadFailed(error, trace);
       }
@@ -392,18 +403,10 @@ class _StreamPending extends _Pending {
 
   /// The request body failed: the request fails with [error].
   void _uploadFailed(Object error, StackTrace trace) {
-    if (finished) return;
-    client._forget(this);
-    if (!gotHead) {
-      finished = true;
-      head.completeError(error, trace);
-      return;
-    }
-    failure = error;
-    failureTrace = trace;
-    streamEnded = true;
-    pump();
+    _end(error, trace, _forget);
   }
+
+  void _forget() => client._forget(this);
 
   /// Stops the upload with no word to the engine: the request is over there.
   void _stopUpload() {
