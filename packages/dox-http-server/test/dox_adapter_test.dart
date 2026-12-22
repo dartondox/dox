@@ -41,11 +41,16 @@ Future<bool> refused(int port) async {
 
 /// a port that is free now
 Future<int> freePort() async {
-  ServerSocket socket = await ServerSocket.bind('127.0.0.1', 0);
-  int port = socket.port;
-  await socket.close();
-  return port;
+  while (true) {
+    ServerSocket socket = await ServerSocket.bind('127.0.0.1', 0);
+    int port = socket.port;
+    await socket.close();
+    // the OS can give one port two times
+    if (_given.add(port)) return port;
+  }
 }
+
+final Set<int> _given = <int>{};
 
 void main() {
   const ServerAdapter adapter = DoxHttpServer.binder;
