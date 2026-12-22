@@ -431,7 +431,9 @@ dox describe --model=Post --pretty
 - `table`, `hidden` or `visible` is `null` when your code calculates the value. Read the model file to find it.
 - `stale` is `true` when a file in `lib/` is newer than the last build. Run `dox build_runner:build`, then run the command again.
 
-The models come from `lib/generated/describe.g.json`, which `dox_builder` writes. The routes come from your app, as in [`dox route:list`](#dox-routelist). Thus a route that a provider adds is not in the list. If the routes do not load, `routes` is `null`, and the command shows the error and gives exit code 1.
+The models come from `lib/generated/describe.g.json`, which `dox_builder` writes. The routes come from your app, as in [`dox route:list`](#dox-routelist). Thus a route that a provider adds is not in the list.
+
+If the routes or the models do not load, that part is `null`. The command then shows the error and gives exit code 1.
 
 ## Migrations
 
