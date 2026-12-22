@@ -9,7 +9,7 @@
 - Changed: the new default server closes a connection when the client does not read its answer for the time in `idleTimeout` (30 seconds by default). To let a client stop a download for a longer time, increase `idleTimeout`.
 - Changed: when the request bodies in memory use more than 256 MB in one isolate, the new default server gives `503` to the next request with a body.
 - Changed: a route that casts `req.response` to `NativeResponse`, or uses `NativeWebSocket.upgrade`, needs `DOX_SERVER=native`. For a WebSocket, use `Route.websocket` or `upgradeWebSocket`, which operate on each server.
-- If your build computer has no access to GitHub and your app uses `AppConfig.tls`, set `lib_path` for `dox_http_server` too. Refer to the README of `dox_http_server`.
+- If your build computer has no access to GitHub and your app uses `AppConfig.tls`, set `lib_path` for `dox_io` too. Refer to the README of `dox_io`.
 - New: a typed API client for Flutter, Dart and TypeScript. `dox client:generate ../app/lib/api.dart` writes one file with a function for each route, for example `api.posts.show(1)`. The requests and the answers have types. In your code, use `Dox().writeClient(ClientLanguage.dart, path)`.
 - New: `Dox().writeOpenApi()` has a `registry` argument. Dox uses it when the config of the app has no registry.
 - Fixed: when a provider gave an error in `writeOpenApi()`, a second call wrote a document with no routes.

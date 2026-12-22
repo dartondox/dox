@@ -65,15 +65,15 @@ jobs:
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: stable
-      # dox_tls.dll for tls_test.dart: the hook takes build/tls/dox_tls.dll.
+      # dox_tls.dll for the TLS tests: the hook of dox_io takes build/tls/dox_tls.dll.
       # Kept in a cache: a new build only when the build script (it pins the
-      # BoringSSL and libdeflate commits) or the Dart files whose symbols it
+      # BoringSSL and libdeflate commits), the C++ code or the Dart files whose symbols it
       # checks change.
       - id: tls
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: packages/dox-http-server/build/tls
-          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-http-server/tool/build_tls.ps1', 'packages/dox-http-server/lib/src/tls.dart', 'packages/dox-http-server/lib/src/gzip.dart') }}
+          path: packages/dox-io/build/tls
+          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-io/tool/build_tls.ps1', 'packages/dox-io/tool/native/**', 'packages/dox-io/lib/tls.dart', 'packages/dox-http-server/lib/src/gzip.dart') }}
       - name: Install NASM and ninja
         if: steps.tls.outputs.cache-hit != 'true'
         run: |
@@ -81,7 +81,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build dox_tls.dll
         if: steps.tls.outputs.cache-hit != 'true'
-        working-directory: packages/dox-http-server
+        working-directory: packages/dox-io
         run: pwsh -NoProfile -File tool/build_tls.ps1 build/tls
       # the hook of dox_convert takes build/convert/dox_convert.dll
       - name: Build dox_convert.dll

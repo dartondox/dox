@@ -8,13 +8,11 @@ environment:
 resolution: workspace
 
 dependencies:
-  code_assets: ^2.1.0
   crypto: ^3.0.7
   dox_annotation: ^3.2.3
   dox_convert: ^0.0.1
   dox_io: ^0.0.1
   ffi: ^2.1.4
-  hooks: ^2.2.0
 
 dev_dependencies:
   covfuzz: 0.1.1

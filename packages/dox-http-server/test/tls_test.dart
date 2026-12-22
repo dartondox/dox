@@ -1,4 +1,5 @@
-// needs libdox_tls (tool/build_tls.sh, tool/build_tls.ps1 on Windows)
+// needs libdox_tls of dox_io (tool/build_tls.sh, or tool/build_tls.ps1 on
+// Windows, in packages/dox-io)
 @TestOn('linux || mac-os || windows')
 library;
 
@@ -592,6 +593,33 @@ void main() {
         ),
       ),
       throwsA(isA<TlsException>()),
+    );
+  });
+
+  test('check says which file is bad', () {
+    Matcher says(String text) => throwsA(
+      isA<TlsException>().having(
+        (TlsException e) => '$e',
+        'text',
+        contains(text),
+      ),
+    );
+    String bad = '${dir.path}/bad.pem';
+    String cert = '${dir.path}/cert2.pem';
+    String key = '${dir.path}/key2.pem';
+    File(bad).writeAsStringSync('no PEM');
+    void check(String cert, String key) =>
+        DoxTlsOptions(certificatePath: cert, keyPath: key).check();
+    check(cert, key);
+    expect(() => check(bad, key), says('no PEM certificate in $bad'));
+    expect(() => check(cert, bad), says('no PEM private key in $bad'));
+    // a good certificate, and then one that is cut
+    String good = File(cert).readAsStringSync();
+    File(bad).writeAsStringSync('$good${good.substring(0, 200)}');
+    expect(() => check(bad, key), says('a broken certificate in $bad'));
+    expect(
+      () => check('${dir.path}/cert1.pem', key),
+      says('the key in $key does not fit'),
     );
   });
 

@@ -101,10 +101,18 @@ Future<({Socket client, Socket server})> pair() async {
   return (client: client, server: await server);
 }
 
-int openFiles() =>
-    io.Directory(io.Platform.isMacOS ? '/dev/fd' : '/proc/self/fd')
-        .listSync(followLinks: false)
-        .length;
+/// For [runProgram]: a process of its own, because the other suites of this one
+/// open files too.
+const String openFiles = '''
+import 'package:dox_io/libc.dart' as c;
+int openFiles() {
+  int count = 0;
+  for (int fd = 0; fd < 1024; fd++) {
+    if (c.fcntl(fd, 1, 0) >= 0) count++; // F_GETFD
+  }
+  return count;
+}
+''';
 
 /// Runs a program that imports `dox_io`. It must end by itself. [files]: the
 /// most files that it can open.
@@ -129,6 +137,13 @@ $body
           file.path,
         ]);
   return run.timeout(const Duration(seconds: 30));
+}
+
+/// [body] prints `ok`.
+Future<void> expectOk(String body) async {
+  io.ProcessResult result = await runProgram(body);
+  expect(result.stderr, '');
+  expect(result.stdout, 'ok\n');
 }
 
 final class SocketsOnly extends IOOverrides {
@@ -203,49 +218,6 @@ void main() {
       expect(await client.first, 're: hi');
       await server.close();
     });
-
-    test('TLS: RawSecureSocket takes our socket, SecureSocket not', () async {
-      io.Directory dir = io.Directory.systemTemp.createTempSync('dox_io');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      io.ProcessResult made = await io.Process.run('openssl', <String>[
-        ...'req -x509 -newkey rsa:2048 -nodes -days 300'.split(' '),
-        ...<String>['-keyout', '${dir.path}/key', '-out', '${dir.path}/cert'],
-        ...<String>['-subj', '/CN=localhost'],
-        ...<String>['-addext', 'subjectAltName=DNS:localhost'],
-        ...<String>['-addext', 'extendedKeyUsage=serverAuth'],
-      ]);
-      expect(made.exitCode, 0, reason: '${made.stderr}');
-
-      RawPair p = await RawPair.open(Kit.doxIo);
-      Future<RawSecureSocket> accepted = RawSecureSocket.secureServer(
-        p.server,
-        SecurityContext()
-          ..useCertificateChain('${dir.path}/cert')
-          ..usePrivateKey('${dir.path}/key'),
-      );
-      RawSecureSocket client = await RawSecureSocket.secure(
-        p.client,
-        host: 'localhost',
-        context: SecurityContext()..setTrustedCertificates('${dir.path}/cert'),
-      );
-      RawSecureSocket server = await accepted;
-      client.write(utf8.encode('over TLS'));
-      await server.firstWhere(
-        (RawSocketEvent event) =>
-            event == RawSocketEvent.read && server.available() > 0,
-      );
-      expect(utf8.decode(server.read()!), 'over TLS');
-      await client.close();
-      await server.close();
-
-      ({Socket client, Socket server}) q = await pair();
-      await expectLater(
-        () => SecureSocket.secure(q.client),
-        throwsNoSuchMethodError,
-      );
-      q.client.destroy();
-      q.server.destroy();
-    }, testOn: '!windows');
 
     test('an IOOverrides gives the sockets', () async {
       io.ServerSocket server = await io.ServerSocket.bind('127.0.0.1', 0);
@@ -487,8 +459,14 @@ void main() {
         io.Socket.startConnect,
         io.Socket.connect,
       );
+      List<String> ours = await run(Socket.startConnect, Socket.connect);
+      expect(ours.first, expected.first);
+      if (!expected.last.contains('timed out')) {
+        markTestSkipped('no route to 192.0.2.1: ${expected.last}');
+        return;
+      }
       expect(expected.last, contains('timed out, host: 192.0.2.1,'));
-      expect(await run(Socket.startConnect, Socket.connect), expected);
+      expect(ours.last, expected.last);
     });
 
     test('the address is not of this machine', () async {
@@ -814,52 +792,130 @@ void main() {
 
   group('files', () {
     test('no fd is left', () async {
-      Future<void> round() async {
-        ServerSocket server = await ServerSocket.bind('localhost', 0);
-        server.listen(
-          (Socket socket) => socket.addStream(socket).then((_) {
-            return socket.close();
-          }),
-        );
-        await Future.wait(<Future<void>>[
-          for (int i = 0; i < 20; i++) _echo(server.port, i),
-        ]);
-        ConnectionTask<Socket> task = await Socket.startConnect('192.0.2.1', 9);
-        task.socket.ignore();
-        task.cancel();
-        await server.close();
-        await Socket.connect(
-          '127.0.0.1',
-          server.port,
-        ).then((Socket socket) => socket.destroy(), onError: (Object _) {});
-      }
+      await expectOk('''
+$openFiles
+Future<void> _echo(int port, int seed) async {
+  Socket socket = await Socket.connect('localhost', port);
+  List<int> data = List<int>.filled(1000, seed);
+  socket.add(data);
+  unawaited(socket.close());
+  int got = 0;
+  await for (List<int> part in socket) {
+    got += part.length;
+  }
+  if (got != data.length) print('echo gave \$got');
+}
 
-      await round();
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      int before = openFiles();
-      for (int i = 0; i < 5; i++) {
-        await round();
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      expect(openFiles(), lessThanOrEqualTo(before + 1));
+Future<void> main() async {
+  Future<void> round() async {
+    ServerSocket server = await ServerSocket.bind('localhost', 0);
+    server.listen(
+      (Socket socket) => socket.addStream(socket).then((_) {
+        return socket.close();
+      }),
+    );
+    await Future.wait(<Future<void>>[
+      for (int i = 0; i < 20; i++) _echo(server.port, i),
+    ]);
+    ConnectionTask<Socket> task = await Socket.startConnect('192.0.2.1', 9);
+    task.socket.ignore();
+    task.cancel();
+    await server.close();
+    await Socket.connect(
+      '127.0.0.1',
+      server.port,
+    ).then((Socket socket) => socket.destroy(), onError: (Object _) {});
+  }
+
+  await round();
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  int before = openFiles();
+  for (int i = 0; i < 5; i++) {
+    await round();
+  }
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  int left = openFiles() - before;
+  print(left <= 1 ? 'ok' : '\$left more');
+}
+''');
+    }, testOn: '!windows');
+
+    test('refused TLS handshakes leave no fd', () async {
+      await expectOk('''
+$openFiles
+Future<void> main() async {
+  SecureServerSocket server = await SecureServerSocket.bind(
+    '127.0.0.1',
+    0,
+    SecurityContext()
+      ..useCertificateChain('test/tls/self.pem')
+      ..usePrivateKey('test/tls/self.key'),
+  );
+  StreamSubscription<SecureSocket> clients = server.listen(
+    (SecureSocket socket) => socket.destroy(),
+    onError: (Object _) {},
+  );
+  int refused = 0;
+  Future<void> round() async {
+    try {
+      await SecureSocket.connect(
+        '127.0.0.1',
+        server.port,
+        context: SecurityContext(),
+      );
+    } on HandshakeException {
+      refused++;
+    }
+  }
+
+  await round();
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  int before = openFiles();
+  for (int i = 0; i < 50; i++) {
+    await round();
+  }
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  int left = openFiles() - before;
+  print(left <= 1 && refused == 51 ? 'ok' : '\$left more, \$refused refused');
+  await clients.cancel();
+}
+''');
     }, testOn: '!windows');
 
     test('an isolate that dies leaves no fd', () async {
-      int before = openFiles();
-      for (int i = 0; i < 3; i++) {
-        ReceivePort ready = ReceivePort();
-        ReceivePort ended = ReceivePort();
-        Isolate isolate = await Isolate.spawn(
-          _holdSockets,
-          ready.sendPort,
-          onExit: ended.sendPort,
-        );
-        await ready.first;
-        isolate.kill(priority: Isolate.immediate);
-        await ended.first;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-      expect(openFiles(), lessThanOrEqualTo(before + 2));
+      await expectOk('''
+$openFiles
+Future<void> main() async {
+  int before = openFiles();
+  for (int i = 0; i < 3; i++) {
+    ReceivePort ready = ReceivePort();
+    ReceivePort ended = ReceivePort();
+    Isolate isolate = await Isolate.spawn(
+      _holdSockets,
+      ready.sendPort,
+      onExit: ended.sendPort,
+    );
+    await ready.first;
+    isolate.kill(priority: Isolate.immediate);
+    await ended.first;
+  }
+  await Future<void>.delayed(const Duration(milliseconds: 500));
+  int left = openFiles() - before;
+  print(left <= 2 ? 'ok' : '\$left more');
+}
+Future<void> _holdSockets(SendPort ready) async {
+  ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+  List<Socket> held = <Socket>[];
+  server.listen(held.add);
+  for (int i = 0; i < 10; i++) {
+    held.add(await Socket.connect('127.0.0.1', server.port));
+  }
+  while (held.length < 20) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+  ready.send(null);
+}
+''');
     }, testOn: '!windows');
   });
 
@@ -1058,27 +1114,6 @@ Future<int> _turnsIn(Duration time) async {
   int turns = SocketLoop.current.turns;
   await Future<void>.delayed(time);
   return SocketLoop.current.turns - turns;
-}
-
-Future<void> _echo(int port, int seed) async {
-  Socket socket = await Socket.connect('localhost', port);
-  List<int> data = List<int>.filled(1000, seed);
-  socket.add(data);
-  unawaited(socket.close());
-  expect(await bytesOf(socket), data);
-}
-
-Future<void> _holdSockets(SendPort ready) async {
-  ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
-  List<Socket> held = <Socket>[];
-  server.listen(held.add);
-  for (int i = 0; i < 10; i++) {
-    held.add(await Socket.connect('127.0.0.1', server.port));
-  }
-  while (held.length < 20) {
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-  }
-  ready.send(null);
 }
 
 Future<void> _serveShared((int, int, SendPort) args) async {

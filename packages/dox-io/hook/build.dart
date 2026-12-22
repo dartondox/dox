@@ -1,21 +1,22 @@
-// Ships libdox_tls (BoringSSL and libdeflate, see
-// tool/build_tls.sh, and tool/build_tls.ps1 on Windows) as a code asset, for
-// the TLS and the gzip of DoxHttpServer: Linux (.so), macOS (.dylib) and Windows (.dll).
+// Ships libdox_tls (BoringSSL and libdeflate, see tool/build_tls.sh, and
+// tool/build_tls.ps1 on Windows) as the code asset of lib/tls.dart, for the TLS
+// of all Dox packages and the gzip of dox_http_server: Linux (.so), macOS
+// (.dylib) and Windows (.dll).
 //
 // Where the library comes from, first match wins:
 // 1. The `lib_path` user define (for dev). In the root pubspec.yaml:
 //      hooks:
 //        user_defines:
-//          dox_http_server:
+//          dox_io:
 //            lib_path: /path/to/libdox_tls.so
 // 2. A local build in `build/tls/` of this package (tool/build_tls.sh or
 //    tool/build_tls.ps1, same OS and CPU). The hook runs again when it
 //    shows up or changes.
 // 3. The ready-built library from the GitHub release, checked with sha256.
 //    A file with another sha256 is never used: the build fails.
-// With none, no asset is added: a server with tls throws a TlsException
-// at bind, and gzip uses a system libdeflate, zlib or dart:io. A server
-// without tls needs no library.
+// With none, no asset is added: the first use of TLS throws a TlsException,
+// and gzip uses a system libdeflate, zlib or dart:io. Sockets with no TLS need
+// no library.
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
@@ -30,20 +31,9 @@ const int _attempts = 3;
 const List<int> _waitSeconds = <int>[1, 3];
 
 /// sha256 of each release asset. Fill it from `SHA256SUMS` of the release
-/// (the `sums` job of .github/workflows/server-native.yaml makes it). With
+/// (the `sums` job of .github/workflows/io-native.yaml makes it). With
 /// no hash for a platform, the hook downloads nothing for it.
-const Map<String, String> _sha256 = <String, String>{
-  'dox_http_server-linux-arm64.so':
-      '70e742d3a1911576d5ad9f149d427281dc83d8428add96f34d21129e03e9a820',
-  'dox_http_server-linux-x64.so':
-      'ab1f2bb196a48e1cfd739dd0ff12cd9389fd75ee8d25cfd1892cab974f9c80c1',
-  'dox_http_server-macos-arm64.dylib':
-      'ce6083e13d9fe903c8db82f2153ed43500d2eb1730d2ddabcbec0801f981ed78',
-  'dox_http_server-macos-x64.dylib':
-      'c4afd5a67ae20a08f3df00a2da9c54a80aef3593173b064ba1c7c79e01fc72fc',
-  'dox_http_server-windows-x64.dll':
-      '0bbfc5c8e62cf60aab5e1c881f9eb85dacd0e0ad2c87989794e1048db15e5680',
-};
+const Map<String, String> _sha256 = <String, String>{};
 
 void main(List<String> args) async {
   await build(args, (BuildInput input, BuildOutputBuilder output) async {
@@ -65,7 +55,7 @@ void main(List<String> args) async {
     output.assets.code.add(
       CodeAsset(
         package: input.packageName,
-        name: 'src/tls.dart',
+        name: 'tls.dart',
         linkMode: DynamicLoadingBundled(),
         file: lib,
       ),
@@ -78,7 +68,7 @@ Uri? _given(BuildInput input) {
   if (path == null || path.isEmpty) return null;
   File file = File(path);
   if (!file.existsSync()) {
-    throw StateError('dox_http_server: $path does not exist');
+    throw StateError('dox_io: $path does not exist');
   }
   return file.absolute.uri;
 }
@@ -105,7 +95,7 @@ Future<Uri?> _download(
   String fileName,
 ) async {
   String ext = fileName.substring(fileName.lastIndexOf('.'));
-  String asset = 'dox_http_server-${os.name}-${arch.name}$ext';
+  String asset = 'dox_io-${os.name}-${arch.name}$ext';
   String? hash = _sha256[asset];
   if (hash == null) return null; // no release for this platform (yet)
 
@@ -127,16 +117,16 @@ Future<Uri?> _download(
   output.dependencies.add(file.uri);
   String script = os == OS.windows ? 'build_tls.ps1' : 'build_tls.sh';
   stderr.writeln(
-    'dox_http_server: no TLS library for ${os.name}-${arch.name} '
+    'dox_io: no TLS library for ${os.name}-${arch.name} '
     '($url). Build it with tool/$script, or set lib_path.',
   );
   return null;
 }
 
 /// The download URL of [asset]: the release of the tag
-/// `dox_http_server-v<version>`.
+/// `dox_io-v<version>`.
 Uri releaseUrl(String version, String asset) =>
-    Uri.parse('$_releases/dox_http_server-v$version/$asset');
+    Uri.parse('$_releases/dox_io-v$version/$asset');
 
 /// Downloads [url] into [file]. True when it is there with the sha256
 /// [hash], false when the download fails (eg. 404, no network). Throws a
@@ -158,9 +148,7 @@ Future<bool> fetchAsset(Uri url, String asset, String hash, File file) async {
       HttpClientRequest req = await client.getUrl(url).timeout(_left(deadline));
       HttpClientResponse res = await req.close().timeout(_left(deadline));
       if (res.statusCode != 200) {
-        stderr.writeln(
-          'dox_http_server: download $url: ${res.statusCode} $tried',
-        );
+        stderr.writeln('dox_io: download $url: ${res.statusCode} $tried');
         if (shouldRetryStatus(res.statusCode)) continue;
         return false;
       }
@@ -171,9 +159,7 @@ Future<bool> fetchAsset(Uri url, String asset, String hash, File file) async {
       if (_sha(bytes) != hash) {
         // the body may be an error page, so try again
         mismatch = true;
-        stderr.writeln(
-          'dox_http_server: sha256 of $asset does not match $tried',
-        );
+        stderr.writeln('dox_io: sha256 of $asset does not match $tried');
         continue;
       }
       mismatch = false;
@@ -184,14 +170,14 @@ Future<bool> fetchAsset(Uri url, String asset, String hash, File file) async {
       tmp.renameSync(file.path);
       return true;
     } on Exception catch (error) {
-      stderr.writeln('dox_http_server: download $url failed: $error $tried');
+      stderr.writeln('dox_io: download $url failed: $error $tried');
     } finally {
       client.close(force: true);
     }
   }
   if (mismatch) {
     throw StateError(
-      'dox_http_server: $url does not have the sha256 $hash. The file is '
+      'dox_io: $url does not have the sha256 $hash. The file is '
       'not used. Set the lib_path user define to a library you built with '
       'tool/build_tls.sh.',
     );

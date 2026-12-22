@@ -30,8 +30,9 @@ mixin Timeouts
     // the body is done: its count now counts the dropped bytes
     _bodyTotal = 0;
     _releasePending();
-    if (ssl != nullptr) {
-      Tls.shutdown(ssl);
+    Tls? tls = this.tls;
+    if (tls != null) {
+      tls.shutdown();
       _tlsFlush();
       if (destroyed) return;
     }

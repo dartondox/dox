@@ -59,9 +59,17 @@ void main() {
 
   test('the release URL', () {
     expect(
-      releaseUrl('1.2.3', 'dox_http_server-linux-x64.so').toString(),
+      releaseUrl('1.2.3', 'dox_io-linux-x64.so').toString(),
       'https://github.com/dartondox/dox/releases/download/'
-      'dox_http_server-v1.2.3/dox_http_server-linux-x64.so',
+      'dox_io-v1.2.3/dox_io-linux-x64.so',
     );
   });
+
+  test('THIRD_PARTY_NOTICES has the licenses of the sources', () {
+    ProcessResult check = Process.runSync(Platform.resolvedExecutable, <String>[
+      'tool/third_party_notices.dart',
+      '--check',
+    ]);
+    expect(check.exitCode, 0, reason: '${check.stderr}');
+  }, testOn: '!windows');
 }

@@ -1,5 +1,5 @@
-# Builds dox_tls.dll: BoringSSL (libssl and libcrypto) and libdeflate (gzip) in
-# one DLL, for the TLS and the gzip of DoxHttpServer on Windows x64. The
+# Builds dox_tls.dll: BoringSSL (TLS), libdeflate (gzip) and
+# tool/native/dox_tls.cc in one DLL, for all Dox packages on Windows x64. The
 # Windows twin of tool/build_tls.sh: the same pinned sources.
 #
 # Needs git, cmake, ninja, NASM (BoringSSL's x64 assembly) and Visual Studio
@@ -8,18 +8,19 @@
 #
 # The C runtime is linked in (/MT): the DLL needs only DLLs of Windows itself,
 # no Visual C++ Redistributable. The script checks that, and that the DLL
-# exports every symbol of lib/src/tls.dart and gzip.dart.
+# exports every symbol of lib/tls.dart and gzip.dart of dox_http_server, and
+# no other one.
 #
 # Usage: pwsh tool/build_tls.ps1 [<out dir>]   (default build/tls)
 param([string]$Out = 'build/tls')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# a BoringSSL and a libdeflate release, and the commits of the tags
-# (a moved tag stops the build). Keep them the same as in tool/build_tls.sh.
+# The releases, and the commits of their tags (a moved tag stops the build).
+# Keep them the same as in tool/build_tls.sh.
 $Tag = '0.20261105.0'
-$DeflateTag = 'v1.27'
 $Sha = '3dc4b63808921e914a3fb1fa61869abc3938781b'
+$DeflateTag = 'v1.27'
 $DeflateSha = 'd168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3'
 
 # runs a program, and stops when it fails
@@ -34,6 +35,16 @@ function Get-Source([string]$Repo, [string]$Ref, [string]$Commit, [string]$Dir) 
     '--depth', '1', '--branch', $Ref, $Repo, $Dir)
   $got = (& git -C $Dir rev-parse HEAD).Trim()
   if ($got -ne $Commit) { throw "tag $Ref of $Repo is $got, expected $Commit" }
+}
+
+# THIRD_PARTY_NOTICES has the copy in tool/native/licenses. Git can change the
+# line ends of both.
+function Test-License([string]$File, [string]$Name) {
+  $copy = Join-Path $PSScriptRoot "native\licenses\$Name"
+  $texts = $File, $copy | ForEach-Object { [IO.File]::ReadAllText($_).Replace("`r`n", "`n") }
+  if ($texts[0] -cne $texts[1]) {
+    throw "the license of $Name changed: copy it and run tool/third_party_notices.dart"
+  }
 }
 
 if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
@@ -75,42 +86,47 @@ $cmakeArgs = @('-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
   '-DCMAKE_POLICY_DEFAULT_CMP0091=NEW', '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded')
 try {
   Get-Source 'https://boringssl.googlesource.com/boringssl' $Tag $Sha "$src\ssl"
-  # BORINGSSL_SHARED_LIBRARY: the public API gets __declspec(dllexport).
-  # CFLAGS and CXXFLAGS come before the defaults of CMake, they do not replace
-  # them.
-  $env:CFLAGS = '/DBORINGSSL_SHARED_LIBRARY'
-  $env:CXXFLAGS = '/DBORINGSSL_SHARED_LIBRARY'
+  Test-License "$src\ssl\LICENSE" 'boringssl'
+  Test-License "$src\ssl\third_party\fiat\LICENSE" 'fiat'
   Invoke-Tool cmake (@('-S', "$src\ssl", '-B', "$src\ssl\build") + $cmakeArgs)
   Invoke-Tool ninja @('-C', "$src\ssl\build", 'ssl', 'crypto')
 
   Get-Source 'https://github.com/ebiggers/libdeflate' $DeflateTag $DeflateSha "$src\deflate"
-  # LIBDEFLATE_DLL: the API gets __declspec(dllexport) (lib/lib_common.h)
-  $env:CFLAGS = '/DLIBDEFLATE_DLL'
-  $env:CXXFLAGS = ''
+  Test-License "$src\deflate\COPYING" 'libdeflate'
   Invoke-Tool cmake (@('-S', "$src\deflate", '-B', "$src\deflate\build") + $cmakeArgs +
     @('-DLIBDEFLATE_BUILD_SHARED_LIB=OFF', '-DLIBDEFLATE_BUILD_GZIP=OFF'))
   Invoke-Tool ninja @('-C', "$src\deflate\build")
 
-  # One DLL. /WHOLEARCHIVE: every object, so every dllexport is in it.
+  $native = Join-Path $PSScriptRoot 'native'
+  Invoke-Tool cl @('/nologo', '/std:c++17', '/O2', '/MT', '/W3', '/WX', '/EHsc', '/GR-',
+    '/D_CRT_SECURE_NO_WARNINGS', '/DWIN32_LEAN_AND_MEAN', '/DNOMINMAX',
+    "/I$src\ssl\include", '/c',
+    "$native\dox_tls.cc", "/Fo$src\dox_tls.obj")
+
+  # one DLL; dox_tls.cc has __declspec(dllexport) on its functions
   $dll = Join-Path $outDir 'dox_tls.dll'
   Invoke-Tool $link @('/NOLOGO', '/DLL', "/OUT:$dll", '/OPT:REF', '/OPT:ICF',
-    "/WHOLEARCHIVE:$src\ssl\build\ssl.lib",
-    "/WHOLEARCHIVE:$src\ssl\build\crypto.lib",
-    "/WHOLEARCHIVE:$src\deflate\build\deflatestatic.lib",
-    'ws2_32.lib', 'bcrypt.lib', 'advapi32.lib', 'kernel32.lib')
+    '/EXPORT:libdeflate_alloc_compressor',
+    '/EXPORT:libdeflate_gzip_compress_bound', '/EXPORT:libdeflate_gzip_compress',
+    "$src\dox_tls.obj", "$src\ssl\build\ssl.lib", "$src\ssl\build\crypto.lib",
+    "$src\deflate\build\deflatestatic.lib",
+    'crypt32.lib', 'ws2_32.lib', 'bcrypt.lib', 'advapi32.lib', 'kernel32.lib')
   Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $outDir 'dox_tls.lib'), (Join-Path $outDir 'dox_tls.exp')
 } finally {
-  Remove-Item Env:CFLAGS, Env:CXXFLAGS -ErrorAction SilentlyContinue
   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $src
 }
 
 # every symbol that the Dart code looks up must be exported
 $exports = (& $dumpbin /NOLOGO /EXPORTS $dll | Out-String)
-$lib = Join-Path $PSScriptRoot '..\lib\src'
-$wanted = Select-String -Path "$lib\tls.dart", "$lib\gzip.dart" -Pattern "symbol: '(\w+)'" |
+$packages = Join-Path $PSScriptRoot '..\..'
+$wanted = Select-String -Path "$packages\dox-io\lib\tls.dart", "$packages\dox-http-server\lib\src\gzip.dart" -Pattern "symbol: '(\w+)'" |
   ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique
 $missing = @($wanted | Where-Object { $exports -notmatch "(?m)\s$_\s*$" })
 if ($missing.Count -gt 0) { throw "dox_tls.dll does not export: $($missing -join ', ')" }
+# and no name of BoringSSL
+if ($exports -match '(?m)\s(SSL_|BIO_|EVP_|X509_)\w+\s*$') {
+  throw "dox_tls.dll exports $($Matches[0].Trim())"
+}
 
 # no Visual C++ runtime: a clean Windows has none
 $deps = (& $dumpbin /NOLOGO /DEPENDENTS $dll | Out-String)
