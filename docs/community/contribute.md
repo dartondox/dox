@@ -150,6 +150,8 @@ The default server, `dox_http_server`, is in this repo, in `packages/dox-http-se
 
 Its TLS and gzip library (`libdox_tls`) comes ready-built. To build the library yourself, run `tool/build_tls.sh` in the package, or `tool/build_tls.ps1` on Windows. The build hook then uses your build from `build/tls/`.
 
+The server and the HTTP client share code in 2 packages of this repo. `packages/dox-convert` has the JSON and UTF-8 code. `packages/dox-io` has the socket code and the HTTP/2 header compression.
+
 To run the tests of `dox_core` on the native server, set `DOX_TEST_SERVER=native`. For the `dart:io` server, set `DOX_TEST_SERVER=io`.
 
 ## Native packages

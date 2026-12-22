@@ -1,81 +1,79 @@
-import 'dart:convert' as sdk;
+import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:dox_core/utils/json_bytes_encoder.dart';
+import 'package:dox_core/dox_core.dart';
 import 'package:test/test.dart';
 
-import '../sdk_json/convert.dart';
-import '../sdk_json/sdk/chunked_conversion_json_decode1.dart' as decode1;
-import '../sdk_json/sdk/chunked_conversion_json_encode1.dart' as encode1;
-import '../sdk_json/sdk/json.dart' as json;
-import '../sdk_json/sdk/json_chunk.dart' as json_chunk;
-import '../sdk_json/sdk/json_lib.dart' as json_lib;
-import '../sdk_json/sdk/json_toencodable_reviver.dart' as reviver;
-import '../sdk_json/sdk/json_unicode.dart' as unicode;
-import '../sdk_json/sdk/json_utf8.dart' as json_utf8;
-import '../sdk_json/sdk/json_utf8_chunk.dart' as json_utf8_chunk;
-import '../sdk_json/sdk/json_util.dart' as json_util;
+import '../../../dox-convert/test/sdk_json/convert.dart' show OwnReader;
+import '../../../dox-convert/test/sdk_json/sdk/json.dart' as json;
+import '../dtos/json_values.dto.dart';
 
-/// The JSON tests of the Dart SDK (`tests/lib/convert`), with the JSON reader
-/// and the JSON encoder of Dox, see `sdk_json/convert.dart`.
-///
-/// Not here: `json_pretty_test` (Dox writes no indent) and the 4
-/// `streamed_conversion_json` tests (they send the values of `decode1` and
-/// `encode1` through a `Stream`, and Dox has none here).
-void main() {
-  group('the JSON tests of the Dart SDK |', () {
-    setUp(() {
-      Counts.read = Counts.dto = Counts.parsed = Counts.written = 0;
-    });
+/// The JSON test of the Dart SDK that dox_convert has, with each input also
+/// as a field of a DTO.
+abstract final class _Dto {
+  /// The fields of [JsonValues], in two orders.
+  static const List<String> _fields = <String>[
+    'text', 'whole', 'number', 'decimal', 'yes', 'any', //
+    'texts', 'wholes', 'list', 'map', 'inner', 'inners',
+  ];
 
-    test('json_test', () {
-      json.main();
-      expect(Counts.read, greaterThan(5000));
-      expect(Counts.dto, greaterThan(5000));
-      expect(Counts.parsed, greaterThan(5000));
-    });
+  /// the bodies that the code of [JsonValues] read
+  static int read = 0;
 
-    test('json_lib_test', () {
-      json_lib.main();
-      expect(Counts.read, greaterThan(20));
-      expect(Counts.written, greaterThan(20));
-    });
-
-    test('json_util_test', () {
-      json_util.main();
-      expect(Counts.read, greaterThan(50));
-      expect(Counts.written, greaterThan(30));
-    });
-
-    test('json_utf8_test', json_utf8.main);
-
-    test('json_chunk_test', json_chunk.main);
-
-    test('json_utf8_chunk_test', json_utf8_chunk.main);
-
-    test('json_toEncodable_reviver_test', () {
-      reviver.main();
-      expect(Counts.written, greaterThan(2));
-    });
-
-    test('chunked_conversion_json_decode1_test', () {
-      decode1.main();
-      expect(Counts.read, greaterThan(200));
-    });
-
-    test('chunked_conversion_json_encode1_test', () {
-      encode1.main();
-      expect(Counts.written, 2 * encode1.TESTS.length);
-    });
-
-    test('json_unicode_tests, both ways', () {
-      JsonBytesEncoder encoder = JsonBytesEncoder((dynamic object) => object);
-      for (dynamic one in unicode.JSON_UNICODE_TESTS) {
-        Uint8List bytes = Uint8List.fromList(one[0] as List<int>);
-        expect(OwnReader.decode(bytes), one[1]);
-        expect(encoder.convert(one[1]), sdk.JsonUtf8Encoder().convert(one[1]));
+  /// [json] in each field of [JsonValues]: in the order of the DTO, in another
+  /// order, and with spaces. The result must be the one of the map path.
+  static void check(Uint8List json) {
+    String value = latin1.decode(json);
+    for (String field in _fields) {
+      for (String body in <String>[
+        '{"$field":$value}',
+        '{"text": "a", "$field": $value, "inners": []}',
+        '{"inners":[{"$field":$value}],"$field" :$value,"text":"a"}',
+        '{"inner":{"$field":$value,"text":null},"none":$value}',
+      ]) {
+        _checkBody(latin1.encode(body));
       }
-      expect(Counts.read, unicode.JSON_UNICODE_TESTS.length);
-    });
+    }
+  }
+
+  static void _checkBody(Uint8List body) {
+    JsonBodyReader reader = JsonBodyReader(body);
+    Object? dto;
+    try {
+      dto = reader.read(
+        $JsonValuesDto as JsonObjectReader,
+        DtoState(root: null, keepValues: false),
+      );
+    } on Exception {
+      return;
+    }
+    String fast = OwnReader.show($JsonValuesDto.toMap(dto! as JsonValues));
+    Object? data;
+    try {
+      data = JSON.parse(body);
+    } on FormatException {
+      throw StateError('the DTO took bad JSON: ${latin1.decode(body)}');
+    }
+    DtoState state = DtoState(root: data, keepValues: false);
+    JsonValues? other = $JsonValuesDto.convert(data, state, const <Object>[]);
+    String slow = other == null
+        ? 'issues'
+        : OwnReader.show($JsonValuesDto.toMap(other));
+    if (fast != slow) {
+      throw StateError(
+        'DTO: $fast, from the map: $slow, for ${latin1.decode(body)}',
+      );
+    }
+    read++;
+  }
+}
+
+void main() {
+  tearDown(() => OwnReader.also = null);
+
+  test('json_test of the Dart SDK, read as a DTO', () {
+    OwnReader.also = _Dto.check;
+    json.main();
+    expect(_Dto.read, greaterThan(5000));
   });
 }

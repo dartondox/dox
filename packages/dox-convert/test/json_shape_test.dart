@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dox_core/dox_core.dart';
+import 'package:dox_convert/dox_convert.dart';
 import 'package:test/test.dart';
+
+import 'to_json.dart';
 
 /// Makes JSON text with rows: objects with the same keys, and some with
 /// other keys, another order, or a key two times.
@@ -80,13 +82,13 @@ String _show(Object? value) {
 }
 
 Object? _parse(String text) =>
-    JsonBodyReader.parse(Uint8List.fromList(utf8.encode(text)));
+    JsonReader.parse(Uint8List.fromList(utf8.encode(text)));
 
 void _same(String text) {
   Object? expected = jsonDecode(text);
   Object? result = _parse(text);
   expect(_show(result), _show(expected), reason: text);
-  expect(utf8.decode(JSON.bytes(result)), jsonEncode(expected), reason: text);
+  expect(utf8.decode(jsonBytes(result)), jsonEncode(expected), reason: text);
 }
 
 void main() {
@@ -111,7 +113,7 @@ void main() {
         }
         Object? result;
         try {
-          result = JsonBodyReader.parse(bytes);
+          result = JsonReader.parse(bytes);
         } on FormatException {
           continue;
         }
@@ -161,7 +163,7 @@ void main() {
       if (i % 50 == 0) {
         _same(text);
       } else {
-        expect(utf8.decode(JSON.bytes(result)), text);
+        expect(utf8.decode(jsonBytes(result)), text);
       }
     }
     _same('[{"id":1,"name":"x"},{"id":2,"name":"y"},{"id":3,"name":"z"}]');
@@ -177,11 +179,11 @@ void main() {
       };
       for (int i = 0; i < 3; i++) {
         expect(
-          utf8.decode(JSON.bytes(row(<String, int>{'k': i}))),
+          utf8.decode(jsonBytes(row(<String, int>{'k': i}))),
           jsonEncode(row(<String, int>{'k': i})),
         );
         expect(
-          () => JSON.bytes(row(<Object?, int>{'k': 1, 5: 2, 'z': 3})),
+          () => jsonBytes(row(<Object?, int>{'k': 1, 5: 2, 'z': 3})),
           throwsA(isA<JsonUnsupportedObjectError>()),
         );
       }
@@ -208,9 +210,9 @@ void main() {
         bad,
         <Object?>[good, bad, good],
       ]) {
-        expect(utf8.decode(JSON.bytes(good)), jsonEncode(good));
+        expect(utf8.decode(jsonBytes(good)), jsonEncode(good));
         expect(
-          () => JSON.bytes(value),
+          () => jsonBytes(value),
           throwsA(isA<JsonUnsupportedObjectError>()),
         );
       }
@@ -220,7 +222,7 @@ void main() {
   test('rows with other String objects as keys give the same text', () {
     String text = '[{"id":1,"a longer name":2},{"id":3,"a longer name":4}]';
     for (int i = 0; i < 3; i++) {
-      expect(utf8.decode(JSON.bytes(jsonDecode(text))), text);
+      expect(utf8.decode(jsonBytes(jsonDecode(text))), text);
     }
   });
 
@@ -236,7 +238,7 @@ void main() {
         'end': null,
       };
       expect(
-        utf8.decode(JSON.bytes(<Object?>[row, row])),
+        utf8.decode(jsonBytes(<Object?>[row, row])),
         jsonEncode(<Object?>[row, row]),
       );
     }

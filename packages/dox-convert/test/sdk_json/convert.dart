@@ -1,10 +1,7 @@
 import 'dart:convert' as sdk;
 import 'dart:typed_data';
 
-import 'package:dox_core/dox_core.dart';
-import 'package:dox_core/utils/json_bytes_encoder.dart';
-
-import '../dtos/json_values.dto.dart';
+import 'package:dox_convert/dox_convert.dart';
 
 export 'dart:convert'
     hide JsonCodec, JsonDecoder, JsonEncoder, json, jsonDecode, jsonEncode;
@@ -22,28 +19,23 @@ abstract final class Counts {
   /// the values that the reader of Dox read
   static int read = 0;
 
-  /// the bodies that the code of [JsonValues] read
-  static int dto = 0;
-
-  /// the values that `JsonBodyReader.parse` read
+  /// the values that `JsonReader.parse` read
   static int parsed = 0;
 
   /// the values that the encoder of Dox wrote
   static int written = 0;
 }
 
-/// Reads JSON with the methods of [JsonBodyReader], in each way that the code
+/// Reads JSON with the methods of [JsonReader], in each way that the code
 /// of dox_builder does it.
 abstract final class OwnReader {
   static final sdk.Converter<List<int>, Object?> _sdk = const sdk.Utf8Decoder()
       .fuse(const sdk.JsonDecoder());
   static final JsonKeys _keys = JsonKeys(const <String>['v']);
 
-  /// The fields of [JsonValues], in two orders.
-  static const List<String> _fields = <String>[
-    'text', 'whole', 'number', 'decimal', 'yes', 'any', //
-    'texts', 'wholes', 'list', 'map', 'inner', 'inners',
-  ];
+  /// One more check of each input. dox_core reads it as a field of a DTO
+  /// here: see `packages/dox-core/test/unit/sdk_json_test.dart`.
+  static void Function(Uint8List json)? also;
 
   /// The value of [json], or the error of the SDK. Throws a [StateError] when
   /// the reader of Dox does not agree.
@@ -74,19 +66,19 @@ abstract final class OwnReader {
       }
     }
     _checkParse(bytes, want, bad);
-    _checkDto(bytes);
+    also?.call(bytes);
     if (bad != null) throw bad;
     if (typed == null) return want;
     Counts.read++;
     return typed.$1;
   }
 
-  /// `JsonBodyReader.parse` and `JSON.parse` of the bytes give the value of
-  /// the SDK, and `JSON.parse` gives its error.
+  /// `JsonReader.parse` and `JsonReader.decode` of the bytes give the value of
+  /// the SDK, and `JsonReader.decode` gives its error.
   static void _checkParse(Uint8List bytes, Object? want, FormatException? bad) {
     Object? got;
     try {
-      got = JsonBodyReader.parse(bytes);
+      got = JsonReader.parse(bytes);
       if (bad != null) throw StateError('parse took bad JSON: $bytes');
       if (show(got) != show(want)) {
         throw StateError('parse: ${show(got)}, sdk: ${show(want)}, for $bytes');
@@ -96,22 +88,22 @@ abstract final class OwnReader {
       // the SDK reads it
     }
     try {
-      got = JSON.parse(bytes);
+      got = JsonReader.decode(bytes);
     } on FormatException catch (error) {
       if (bad == null || error.message != bad.message) rethrow;
       return;
     }
-    if (bad != null) throw StateError('JSON.parse took bad JSON: $bytes');
+    if (bad != null) throw StateError('decode took bad JSON: $bytes');
     if (show(got) != show(want)) {
       throw StateError(
-        'JSON.parse: ${show(got)}, sdk: ${show(want)}, for $bytes',
+        'JsonReader.decode: ${show(got)}, sdk: ${show(want)}, for $bytes',
       );
     }
   }
 
   /// [json] as the one field of a body, or null when the reader gave up.
   static (Object?,)? _read(Uint8List json, String way, Object? want) {
-    JsonBodyReader reader = JsonBodyReader(
+    JsonReader reader = JsonReader(
       Uint8List.fromList(<int>[...'{"v":'.codeUnits, ...json, 0x7d]),
     );
     try {
@@ -148,7 +140,7 @@ abstract final class OwnReader {
     }
   }
 
-  static Object? _any(JsonBodyReader reader) {
+  static Object? _any(JsonReader reader) {
     switch (reader.byteAt(reader.spaceAt(reader.here))) {
       case 0x22 || 0x6e:
         return reader.string();
@@ -173,51 +165,6 @@ abstract final class OwnReader {
       default:
         return reader.number();
     }
-  }
-
-  /// [json] in each field of [JsonValues]: in the order of the DTO, in another
-  /// order, and with spaces. The result must be the one of the map path.
-  static void _checkDto(Uint8List json) {
-    String value = sdk.latin1.decode(json);
-    for (String field in _fields) {
-      for (String body in <String>[
-        '{"$field":$value}',
-        '{"text": "a", "$field": $value, "inners": []}',
-        '{"inners":[{"$field":$value}],"$field" :$value,"text":"a"}',
-        '{"inner":{"$field":$value,"text":null},"none":$value}',
-      ]) {
-        _checkBody(sdk.latin1.encode(body));
-      }
-    }
-  }
-
-  static void _checkBody(Uint8List body) {
-    JsonBodyReader reader = JsonBodyReader(body);
-    Object? dto;
-    try {
-      dto = reader.read(
-        $JsonValuesDto as JsonObjectReader,
-        DtoState(root: null, keepValues: false),
-      );
-    } on Exception {
-      return;
-    }
-    String fast = show($JsonValuesDto.toMap(dto! as JsonValues));
-    Object? data;
-    try {
-      data = JSON.parse(body);
-    } on FormatException {
-      throw StateError('the DTO took bad JSON: ${sdk.latin1.decode(body)}');
-    }
-    DtoState state = DtoState(root: data, keepValues: false);
-    JsonValues? other = $JsonValuesDto.convert(data, state, const <Object>[]);
-    String slow = other == null ? 'issues' : show($JsonValuesDto.toMap(other));
-    if (fast != slow) {
-      throw StateError(
-        'DTO: $fast, from the map: $slow, for ${sdk.latin1.decode(body)}',
-      );
-    }
-    Counts.dto++;
   }
 
   /// [value] as text, with the type of each number and each UTF-16 unit.

@@ -14,8 +14,10 @@ on:
       - 'dox_annotation-v*'
       - 'dox_builder-v*'
       - 'dox_cache-v*'
+      - 'dox_convert-v*'
       - 'dox_core-v*'
       - 'dox_http_server-v*'
+      - 'dox_io-v*'
   # A PR from a fork: its pushes go to the fork and run nothing here, so
   # the PR runs the tests. A PR from a branch of this repo is tested by
   # its push run: its PR run skips every job.
@@ -99,6 +101,8 @@ jobs:
   # - vars: env vars for `dart test`.
   # - services: containers to start (redis).
   # - tls: true to build the TLS library of dox_http_server first.
+  # - text: true to build the library of dox_convert first. With no library,
+  #   its Dart code runs.
   # - group: the job that runs it (`unit`).
   # The dox-core suite runs on the default server (dox_http_server), on
   # dox_http_native (DOX_TEST_SERVER=native) and on plain dart:io
@@ -136,15 +140,15 @@ jobs:
       # Builds the native library of the clone, for this machine only.
       - run: ci/use-siblings.sh build
       # An entry with "tls": libdox_tls of dox_http_server, built here and
-      # kept in a cache keyed on the build script (it pins the BoringSSL,
-      # libdeflate and simdutf commits) and tool/dox_text.cpp. The hook takes build/tls/ first. Not the
+      # kept in a cache keyed on the build script (it pins the BoringSSL
+      # and libdeflate commits). The hook takes build/tls/ first. Not the
       # library of the GitHub release: a new version has no release yet.
       - id: tls
         if: matrix.entry.tls
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/dox-http-server/build/tls
-          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-http-server/tool/build_tls.sh', 'packages/dox-http-server/tool/dox_text.cpp') }}
+          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-http-server/tool/build_tls.sh') }}
       - name: Build the TLS library
         if: matrix.entry.tls && steps.tls.outputs.cache-hit != 'true'
         working-directory: packages/dox-http-server
@@ -152,6 +156,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake ninja-build
           tool/build_tls.sh build/tls
+      # The same for an entry with "text": libdox_convert of dox_convert. It
+      # is one C++ file, so it needs no cache.
+      - name: Build the text library
+        if: matrix.entry.text
+        working-directory: packages/dox-convert
+        run: tool/build_convert.sh build/convert
       - name: Start services
         if: matrix.entry.services
         run: ci/start-services.sh ${{ matrix.entry.services }}

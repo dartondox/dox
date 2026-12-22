@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dox_core/dox_core.dart';
-import 'package:dox_core/utils/json.dart' show advanceEncode;
-import 'package:dox_core/utils/json_bytes_encoder.dart';
+import 'package:dox_annotation/dox_annotation.dart';
+import 'package:dox_convert/dox_convert.dart';
 
+import '../test/to_json.dart';
 import 'src/fuzz_target.dart';
 
 /// The JSON encoder of Dox, against the encoder of the Dart SDK.
@@ -24,7 +24,7 @@ class JsonEncodeTarget extends FuzzTarget {
   String get name => 'json_encode';
 
   @override
-  String get library => 'package:dox_core/utils/json_bytes_encoder.dart';
+  String get library => 'package:dox_convert/src/json_bytes_encoder.dart';
 
   @override
   List<String> get seeds => <String>[
@@ -38,8 +38,8 @@ class JsonEncodeTarget extends FuzzTarget {
     '\u0000\u0004𐀀\ud800z',
   ];
 
-  static final JsonUtf8Encoder _sdk = JsonUtf8Encoder(null, advanceEncode);
-  static final JsonBytesEncoder _own = JsonBytesEncoder(advanceEncode);
+  static final JsonUtf8Encoder _sdk = JsonUtf8Encoder(null, toJson);
+  static final JsonBytesEncoder _own = JsonBytesEncoder(toJson);
 
   @override
   void check(String input) {

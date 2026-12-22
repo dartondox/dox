@@ -1,13 +1,13 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dox_convert/dox_convert.dart';
 import 'package:dox_core/dox_core.dart';
-import 'package:dox_core/http/request/form_input.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
+import 'package:dox_core/http/request/form_input.dart';
 import 'package:dox_core/http/request/small_multipart.dart';
 import 'package:dox_core/http/request/url_encoded.dart';
 import 'package:dox_core/server/dox_server.dart';
-import 'package:dox_core/utils/dox_utf8.dart';
 
 /// What kind of body a request has.
 enum BodyKind {

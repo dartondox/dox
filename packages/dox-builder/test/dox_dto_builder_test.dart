@@ -1857,6 +1857,23 @@ class JsonKeys {}
           expect(out, contains(r'finalclass_$ADraft{int?hashCodeValue;}'));
         });
 
+        test('a dox_core that has its JSON code from dox_convert', () async {
+          core['dox_convert|lib/dox_convert.dart'] = '''
+class JsonReader { int integerAt(int a) => 0; }
+class JsonKeys {}
+''';
+          core['dox_core|lib/dox_core.dart'] = '''
+import 'package:dox_convert/dox_convert.dart';
+export 'package:dox_convert/dox_convert.dart' show JsonKeys;
+abstract interface class JsonObjectReader {}
+class JsonBodyReader extends JsonReader {}
+''';
+          addTearDown(() => core['dox_core|lib/dox_core.dart'] = reader);
+          String out = await read(dto('final int? a'));
+          expect(out, contains("_jsonKeys=JsonKeys(const<String>['a']);"));
+          expect(out, contains(r'$reader.integerAt('));
+        });
+
         test('an older dox_core gets the old code', () async {
           String out = await _generate(dto('final int? a'));
           expect(out, contains('convert('));
@@ -1931,6 +1948,21 @@ abstract interface class JsonBlockWriter implements JsonWriter {}
 ''',
         };
         String sees = "$import\nimport 'package:dox_core/dox_core.dart';";
+
+        test('also when the class is in dox_convert', () async {
+          String out = await _generate(
+            '@Dto() class A { final int id; const A({required this.id}); }',
+            imports: sees,
+            packages: <String, String>{
+              ...core,
+              'dox_convert|lib/dox_convert.dart':
+                  core['dox_core|lib/dox_core.dart']!,
+              'dox_core|lib/dox_core.dart':
+                  "export 'package:dox_convert/dox_convert.dart';",
+            },
+          );
+          expect(out, contains('if (writer is JsonBlockWriter) {'));
+        });
 
         Future<String> block(String code) async {
           String out = (await _generate(

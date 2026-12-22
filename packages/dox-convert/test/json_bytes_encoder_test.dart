@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
-import 'package:dox_core/dox_core.dart';
-import 'package:dox_core/utils/json.dart' show advanceEncode;
-import 'package:dox_core/utils/json_bytes_encoder.dart';
+import 'package:dox_annotation/dox_annotation.dart';
+import 'package:dox_convert/dox_convert.dart';
 import 'package:test/test.dart';
+
+import 'to_json.dart';
 
 class _Model {
   _Model(this.value);
@@ -20,16 +22,16 @@ class _NoToJson {}
 class _Reenter {
   Object? toJson() {
     return <String, Object?>{
-      'in': utf8.decode(JSON.bytes(<String, int>{'k': 1})),
+      'in': utf8.decode(jsonBytes(<String, int>{'k': 1})),
       'z': 2,
     };
   }
 }
 
 /// the encoder of the SDK, set up like `JSON.bytes` was before
-final JsonUtf8Encoder _sdk = JsonUtf8Encoder(null, advanceEncode, 1024);
+final JsonUtf8Encoder _sdk = JsonUtf8Encoder(null, toJson, 1024);
 
-final JsonBytesEncoder _own = JsonBytesEncoder(advanceEncode);
+final JsonBytesEncoder _own = JsonBytesEncoder(toJson);
 
 String _text(Object? value) => utf8.decode(_own.convert(value));
 
@@ -348,10 +350,10 @@ void main() {
         String pad = 'p' * k;
         for (Object? value in values) {
           Object? list = <Object?>[pad, value];
-          JsonBytesEncoder encoder = JsonBytesEncoder(advanceEncode);
+          JsonBytesEncoder encoder = JsonBytesEncoder(toJson);
           expect(
             utf8.decode(encoder.convert(list)),
-            jsonEncode(list, toEncodable: advanceEncode),
+            jsonEncode(list, toEncodable: toJson),
             reason: 'pad $k, value $value',
           );
         }
@@ -460,10 +462,10 @@ void main() {
         Map<String, Object?> value = <String, Object?>{
           text: <Object?>[text, text],
         };
-        List<int> bytes = _own.convert(value);
+        Uint8List bytes = _own.convert(value);
         expect(bytes, _sdk.convert(value), reason: text);
         expect(bytes, utf8.encode(jsonEncode(value)), reason: text);
-        expect(JSON.parse(bytes), value, reason: text);
+        expect(JsonReader.decode(bytes), value, reason: text);
       }
     });
 
@@ -474,9 +476,9 @@ void main() {
       int count = 0;
       void check() {
         String text = part.toString();
-        List<int> bytes = _own.convert(text);
+        Uint8List bytes = _own.convert(text);
         expect(bytes, _sdk.convert(text), reason: 'ends before $count');
-        expect(JSON.parse(bytes), text, reason: 'ends before $count');
+        expect(JsonReader.decode(bytes), text, reason: 'ends before $count');
         part.clear();
       }
 
@@ -529,16 +531,16 @@ void main() {
       int checked = 0;
       for (int i = 0; i < 20000; i++) {
         Object? value = values.value(0);
-        List<int> bytes;
+        Uint8List bytes;
         try {
-          bytes = _sdk.convert(value);
+          bytes = Uint8List.fromList(_sdk.convert(value));
         } catch (_) {
           continue;
         }
         // the text that the SDK decoder reads from the SDK bytes
         expect(
-          JSON.parse(_own.convert(value)),
-          JSON.parse(bytes),
+          JsonReader.decode(_own.convert(value)),
+          JsonReader.decode(bytes),
           reason: 'value number $i',
         );
         checked++;
@@ -895,9 +897,9 @@ void main() {
     });
 
     test('a toJson that encodes JSON itself does not break the outer call', () {
-      expect(utf8.decode(JSON.bytes(_Reenter())), r'{"in":"{\"k\":1}","z":2}');
+      expect(utf8.decode(jsonBytes(_Reenter())), r'{"in":"{\"k\":1}","z":2}');
       expect(
-        utf8.decode(JSON.bytes(<String, Object?>{'a': _Reenter(), 'b': 'x'})),
+        utf8.decode(jsonBytes(<String, Object?>{'a': _Reenter(), 'b': 'x'})),
         r'{"a":{"in":"{\"k\":1}","z":2},"b":"x"}',
       );
     });
@@ -917,7 +919,7 @@ void main() {
             'inner': null,
           }),
         );
-        expect(utf8.decode(JSON.bytes(_Point(1, 'a'))), contains('"x":1'));
+        expect(utf8.decode(jsonBytes(_Point(1, 'a'))), contains('"x":1'));
       });
 
       test('in a list, in a map and in another object', () {
@@ -954,7 +956,7 @@ void main() {
               'x': 1,
               'name': 'a',
               'inner': inner,
-            }, toEncodable: advanceEncode),
+            }, toEncodable: toJson),
           );
         }
       });
@@ -1077,7 +1079,7 @@ void main() {
         'buffer', () {
       // the first buffer has 4096 bytes and the slack is 512
       for (int before = 3400; before < 4200; before += 7) {
-        JsonBytesEncoder own = JsonBytesEncoder(advanceEncode);
+        JsonBytesEncoder own = JsonBytesEncoder(toJson);
         _Block value = _Block(before);
         expect(utf8.decode(own.convert(value)), value.want, reason: '$before');
       }

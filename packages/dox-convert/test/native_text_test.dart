@@ -3,8 +3,7 @@ import 'dart:ffi';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dox_annotation/server.dart';
-import 'package:dox_http_server/src/text.dart';
+import 'package:dox_convert/src/native_text.dart';
 import 'package:ffi/ffi.dart';
 import 'package:test/test.dart';
 

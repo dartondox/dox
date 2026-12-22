@@ -1,7 +1,7 @@
-// The text functions of libdox_tls: UTF-16 and Latin-1 to UTF-8 and back,
+// The text functions of libdox_convert: UTF-16 and Latin-1 to UTF-8 and back,
 // with simdutf (https://github.com/simdutf/simdutf, Apache-2.0 or MIT). It
 // uses the vector instructions of the CPU and picks them at run time.
-// lib/src/text.dart calls them. Each convert function gives the length of the
+// lib/src/native_text.dart calls them. Each convert function gives the length of the
 // output, or 0 when the input is not valid.
 //
 // All of simdutf is in this one file, and only these functions are exported.

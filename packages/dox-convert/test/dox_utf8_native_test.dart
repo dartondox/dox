@@ -3,8 +3,8 @@ import 'dart:ffi';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dox_annotation/server.dart';
-import 'package:dox_core/utils/dox_utf8.dart';
+import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/src/native_text.dart';
 import 'package:test/test.dart';
 
 /// The native functions of a server, written with dart:convert. They write

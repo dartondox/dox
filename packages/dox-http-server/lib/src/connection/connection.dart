@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:dox_convert/dox_convert.dart' show asciiInto, utf8Into;
 import 'package:dox_http_server/src/connection/out_buffer.dart';
 import 'package:dox_http_server/src/detached.dart';
 import 'package:dox_http_server/src/exchange.dart';
@@ -19,7 +20,6 @@ import 'package:dox_http_server/src/response.dart';
 import 'package:dox_http_server/src/server.dart';
 import 'package:dox_http_server/src/syntax.dart';
 import 'package:dox_http_server/src/tls.dart';
-import 'package:dox_http_server/src/utf8.dart';
 import 'package:dox_http_server/src/websocket.dart';
 
 part '../h2/session.dart';

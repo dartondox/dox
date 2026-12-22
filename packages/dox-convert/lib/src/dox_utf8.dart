@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
 
-import 'package:dox_annotation/server.dart' show TextCodec;
-import 'package:dox_core/utils/native_buffer.dart';
+import 'package:dox_convert/native_buffer.dart';
+import 'package:dox_convert/src/native_text.dart';
 
 /// Text to UTF-8 bytes and back, with the same results and the same errors
 /// as `utf8.encode` and `utf8.decode`. It reads and writes 8 bytes at a time
@@ -133,11 +133,14 @@ final class DoxUtf8 {
     return _copy(n);
   }
 
-  /// The text functions of the server of this isolate, for long text that
-  /// is not ASCII. Null when it has none.
-  static TextCodec? native;
+  /// The functions of the native library, for long text that is not ASCII.
+  /// Null when there is no library.
+  TextCodec? _native = NativeText.codec;
 
-  /// From this length, [native] encodes a text that is not ASCII.
+  /// Another codec than the one of the library, for tests.
+  static set native(TextCodec? codec) => _shared._native = codec;
+
+  /// From this length, [_native] encodes a text that is not ASCII.
   static const int _nativeFrom = 64;
 
   /// [text] with [codec]. Null when it has half of a surrogate pair, or is
@@ -343,7 +346,7 @@ final class DoxUtf8 {
   @pragma('vm:unsafe:no-bounds-checks')
   Uint8List _encodeRest(String text, int i) {
     int n = text.length;
-    TextCodec? codec = native;
+    TextCodec? codec = _native;
     if (n >= (codec == null ? _utf16Vm : _nativeFrom)) {
       int at = i;
       while (text.codeUnitAt(at) < 0x80) {
@@ -466,9 +469,9 @@ final class DoxUtf8 {
   /// [b] has 8 bytes or more.
   @pragma('vm:prefer-inline')
   @pragma('vm:unsafe:no-bounds-checks')
-  static bool _isAscii(Uint8List b) {
+  bool _isAscii(Uint8List b) {
     int n = b.length;
-    TextCodec? codec = native;
+    TextCodec? codec = _native;
     // the garbage collector waits for the call, so not for a very long text
     if (codec != null && n <= _maxSize) return codec.isAscii(b);
     ByteData d = ByteData.sublistView(b);
@@ -511,7 +514,7 @@ final class DoxUtf8 {
     int q = base + out;
     // one BOM at the start is not text
     if (_get8(p) & 0xFFFFFF == 0xBFBBEF) p += 3;
-    TextCodec? codec = native;
+    TextCodec? codec = _native;
     if (codec != null && n >= _long) {
       String? text = _decodeNative(codec, p, end - p, narrow, out);
       if (text != null) return text;

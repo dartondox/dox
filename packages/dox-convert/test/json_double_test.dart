@@ -1,8 +1,8 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dox_core/utils/json_body_reader.dart';
-import 'package:dox_core/utils/json_double.dart';
+import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/src/json_double.dart';
 import 'package:test/test.dart';
 
 int _bitsOf(double value) => (ByteData(8)..setFloat64(0, value)).getInt64(0);
@@ -12,7 +12,7 @@ const int _fraction = (1 << 52) - 1;
 
 /// [text] as the JSON reader and `double.parse` read it, bit for bit.
 void _check(String text) {
-  Object? got = JsonBodyReader.parse(Uint8List.fromList(text.codeUnits));
+  Object? got = JsonReader.parse(Uint8List.fromList(text.codeUnits));
   double want = double.parse(text);
   if (got is! double || _bitsOf(got) != _bitsOf(want)) {
     fail('$text: $got, double.parse: $want');

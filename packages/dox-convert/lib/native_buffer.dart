@@ -1,3 +1,6 @@
+/// For the Dox packages: do not use it in an app.
+library;
+
 import 'dart:ffi';
 import 'dart:typed_data';
 

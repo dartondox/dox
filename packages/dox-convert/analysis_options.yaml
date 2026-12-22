@@ -1,0 +1,27 @@
+include: package:lints/recommended.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  exclude:
+    # the tests of the Dart SDK, as they are
+    - test/sdk_json/sdk/**
+
+linter:
+  rules:
+    - avoid_empty_else
+    - always_declare_return_types
+    - always_specify_types
+    - leading_newlines_in_multiline_strings
+    - unnecessary_brace_in_string_interps
+    - avoid_redundant_argument_values
+    - slash_for_doc_comments
+    - avoid_final_parameters
+    - prefer_const_declarations
+    - unnecessary_overrides
+    - unawaited_futures
+    - unnecessary_final
+    - unnecessary_const
+    - prefer_single_quotes
