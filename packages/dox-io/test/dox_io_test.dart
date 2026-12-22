@@ -459,8 +459,14 @@ void main() {
         io.Socket.startConnect,
         io.Socket.connect,
       );
+      List<String> ours = await run(Socket.startConnect, Socket.connect);
+      expect(ours.first, expected.first);
+      if (!expected.last.contains('timed out')) {
+        markTestSkipped('no route to 192.0.2.1: ${expected.last}');
+        return;
+      }
       expect(expected.last, contains('timed out, host: 192.0.2.1,'));
-      expect(await run(Socket.startConnect, Socket.connect), expected);
+      expect(ours.last, expected.last);
     });
 
     test('the address is not of this machine', () async {

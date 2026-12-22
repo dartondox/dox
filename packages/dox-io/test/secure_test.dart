@@ -673,6 +673,62 @@ void both(Side clientSide, Side serverSide) {
     far.destroy();
   });
 
+  test('good data, a bad record and the end, in one piece', () async {
+    for (int length in <int>[0, 3, 20000, 100000]) {
+      for (bool closes in <bool>[false, true]) {
+        SecureListener listener = await serverSide.bind(serverContext());
+        io.RawServerSocket proxy = await io.RawServerSocket.bind(
+          '127.0.0.1',
+          0,
+        );
+        Future<io.SecureSocket> accepted = listener.clients.first;
+        Future<io.RawSocket> proxied = proxy.first;
+        Future<io.SecureSocket> connected = clientSide.connect(
+          proxy.port,
+          clientContext(),
+        );
+        io.RawSocket near = await proxied;
+        io.Socket far = await io.Socket.connect('127.0.0.1', listener.port);
+        far.done.ignore();
+        near.listen((io.RawSocketEvent event) {
+          if (event == io.RawSocketEvent.read) far.add(near.read()!);
+        }, onError: (Object _) {});
+        BytesBuilder? held;
+        far.listen((Uint8List data) {
+          held == null ? near.write(data) : held.add(data);
+        }, onError: (Object _) {});
+        io.SecureSocket client = await connected.timeout(limit);
+        io.SecureSocket server = await accepted;
+        client.done.ignore();
+        server.done.ignore();
+        Future<(Uint8List, String)> read = drain(client);
+        // the sessions of TLS 1.3 come first
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        held = BytesBuilder();
+        Uint8List data = randomBytes(length);
+        server.add(data);
+        await server.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        held.add(<int>[0x17, 3, 3, 0, 32, ...List<int>.filled(32, 7)]);
+        // all of it waits in the system when the client closes
+        int size = held.length;
+        expect(near.write(held.takeBytes()), size);
+        near.shutdown(SocketDirection.send);
+        if (closes) unawaited(client.close());
+        var (Uint8List got, String end) = await read;
+        String reason = '$length bytes, closes $closes';
+        expect(end, 'TlsException', reason: reason);
+        expect(got, data, reason: reason);
+        client.destroy();
+        server.destroy();
+        far.destroy();
+        await near.close();
+        await proxy.close();
+        await listener.close();
+      }
+    }
+  });
+
   test('a peer that does not speak TLS', () async {
     io.ServerSocket text = await io.ServerSocket.bind('127.0.0.1', 0);
     addTearDown(text.close);
@@ -1001,6 +1057,69 @@ void ownTests() {
     await from.close();
     await to.close();
   }, testOn: '!windows');
+
+  test('raw sockets below: a close after the end of the other side', () async {
+    Uint8List answer = randomBytes(20000);
+    for (String below in <String>['dox_io', 'dart:io', 'TLS', 'TLS in TLS']) {
+      io.RawSocket plain;
+      io.RawSocket peer;
+      if (below == 'dart:io') {
+        io.RawServerSocket server = await io.RawServerSocket.bind(
+          '127.0.0.1',
+          0,
+        );
+        Future<io.RawSocket> accepted = server.first;
+        plain = await io.RawSocket.connect('127.0.0.1', server.port);
+        peer = await accepted;
+      } else {
+        RawServerSocket server = await RawServerSocket.bind('127.0.0.1', 0);
+        Future<RawSocket> accepted = server.first;
+        plain = await RawSocket.connect('127.0.0.1', server.port);
+        peer = await accepted;
+      }
+      int layers = switch (below) {
+        'TLS' => 2,
+        'TLS in TLS' => 3,
+        _ => 1,
+      };
+      late RawSecureSocket client;
+      late RawSecureSocket server;
+      for (int i = 0; i < layers; i++) {
+        Future<RawSecureSocket> accepted = RawSecureSocket.secureServer(
+          peer,
+          serverContext(),
+        );
+        plain = client = await RawSecureSocket.secure(
+          plain,
+          context: clientContext(),
+          host: 'localhost',
+        ).timeout(limit);
+        peer = server = await accepted.timeout(limit);
+      }
+      // as an app that does not read: the answer waits in the system
+      client.readEventsEnabled = false;
+      expect(server.write(answer), answer.length);
+      await server.close();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      client.shutdown(SocketDirection.send);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      BytesBuilder got = BytesBuilder();
+      List<String> errors = <String>[];
+      Completer<void> end = Completer<void>();
+      client.listen(
+        (RawSocketEvent event) {
+          if (event == RawSocketEvent.read) got.add(client.read()!);
+        },
+        onError: (Object error) => errors.add('$error'),
+        onDone: end.complete,
+      );
+      client.readEventsEnabled = true;
+      await end.future.timeout(limit);
+      expect(got.takeBytes(), answer, reason: below);
+      // one of dart:io does not say that its end came: the reset can follow
+      if (below != 'dart:io') expect(errors, isEmpty, reason: below);
+    }
+  });
 
   test('startConnect, and its cancel', () async {
     SecureListener listener = await dox.bind(serverContext());

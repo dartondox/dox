@@ -397,6 +397,11 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
   Uint8List _data = _none;
   int _dataAt = 0;
 
+  /// Why there is no more data after [_data]: a bad record, an alert, or a
+  /// reset. [_deliver] gives the data first, then this, and an end only when
+  /// there is no failure.
+  (Object, StackTrace)? _failure;
+
   /// Records that the socket did not take yet. While there are some, [write]
   /// takes nothing.
   Uint8List _out = _none;
@@ -420,7 +425,10 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
     try {
       switch (event) {
         case io.RawSocketEvent.read:
-          if (_evaluating || _hasData || _recordsAt < _records.length) {
+          if (_evaluating ||
+              _hasData ||
+              _failure != null ||
+              _recordsAt < _records.length) {
             _socket.readEventsEnabled = false;
             return;
           }
@@ -447,6 +455,11 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
     // Both sides sent their end, so nothing is lost: the other side was gone
     // when the close_notify came.
     if (_socketEnded && _socketClosedWrite) return _onSocketDone();
+    // All of the app is sent, so only its reads need to know of the error.
+    if (_socketClosedWrite && _hasData) {
+      _failure ??= (error, stack);
+      return;
+    }
     _fail(error, stack);
   }
 
@@ -460,6 +473,15 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
         const io.HandshakeException('Connection terminated during handshake'),
       );
     } else if (!_hasData) {
+      _end();
+    }
+  }
+
+  /// All data is read, and no more comes.
+  void _end() {
+    if (_failure case (Object error, StackTrace stack)) {
+      _fail(error, stack);
+    } else {
       _close();
     }
   }
@@ -470,34 +492,40 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
   /// reset, and the system then drops what waits. So this takes it first: as
   /// much as the buffer of the system has, and the end when it is there.
   void _readBeforeEnd() {
+    if (_state != _State.connected || _socketEnded || _failure != null) return;
     io.RawSocket socket = _socket;
-    if (_state != _State.connected ||
-        _socketEnded ||
-        socket is! NativeRawSocket) {
-      return;
-    }
+    // the records of this one are data there
+    if (socket is TlsRawSocket) socket._readBeforeEnd();
+    if (_state == _State.closed || _socketEnded) return;
     BytesBuilder records = BytesBuilder(copy: false)
       ..add(Uint8List.sublistView(_records, _recordsAt));
     int left = socket.available();
-    // one read more than what waits: it finds the end
-    for (bool more = true; more;) {
+    while (switch (socket) {
+      // one read more than what waits: it finds the end
+      NativeRawSocket() => left >= 0,
+      // [available] does not count its records
+      TlsRawSocket() => true,
+      // in dart:io, a read at the end can be an error
+      _ => left > 0,
+    }) {
       Uint8List? part = socket.read();
       // the read failed
       if (_state == _State.closed) return;
       if (part == null) break;
       records.add(part);
-      more = left > 0;
       left -= part.length;
     }
     _records = records.takeBytes();
     _recordsAt = 0;
-    if (socket.native.isClosedRead) _socketEnded = true;
-    try {
-      _decrypt();
-      _schedule();
-    } on Object catch (error, stack) {
-      Timer.run(() => _fail(error, stack));
-    }
+    // another socket only tells of its end with an event
+    _socketEnded = switch (socket) {
+      NativeRawSocket(:NativeSocket native) => native.isClosedRead,
+      TlsRawSocket() =>
+        socket._socketEnded && !socket._hasData && socket._failure == null,
+      _ => false,
+    };
+    _decrypt();
+    _schedule();
   }
 
   /// Goes on with the handshake or the data, as far as the records go.
@@ -567,7 +595,7 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
     }
   }
 
-  /// Until there is data, or no record is left.
+  /// Until there is data, or no record is left. An error goes to [_failure].
   void _decrypt() {
     Tls tls = _tls!;
     while (!_hasData && (_more || _recordsAt < _records.length)) {
@@ -580,20 +608,19 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
       if (got > 0) {
         _data = _scratch.sublist(0, got);
         _dataAt = 0;
-        // As in dart:io, an error in the same records comes in place of the
-        // data. This only asks for it: there is no more data.
-        if (_more && got < _chunk) got = tls.read(_none, 0, 0, _scratch);
-      }
-      if (got > 0) {
-        continue;
-      } else if (got == Tls.closed) {
-        _socketEnded = true;
+      } else if (got != Tls.wait) {
+        if (got == Tls.closed) {
+          _socketEnded = true;
+        } else {
+          io.OSError failure = tls.failure;
+          _failure = (
+            io.TlsException('${failure.message} error ${failure.errorCode}'),
+            StackTrace.current,
+          );
+        }
         _records = _none;
         _recordsAt = 0;
         _more = false;
-      } else if (got != Tls.wait) {
-        io.OSError failure = tls.failure;
-        throw io.TlsException('${failure.message} error ${failure.errorCode}');
       }
     }
     if (_writeWaits) {
@@ -612,12 +639,15 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
     if (_state == _State.closed) return;
     _socket.readEventsEnabled = _state == _State.handshake
         ? !_evaluating
-        : _readEventsEnabled && !_hasData && !_closedRead;
+        : _readEventsEnabled && !_hasData && !_closedRead && _failure == null;
   }
 
   /// Tells the app what there is.
   void _deliver() {
-    if (_state != _State.connected || _closedRead) return;
+    if (_state != _State.connected) return;
+    // also for an app that only writes
+    if (_failure != null && !_hasData) return _end();
+    if (_closedRead) return;
     if (_hasData) {
       if (!_readEventsEnabled || !_controller.hasListener || _isPaused) return;
       _controller.add(io.RawSocketEvent.read);
@@ -631,8 +661,8 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
   }
 
   void _schedule() {
-    if (_scheduled || _state != _State.connected || _closedRead) return;
-    if (!_hasData && !_socketEnded) return;
+    if (_scheduled || _state != _State.connected) return;
+    if (_failure == null && (_closedRead || !_hasData && !_socketEnded)) return;
     _scheduled = true;
     Timer.run(_onTimer);
   }
@@ -691,7 +721,7 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
     if (_socketClosedWrite) return;
     _socketClosedWrite = true;
     _socket.shutdown(io.SocketDirection.send);
-    if (_closedRead) _close();
+    if (_closedRead) _end();
   }
 
   void _sendWriteEvent() {
@@ -802,12 +832,7 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
       result = _dataAt == 0 ? _data : _data.sublist(_dataAt);
       _data = _none;
       _dataAt = 0;
-      try {
-        _decrypt();
-      } on Object catch (error, stack) {
-        // this data came before the error
-        Timer.run(() => _fail(error, stack));
-      }
+      _decrypt();
     } else {
       result = _data.sublist(_dataAt, _dataAt + len);
       _dataAt += len;
@@ -888,10 +913,13 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
       _socketEnded = true;
       _data = _records = _none;
       _dataAt = _recordsAt = 0;
+      // the app wants to know no more
+      if (both) _failure = null;
       if (_socketClosedWrite) {
-        _close();
+        _end();
       } else {
         _socket.shutdown(io.SocketDirection.receive);
+        _schedule();
       }
     }
   }

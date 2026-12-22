@@ -2,8 +2,10 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
-// From the Dart SDK 3.14.0 (tests/standalone/io). Only the imports are changed,
-// and `dart format` ran.
+// From the Dart SDK 3.14.0 (tests/standalone/io). The imports are changed, and
+// `dart format` ran. The server writes the plain bytes before the secure ones:
+// that is the order on the wire in dart:io, which encrypts later. dox_io
+// encrypts in the write.
 // ignore_for_file: type=lint
 
 //
@@ -45,10 +47,10 @@ testSslReadError() async {
       serverContext,
       subscription: socket.listen((event) {}),
     );
-    secureSocket.write([1, 2, 3]);
     // Send content using the original unencrypted connection to provoke a
     // TtsException in the client.
     socket.write([1, 2, 3]);
+    secureSocket.write([1, 2, 3]);
     secureSocket.close();
     serverSocket.close();
   });
