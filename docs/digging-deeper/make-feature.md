@@ -230,7 +230,7 @@ The command does not hash a field with the name `password`. Hash it in the contr
 user.password = await Hash.makeAsync(body.password);
 ```
 
-Write the field as `string|min:8|max:72|hidden`. A password can have at most 72 bytes, and the column needs space for the hash, which has 60 characters.
+Write the field as `string|min:8|max:72|hidden`. The column needs space for the hash, which has 60 characters. bcrypt takes at most 72 bytes, but `max` counts characters. A password with letters outside ASCII can still be too long.
 
 See [Hashing](../security/hashing.md).
 
