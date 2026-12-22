@@ -11,6 +11,7 @@ import 'package:dox_annotation/dox_annotation.dart';
 import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_convert/native_buffer.dart';
 import 'package:dox_convert/json_block_writer.dart';
+import 'package:dox_convert/src/json_double.dart';
 import 'package:dox_convert/src/json_shape.dart';
 
 /// Encodes a value to JSON as UTF-8 bytes, in one pass, into one buffer.
@@ -499,7 +500,7 @@ class JsonBytesEncoder implements JsonBlockWriter {
     }
     if (object is double) {
       if (!object.isFinite) return false;
-      _writeAscii(object.toString());
+      _writeDouble(object);
       return true;
     }
     if (object is String) {
@@ -842,6 +843,70 @@ class JsonBytesEncoder implements JsonBlockWriter {
       digits++;
     }
     return digits;
+  }
+
+  /// Writes [value], which is finite, with the text of `value.toString()`.
+  @pragma('vm:unsafe:no-bounds-checks')
+  void _writeDouble(double value) {
+    room(_length);
+    int at = _length;
+    double size = value.abs();
+    if (size < 1e11) {
+      // At most 4 decimals: whole numbers, prices, rates. `n / 10000` is the
+      // double nearest to that decimal, because both are exact. With at most
+      // 15 digits, no other decimal of this length gives the same double, so
+      // it is the shortest text when its zeros are off.
+      int n = (size * 1e4 + 0.5).toInt();
+      if (n / 1e4 == size) {
+        if (value.isNegative) _put8(_base + at++, _minus);
+        int whole = n ~/ 10000;
+        int part = n - whole * 10000;
+        at = putInt(at, whole);
+        int high = part ~/ 10;
+        int last = part - high * 10;
+        _put8(
+          _base + at,
+          0x2E | (_three[high] & 0xFFFFFF) << 8 | (_zero + last) << 32,
+        );
+        int decimals = last != 0
+            ? 4
+            : part % 100 != 0
+            ? 3
+            : part % 1000 != 0
+            ? 2
+            : 1;
+        _length = at + 1 + decimals;
+        return;
+      }
+    }
+    // the SDK writes very small and very large numbers with an exponent
+    int whole = size >= 1e-6 && size < 9007199254740992.0 ? size.toInt() : -1;
+    int part = 0;
+    int decimals = 1;
+    if (whole != size && whole >= 0) {
+      whole = JsonDouble.shortest(size);
+      part = JsonDouble.part;
+      decimals = JsonDouble.decimals;
+    }
+    if (whole < 0) {
+      _writeAscii(value.toString());
+      return;
+    }
+    if (value.isNegative) _put8(_base + at++, _minus);
+    at = putInt(at, whole);
+    _put8(_base + at++, 0x2E);
+    int end = at + decimals;
+    _length = end;
+    Uint8List buffer = _buffer;
+    Uint8List pairs = _pairs;
+    while (end - at >= 2) {
+      int next = part ~/ 100;
+      int pair = (part - next * 100) * 2;
+      buffer[--end] = pairs[pair + 1];
+      buffer[--end] = pairs[pair];
+      part = next;
+    }
+    if (end > at) buffer[at] = _zero + part;
   }
 
   /// the two digits of 0 to 99: `00`, `01` ... `99`

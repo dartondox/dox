@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:dox_convert/json_bytes_encoder.dart';
 import 'package:dox_convert/json_reader.dart';
 import 'package:dox_convert/src/json_double.dart';
 import 'package:test/test.dart';
@@ -119,5 +121,62 @@ void main() {
       expect(JsonDouble.takes(-64) && JsonDouble.takes(64), true);
       expect(JsonDouble.takes(-65) || JsonDouble.takes(65), false);
     });
+
+    test('writes the text of double.toString()', () {
+      for (int e = -1074; e < 1024; e++) {
+        double power = pow(2.0, e).toDouble();
+        for (int i = -3; i <= 3; i++) {
+          _checkWrite(_doubleOf(_bitsOf(power) + (e < -1070 ? 0 : i)));
+        }
+      }
+      for (int e = -323; e < 309; e++) {
+        int bits = _bitsOf(double.parse('1e$e'));
+        for (int i = -3; i <= 3; i++) {
+          if (bits + i >= 0) _checkWrite(_doubleOf(bits + i));
+        }
+      }
+      for (double value in <double>[0, 5, 0.1 + 0.2, 1 / 3, 1e21, 123456.789]) {
+        _checkWrite(value);
+      }
+      Random random = Random(9);
+      for (int i = 0; i < _writes; i++) {
+        int high = random.nextInt(1 << 32);
+        _checkWrite(_doubleOf(high << 32 | random.nextInt(1 << 32)));
+        // the exponents with no SDK text
+        int exponent = 1000 + random.nextInt(80);
+        _checkWrite(
+          _doubleOf(
+            exponent << 52 |
+                random.nextInt(1 << 20) << 32 |
+                random.nextInt(1 << 32),
+          ),
+        );
+        int digits = 1 + random.nextInt(17);
+        int n = 0;
+        for (int d = 0; d < digits; d++) {
+          n = n * 10 + random.nextInt(10);
+        }
+        _checkWrite(double.parse('${n}e-${random.nextInt(24)}'));
+        // few bits: a decimal can be exactly half way between two doubles
+        _checkWrite(random.nextInt(1 << 12) / (1 << random.nextInt(30)));
+      }
+    });
   });
+}
+
+/// Set JSON_DOUBLES for a longer run.
+final int _writes =
+    int.tryParse(Platform.environment['JSON_DOUBLES'] ?? '') ?? 100000;
+
+double _doubleOf(int bits) => (ByteData(8)..setInt64(0, bits)).getFloat64(0);
+
+final JsonBytesEncoder _encoder = JsonBytesEncoder((Object? o) => o);
+
+/// [value] and -[value] as the encoder and `toString()` write them.
+void _checkWrite(double value) {
+  if (!value.isFinite) return;
+  for (double number in <double>[value, -value]) {
+    String got = String.fromCharCodes(_encoder.convert(number));
+    if (got != number.toString()) fail('$got, toString: $number');
+  }
 }
