@@ -11,7 +11,8 @@ import 'package:ffi/ffi.dart';
 /// bounds check. It is free again when nothing uses [bytes].
 ///
 /// They read and write 8 bytes at any address, also one that is not a
-/// multiple of 8. arm64 and x64, the CPUs that Dox supports, permit this.
+/// multiple of 8. arm64 and x64, the CPUs that Dox supports, permit this. Both
+/// are little-endian: the first byte is the lowest one of the 8.
 final class NativeBuffer {
   NativeBuffer(int size) : this._(malloc<Uint8>(size), size);
 

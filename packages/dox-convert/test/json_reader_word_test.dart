@@ -99,6 +99,38 @@ void main() {
     }
   });
 
+  test('many digits, decimals and exponents', () {
+    const List<String> digits = <String>[
+      '1234567890123456789012', '9999999999999999999999', //
+      '1000000000000000000000', '9007199254740993000000',
+      '9223372036854775808000', '1844674407370955161600',
+    ];
+    for (String source in digits) {
+      for (int whole = 1; whole <= 21; whole++) {
+        String start = source.substring(0, whole);
+        List<String> numbers = <String>[
+          start,
+          for (int part = 1; part <= 20; part++) ...<String>[
+            '$start.${source.substring(0, part)}',
+            '$start.${'0' * (part - 1)}7',
+            '0.${'0' * (part - 1)}$start',
+          ],
+        ];
+        for (String number in numbers) {
+          for (String power in <String>['', 'e5', 'E-7', 'e+22', 'e-300']) {
+            _check('$number$power');
+            _check('[-$number$power');
+            _check('[-$number$power,$number$power]');
+          }
+          for (String end in <String>['e', 'E-', 'e+', '.', '-', ' ', '\n}']) {
+            _check('$number$end');
+            _check('{"a":$number$end');
+          }
+        }
+      }
+    }
+  });
+
   test('zeros, signs and exponents', () {
     for (String number in <String>[
       '0', '-0', '-0.0', '0.0', '-0.5', '00', '-00', '01', '-01', '00.5', //
