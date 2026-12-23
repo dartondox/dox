@@ -40,57 +40,66 @@ Your app uses every CPU core and ships as one small native binary.
   <span class="dox-bench__head dox-bench__head--ram">RAM</span>
 
   <div class="dox-bench__row dox-bench__row--win">
-    <span class="dox-bench__name"><strong>Dox</strong><span>native server</span></span>
+    <span class="dox-bench__name"><strong>Dox</strong><span>Dart</span></span>
     <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 100%"></span></span>
-    <span class="dox-bench__num">652,400<span class="dox-bench__vs">fastest</span></span>
-    <span class="dox-bench__p99">0.7 ms</span>
-    <span class="dox-bench__ram">21 MB</span>
+    <span class="dox-bench__num">1,384,192<span class="dox-bench__vs">fastest</span></span>
+    <span class="dox-bench__p99">50.85 ms</span>
+    <span class="dox-bench__ram">743 MiB</span>
   </div>
   <div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Rust</strong><span>hyper</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 87.7%"></span></span>
-    <span class="dox-bench__num">572,132<span class="dox-bench__vs">1.14× slower</span></span>
-    <span class="dox-bench__p99">0.8 ms</span>
-    <span class="dox-bench__ram">14 MB</span>
+    <span class="dox-bench__name"><strong>Actix Web</strong><span>Rust</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 97.3%"></span></span>
+    <span class="dox-bench__num">1,346,577<span class="dox-bench__vs">1.03× slower</span></span>
+    <span class="dox-bench__p99">65.46 ms</span>
+    <span class="dox-bench__ram">434 MiB</span>
   </div>
   <div class="dox-bench__row">
     <span class="dox-bench__name"><strong>Bun</strong><span>Bun.serve</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 77.4%"></span></span>
-    <span class="dox-bench__num">504,672<span class="dox-bench__vs">1.29× slower</span></span>
-    <span class="dox-bench__p99">1.0 ms</span>
-    <span class="dox-bench__ram">40 MB</span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 89.2%"></span></span>
+    <span class="dox-bench__num">1,234,660<span class="dox-bench__vs">1.12× slower</span></span>
+    <span class="dox-bench__p99">7.18 ms</span>
+    <span class="dox-bench__ram">884 MiB</span>
   </div>
   <div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Relic 2</strong><span>relic_native</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 72.2%"></span></span>
-    <span class="dox-bench__num">471,005<span class="dox-bench__vs">1.39× slower</span></span>
-    <span class="dox-bench__p99">0.7 ms</span>
-    <span class="dox-bench__ram">40 MB</span>
+    <span class="dox-bench__name"><strong>Axum</strong><span>Rust</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 69.9%"></span></span>
+    <span class="dox-bench__num">967,831<span class="dox-bench__vs">1.43× slower</span></span>
+    <span class="dox-bench__p99">59.44 ms</span>
+    <span class="dox-bench__ram">199 MiB</span>
   </div>
   <div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Node</strong><span>node:http</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 43.2%"></span></span>
-    <span class="dox-bench__num">282,130<span class="dox-bench__vs">2.3× slower</span></span>
-    <span class="dox-bench__p99">1.7 ms</span>
-    <span class="dox-bench__ram">199 MB</span>
+    <span class="dox-bench__name"><strong>Fiber</strong><span>Go</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 64.9%"></span></span>
+    <span class="dox-bench__num">898,353<span class="dox-bench__vs">1.54× slower</span></span>
+    <span class="dox-bench__p99">95.18 ms</span>
+    <span class="dox-bench__ram">726 MiB</span>
   </div>
   <div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Go</strong><span>net/http</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 36.3%"></span></span>
-    <span class="dox-bench__num">237,146<span class="dox-bench__vs">2.8× slower</span></span>
-    <span class="dox-bench__p99">3.3 ms</span>
-    <span class="dox-bench__ram">36 MB</span>
+    <span class="dox-bench__name"><strong>Fastify</strong><span>Node.js</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 41.3%"></span></span>
+    <span class="dox-bench__num">571,431<span class="dox-bench__vs">2.4× slower</span></span>
+    <span class="dox-bench__p99">31.69 ms</span>
+    <span class="dox-bench__ram">6.5 GiB</span>
   </div>
   <div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>dart:io</strong><span>HttpServer</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 19.2%"></span></span>
-    <span class="dox-bench__num">124,996<span class="dox-bench__vs">5.2× slower</span></span>
-    <span class="dox-bench__p99">4.8 ms</span>
-    <span class="dox-bench__ram">56 MB</span>
+    <span class="dox-bench__name"><strong>Express</strong><span>Node.js</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 28.5%"></span></span>
+    <span class="dox-bench__num">394,866<span class="dox-bench__vs">3.5× slower</span></span>
+    <span class="dox-bench__p99">38.51 ms</span>
+    <span class="dox-bench__ram">7.7 GiB</span>
+  </div>
+  <div class="dox-bench__row">
+    <span class="dox-bench__name"><strong>Gin</strong><span>Go</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 23.3%"></span></span>
+    <span class="dox-bench__num">322,414<span class="dox-bench__vs">4.3× slower</span></span>
+    <span class="dox-bench__p99">1.93 s</span>
+    <span class="dox-bench__ram">359 MiB</span>
   </div>
 </div>
 
-<p class="dox-bench__foot" markdown>[All results](digging-deeper/performance.md#benchmark)</p>
+<!-- Numbers: HttpArena, site/data/results/<entry>.json, test json-tls-4096,
+     commit 9d5f33d1a (2026-12-22). Keep them equal to performance.md. -->
+<p class="dox-bench__foot" markdown>JSON over TLS on [HttpArena](https://http-arena.com) · 64 CPU threads · 4,096 connections · [All results](digging-deeper/performance.md#results)</p>
 
 </div>
 
@@ -99,9 +108,8 @@ Your app uses every CPU core and ships as one small native binary.
 </div>
 
 The speed comes from the HTTP server. It runs on the isolate's own thread,
-so a request never waits for another thread. These numbers are from the native
-server (`DOX_SERVER=native`). See
-[Performance](digging-deeper/performance.md) for every route and how it was run.
+so a request never waits for another thread. See
+[Performance](digging-deeper/performance.md#results) for all the tests.
 
 ## What you get
 

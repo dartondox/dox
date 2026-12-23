@@ -845,7 +845,7 @@ All three queries at 256 connections, requests per second:
 - On a list with a relation, Dox is 1.5 times as fast.
 - Dox uses more memory at the peak. After the load, its memory goes down again.
 
-How it was run: the same rig as the [benchmark](../digging-deeper/performance.md#how-it-was-run) of the server. The server gets 2 CPUs, the database gets 2 CPUs and wrk gets the other 4. Each server has 8 database connections. Each query runs for 15 seconds, three times. The numbers are the median.
+How it was run: Docker on an Apple M2, `linux/arm64`, with wrk. The server gets 2 CPUs, the database gets 2 CPUs and wrk gets the other 4. Each server has 8 database connections. Each query runs for 15 seconds, three times. The numbers are the median.
 
 ## Next steps
 

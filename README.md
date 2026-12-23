@@ -16,8 +16,9 @@ Dox gives you what a real app needs in one framework: routes, database
 models, input checks, login, background jobs, emails, file uploads and
 WebSockets. You write your features. You do not glue ten packages together.
 
-It is also fast. In our benchmark, a full Dox app serves more requests per
-second than plain Bun, Node and Go servers, and uses little memory.
+It is also fast. [HttpArena](https://http-arena.com), a public benchmark,
+measures Dox with Bun, Rust, Go and Node.js frameworks. See
+[Performance](#performance).
 When you are ready to ship, `dox build` gives you one native binary to deploy.
 
 [Documentation](https://dartondox.dev) · [Tutorial](https://dartondox.dev/tutorial/) · [Blog](https://dartondox.dev/blog/)
@@ -137,35 +138,43 @@ class BlogController {
 
 ## Performance
 
-A full Dox app against plain servers in other languages and against Relic 2.
-It uses the rules of
-[the-benchmarker/web-frameworks](https://github.com/the-benchmarker/web-frameworks):
-`GET /`, 2 CPU cores, 256 connections, `wrk`. Higher req/s is better.
+These numbers are from [HttpArena](https://http-arena.com), a public
+benchmark of web frameworks. Each server gets 64 CPU threads of one
+machine, and the load tool keeps 4,096 connections open. Higher req/s is
+better.
 
-| Server | req/s | p99 | RAM |
+<!-- Numbers: HttpArena, site/data/results/<entry>.json, commit 9d5f33d1a
+     (2026-12-22). Keep them equal to docs/digging-deeper/performance.md. -->
+
+Baseline, plain HTTP/1.1 requests:
+
+| Framework | req/s | p99 | Memory |
 | --- | ---: | ---: | ---: |
-| **Dox** (full app) | **652,400** | 0.7 ms | 21 MB |
-| Rust (hyper) | 572,132 | 0.8 ms | 14 MB |
-| Bun (`Bun.serve`) | 504,672 | 1.0 ms | 40 MB |
-| Relic 2 (`relic_native`) | 471,005 | 0.7 ms | 40 MB |
-| Node (`node:http`) | 282,130 | 1.7 ms | 199 MB |
-| Go (`net/http`) | 237,146 | 3.3 ms | 36 MB |
-| Dart (`dart:io` HttpServer) | 124,996 | 4.8 ms | 56 MB |
+| **Actix Web** (Rust) | **2,905,625** | 2.46 ms | 384 MiB |
+| Dox (Dart) | 2,899,735 | 3.12 ms | 667 MiB |
+| Fiber (Go) | 2,676,194 | 3.41 ms | 358 MiB |
+| Bun (Bun.serve) | 2,190,017 | 3.44 ms | 1.0 GiB |
+| Axum (Rust) | 1,080,638 | 6.68 ms | 192 MiB |
+| Fastify (Node.js) | 737,611 | 6.32 ms | 3.0 GiB |
+| Express (Node.js) | 525,879 | 20.30 ms | 7.8 GiB |
+| Gin (Go) | 523,679 | 128.50 ms | 209 MiB |
 
-Read one row from Postgres (`GET /db`, same setup, Postgres 18):
+JSON over TLS:
 
-| Server | req/s | p99 | RAM |
+| Framework | req/s | p99 | Memory |
 | --- | ---: | ---: | ---: |
-| **Dox** (`dox_postgres_native`) | **297,000** | 2.6 ms | 93 MB |
-| Bun (`Bun.sql`) | 198,296 | 2.1 ms | 64 MB |
-| Rust (`tokio-postgres`) | 128,065 | 2.6 ms | 11 MB |
-| Node (`pg`) | 75,447 | 4.1 ms | 232 MB |
-| Go (`pgx`) | 55,903 | 6.3 ms | 31 MB |
-| Dart (`package:postgres`) | 28,598 | 14.2 ms | 47 MB |
+| **Dox** (Dart) | **1,384,192** | 50.85 ms | 743 MiB |
+| Actix Web (Rust) | 1,346,577 | 65.46 ms | 434 MiB |
+| Bun (Bun.serve) | 1,234,660 | 7.18 ms | 884 MiB |
+| Axum (Rust) | 967,831 | 59.44 ms | 199 MiB |
+| Fiber (Go) | 898,353 | 95.18 ms | 726 MiB |
+| Fastify (Node.js) | 571,431 | 31.69 ms | 6.5 GiB |
+| Express (Node.js) | 394,866 | 38.51 ms | 7.7 GiB |
+| Gin (Go) | 322,414 | 1.93 s | 359 MiB |
 
-Numbers change from machine to machine. See
-[Performance](https://dartondox.dev/digging-deeper/performance/#benchmark)
-for every route, more cores, and how it was run.
+See
+[Performance](https://dartondox.dev/digging-deeper/performance/#results)
+for all the tests and how HttpArena measures.
 
 ## Features
 
