@@ -26,9 +26,9 @@ This is what the client gets for each type:
 | --- | --- |
 | a `String` | the text |
 | a `Map` or a `List` | JSON |
-| a model or a list of models | JSON (from its generated `writeJson()`, or from `toJson()`) |
-| a [serializer](serializer.md) | JSON (from `toJson()`, or from its [`@Serialize()`](serializer.md#fast-json-with-serialize) code) |
-| a [DTO](dto.md#returning-a-dto) or a list of DTOs | JSON (from its fields) |
+| a model or a list of models | JSON |
+| a [serializer](serializer.md) | JSON |
+| a [DTO](dto.md#returning-a-dto) or a list of DTOs | JSON |
 | an object with `writeJson()` | JSON, see [Write the JSON yourself](#write-the-json-yourself) |
 | a `DateTime` | the ISO 8601 text |
 | an `IHttpException`, like `NotFoundHttpException()` | its status code and JSON: `{"code": ..., "message": ...}` |
@@ -47,23 +47,9 @@ Throw or return an exception to answer with an error:
 throw NotFoundHttpException(message: 'Blog not found');
 ```
 
-The client gets 404 with `{"code":"not_found","message":"Blog not found"}`. Each exception takes `message:` and `errorCode:`. A map message is sent as it is.
+The client gets 404 with `{"code":"not_found","message":"Blog not found"}`. Each exception takes `message:` and `errorCode:`.
 
-| Exception | Status |
-| --- | --- |
-| `BadRequestException()` | 400 |
-| `ForbiddenHttpException()` | 403 |
-| `NotFoundHttpException()` | 404 |
-| `MethodNotAllowedHttpException(allow)` | 405 |
-| `PayloadTooLargeException()` | 413 |
-| `UnsupportedMediaTypeException()` | 415 |
-| `TokenMismatchException()` | 419 |
-| `ValidationException()` | 422 |
-| `TooManyRequestsException()` | 429 |
-| `InternalErrorException()` | 500 |
-| `QueryException()` | 500 |
-
-See [HTTP exceptions](../reference/http-exceptions.md) for all of them.
+For the list of exceptions and their status codes, see [HTTP exceptions](../reference/http-exceptions.md).
 
 ### Any status
 
@@ -93,13 +79,13 @@ Any other error gets 500, and goes to the [exception handler](errors.md).
 
 ## Files and big responses
 
-Return a `File` or a `Stream<List<int>>` to send a file. Dox sends it in chunks:
+Return a `File` or a `Stream<List<int>>` to send a file or a big response:
 
 ```dart
 Route.get('/video', (DoxRequest req) => File('storage/video.mp4'));
 ```
 
-A file gets the right `Content-Type` and `Content-Length`. It also answers Range requests with 206, so video players can seek and downloads can resume.
+A file also answers Range requests, so a video player can seek and a download can resume.
 
 ### A stream with a type
 
@@ -151,19 +137,18 @@ response(data).statusCode(201);
 
 ### Setting headers
 
-Set one header. If a middleware already set it, the new value is added. Pass `replace: true` to replace it:
+Set one header. Pass `replace: true` when a middleware already set it:
 
 ```dart
 response(data).header('X-Key', 'value');
 response(data).header('X-Key', 'value', replace: true);
 ```
 
-The `replaceHeaders` flag makes `header` replace by default. See [Core flags](../reference/app-config.md#core-flags).
-
-Set many headers. Each key replaces the header with the same name:
+Set many headers:
 
 ```dart
-response(data).withHeaders(<String, String>{'X-One': '1', 'X-Two': '2'});
+response(data)
+    .withHeaders(<String, String>{'X-One': '1', 'X-Two': '2'});
 ```
 
 Set the content type. `ContentType` is from `dart:io`:
@@ -191,13 +176,11 @@ response('').stream(byteStream);
 
 ### Sending encoded bytes
 
-When the text is already UTF-8 bytes, for example a rendered page, pass the bytes. Dox sends them as they are and does not encode them again:
+Send text that is already UTF-8 bytes, for example a rendered page:
 
 ```dart
 response('').contentBytes(utf8.encode('<p>Hello</p>'));
 ```
-
-The body gets the same content type as a `String` body, and `getContent()` gives the text.
 
 ### Reading the response
 
@@ -211,7 +194,7 @@ res.headers;
 
 ### Reading the body as bytes
 
-Read a text body as UTF-8 bytes, for example to hash it with no decode. The result is null when the body is not text, like a map or a file:
+Read a text body as UTF-8 bytes, for example to hash it. The result is null when the body is not text:
 
 ```dart
 Uint8List? bytes = res.getContentBytes();
@@ -226,7 +209,7 @@ return redirect('/login');
 return redirect('/posts', status: 301);
 ```
 
-Send the browser back to the page of the Referer header, for example after a form post. With no Referer, or one of another host, it goes to the fallback:
+Send the browser back to the page it came from, for example after a form post. When there is no such page, the browser goes to the fallback. The default fallback is `/`:
 
 ```dart
 return back(req);
@@ -250,14 +233,15 @@ Set the cookie options:
 DoxCookie token = DoxCookie(
   'token',
   'value',
-  maxAge: Duration(days: 7), // default 1 hour
-  httpOnly: true, // default true: page scripts can not read it
-  secure: true,   // default: only when the request came over https
+  maxAge: Duration(days: 7), // default: 1 hour
+  secure: true, // default: only when the request came over https
   path: '/',
   sameSite: SameSite.lax, // from dart:io. default: none sent
 );
 return response('ok').cookie(token);
 ```
+
+A cookie also takes `domain:` and `expires:`.
 
 Delete a cookie:
 
@@ -265,9 +249,29 @@ Delete a cookie:
 return response('ok').cookie(DoxCookie('token', ''), setExpire: true);
 ```
 
-Dox encrypts the cookie value with `APP_KEY`. If the browser or another app must read it, use `DoxCookie(key, value, encrypt: false)`, and read it with `req.cookie(key, decrypt: false)`. See [Request: cookies](request.md#cookies).
+### A cookie for JavaScript
 
-To decrypt a raw cookie value with no request, use `DoxCookie.decrypt(name, value)`.
+Dox encrypts the cookie value with `APP_KEY`, and page scripts can not read the cookie. To let JavaScript read the value, set `encrypt: false` and `httpOnly: false`:
+
+```dart
+DoxCookie theme = DoxCookie(
+  'theme',
+  'dark',
+  encrypt: false,
+  httpOnly: false,
+);
+return response('ok').cookie(theme);
+```
+
+Read it on the server with `req.cookie('theme', decrypt: false)`. See [Request: cookies](request.md#cookies).
+
+### Decrypting a cookie value
+
+Decrypt a raw cookie value when you have no request. A value that was changed gives null:
+
+```dart
+String? value = DoxCookie.decrypt('token', rawValue);
+```
 
 ## Send the response yourself
 
@@ -294,17 +298,9 @@ AppConfig appConfig = AppConfig(
 
 ## Write the JSON yourself
 
-Most apps do not write this code. The generator writes it for a model, for a [DTO](dto.md#returning-a-dto) and for a [`@Serialize()`](serializer.md#fast-json-with-serialize) class. Write it yourself only for a class that the generator can not do.
+Most apps do not need this. Use it for a class that is not a model, a [DTO](dto.md#returning-a-dto) or a [`@Serialize()`](serializer.md#fast-json-with-serialize) class.
 
-### Why Dox writes JSON this way
-
-A `toJson()` method makes a `Map` for each response. Then the encoder reads the map, which has no types, and copies each value again. Thus each request makes more objects and gives more work to the garbage collector.
-
-`writeJson()` writes the typed fields directly into the bytes of the response, in one pass, with no map. For a list of 40 models with two dates each, the encode time goes from 44 µs to 8 µs. A list of DTOs takes 2.8 µs. On the same data and machine, `JSON.stringify` of Bun takes 3.3 µs.
-
-### Implement `JsonWritable`
-
-Implement `JsonWritable` in the class. Dox then calls `writeJson()`, and not `toJson()`, for a response:
+Implement `JsonWritable` in the class. Dox then calls `writeJson()` for a response:
 
 ```dart
 class Item implements JsonWritable {
@@ -330,15 +326,13 @@ The writer has these methods:
 | --- | --- |
 | `startObject()` and `endObject()` | `{` and `}` |
 | `key(name)` | the name of the next field |
-| `string(value)` | a text, or `null` |
-| `integer(value)` | a whole number, or `null` |
-| `dateTime(value)` | a date as ISO 8601 text, or `null` |
-| `boolean(value)` | `true`, `false` or `null` |
+| `string(value)` | a text, or null |
+| `integer(value)` | a whole number, or null |
+| `dateTime(value)` | a date as ISO 8601 text, or null |
+| `boolean(value)` | true, false or null |
 | `value(value)` | any other value: a `double`, a `List`, a `Map` or an object |
 
 Write one value after each `key()`. The writer adds the commas.
-
-The writer also has `run()`. It writes a fixed part of JSON with no check and no comma. The generated code of a DTO and of a `@Serialize()` class uses it. Do not use it in your own code: use `key()`.
 
 `JSON.stringify()` and `jsonEncode()` do not call `writeJson()`. If you use them with the class, also give it a `toJson()`.
 

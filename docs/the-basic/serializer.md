@@ -6,7 +6,7 @@ icon: lucide/braces
 
 A serializer sets the JSON shape of a response: which keys the client gets, their names and their values.
 
-It works with any Dart type: a model, a plain class or a map. A controller can also return a model, a map or a list as it is. See [Response](response.md#return-a-value). To only hide some model fields, use [`hidden`](../database/model/index.md#hide-fields).
+To only hide some fields of a model, use [`hidden`](../database/model/index.md#hide-fields). You do not need a serializer for that.
 
 ## Create a serializer
 
@@ -18,13 +18,16 @@ dox make:serializer Blog
 
 ## Writing a serializer
 
-Extend `Serializer<T>` and write `convert`. It gets one value and gives one JSON object:
+Write `convert` in the new class. It gets one value and gives one JSON object:
 
 ```dart title="lib/app/serializers/blog.serializer.dart"
 import 'package:dox_core/dox_core.dart';
 
 import 'package:my_app/app/models/blog/blog.model.dart';
 
+part 'blog.serializer.g.dart';
+
+@Serialize()
 class BlogSerializer extends Serializer<Blog> {
   BlogSerializer(super.data);
 
@@ -36,6 +39,12 @@ class BlogSerializer extends Serializer<Blog> {
     };
   }
 }
+```
+
+Run the generator. It makes the file of the `part` line:
+
+```bash
+dox build_runner:build
 ```
 
 Return the serializer from a controller, with one model or a list:
@@ -81,13 +90,9 @@ A `List<dynamic>`, like a list from `jsonDecode`, gives null. Call `.cast<T>()` 
 dynamic json = BlogSerializer(blogs).toJson();
 ```
 
-## Fast JSON with `@Serialize()`
+## Making a serializer faster {#fast-json-with-serialize}
 
-A serializer makes a map for each value. Then the JSON encoder reads the map. `@Serialize()` removes the map. `dox_builder` writes code that writes the JSON bytes directly. The JSON does not change.
-
-### Make a serializer fast
-
-Add `@Serialize()` and the `part` line to the serializer. Then run `dart run build_runner build`:
+`@Serialize()` makes a serializer faster. The JSON stays the same. A serializer from `dox make:serializer` already has it. For a serializer that you wrote by hand, add `@Serialize()` and the `part` line, then run the generator:
 
 ```dart title="lib/app/serializers/user_info.serializer.dart"
 import 'package:dox_core/dox_core.dart';
@@ -100,7 +105,8 @@ class UserInfo extends Serializer<User> {
 
   @override
   Map<String, dynamic> convert(User m) {
-    bool recent = m.createdAt!.isAfter(DateTime.now().subtract(const Duration(days: 2)));
+    bool recent = m.createdAt!
+        .isAfter(DateTime.now().subtract(const Duration(days: 2)));
     return <String, dynamic>{
       'data': m, // a model
       'extra': ExtraUserData.of(m), // a plain @Serialize() class
@@ -116,40 +122,15 @@ class UserInfo extends Serializer<User> {
 }
 ```
 
-`convert()` must have this shape:
+`@Serialize()` needs `AppConfig(container: registerContainer)`. A new project already has it.
 
-- Zero or more local variables.
-- Then one `return` of a map literal.
-- Each key is a constant string, like `'name'`.
-- A value can be any expression. A value can also be a map literal with the same rules.
+`convert()` must be local variables and then one `return` of a map with constant keys. For any other shape, the build shows a warning and the serializer works as before.
 
-The generated code runs each local variable and each value one time, in the same order as `convert()`.
+Put a nested serializer in the map as it is, like `PostSerializer(m.posts)`, with no `toJson()`. Do not change data in `convert()`.
 
-This order is the order in one `convert()`. It is not the order across nested serializers. `toJson()` runs all the values of the outer map first, and then the `convert()` of each nested serializer. The generated code runs the `convert()` of a nested serializer at the place of its key. Thus, if two values change the same data (for example, a counter), the JSON can be different. Do not change data in `convert()`.
+### Returning a plain class
 
-Put a nested serializer in the map as it is, like `PostSerializer(m.posts)`. Do not call `toJson()` on it. Then the nested serializer is fast too.
-
-`lib/generated/container.g.dart` gives the writers to Dox, so set `AppConfig(container: registerContainer)`. Without it, the serializer writes its map, as before. The JSON is the same, but it is slow.
-
-### Shapes that keep the map
-
-For some shapes, the code can not be written with no guess. Then `dox_builder` writes no fast code, and the build log shows a warning with the reason. The serializer still works, with its map, as before.
-
-These shapes keep the map:
-
-- A collection `if`, `for` or spread (`...`) in a map.
-- A key that is not a constant string, like `m.title: 1`.
-- An `if` statement, a loop or any other statement that is not a local variable.
-- More than one `return`.
-- A `return` of a value that is not a map literal, like a variable.
-- `super` in `convert()`.
-- A serializer with its own `toJson()`.
-
-Dox finds a writer by the class of the object. A class that extends a `@Serialize()` serializer does not get the writer of its parent class. Without its own `@Serialize()`, it writes the map of its own `toJson()`. The JSON is correct, but it is slow. The build log shows a warning for this.
-
-### Write a plain class as JSON
-
-Add `@Serialize()` and the `part` line to a plain class. Dox then writes its public final fields as JSON. You do not write a serializer:
+Add `@Serialize()` and the `part` line to a plain class. Dox writes its public final fields as JSON, with the same keys as a [DTO](dto.md#returning-a-dto):
 
 ```dart title="lib/app/serializers/extra_user_data.dart"
 import 'package:dox_core/dox_core.dart';
@@ -163,33 +144,17 @@ class ExtraUserData {
   final DateTime? lastSeen; // key "seen"
   final List<String> roles;
 
-  const ExtraUserData({required this.loginCount, this.lastSeen, required this.roles});
+  const ExtraUserData({
+    required this.loginCount,
+    this.lastSeen,
+    required this.roles,
+  });
 }
 ```
 
-The keys and the values follow the same rules as a [DTO in a response](response.md):
+A controller can return the class or a list of it, and a serializer can use it as a value. The class must not extend another class or have a mixin.
 
-- A key is the field name in snake_case. `@Name` sets a different key.
-- The fields are in the order of the class.
-- A `DateTime` becomes ISO 8601 text.
-- An enum becomes its name.
-- A nested `@Serialize()` class, a list and a map are written too.
-
-A controller can return the class, or a list of it. A serializer can use it as a value. `JSON.bytes()` and `JSON.stringify()` take it too.
-
-A plain class with its own `toJson()` keeps `toJson()`. An abstract class and a generic class get no fast code.
-
-`lib/generated/container.g.dart` gives the writers to Dox, so set `AppConfig(container: registerContainer)`. A plain class has no `toJson()`. Thus, without the container, Dox can not write it, and a response with it gives an error 500. `JSON.bytes()` and `JSON.stringify()` throw a `JsonUnsupportedObjectError`. A plain class in a fast serializer is written also without the container, because the serializer calls its writer directly.
-
-The file of the class must have its `part` line. If it does not, the build log shows a warning, and the container gets no writer for the class.
-
-A class that extends another class, or that has a mixin, gets no fast code. A class with `@Dto()` and `@Serialize()` also gets no fast code: the `@Dto` already writes its JSON.
-
-### Use the encoder of the Dart SDK
-
-`CoreFlags(sdkJsonEncoder: true)` makes Dox use the JSON encoder of the Dart SDK. With this flag, a serializer uses its map again, and a plain class uses the generated function `$NameToMap`. The JSON is the same.
-
-## Examples with models
+## Examples
 
 ### Change values
 
@@ -256,8 +221,6 @@ Future<Map<String, dynamic>> index(ListUsers query) async {
 ```
 
 See [Pagination](../guides/pagination.md).
-
-## Examples without models
 
 ### A plain Dart class
 

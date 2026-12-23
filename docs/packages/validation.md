@@ -6,81 +6,29 @@ icon: lucide/list-checks
 
 `dox_validation` checks input and gives you typed Dart objects.
 
-It has two parts. A **DTO** is a class with `@Dto()` and rule annotations, and a generator writes its checks. Use it for almost all input, see [DTOs](../the-basic/dto.md). A **fluent schema** like `v.object(...)` is for input whose shape you know only at runtime. Both give all errors at once, and both give a JSON Schema for [OpenAPI](openapi.md).
+It has two parts. A **DTO** is a class with `@Dto()` and rule annotations. Use it for almost all input. A **fluent schema** like `v.object(...)` is for input whose shape you know only at runtime.
 
 ## Setup
 
-`dox_core` exports `dox_validation`, so you install nothing. Import `package:dox_core/dox_core.dart`.
-
-1. Make a DTO with `dox make:dto CreateUser`. It writes `lib/app/dtos/create_user/create_user.dto.dart`.
-2. Run the generator: `dox build_runner:build`.
-3. Give the list of DTOs to the app:
-
-    ```dart title="lib/config/app.dart"
-    import 'package:my_app/generated/dtos.g.dart';
-
-    AppConfig appConfig = AppConfig(
-      // ...
-      dtos: dtos, // from lib/generated/dtos.g.dart
-    );
-    ```
-
-Then ask for the DTO in a controller. Dox checks the body before the method runs, and bad input gets 422 with the errors:
-
-```dart title="lib/app/http/controllers/user.controller.dart"
-class UserController {
-  Future<Map<String, dynamic>> store(CreateUser body) async {
-    // body is already checked and typed
-    return <String, dynamic>{'name': body.name};
-  }
-}
-```
-
-The full guide is [Validation](../the-basic/validation.md), and every rule is in the [rules reference](../the-basic/validation-rules.md). This page is about the package.
-
-## Defining a DTO
-
-Give each field its rules as annotations:
-
-```dart
-import 'package:dox_validation/dox_validation.dart';
-
-part 'create_user.dto.g.dart';
-
-@Dto()
-class CreateUser {
-  @Length(min: 3, max: 50)
-  @Trim()
-  final String name;
-
-  @Email()
-  final String email;
-
-  const CreateUser({required this.name, required this.email});
-
-  static const DtoSchema<CreateUser> schema = $CreateUserDto;
-}
-```
-
-The generator writes a `DtoSchema<CreateUser>` named `$CreateUserDto`, with the checks, the converter and the JSON Schema. The `schema` line lets you use it as `CreateUser.schema`. The generator also writes `lib/generated/dtos.g.dart`, with the list `dtos` of every DTO in `lib/`.
+`dox_core` exports `dox_validation`, so you install nothing. To write a DTO and use it in a controller, see [DTOs](../the-basic/dto.md). Every rule is in the [rules reference](../the-basic/validation-rules.md).
 
 ## Validating a map
 
-A `DtoSchema` is also a normal `Schema`. You can use it inside `v.object(...)` and `v.list(...)`, and with OpenAPI.
+Each DTO has a `DtoSchema`, like `CreateUser.schema`. Use it to check a map in your own code, for example in a job or a test.
 
 ### Validating and throwing
 
-`validateMap` runs all checks and gives the object. Bad input throws a `ValidationException` with the errors:
+Run all checks and get the object. Bad input throws a `ValidationException` with the errors:
 
 ```dart
 CreateUser user = await CreateUser.schema.validateMap(input);
 ```
 
-In a controller, this answers 422. `dox_core` has its own `ValidationException` and does not export the one of `dox_validation`.
+In a controller, this answers 422.
 
 ### Validating without throwing
 
-`safeValidateMap` gives a `ParseResult`, and never throws for bad input:
+Get a `ParseResult`, which never throws for bad input:
 
 ```dart
 ParseResult<CreateUser> result =
@@ -90,25 +38,32 @@ if (!result.success) {
 }
 ```
 
-A `ParseResult` has:
+A `ParseResult` has these fields:
 
-- `success`: true when there are no errors.
-- `value`: the result, or null when `success` is false.
-- `errors`: the first message for each field, like `{'user.email': '...'}`.
-- `fieldErrors`: all messages for each field.
-- `issues`: the full list of `ValidationIssue` objects, with code and path.
+| Field | What it is |
+| --- | --- |
+| `success` | true when there are no errors |
+| `value` | the result, or null when `success` is false |
+| `errors` | the first message for each field, like `{'user.email': '...'}` |
+| `fieldErrors` | all messages for each field |
+| `issues` | the list of `ValidationIssue` objects, with code and path |
 
-Both methods take these options:
+### Options for one call
 
-- `source: Source.query` reads the map like a query string, so text is converted to the field type.
-- `params` are the path params, for `@Unique(ignoreParam: ...)`.
-- `messages` and `locale` change the error text for this call. See [Messages](#messages).
+Pass `source: Source.query` to read the map like a query string. Then text is converted to the field type:
 
-`parse`, `safeParse`, `parseAsync` and `safeParseAsync` also work on a `DtoSchema`. `parse` throws a `StateError` when the DTO has async rules.
+```dart
+CreateUser user = await CreateUser.schema.validateMap(
+  input,
+  source: Source.query,
+);
+```
+
+Both methods also take `params` (the path params, for `@Unique(ignoreParam: ...)`), and `messages` and `locale`. See [Messages](#messages).
 
 ### Building an object with no checks
 
-`fromMap` builds the object with no checks. It reads the keys, converts JSON types and fills in defaults. Use it only for data you trust, because a wrong type throws a `TypeError`:
+Build the object with no checks. Use it only for data you trust, because a wrong type throws a `TypeError`:
 
 ```dart
 CreateUser user = CreateUser.schema.fromMap(trustedData);
@@ -116,7 +71,7 @@ CreateUser user = CreateUser.schema.fromMap(trustedData);
 
 ### Turning an object back into a map
 
-`toMap` gives the object as a map with the input keys. A `DateTime` becomes an ISO 8601 string, and an enum becomes its name:
+Get the object as a map with the input keys. A `DateTime` becomes ISO 8601 text, and an enum becomes its name:
 
 ```dart
 Map<String, dynamic> data = CreateUser.schema.toMap(user);
@@ -124,7 +79,7 @@ Map<String, dynamic> data = CreateUser.schema.toMap(user);
 
 ### Getting the JSON Schema
 
-`toJsonSchema` gives the JSON Schema (draft 2020-12) of the DTO:
+Get the JSON Schema of the DTO, for example for [OpenAPI](openapi.md):
 
 ```dart
 CreateUser.schema.toJsonSchema();
@@ -140,13 +95,17 @@ For a `CreateUser` with `age` and `role` fields, you get:
     "name": { "type": "string", "minLength": 3, "maxLength": 50 },
     "email": { "type": "string", "format": "email" },
     "age": { "type": ["integer", "null"], "minimum": 18 },
-    "role": { "type": "string", "enum": ["admin", "user"], "default": "user" }
+    "role": {
+      "type": "string",
+      "enum": ["admin", "user"],
+      "default": "user"
+    }
   },
   "required": ["name", "email"]
 }
 ```
 
-A `///` doc comment on a field becomes its `description`. `@Describe('...')` also sets it, and wins over the comment. A nested DTO goes in `$defs` with a `$ref`, and `@Dto(strict: true)` adds `"additionalProperties": false`.
+To set the `description` of a field, see [`@Describe`](../the-basic/validation-rules.md#keys-and-dto-options).
 
 ## Fluent schemas (for dynamic input)
 
@@ -214,7 +173,18 @@ v.string().optional();
 v.int().defaultTo(0);
 ```
 
-Every schema also has `transform`, `refine`, `superRefine`, `use(rule)`, `same(other)`, `different(other)`, `confirmed()`, `accepted()`, `declined()`, and `describe(text)` and `example(x)` for the JSON Schema.
+### Methods of every schema
+
+| Method | What it does |
+| --- | --- |
+| `transform(fn)` | changes the value after the checks |
+| `refine(test, message: ...)` | adds your own check |
+| `superRefine(fn)` | adds a check that can give more than one error |
+| `use(rule)` | runs a [custom rule](#custom-rules) |
+| `same(other)`, `different(other)` | compares the value with another key |
+| `confirmed()` | needs the key with `_confirmation` at the end |
+| `accepted()`, `declined()` | the value must be a yes value like true, or a no value like false |
+| `describe(text)`, `example(x)` | the description and an example in the JSON Schema |
 
 ### Converting text
 
@@ -403,7 +373,7 @@ Validator.flags = const ValidationFlags(unicodeAlpha: true);
 Validator.flags = const ValidationFlags.all();
 ```
 
-Each isolate has its own `Validator.flags`. In a Dox app, set it in the `setup()` of a provider, which runs in every isolate:
+In a Dox app, set it in the `setup()` of a provider:
 
 ```dart
 class ValidationProvider extends DoxProvider {
@@ -445,7 +415,7 @@ Run the DTO generator with `dart run build_runner build`.
 
 `exists` and `unique` ask a `PresenceVerifier`. In a Dox app, `dox_orm` sets one when the database starts. `@Unique` and `@Exists` for DTOs are in `dox_orm`.
 
-With another database layer, write your own. Each isolate has its own value, so set it in code that runs in every isolate:
+With another database layer, write your own. Set it in code that runs in every isolate:
 
 ```dart
 class MyVerifier extends PresenceVerifier {
