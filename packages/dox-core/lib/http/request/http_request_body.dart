@@ -2,11 +2,13 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_convert/dox_utf8.dart';
+import 'package:dox_convert/json_reader.dart';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
 import 'package:dox_core/http/request/form_input.dart';
 import 'package:dox_core/http/request/small_multipart.dart';
 import 'package:dox_core/http/request/url_encoded.dart';
+import 'package:dox_core/http/request_state.dart';
 import 'package:dox_core/server/dox_server.dart';
 
 /// What kind of body a request has.
@@ -66,11 +68,31 @@ class RequestBody {
     if (unread == null) return;
     _unread = null;
     try {
-      Object? data = JSON.parse(unread.bytes);
+      var (Object? data, JsonFault? fault) = JsonReader.decodeBody(
+        unread.bytes,
+        maxDepth: Dox().config.maxJsonDepth,
+      );
       _json = data;
+      if (fault == JsonFault.tooDeep) {
+        _tooDeep = true;
+      } else if (fault == JsonFault.notFinite) {
+        // an app can use the body, but it can not send this number back
+        RequestState.of(unread.request).hasInfinity = true;
+      }
       if (data is Map<String, dynamic>) _map = data;
     } catch (err) {
       _kind = BodyKind.invalidJson;
+    }
+  }
+
+  /// true for a JSON body with more than `maxJsonDepth` levels
+  bool _tooDeep = false;
+
+  /// [_parse], and 400 for a value that the code of an app can not use.
+  void _read() {
+    _parse();
+    if (_tooDeep) {
+      throw BadRequestException(message: 'The body is nested too deep');
     }
   }
 
@@ -79,12 +101,12 @@ class RequestBody {
   /// The body as a map (`req.body`). A repeated form key keeps the last
   /// value. Bracket keys nest: `tags[]=a&tags[]=b` gives a list.
   Map<String, dynamic> get map {
-    _parse();
+    _read();
     return _map ??= <String, dynamic>{};
   }
 
   BodyKind get kind {
-    _parse();
+    _read();
     return _kind;
   }
 
@@ -92,7 +114,7 @@ class RequestBody {
 
   /// The decoded JSON value, any type.
   Object? get json {
-    _parse();
+    _read();
     return _json;
   }
 
@@ -107,14 +129,16 @@ class RequestBody {
 
 /// The bytes of a JSON body that is not parsed yet.
 class _UnreadJson {
-  const _UnreadJson(this._request, this._bytes);
+  const _UnreadJson(this.request, this._bytes);
 
-  final HttpRequest? _request;
+  final HttpRequest request;
+
+  /// null when the server holds the body
   final Uint8List? _bytes;
 
   /// A body that the server holds is asked for again, not kept: a view on
   /// the read buffer of the server would keep that whole buffer alive.
-  Uint8List get bytes => _bytes ?? DoxServer.adapter.heldBody(_request!)!;
+  Uint8List get bytes => _bytes ?? DoxServer.adapter.heldBody(request)!;
 }
 
 /// The bytes of a JSON body that nothing has read yet, else null: a
@@ -125,7 +149,7 @@ Uint8List? unreadJson(RequestBody body) => body._unread?.bytes;
 /// The map of [body], or null when it is an empty body that made no map
 /// yet. Not exported.
 Map<String, dynamic>? madeBodyMap(RequestBody body) {
-  body._parse();
+  body._read();
   return body._map;
 }
 
@@ -178,7 +202,7 @@ class HttpBody {
 
     if (HttpBody.isJson(contentType)) {
       Uint8List bytes = await readBytes(request, Dox().config.maxBodySize);
-      return _json(bytes, _UnreadJson(null, bytes));
+      return _json(bytes, _UnreadJson(request, bytes));
     }
 
     if (HttpBody.isFormData(contentType)) {

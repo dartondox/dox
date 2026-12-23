@@ -13,6 +13,16 @@ import 'package:dox_convert/src/json_double.dart';
 import 'package:dox_convert/src/json_shape.dart';
 import 'package:dox_convert/src/native_text.dart';
 
+/// What is wrong with the value of a right JSON body.
+enum JsonFault {
+  /// more lists and objects in each other than the limit
+  tooDeep,
+
+  /// a number like `1e309`, which is `Infinity` in a double. JSON has no
+  /// text for it, so an answer can not have it.
+  notFinite,
+}
+
 /// The keys of one DTO, as the bytes that are in a JSON body.
 final class JsonKeys {
   JsonKeys(this.names)
@@ -65,16 +75,25 @@ final class JsonKeys {
 /// The body is copied into a [NativeBuffer], with zeros after it. No text,
 /// number or key goes past a zero, so nothing here looks for the end.
 base class JsonReader {
-  JsonReader(Uint8List body) : this._(body.length, _take(body.length), body);
+  /// A body with more than [maxDepth] levels is one that this class can not
+  /// take. More than [fastDepth] has no effect.
+  JsonReader(Uint8List body, {int maxDepth = fastDepth})
+    : this._(body.length, _take(body.length), body, null, maxDepth);
 
   /// Reads JSON text. Each unit of [source] is one byte here, so all places
   /// are the same. A unit that is not ASCII is some byte over 0x7F: right in
   /// a string only, and then the string is a part of [source].
   JsonReader._text(String source)
-    : this._(source.length, _take(source.length), null, source);
+    : this._(source.length, _take(source.length), null, source, fastDepth);
 
-  JsonReader._(this._n, this._memory, Uint8List? body, [String? source])
-    : _b = _memory.bytes,
+  JsonReader._(
+    this._n,
+    this._memory,
+    Uint8List? body,
+    String? source,
+    int maxDepth,
+  ) : _maxDepth = maxDepth < fastDepth ? maxDepth : fastDepth,
+      _b = _memory.bytes,
       _base = _memory.address {
     if (body != null) {
       _b.setRange(0, _n, body);
@@ -124,9 +143,14 @@ base class JsonReader {
   int _p = 0;
   int _depth = 0;
 
+  /// Null: this reader gives up at a number like `1e309`. Else true when there
+  /// was one, and its value is `Infinity`, as in the SDK.
+  bool? _hasInfinity;
+
   /// A deeper body goes to the map path: this class calls itself for each
   /// level, and the stack has an end.
-  static const int _maxDepth = 64;
+  static const int fastDepth = 64;
+  final int _maxDepth;
 
   static final Converter<List<int>, Object?> _sdk = const Utf8Decoder().fuse(
     const JsonDecoder(),
@@ -152,6 +176,12 @@ base class JsonReader {
   /// spike, so the SDK reads it.
   static const int decodeMax = 1 << 20;
 
+  /// The biggest body that [decodeBody] reads with this class. A request has
+  /// one body, and the code of a DTO reads it with this class at any size. In
+  /// a test with 1.5 to 10 MB, this used less memory than the SDK, and half
+  /// the time.
+  static const int bodyMax = 1 << 24;
+
   /// The value of the JSON [body], with the results and the errors of the
   /// SDK: a `FormatException` for bad JSON and for bad UTF-8.
   static Object? decode(Uint8List body) {
@@ -167,6 +197,64 @@ base class JsonReader {
   /// [body] as [decode] gives it, or a `FormatException` when this reader can
   /// not take it: then the decoder of the SDK reads it.
   static Object? parse(Uint8List body) => _parse(JsonReader(body));
+
+  /// The JSON [body] of a request: the value of [decode], and what is wrong
+  /// with it for an app. The value is null when the body has more than
+  /// [maxDepth] levels.
+  ///
+  /// The code that uses the value calls itself for each level, and the stack
+  /// has an end. [parse] counts the levels, so it reads a body up to
+  /// [bodyMax]. A value that the SDK made needs a look at each item.
+  static (Object?, JsonFault?) decodeBody(
+    Uint8List body, {
+    required int maxDepth,
+  }) {
+    if (body.length <= bodyMax) {
+      bool bom =
+          body.length > 2 &&
+          body[0] == 0xef &&
+          body[1] == 0xbb &&
+          body[2] == 0xbf;
+      try {
+        Uint8List text = bom ? Uint8List.sublistView(body, 3) : body;
+        JsonReader reader = JsonReader(text, maxDepth: maxDepth)
+          .._hasInfinity = false;
+        Object? value = _parse(reader);
+        return (value, reader._hasInfinity! ? JsonFault.notFinite : null);
+      } on FormatException {
+        // bad JSON, or a form that this reader leaves to the SDK
+      }
+    }
+    Object? value = _sdk.convert(body);
+    JsonFault? fault = faultOf(value, maxDepth: maxDepth);
+    return (fault == JsonFault.tooDeep ? null : value, fault);
+  }
+
+  /// What is wrong with [value], or null. It does not call itself, so it takes
+  /// any depth.
+  static JsonFault? faultOf(Object? value, {required int maxDepth}) {
+    JsonFault? fault;
+    List<Iterator<Object?>> open = <Iterator<Object?>>[
+      <Object?>[value].iterator,
+    ];
+    while (open.isNotEmpty) {
+      Iterator<Object?> items = open.last;
+      if (!items.moveNext()) {
+        open.removeLast();
+        continue;
+      }
+      Object? item = items.current;
+      if (item is double) {
+        if (!item.isFinite) fault = JsonFault.notFinite;
+      } else if (item is Map || item is List) {
+        if (open.length > maxDepth) return JsonFault.tooDeep;
+        open.add(
+          item is Map ? item.values.iterator : (item as List<Object?>).iterator,
+        );
+      }
+    }
+    return fault;
+  }
 
   /// [parse] for JSON text.
   static Object? parseText(String source) => _parse(JsonReader._text(source));
@@ -496,7 +584,14 @@ base class JsonReader {
     return trim && text.trim().isEmpty ? null : text;
   }
 
-  /// A whole number of 18 digits at most, or null.
+  /// True when an int can not have [digits] digits that gave [value]. All
+  /// numbers of 19 digits fit in 64 bits, so one that is too big for an int is
+  /// negative here.
+  @pragma('vm:prefer-inline')
+  static bool _isTooLong(int digits, int value) =>
+      digits > 18 && (digits > 19 || value < 0);
+
+  /// A whole number of 19 digits at most, or null.
   int? integer() {
     int c = _next();
     if (c == 0x6e) return _null();
@@ -509,7 +604,7 @@ base class JsonReader {
       c = _b[++_p];
     }
     int digits = _p - start;
-    if (digits == 0 || digits > 18) giveUp();
+    if (digits == 0 || _isTooLong(digits, value)) giveUp();
     if (digits > 1 && _b[start] == 0x30) giveUp();
     // `18.0` and `1e3` go to the map path
     if (c == 0x2e || c == 0x65 || c == 0x45) giveUp();
@@ -580,6 +675,10 @@ base class JsonReader {
       if (c == 0x2d) exponent = -exponent;
     }
     exponent -= part;
+    // an ID of 19 digits. One that is too big is a double: the SDK makes it
+    if (!power && part == 0 && !_isTooLong(digits, value) && value != 0) {
+      return _b[start] == 0x2d ? -value : value;
+    }
     // a fraction or a power is a double, as in the SDK decoder; a long
     // whole number can be an int or a double, so the SDK reads it
     bool isDouble = power || part > 0;
@@ -591,7 +690,10 @@ base class JsonReader {
     num result = isDouble
         ? double.parse(String.fromCharCodes(_b, start, _p))
         : _sdk.convert(Uint8List.sublistView(_b, start, _p)) as num;
-    if (!result.isFinite) giveUp();
+    if (!result.isFinite) {
+      if (_hasInfinity == null) giveUp();
+      _hasInfinity = true;
+    }
     return result;
   }
 
@@ -859,7 +961,7 @@ base class JsonReader {
     return found;
   }
 
-  /// The whole number at [a], of 18 digits at most. [to] is 0 for any other
+  /// The whole number at [a], of 19 digits at most. [to] is 0 for any other
   /// value.
   @pragma('vm:prefer-inline')
   int integerAt(int a) {
@@ -873,7 +975,8 @@ base class JsonReader {
       c = byteAt(++a);
     }
     int digits = a - start;
-    if (digits == 0 || (digits > 1 && (digits > 18 || byteAt(start) == 0x30))) {
+    if (digits == 0 ||
+        (digits > 1 && (_isTooLong(digits, value) || byteAt(start) == 0x30))) {
       a = 0;
     }
     to = a;

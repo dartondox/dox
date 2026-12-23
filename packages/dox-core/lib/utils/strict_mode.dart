@@ -19,6 +19,23 @@ class StrictMode {
 
   static Duration _limit = StrictConfig.defaultBlockLimit;
 
+  /// True with `dart run` and `dox serve`: the VM compiles a function when
+  /// it runs for the first time. The first request of an app takes hundreds
+  /// of milliseconds for that, with a handler that does nothing. A compiled
+  /// app (`dart build`) has no such time.
+  static const bool _jit = !bool.fromEnvironment('dart.vm.product');
+
+  /// The limit when code runs for the first time with [_jit].
+  static const Duration _warmUpLimit = Duration(seconds: 1);
+
+  /// The routes that had a call. With [_jit], the first call of a route has
+  /// the limit [_warmUpLimit].
+  static final Set<RouteData> _called = Set<RouteData>.identity();
+
+  /// True when code ran for the first time since the last tick of the
+  /// watchdog: the end of the start, or the first call of a route.
+  static bool _warmUp = false;
+
   /// a route warns once
   static final Set<String> _routes = <String>{};
 
@@ -38,6 +55,7 @@ class StrictMode {
   static void configure(StrictConfig config) {
     enabled = config.enabled;
     _limit = config.blockLimit;
+    _called.clear();
     _routes.clear();
     _hashSites.clear();
     // a running watchdog must follow the new config
@@ -50,13 +68,18 @@ class StrictMode {
   /// warn when the sync part of the middleware and controller of [route]
   /// took longer than the limit
   static void checkHandler(RouteData route, Duration took) {
-    if (took <= _limit) return;
+    Duration limit = _limit;
+    if (_jit && _called.add(route)) {
+      _warmUp = true;
+      if (limit < _warmUpLimit) limit = _warmUpLimit;
+    }
+    if (took <= limit) return;
     try {
       String name = '${route.method} ${route.path}';
       if (!_routes.add(name)) return;
       _warn(
         '$name blocked the isolate for ${took.inMilliseconds} ms (limit '
-        '${_limit.inMilliseconds} ms). Other requests on this isolate had '
+        '${limit.inMilliseconds} ms). Other requests on this isolate had '
         'to wait. Move heavy CPU work (like bcrypt, PDF or image work) to '
         'await Dox().compute(...), and use Hash.makeAsync or '
         'Hash.verifyAsync for passwords.',
@@ -95,13 +118,17 @@ class StrictMode {
     Stopwatch clock = Stopwatch()..start();
     int last = 0;
     int quietUntil = 0;
+    _warmUp = _jit;
     _watchdog = Timer.periodic(interval, (Timer timer) {
       int now = clock.elapsedMilliseconds;
       int gap = now - last;
       last = now;
+      bool warmUp = _warmUp;
+      _warmUp = false;
       // ponytail: the check runs once per interval, so a block between
       // one and two limits long may be missed. The route check above is
       // the exact one.
+      if (warmUp && gap <= _warmUpLimit.inMilliseconds) return;
       if (gap - interval.inMilliseconds <= limit || now < quietUntil) return;
       quietUntil = now + watchdogQuiet.inMilliseconds;
       _warn(

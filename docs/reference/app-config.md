@@ -53,6 +53,7 @@ AppConfig appConfig = AppConfig(
 | `maxBodySize` | `int` | 10 MB | The biggest JSON or urlencoded body in bytes, and the most a multipart body keeps in memory. A bigger body gets 413. |
 | `maxMultipartSize` | `int` | 100 MB | The biggest multipart body in bytes, for file uploads. A bigger body gets 413. |
 | `maxFormFields` | `int` | 1000 | The most fields of a urlencoded body, and the most parts of a multipart body. A body with more gets 413, and the connection closes. |
+| `maxJsonDepth` | `int` | 512 | The most levels of lists and objects in each other in a JSON body. A deeper body gets 400. The least value is 1, and there is no value for no limit. `JSON.parse()` has no such limit. |
 | `bodyTimeout` | `Duration` | 120 seconds | A client that sends no body bytes for this time gets 408. |
 | `minBodyRate` | `int` | 240 | The minimum average speed of a request body, in bytes in each second. A slower body gets 408. `0` stops the check. The native server ignores it. |
 | `minBodyRateGrace` | `Duration` | 10 seconds | The time at the start of a body that `minBodyRate` does not check. |

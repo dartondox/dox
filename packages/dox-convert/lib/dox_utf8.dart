@@ -20,9 +20,23 @@ import 'package:dox_convert/src/native_text.dart';
 final class DoxUtf8 {
   DoxUtf8._() {
     _use(_startSize);
+    _isLoaded = true;
   }
 
   static final DoxUtf8 _shared = DoxUtf8._();
+
+  /// Opens the native library now, and not at the first text. A server calls
+  /// it in each isolate before the first request. On macOS, the system
+  /// checks a library file that it did not see before, which takes 50 to 350
+  /// ms. `dart run` makes such a file for each start.
+  static void load() {
+    _shared;
+    NativeJson.isHere;
+  }
+
+  /// True after [load], or the first text. For tests.
+  static bool get isLoaded => _isLoaded;
+  static bool _isLoaded = false;
 
   static const int _startSize = 8192;
 

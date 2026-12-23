@@ -61,7 +61,10 @@ class RequestValidator {
       RequestBody body = req.requestBody;
       Uint8List? bytes = unreadJson(body);
       if (bytes != null && schema is JsonObjectReader) {
-        JsonBodyReader reader = JsonBodyReader(bytes);
+        JsonBodyReader reader = JsonBodyReader(
+          bytes,
+          maxDepth: Dox().config.maxJsonDepth,
+        );
         DtoState state = _UnreadState(
           body,
           resolver: Dox().messages,

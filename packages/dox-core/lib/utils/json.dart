@@ -77,8 +77,20 @@ Uint8List jsonBytesView(Object? value) {
 }
 
 Uint8List _sdkBytes(Object? value) {
-  List<int> bytes = _sdkEncoder.convert(value);
+  List<int> bytes = _sdkEncode(_sdkEncoder.convert, value);
   return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+}
+
+/// [encode] of the SDK, with the error of the Dox encoder for a [value] that
+/// is too deep.
+T _sdkEncode<T>(T Function(Object?) encode, Object? value) {
+  try {
+    return encode(value);
+  } on Error catch (error) {
+    JsonTooDeepError? deep = JsonTooDeepError.of(value, error);
+    if (deep == null) rethrow;
+    throw deep;
+  }
 }
 
 /// Gives back the buffer of [jsonBytesView]: call it when [view] is
@@ -112,7 +124,7 @@ class JSON {
   /// ```
   static String stringify(Object? value) {
     if (useSdkJsonEncoder) {
-      return const JsonEncoder(advanceEncode).convert(value);
+      return _sdkEncode(const JsonEncoder(advanceEncode).convert, value);
     }
     // the bytes encoder and one UTF-8 decode are faster than the SDK
     // encoder; the view is decoded before the buffer is given back

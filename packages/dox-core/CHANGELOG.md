@@ -1,5 +1,12 @@
 ## Unreleased
 
+- Fixed: a small JSON body with thousands of lists or objects in each other gave `500`. Now a JSON body can have 512 levels, and a deeper body gets `400`. To change the limit, set `AppConfig.maxJsonDepth`. `JSON.parse` has no such limit.
+- Faster: `req.body` for a JSON body of 1 MB to 16 MB. In a test with lists of rows of 1.5 MB to 10 MB, it used 35% to 65% of the time. It also used less memory for these rows, but it can use more for a list of very short texts or empty lists. The result does not change. A body of more than 16 MB, or with more than 64 levels, does not get faster.
+- Faster: a small JSON body that starts with a BOM.
+- Faster: whole numbers of 19 digits in a JSON body, for example the IDs of Discord. In a test with a body of 2 KB with such IDs, a `@Dto` used approximately one tenth of the time, and `req.body` one quarter.
+- Fixed: a JSON body with a number that is too large for a `double`, for example `1e309`, gave `500` when the app sent the value back. Now the client gets `400`, and the log gets a warning with the path. If the body has such a number, an `Infinity` that your code made also gives `400`, not `500`. The warning shows you this case.
+- Fixed: with `dart run` on macOS, the first text answer took approximately 0.3 seconds. Now Dox opens the library of `dox_convert` when the server starts.
+- Fixed: `AppConfig.strict` gave a warning for the first request after a start, also when the handler did no work. Now, with `dart run` and `dox serve`, the first call of each route has a limit of 1 second. A compiled app does not change.
 - Fixed: the OpenAPI document could give a path parameter the type of a different parameter. A controller argument now finds its parameter in the document as it does in the server.
 - Fixed: a WebSocket route was a function in the typed API client. The client now leaves out WebSocket routes.
 - Fixed: an enum of your app got the name of a DTO and a field in the typed API client, for example `CreateItemKind`. It now has the name of the enum, and all types use the same one. This needs dox_builder 3.3.0 or later.

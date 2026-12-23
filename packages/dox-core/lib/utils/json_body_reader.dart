@@ -16,7 +16,7 @@ abstract interface class JsonObjectReader {
 /// The [JsonReader] for the code of a `@Dto`, which dox_builder makes.
 /// Do not use it in an app: use `JSON.parse()`.
 final class JsonBodyReader extends JsonReader {
-  JsonBodyReader(super.body);
+  JsonBodyReader(super.body, {super.maxDepth});
 
   /// See [JsonReader.parse].
   static Object? parse(Uint8List body) => JsonReader.parse(body);

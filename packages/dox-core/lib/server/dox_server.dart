@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_request_handler.dart';
 import 'package:dox_core/http/request/trusted_proxy.dart';
@@ -158,6 +159,10 @@ class DoxServer {
     /// be gone before the first cookie is sealed. A library that does not
     /// load gives its error at the first use.
     NativeHttpServer.isAvailable;
+
+    /// the same for the library of dox_convert: it takes up to 350 ms on
+    /// macOS, and the first text answer would wait for it
+    DoxUtf8.load();
     HttpServer main = await _bind(
       server,
       port,
