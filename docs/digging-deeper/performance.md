@@ -22,16 +22,16 @@ This page shows the results of Dox in HttpArena, a public benchmark, and how to 
 | Server | A Docker container on 64 CPU threads (32 cores). |
 | Load tool | The same machine, on the other 64 CPU threads. |
 | Database tests | 32 CPU threads for the server, 32 for the load tool and 64 for Postgres. |
-| Tools | gcannon for HTTP/1.1 and WebSocket, wrk for JSON over TLS, zrk for the fixed-rate tests, h2load for HTTP/2 and gRPC. |
-| Runs | 3 runs for each test. HttpArena keeps the best run. A throughput run takes 5 seconds. |
+| Tools | gcannon for HTTP/1.1 and WebSocket, wrk for JSON over TLS, zrk for the fixed-rate tests (gcannon for the test with 1,000,000 connections), h2load for HTTP/2 and gRPC. |
+| Runs | 3 runs for most tests, and HttpArena keeps the best one. A throughput run takes 5 or 10 seconds. The test with 1,000,000 connections is one run. |
 | Requests per second | Only the answers with a 2xx status count. |
 | Memory | The peak memory of the server container. |
 
-The Dox entry is a normal Dox app with one isolate for each CPU thread. Its queries use Dox ORM models, and `dox_view` renders its HTML. It obeys the standard rules of HttpArena, not the tuned rules.
+The Dox entry is a normal Dox app with one isolate for each CPU thread. Its queries use Dox ORM models, and `dox_view` renders its HTML. HttpArena lists it in the standard mode, not the tuned mode.
 
-The tables compare Dox with the HttpArena entries of 7 other frameworks: Bun (`Bun.serve`), Actix Web and Axum (Rust), Fiber and Gin (Go), and Fastify and Express (Node.js). All of them obey the standard rules.
+The tables compare Dox with the HttpArena entries of 7 other frameworks: Bun (`Bun.serve`), Actix Web and Axum (Rust), Fiber and Gin (Go), and Fastify and Express (Node.js). All of them are in the standard mode. The tables show only the tests that Dox runs.
 
-HttpArena has more than 200 entries. Many entries are faster than each framework in these tables, for example the HTTP servers that have no framework. See all the entries on [http-arena.com](https://http-arena.com).
+HttpArena has more than 200 entries. Many entries are faster than each framework in these tables, for example HTTP servers with no framework, and some smaller frameworks. See all the entries on [http-arena.com](https://http-arena.com).
 
 ## Results
 
@@ -41,7 +41,7 @@ In these tables, p99 is the time in which 99% of the requests get an answer. A d
 - Dox is second on the baseline test, 0.2% behind Actix Web.
 - Dox is second on JSON with compression, 1.2% or less behind Bun.
 - On the async delay test and the database tests, Bun and Actix Web are faster than Dox.
-- In the fixed-rate tests, Dox holds the rate. Its p99 is higher than that of Bun, Actix Web and Fiber.
+- In the fixed-rate tests, Dox holds the rate. Its p99 is higher than that of Bun, Actix Web and Fiber in all four tests, and higher than that of Axum in two of them.
 - On HTTP/2, Dox is the fastest on the baseline tests, and Bun is the fastest on JSON and static files.
 
 ### Baseline
@@ -91,7 +91,7 @@ The server makes a JSON list of up to 50 items for each request and sends it ove
 
 ### JSON with compression
 
-The JSON is the same, with no TLS. The server compresses each answer with gzip or brotli. The load tool keeps 4,096 connections open.
+The same kind of JSON, with 25 to 50 items and no TLS. The server compresses each answer with gzip or brotli. The load tool keeps 4,096 connections open.
 
 | Framework | req/s | Against the fastest | p99 | Memory |
 | --- | ---: | --- | ---: | ---: |
@@ -143,7 +143,7 @@ Each request runs one Postgres query and returns up to 50 rows as JSON. The load
 | Dox<br>Dart | 280,764 | 1.16× slower | 12.10 ms | 906 MiB |
 | Fiber<br>Go | 164,052 | 1.98× slower | 34.20 ms | 345 MiB |
 
-The fortunes test reads 200 rows, sorts them and renders an HTML page with a template engine:
+The fortunes test reads 200 rows, sorts them and renders an HTML page with a template engine. HttpArena has no result for the other entries:
 
 | Framework | req/s | Against the fastest | p99 | Memory |
 | --- | ---: | --- | ---: | ---: |
@@ -155,7 +155,7 @@ The fortunes test reads 200 rows, sorts them and renders an HTML page with a tem
 
 In these tests, the load tool sends a fixed number of requests per second. The result is the cost of that load: the p99 and the CPU time for each request. Each table has the lowest p99 first.
 
-1,000,000 baseline requests per second on 1,024 connections. Gin and Express do not hold this rate:
+1,000,000 baseline requests per second on 1,024 connections. Fastify, Express and Gin do not hold this rate:
 
 | Framework | Delivered req/s | p99 | CPU time per request | Memory |
 | --- | ---: | ---: | ---: | ---: |

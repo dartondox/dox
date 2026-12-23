@@ -108,9 +108,8 @@ Your app uses every CPU core and ships as one small native binary.
 </div>
 
 The speed comes from the HTTP server. It runs on the isolate's own thread,
-so a request never waits for another thread. These numbers are from the native
-server (`DOX_SERVER=native`). See
-[Performance](digging-deeper/performance.md) for every route and how it was run.
+so a request never waits for another thread. See
+[Performance](digging-deeper/performance.md#results) for all the tests.
 
 ## What you get
 
