@@ -26,14 +26,14 @@ int _eventsOf(Poller poller, int fd) {
 Future<int> _dial(Poller poller, int port) async {
   int fd = c.dialSocket(_loopback);
   if (fd < 0) throw StateError('no socket');
-  poller.set(fd, c.epollIn | c.epollOut, add: true);
+  poller.set(fd, c.epollIn | c.epollOut, add: true, use: 0);
   // no expect: an isolate of a test calls this too
   if (!c.connect(fd, _loopback, port)) throw StateError('no connection');
   for (int i = 0; c.dialState(fd, _eventsOf(poller, fd)) != 1; i++) {
     if (i == 500) throw StateError('no connection');
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
-  poller.set(fd, c.epollIn);
+  poller.set(fd, c.epollIn, use: 0);
   return fd;
 }
 
@@ -98,7 +98,7 @@ void main() {
     await peer.close();
     Poller poller = Poller();
     int fd = c.dialSocket(_loopback);
-    poller.set(fd, c.epollIn | c.epollOut, add: true);
+    poller.set(fd, c.epollIn | c.epollOut, add: true, use: 0);
     bool goesOn = c.connect(fd, _loopback, port);
     int state = 0;
     // Windows tries for approximately 2 seconds
@@ -122,12 +122,72 @@ void main() {
     socket.destroy();
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(poller.waitNow(), 0);
-    poller.set(fd, c.epollIn, add: true);
+    poller.set(fd, c.epollIn, add: true, use: 0);
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(poller.waitNow(), 1);
     c.closeSocket(fd);
     poller.close();
   });
+
+  // The poller has no table by file number: the owner of a file keeps the use.
+  test(
+    'an event has the use of its file, a closed file has its old one',
+    () async {
+      Poller poller = Poller();
+      int first = poller.newUse();
+      int second = poller.newUse();
+      expect(second, isNot(first));
+      int fd = -1;
+      int copy = -1;
+      Socket? oldPeer;
+      // the other suites of this process can take or free a number between the
+      // two sockets: then again
+      for (int i = 0; i < 20; i++) {
+        int old = c.dialSocket(_loopback);
+        poller.set(old, c.epollIn, add: true, use: first);
+        expect(c.connect(old, _loopback, peer.port), isTrue);
+        oldPeer = await next();
+        // what a process has that just forked: F_DUPFD
+        copy = c.fcntl(old, 0, 200);
+        c.closeSocket(old);
+        fd = c.dialSocket(_loopback);
+        if (fd == old) break;
+        c.closeSocket(fd);
+        c.close(copy);
+        oldPeer.destroy();
+        fd = -1;
+      }
+      expect(fd, isNot(-1));
+      poller.set(fd, c.epollIn, add: true, use: second);
+      expect(c.connect(fd, _loopback, peer.port), isTrue);
+      Socket nextPeer = await next();
+      Set<int> usesNow() => <int>{
+        for (int i = 0, n = poller.waitNow(); i < n; i++)
+          if (poller.fdAt(i) == fd) poller.useAt(i),
+      };
+      // bytes for the closed file: Linux still tells of it, with its use
+      oldPeer!.add(<int>[1]);
+      await oldPeer.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(usesNow(), Platform.isLinux ? <int>{first} : isEmpty);
+      nextPeer.add(<int>[2]);
+      await nextPeer.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(
+        usesNow(),
+        Platform.isLinux ? <int>{first, second} : <int>{second},
+      );
+      // a change of the events keeps the use
+      poller.set(fd, c.epollIn | c.epollOut, use: second);
+      expect(usesNow(), contains(second));
+      c.close(copy);
+      c.closeSocket(fd);
+      oldPeer.destroy();
+      nextPeer.destroy();
+      poller.close();
+    },
+    testOn: '!windows',
+  );
 
   test('due: a near time, then an earlier one', () async {
     Poller poller = Poller();

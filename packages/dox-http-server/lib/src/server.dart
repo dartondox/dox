@@ -231,7 +231,13 @@ class DoxHttpServer extends Stream<HttpRequest>
       server._tls = context;
       server._slot = slot;
       server._seen = pem;
-      server._poller.set(fd, c.epollIn, add: true, select: listener == null);
+      server._poller.set(
+        fd,
+        c.epollIn,
+        add: true,
+        select: listener == null,
+        use: 0,
+      );
       server._waker.arm();
     } finally {
       Waker.release();
@@ -831,8 +837,8 @@ class DoxHttpServer extends Stream<HttpRequest>
   }
 
   /// For a connection: its interest changed (epoll bits).
-  void modify(int fd, int events) {
-    _poller.set(fd, events);
+  void modify(int fd, int events, int use) {
+    _poller.set(fd, events, use: use);
     // Windows gives no new event for bytes that came while a socket was
     // not read: poll again soon (epoll and kqueue report them on the add)
     if (c.isWindows && events != 0) _scheduleTick();
@@ -926,7 +932,8 @@ class DoxHttpServer extends Stream<HttpRequest>
         _accept();
       } else {
         Connection? conn = _conns[fd];
-        if (conn == null) continue;
+        // another use: the event of a closed connection with the same fd
+        if (conn == null || conn.pollUse != poller.useAt(i)) continue;
         if (conn.readyEvents != 0) {
           // queued already: the poller reports it again (level triggered)
           conn.readyEvents |= events;
@@ -987,7 +994,7 @@ class DoxHttpServer extends Stream<HttpRequest>
       if (max != null && _conns.length >= max) {
         // new clients wait in the listen queue of the kernel
         _accepting = false;
-        _poller.set(_listenFd, 0);
+        _poller.set(_listenFd, 0, use: 0);
         if (_listener != null) {
           _waker.takesShared = false;
           // this tick may run on an accept wake: pass it on, else the
@@ -1005,7 +1012,7 @@ class DoxHttpServer extends Stream<HttpRequest>
           // out of files: wait a little, else the listen fd stays ready
           // and the loop spins. ponytail: fixed 100 ms pause.
           _accepting = false;
-          _poller.set(_listenFd, 0);
+          _poller.set(_listenFd, 0, use: 0);
           if (_listener != null) _waker.takesShared = false;
           Timer(const Duration(milliseconds: 100), _resumeAccept);
         }
@@ -1029,7 +1036,8 @@ class DoxHttpServer extends Stream<HttpRequest>
         conn.shaking = true;
       }
       _conns[fd] = conn;
-      _poller.set(fd, c.epollIn, add: true);
+      conn.pollUse = _poller.newUse();
+      _poller.set(fd, c.epollIn, add: true, use: conn.pollUse);
       _sweeper ??= Timer.periodic(const Duration(seconds: 1), _sweep);
       // the request often came with the connection: read it now, unless
       // this tick did its share (else a wave of new h2 connections brings
@@ -1075,7 +1083,7 @@ class DoxHttpServer extends Stream<HttpRequest>
     int? max = maxConnections;
     if (max != null && _conns.length >= max) return;
     _accepting = true;
-    _poller.set(_listenFd, c.epollIn);
+    _poller.set(_listenFd, c.epollIn, use: 0);
     if (_listener != null) {
       _waker.takesShared = true;
       // no wake comes for the clients that already wait: poll for them

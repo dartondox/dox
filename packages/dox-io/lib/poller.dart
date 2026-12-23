@@ -73,32 +73,41 @@ final class Poller implements Finalizable {
   final Uint8List _change = Uint8List(3 * _kevSize);
   late final ByteData _ch = ByteData.sublistView(_change);
 
-  /// How many times each fd was added. The OS keeps the count with the fd and
-  /// gives it back with each event: [fdAt] drops an event with an old one.
+  /// The count of [newUse].
+  int _uses = 0;
+
+  /// A number for one add of a file: give it to each [set] of the file, keep
+  /// it with the file, and drop an event whose [useAt] is another one.
   ///
   /// The OS gives the number of a closed file to the next one. On Linux, epoll
   /// also goes on with a closed file while a process that just forked still has
-  /// a copy of it. Its events must not go to the new file. This costs no call
-  /// at the close; an EPOLL_CTL_DEL would be one more for each file.
-  Uint32List _added = Uint32List(c.isWindows ? 0 : 256);
-
-  void _countAdd(int file) {
-    if (file >= _added.length) {
-      _added = Uint32List(file * 2)..setAll(0, _added);
-    }
-    _added[file]++;
-  }
+  /// a copy of it. Its events must not go to the new file. The OS keeps the
+  /// number with the file and gives it back with each event. This costs no
+  /// call at the close; an EPOLL_CTL_DEL would be one more for each file.
+  ///
+  /// The owner of the file keeps the number, and not a table in here: the
+  /// numbers of the files are those of the whole process, so a table by file
+  /// would be as long as all the files of all isolates, in each poller.
+  ///
+  /// 32 bits. Windows needs none: [remove] drops the file there.
+  int newUse() => c.isWindows ? 0 : _uses = (_uses + 1) & 0xffffffff;
 
   /// [file] wants [events] (0: none, but an error or a hang-up still comes on
   /// Linux and Windows, see [ignore]). [c.epollRdHup] with no [c.epollIn]: only
   /// the end of the stream, not the bytes (Windows gives it always). [add] the
   /// first time. Windows: with
   /// [select] off the socket does not set the event of this poller (a socket
-  /// that several pollers share sets its own event).
-  void set(int file, int events, {bool add = false, bool select = true}) {
+  /// that several pollers share sets its own event). [use]: see [newUse], the
+  /// same one in each call for a file while it is open. A file that no owner
+  /// checks (a listen socket that is open before the poller) gives 0.
+  void set(
+    int file,
+    int events, {
+    bool add = false,
+    bool select = true,
+    required int use,
+  }) {
     if (c.isWindows) return _winSet(file, events, select);
-    if (add) _countAdd(file);
-    int use = _added[file];
     if (!c.isMac) {
       c.setEvent(_change, events, file, use);
       c.epollCtl(
@@ -131,7 +140,7 @@ final class Poller implements Finalizable {
   void ignore(int file) {
     if (c.isWindows) return remove(file);
     if (c.isMac) {
-      set(file, 0);
+      set(file, 0, use: 0);
       _kev(_ch, 0, file, _except, _evDelete);
       _kevent(fd, _change.address, 1, nullptr, 0, nullptr);
       return;
@@ -165,20 +174,21 @@ final class Poller implements Finalizable {
     return n < 0 ? 0 : n;
   }
 
-  /// The file of event [i], or -1 for an event of a file that was closed.
+  /// The file of event [i]. Windows: -1 for a file that [remove] took in this
+  /// turn. Linux and macOS: the event can be of a closed file that had this
+  /// number before, see [useAt].
   int fdAt(int i) {
     if (c.isWindows) return _readyFd[i];
-    int file;
-    int use;
-    if (c.isMac) {
-      file = _ev.getUint64(i * _kevSize, Endian.host);
-      use = _ev.getUint64(i * _kevSize + 24, Endian.host);
-    } else {
-      int at = i * c.eventSize + c.eventDataAt;
-      file = _ev.getInt32(at, Endian.host);
-      use = _ev.getUint32(at + 4, Endian.host);
-    }
-    return _added[file] == use ? file : -1;
+    if (c.isMac) return _ev.getUint64(i * _kevSize, Endian.host);
+    return _ev.getInt32(i * c.eventSize + c.eventDataAt, Endian.host);
+  }
+
+  /// The `use` that the file of event [i] had in its last [set] (see
+  /// [newUse]). Windows: 0.
+  int useAt(int i) {
+    if (c.isWindows) return 0;
+    if (c.isMac) return _ev.getUint64(i * _kevSize + 24, Endian.host);
+    return _ev.getUint32(i * c.eventSize + c.eventDataAt + 4, Endian.host);
   }
 
   int eventsAt(int i) {
@@ -220,7 +230,7 @@ final class Poller implements Finalizable {
   }
 
   /// [file] closes. Windows drops it from the list; epoll and kqueue drop a
-  /// closed file themselves (see [_added]).
+  /// closed file themselves (see [newUse]).
   void remove(int file) {
     if (!c.isWindows) return;
     // its events of this turn are not for the next file with this number
