@@ -41,8 +41,8 @@ MailConfig mailConfig = MailConfig(
       port: Env.get<int>('MAIL_PORT', 587),
       username: Env.get<String?>('MAIL_USERNAME'),
       password: Env.get<String?>('MAIL_PASSWORD'),
-      // starttls, tls or none
-      encryption: SmtpEncryption.values.byName(
+      // starttls (port 587), tls (port 465) or none
+      encryption: SmtpEncryption.fromEnv(
         Env.get('MAIL_ENCRYPTION', 'starttls'),
       ),
     ),

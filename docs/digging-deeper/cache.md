@@ -281,6 +281,10 @@ AppConfig appConfig = AppConfig(
 );
 ```
 
+New apps from the app template have this flag on.
+
+With the flag, use the object that `store()`, `tag()` or `tags()` returns. For example, after `cache.store('redis')`, a call to `cache.put()` writes to the default store.
+
 Without the flag, call `Cache()` for each operation, as in the examples on this page.
 
 ## Atomic locks
