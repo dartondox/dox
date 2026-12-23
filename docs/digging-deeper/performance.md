@@ -8,7 +8,7 @@ This page shows the results of Dox in HttpArena, a public benchmark, and how to 
 
 <!-- Numbers: HttpArena (github.com/MDA2AV/HttpArena), files
      site/data/results/<entry>.json at commit 9d5f33d1a (2026-12-22).
-     Entries: dox, bun, actix, axum, fiber, gin, fastify, express, fletch.
+     Entries: dox, bun, actix, axum, fiber, gin, fastify, express.
      The dox file is from 2026-12-12. Replace all the numbers after a new
      run of the Dox entry. -->
 
@@ -29,7 +29,7 @@ This page shows the results of Dox in HttpArena, a public benchmark, and how to 
 
 The Dox entry is a normal Dox app with one isolate for each CPU thread. Its queries use Dox ORM models, and `dox_view` renders its HTML. It obeys the standard rules of HttpArena, not the tuned rules.
 
-The tables compare Dox with the HttpArena entries of 8 other frameworks: Bun (`Bun.serve`), Actix Web and Axum (Rust), Fiber and Gin (Go), Fastify and Express (Node.js), and Fletch (Dart). All of them obey the standard rules.
+The tables compare Dox with the HttpArena entries of 7 other frameworks: Bun (`Bun.serve`), Actix Web and Axum (Rust), Fiber and Gin (Go), and Fastify and Express (Node.js). All of them obey the standard rules.
 
 HttpArena has more than 200 entries. Many entries are faster than each framework in these tables, for example the HTTP servers that have no framework. See all the entries on [http-arena.com](https://http-arena.com).
 
@@ -56,7 +56,6 @@ Each request is a `GET` or a `POST` with two numbers in the query, and the answe
 | Bun<br>Bun.serve | 2,190,017 | 1.33× slower | 3.44 ms | 1.0 GiB |
 | Axum<br>Rust | 1,080,638 | 2.7× slower | 6.68 ms | 192 MiB |
 | Fastify<br>Node.js | 737,611 | 3.9× slower | 6.32 ms | 3.0 GiB |
-| Fletch<br>Dart | 552,953 | 5.3× slower | 14.50 ms | 3.2 GiB |
 | Express<br>Node.js | 525,879 | 5.5× slower | 20.30 ms | 7.8 GiB |
 | Gin<br>Go | 523,679 | 5.5× slower | 128.50 ms | 209 MiB |
 
@@ -71,7 +70,6 @@ The requests are the same as in the baseline test, but the load tool closes each
 | Bun<br>Bun.serve | 1,925,489 | 1.21× slower | 7.22 ms | 1.0 GiB |
 | Actix Web<br>Rust | 1,144,727 | 2.0× slower | 9.27 ms | 298 MiB |
 | Axum<br>Rust | 685,038 | 3.4× slower | 26.40 ms | 287 MiB |
-| Fletch<br>Dart | 498,494 | 4.7× slower | 83.60 ms | 3.2 GiB |
 | Fastify<br>Node.js | 291,264 | 8.0× slower | 18.80 ms | 5.7 GiB |
 | Express<br>Node.js | 273,772 | 8.5× slower | 20.00 ms | 7.1 GiB |
 | Gin<br>Go | 177,478 | 13.1× slower | 240.70 ms | 68 MiB |
@@ -90,7 +88,6 @@ The server makes a JSON list of up to 50 items for each request and sends it ove
 | Fastify<br>Node.js | 571,431 | 2.4× slower | 31.69 ms | 6.5 GiB |
 | Express<br>Node.js | 394,866 | 3.5× slower | 38.51 ms | 7.7 GiB |
 | Gin<br>Go | 322,414 | 4.3× slower | 1.93 s | 359 MiB |
-| Fletch<br>Dart | 232,457 | 6.0× slower | - | 3.8 GiB |
 
 ### JSON with compression
 
@@ -101,7 +98,6 @@ The JSON is the same, with no TLS. The server compresses each answer with gzip o
 | **Bun<br>Bun.serve** | **757,085** | fastest | 12.80 ms | 1.2 GiB |
 | Dox<br>Dart | 756,972 | 0.01% slower | 12.10 ms | 791 MiB |
 | Actix Web<br>Rust | 586,605 | 1.29× slower | 27.20 ms | 619 MiB |
-| Fletch<br>Dart | 530,717 | 1.43× slower | 27.90 ms | 3.4 GiB |
 | Fiber<br>Go | 292,287 | 2.6× slower | 39.60 ms | 802 MiB |
 | Axum<br>Rust | 268,142 | 2.8× slower | 47.70 ms | 299 MiB |
 | Gin<br>Go | 176,789 | 4.3× slower | 613.00 ms | 1.2 GiB |
@@ -115,7 +111,6 @@ With 16,384 connections:
 | **Bun<br>Bun.serve** | **755,811** | fastest | 40.40 ms | 1.2 GiB |
 | Dox<br>Dart | 746,985 | 1.01× slower | 44.20 ms | 962 MiB |
 | Actix Web<br>Rust | 573,534 | 1.32× slower | 56.50 ms | 1016 MiB |
-| Fletch<br>Dart | 511,940 | 1.48× slower | 403.90 ms | 3.9 GiB |
 | Fiber<br>Go | 290,499 | 2.6× slower | 93.60 ms | 1.6 GiB |
 | Axum<br>Rust | 235,317 | 3.2× slower | 173.50 ms | 894 MiB |
 | Gin<br>Go | 183,161 | 4.1× slower | 804.00 ms | 1.8 GiB |
@@ -134,7 +129,6 @@ Each request waits 10 ms in the handler before the answer. The load tool keeps 3
 | Fiber<br>Go | 1,537,734 | 1.44× slower | 30.50 ms | 1.0 GiB |
 | Fastify<br>Node.js | 862,256 | 2.6× slower | 35.20 ms | 6.5 GiB |
 | Gin<br>Go | 755,744 | 2.9× slower | 119.80 ms | 1.3 GiB |
-| Fletch<br>Dart | 518,336 | 4.3× slower | 108.40 ms | 3.5 GiB |
 | Express<br>Node.js | 487,281 | 4.5× slower | 76.60 ms | 7.8 GiB |
 | Axum<br>Rust | 248,322 | 8.9× slower | 177.40 ms | 1.4 GiB |
 
@@ -161,7 +155,7 @@ The fortunes test reads 200 rows, sorts them and renders an HTML page with a tem
 
 In these tests, the load tool sends a fixed number of requests per second. The result is the cost of that load: the p99 and the CPU time for each request. Each table has the lowest p99 first.
 
-1,000,000 baseline requests per second on 1,024 connections. Gin, Express and Fletch do not hold this rate:
+1,000,000 baseline requests per second on 1,024 connections. Gin and Express do not hold this rate:
 
 | Framework | Delivered req/s | p99 | CPU time per request | Memory |
 | --- | ---: | ---: | ---: | ---: |
@@ -173,7 +167,6 @@ In these tests, the load tool sends a fixed number of requests per second. The r
 | Fastify<br>Node.js | 927,151 | 4.27 s | 68.0 µs | 3.3 GiB |
 | Express<br>Node.js | 594,467 | 9.75 s | 107.2 µs | 6.0 GiB |
 | Gin<br>Go | 465,641 | 10.56 s | 63.8 µs | 131 MiB |
-| Fletch<br>Dart | 569,839 | 10.87 s | 111.3 µs | 3.1 GiB |
 
 10,000 baseline requests per second on 1,024 connections:
 
@@ -185,7 +178,6 @@ In these tests, the load tool sends a fixed number of requests per second. The r
 | Bun<br>Bun.serve | 119 µs | 35.3 µs | 532 MiB |
 | Gin<br>Go | 123 µs | 76.6 µs | 98 MiB |
 | Dox<br>Dart | 139 µs | 46.9 µs | 617 MiB |
-| Fletch<br>Dart | 205 µs | 101.7 µs | 3.2 GiB |
 | Fastify<br>Node.js | 225 µs | 118.9 µs | 2.4 GiB |
 | Express<br>Node.js | 310 µs | 192.5 µs | 4.6 GiB |
 
@@ -201,7 +193,6 @@ In these tests, the load tool sends a fixed number of requests per second. The r
 | Fastify<br>Node.js | 461 µs | 231.8 µs | 3.9 GiB |
 | Express<br>Node.js | 472 µs | 240.0 µs | 4.7 GiB |
 | Gin<br>Go | 2,307 µs | 219.1 µs | 86 MiB |
-| Fletch<br>Dart | 4,470 µs | 794.1 µs | 3.6 GiB |
 
 1,000,000 open connections, where each connection sends one request every 4 seconds. All four entries hold the 1,000,000 connections. HttpArena has no result for the other entries:
 

@@ -156,7 +156,6 @@ Baseline, plain HTTP/1.1 requests:
 | Bun (Bun.serve) | 2,190,017 | 3.44 ms | 1.0 GiB |
 | Axum (Rust) | 1,080,638 | 6.68 ms | 192 MiB |
 | Fastify (Node.js) | 737,611 | 6.32 ms | 3.0 GiB |
-| Fletch (Dart) | 552,953 | 14.50 ms | 3.2 GiB |
 | Express (Node.js) | 525,879 | 20.30 ms | 7.8 GiB |
 | Gin (Go) | 523,679 | 128.50 ms | 209 MiB |
 
@@ -172,7 +171,6 @@ JSON over TLS:
 | Fastify (Node.js) | 571,431 | 31.69 ms | 6.5 GiB |
 | Express (Node.js) | 394,866 | 38.51 ms | 7.7 GiB |
 | Gin (Go) | 322,414 | 1.93 s | 359 MiB |
-| Fletch (Dart) | 232,457 | - | 3.8 GiB |
 
 See
 [Performance](https://dartondox.dev/digging-deeper/performance/#results)

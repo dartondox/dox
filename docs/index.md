@@ -95,13 +95,6 @@ Your app uses every CPU core and ships as one small native binary.
     <span class="dox-bench__p99">1.93 s</span>
     <span class="dox-bench__ram">359 MiB</span>
   </div>
-  <div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Fletch</strong><span>Dart</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 16.8%"></span></span>
-    <span class="dox-bench__num">232,457<span class="dox-bench__vs">6.0× slower</span></span>
-    <span class="dox-bench__p99">-</span>
-    <span class="dox-bench__ram">3.8 GiB</span>
-  </div>
 </div>
 
 <!-- Numbers: HttpArena, site/data/results/<entry>.json, test json-tls-4096,
