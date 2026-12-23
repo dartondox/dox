@@ -330,6 +330,8 @@ bool check(String value, RuleContext context) {
 }
 ```
 
+Use the key of the input, not the name of the Dart field. A missing value gives `undefined`, not null.
+
 To read a value anywhere in the input, use `context.lookup('user.name')`. The full input is `context.root`, and the field name is `context.field`.
 
 ### Values for the message

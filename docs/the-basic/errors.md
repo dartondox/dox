@@ -106,8 +106,15 @@ void onError(Object error, StackTrace stack) {
   print(error);
 }
 
-ExceptionHandler.listen(onError);
+class DebugProvider extends DoxProvider {
+  @override
+  Future<void> setup() async {
+    ExceptionHandler.listen(onError);
+  }
+}
 ```
+
+Call it in the `setup()` of a provider, so every isolate has it.
 
 To stop, call `ExceptionHandler.removeListener(onError)`.
 

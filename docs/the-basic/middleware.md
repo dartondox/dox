@@ -112,14 +112,14 @@ A package adds a global middleware in the `setup()` of its provider. It runs bef
 class AuditProvider extends DoxProvider {
   @override
   Future<void> setup() async {
-    Dox().addGlobalMiddleware(AuditMiddleware());
+    Dox().addGlobalMiddleware(const AuditMiddleware());
   }
 }
 ```
 
 ### Skip a middleware on one route
 
-Take every middleware of a type out of one route, also a global one:
+Take every middleware of a type out of one route, also a global one. It also takes out the subtypes, so give a specific type:
 
 ```dart
 Route.post('/events', (EventController c) => c.stream)
@@ -223,7 +223,7 @@ AppConfig appConfig = AppConfig(
 );
 ```
 
-Put it before `LogMiddleware`, so each log line gets the id. Dox keeps an id that the client sends. To always make a new id, use `RequestId(trustClient: false)`.
+Put it before `LogMiddleware`, so each log line gets the id. Dox keeps a safe id that the client sends. To always make a new id, use `RequestId(trustClient: false)`.
 
 To make an id yourself, call `RequestId.make()`.
 
@@ -236,7 +236,7 @@ Route.get('/posts',
     <dynamic>[const ETag(), (PostController c) => c.index]);
 ```
 
-The controller still runs. `ETag` saves bandwidth, not server time.
+The controller still runs. `ETag` saves bandwidth, not server time. It works on a 200 answer with its body in memory, not on a file or a stream.
 
 To make a weak ETag yourself, use `ETag.of(bytes)`. `ETag.matches(ifNoneMatch, tag)` tells if the header of the client has the tag.
 
@@ -280,7 +280,7 @@ Server-Timing: db;dur=4.10;desc="3 calls", handler;dur=9.34, total;dur=9.92
 
 #### Adding your own time
 
-Add a time to the current request:
+Add a time to the current request. A name that you add again adds up, with a count:
 
 ```dart
 ServerTiming.add('db', Duration(milliseconds: 4));

@@ -96,8 +96,8 @@ These are the checks:
 | Method | Gives true when |
 | --- | --- |
 | `req.filled('user.name')` | The key is there and not empty. An empty list or map and a string of only spaces are empty. |
-| `req.has('name')` | The same, but it does not read dot keys. |
-| `req.exists('name')` | The key is there, with any value. |
+| `req.has('name')` | The key is there, and it is not null or an empty string. Spaces and an empty list or map count as a value. It does not read dot keys. |
+| `req.exists('name')` | The key is there with any value, also null or an empty string. |
 | `req.missing('name')` | The key is not there. |
 
 ### Reading booleans and numbers
@@ -240,7 +240,7 @@ AppConfig(
 );
 ```
 
-A form with more than `maxFormFields` fields also gets 413. Set the same limits in your proxy, like `client_max_body_size` in nginx.
+A form with more than `maxFormFields` fields also gets 413. Do not set this limit very high, because many small fields are slow to read. Set the same limits in your proxy, like `client_max_body_size` in nginx.
 
 ## Headers
 
