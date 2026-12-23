@@ -831,8 +831,8 @@ class DoxHttpServer extends Stream<HttpRequest>
   }
 
   /// For a connection: its interest changed (epoll bits).
-  void modify(int fd, int events) {
-    _poller.set(fd, events);
+  void modify(int fd, int events, int use) {
+    _poller.set(fd, events, use: use);
     // Windows gives no new event for bytes that came while a socket was
     // not read: poll again soon (epoll and kqueue report them on the add)
     if (c.isWindows && events != 0) _scheduleTick();
@@ -926,7 +926,8 @@ class DoxHttpServer extends Stream<HttpRequest>
         _accept();
       } else {
         Connection? conn = _conns[fd];
-        if (conn == null) continue;
+        // another use: the event of a closed connection with the same fd
+        if (conn == null || conn.pollUse != poller.useAt(i)) continue;
         if (conn.readyEvents != 0) {
           // queued already: the poller reports it again (level triggered)
           conn.readyEvents |= events;
@@ -1029,7 +1030,8 @@ class DoxHttpServer extends Stream<HttpRequest>
         conn.shaking = true;
       }
       _conns[fd] = conn;
-      _poller.set(fd, c.epollIn, add: true);
+      conn.pollUse = _poller.newUse();
+      _poller.set(fd, c.epollIn, add: true, use: conn.pollUse);
       _sweeper ??= Timer.periodic(const Duration(seconds: 1), _sweep);
       // the request often came with the connection: read it now, unless
       // this tick did its share (else a wave of new h2 connections brings

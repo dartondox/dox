@@ -67,6 +67,10 @@ class _Conn extends _Answer implements Finalizable {
 
   /// the poll events it has interest in
   int events = 0;
+
+  /// The number that the poller has for [fd] (see `Poller.newUse`). An event
+  /// with another one is of a closed socket that had the same fd.
+  int use = 0;
   _Pending? req;
 
   /// The connect goes on, as a race when it has more than one address.
@@ -156,6 +160,9 @@ class _Dial implements Finalizable {
   _Dial(this.place);
 
   int fd = -1;
+
+  /// see [_Conn.use]
+  int use = 0;
   final int place;
 }
 
@@ -510,7 +517,8 @@ class _Engine {
       return _dialNext(conn);
     }
     int slot = dialSlot(req.index, req.best, req.bestTried, 0);
-    int fd = _dial(conn, req.addresses[slot], conn);
+    conn.use = _poller.newUse();
+    int fd = _dial(conn, req.addresses[slot], conn, conn.use);
     if (fd < 0) return _lost(conn, _eConnect);
     _own(conn, fd);
   }
@@ -518,7 +526,7 @@ class _Engine {
   /// Starts a connect to [address]: the socket, or -1 when it failed at
   /// once. The finalizer of [owner] closes the socket from its first moment:
   /// a kill can stop the isolate between any two calls here.
-  int _dial(_Conn conn, InternetAddress address, Finalizable owner) {
+  int _dial(_Conn conn, InternetAddress address, Finalizable owner, int use) {
     Uint8List raw = address.rawAddress;
     if (raw.length != 4 && raw.length != 16) return -1;
     int fd = c.dialSocket(raw);
@@ -530,7 +538,9 @@ class _Engine {
       _close(fd, owner);
       return -1;
     }
-    if (!c.isWindows) _poller.set(fd, c.epollIn | c.epollOut, add: true);
+    if (!c.isWindows) {
+      _poller.set(fd, c.epollIn | c.epollOut, add: true, use: use);
+    }
     _conns[fd] = conn;
     return fd;
   }
@@ -559,8 +569,8 @@ class _Engine {
     while (race.next < race.total) {
       int place = race.next++;
       int slot = dialSlot(req.index, req.best, req.bestTried, place);
-      _Dial dial = _Dial(place);
-      int fd = _dial(conn, req.addresses[slot], dial);
+      _Dial dial = _Dial(place)..use = _poller.newUse();
+      int fd = _dial(conn, req.addresses[slot], dial, dial.use);
       if (fd < 0) continue;
       dial.fd = fd;
       race.dials.add(dial);
@@ -578,15 +588,21 @@ class _Engine {
   }
 
   /// An event of the socket [fd] of a connection that connects.
-  void _dialed(_Conn conn, int fd, int events) {
+  void _dialed(_Conn conn, int fd, int events, int use) {
+    _Race? race = conn.race;
+    // another use: the event of a closed socket with the same fd
+    if (race == null && conn.use != use) return;
+    int at = race == null
+        ? -1
+        : race.dials.indexWhere(
+            (_Dial dial) => dial.fd == fd && dial.use == use,
+          );
+    if (race != null && at < 0) return;
     int state = c.dialState(fd, events);
     if (state == 0) return;
-    _Race? race = conn.race;
     if (race == null) {
       if (state < 0) return _lost(conn, _eConnect);
     } else {
-      int at = race.dials.indexWhere((_Dial dial) => dial.fd == fd);
-      if (at < 0) return;
       _Dial dial = race.dials.removeAt(at);
       if (state < 0) {
         _closeDial(dial);
@@ -594,6 +610,7 @@ class _Engine {
         return _dialNext(conn);
       }
       _own(conn, fd);
+      conn.use = dial.use;
       // it keeps its finalizer
       conn.owner = dial;
       for (_Dial other in race.dials) {
@@ -783,7 +800,7 @@ class _Engine {
     if (events == 0) {
       _poller.ignore(conn.fd);
     } else {
-      _poller.set(conn.fd, events, add: conn.events == 0);
+      _poller.set(conn.fd, events, add: conn.events == 0, use: conn.use);
     }
     conn.events = events;
   }
@@ -925,13 +942,15 @@ class _Engine {
     try {
       n = _poller.waitNow();
       for (int i = 0; i < n; i++) {
-        // -1: the event is for a closed socket with the same number
         int fd = _poller.fdAt(i);
         _Conn? conn = _conns[fd];
         if (conn == null) continue;
         int events = _poller.eventsAt(i);
+        int use = _poller.useAt(i);
         if (conn.connecting) {
-          _dialed(conn, fd, events);
+          _dialed(conn, fd, events, use);
+        } else if (conn.use != use) {
+          // the event of a closed socket with the same fd
         } else if (conn.shaking) {
           _shake(conn);
         } else if (conn.h2 != null) {
@@ -966,7 +985,7 @@ class _Engine {
   void _lookAtDials() {
     for (int fd in _conns.keys.toList()) {
       _Conn? conn = _conns[fd];
-      if (conn != null && conn.connecting) _dialed(conn, fd, 0);
+      if (conn != null && conn.connecting) _dialed(conn, fd, 0, 0);
     }
   }
 

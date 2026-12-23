@@ -20,6 +20,11 @@ mixin Timeouts
   bool _lingering = false;
   int _interest = c.epollIn;
 
+  /// For the server: the number that the poller has for this socket (see
+  /// `Poller.newUse`). An event with another one is of a closed connection
+  /// that had the same fd.
+  int pollUse = 0;
+
   /// All is sent and the connection must close: close the sending side,
   /// then read and drop what the client still sends, for a while.
   void _linger() {
@@ -96,7 +101,7 @@ mixin Timeouts
       _rateAt = t;
     }
     _interest = want;
-    server.modify(fd, want);
+    server.modify(fd, want, pollUse);
   }
 
   /// Checks the timeouts, once a second.

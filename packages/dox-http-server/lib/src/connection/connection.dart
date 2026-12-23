@@ -187,7 +187,7 @@ class Connection
   /// handshake that waits for its turn)
   void park() {
     _interest = 0;
-    server.modify(fd, 0);
+    server.modify(fd, 0, pollUse);
   }
 
   /// true when nothing is in flight and nothing waits: a graceful close

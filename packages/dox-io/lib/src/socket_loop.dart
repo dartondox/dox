@@ -70,14 +70,28 @@ final class SocketLoop {
     _sockets[socket.fd] = socket;
     if (c.isWindows && socket.isConnecting) _connecting.add(socket);
     if (_sockets.length == 1) _waker.busy(true);
-    _poller.set(socket.fd, events, add: true, select: _listener == null);
+    socket.pollUse = _poller.newUse();
+    _poller.set(
+      socket.fd,
+      events,
+      add: true,
+      select: _listener == null,
+      use: socket.pollUse,
+    );
     // it is often ready now: that needs no waker
     _schedule();
   }
 
   /// [socket] wants other events. [add] after [ignore].
   void change(NativeSocket socket, int events, {bool add = false}) {
-    _poller.set(socket.fd, events, add: add, select: _listener == null);
+    if (add) socket.pollUse = _poller.newUse();
+    _poller.set(
+      socket.fd,
+      events,
+      add: add,
+      select: _listener == null,
+      use: socket.pollUse,
+    );
     // Windows gives no new event for bytes that came before
     if (c.isWindows) _schedule();
     if (_listener != null) {
@@ -162,6 +176,8 @@ final class SocketLoop {
     int idle = 0;
     for (int i = 0; i < n; i++) {
       NativeSocket? socket = _sockets[_poller.fdAt(i)];
+      // another use: the event of a closed socket with the same fd
+      if (socket != null && socket.pollUse != _poller.useAt(i)) socket = null;
       int events = _poller.eventsAt(i);
       if (c.isWindows &&
           events == c.epollHup &&

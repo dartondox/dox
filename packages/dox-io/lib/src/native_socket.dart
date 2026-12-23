@@ -376,6 +376,10 @@ final class NativeSocket implements Finalizable {
   final SharedListener? _listener;
   SocketLoop? _loop;
 
+  /// For the loop: the number that its poller has for this socket (see
+  /// `Poller.newUse`).
+  int pollUse = 0;
+
   /// The connect goes on. For the [SocketLoop] of Windows.
   bool isConnecting = false;
 
