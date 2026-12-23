@@ -4,9 +4,9 @@ icon: lucide/download
 
 # Installation
 
-This page shows how to install the Dox CLI, make a new project and start the server.
+Install the Dox CLI, make a new project and start the server.
 
-Dox needs Dart 3.13 or newer.
+Dox needs Dart 3.13 or newer. `dox create` also needs git.
 
 ## Install the CLI
 
@@ -16,7 +16,7 @@ The `dox` CLI makes projects, runs the server and makes files. Install it with p
 dart pub global activate dox
 ```
 
-Check that it works:
+Make sure that it works:
 
 ```bash
 dox version
@@ -38,9 +38,7 @@ cd new_blog
 dart pub get
 ```
 
-It downloads the newest release of the starter project, [dox-sample](https://github.com/dartondox/dox-sample). Add `--version` with a release tag to get one release. It also makes your `.env` file with a new random app key.
-
-The starter project uses SQLite, so you do not install a database. To use Postgres or MySQL, change `DB_CONNECTION` and the other database keys in `.env`. See [Database](../database/index.md).
+The project has a `.env` file with a new app key. It uses SQLite, so you do not install a database. To use Postgres or MySQL, see [Database](../database/index.md).
 
 ## Add Dox to a Dart project
 
@@ -59,7 +57,7 @@ Start the server in dev mode:
 dox s
 ```
 
-It runs `bin/server.dart` and `build_runner watch`. A saved change in `lib/` goes live with no restart. At each start the server runs the new migrations, on the port in `APP_PORT` (default 3000):
+A saved change in `lib/` goes live with no restart. The server uses the port in `APP_PORT` (default 3000). Call the first route:
 
 ```bash
 curl localhost:3000/ping
@@ -69,21 +67,25 @@ curl localhost:3000/ping
 pong
 ```
 
-Add `--ignore-build-runner` to skip the builder, or `--no-reload` to restart the server on each change. To start the server with no CLI, run `dart run bin/server.dart`.
-
-For production, build a native binary with `dox build`. See [Deployment](../digging-deeper/deployment.md).
+For the options of the command, see [`dox serve`](../reference/cli.md#dox-serve). For production, build a native binary with `dox build`. See [Deployment](../digging-deeper/deployment.md).
 
 ## Start the server with Docker
 
-The starter project has a Docker setup. This starts the app, a queue worker and a Postgres database:
+The starter project has a Docker setup with a Postgres database. The project skips the Postgres driver, so first remove the `dox_postgres_native:` line and the `skip: true` line below it from `pubspec.yaml`. See [Skip unused drivers](../database/index.md#skip-unused-drivers).
+
+Then start the app, a queue worker and the database:
 
 ```bash
 docker compose up -d --build
 ```
 
-The app and the worker always use the Postgres service. The database port is open on this machine only.
+To run only the database in Docker and the app with `dox s`, start only the database:
 
-To run only the database in Docker and the app with `dox s`, run `docker compose up -d postgres`. Then set `DB_CONNECTION=postgres` and `DB_NAME=dox` in `.env`.
+```bash
+docker compose up -d postgres
+```
+
+Then set `DB_CONNECTION=postgres` and `DB_NAME=dox` in `.env`.
 
 ## Run the code generator
 
@@ -94,43 +96,9 @@ dox build_runner:watch   # runs again on each file change
 dox build_runner:build   # runs one time
 ```
 
-## AI agents
-
-To give an AI coding agent the real API of each package, run `dart run skills@ get` after `dart pub get`. See [AI agents](ai-agents.md).
-
-## Packages
-
-Dox has many packages, so you add only what you need:
-
-| Package | What it does |
-| --- | --- |
-| `dox` | the CLI |
-| `dox_core` | HTTP server, routing, requests, responses, validation |
-| `dox_orm` | query builder and models |
-| `dox_migration` | database migrations |
-| `dox_auth` | Login with access tokens, JWT or sessions |
-| `dox_permission` | [roles and permissions in the database](../packages/permission.md) |
-| `dox_builder`, `dox_annotation` | code generation for models, DTOs and the container |
-| `dox_validation` | [typed validation schemas](../packages/validation.md) |
-| `dox_openapi` | [OpenAPI docs](../packages/openapi.md) |
-| `dox_storage` | [file storage: local, S3, Azure](../digging-deeper/file-storage.md) |
-| `dox_cache` | [cache: memory, file, Redis](../digging-deeper/cache.md) |
-| `dox_cache_database` | [cache in a database table](../digging-deeper/cache.md#database-store) |
-| `dox_socketio` | [Socket.IO server](../packages/socketio.md) |
-| `dox_queue` | [background jobs](../digging-deeper/queue.md) |
-| `dox_queue_database` | [queue in a database table](../digging-deeper/queue.md#database-driver) |
-| `dox_scheduler` | [scheduled tasks](../digging-deeper/scheduler.md) |
-| `dox_mailer` | [send email](../digging-deeper/mail.md) |
-| `dox_view` | [HTML views](../the-basic/views.md) |
-| `dox_inertia` | [Inertia.js pages](../the-basic/inertia.md) |
-| `dox_telescope` | [debug dashboard: requests, queries, jobs, exceptions and more](../packages/telescope.md) |
-| `dox_pulse` | [queue dashboard and supervisor: jobs, retries, metrics and balanced workers](../packages/pulse.md) |
-| `dox_http_server` | [HTTP server](../digging-deeper/http-server.md) (Dart), the default |
-| `dox_http_native` | [native HTTP server](../digging-deeper/native-server.md) (Rust), with `DOX_SERVER=native` |
-| `dox_postgres_native`, `dox_mysql_native` | native drivers for [Postgres](../database/postgres-native.md) and [MySQL/MariaDB](../database/mysql-native.md) |
-
 ## Next steps
 
 - [Build a blog API](../tutorial/index.md): a full app, step by step.
 - [Add a package](add-a-package.md): add a feature with one command.
+- [AI agents](ai-agents.md): give your AI coding agent the real Dox API.
 - [CLI](../reference/cli.md): all commands of the CLI.

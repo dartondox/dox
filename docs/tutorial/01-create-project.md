@@ -17,23 +17,11 @@ cd blog
 dart pub get
 ```
 
-The package name is blog, so each import in this tutorial starts with `package:blog/`.
+If the shell does not find `dox`, see [Installation](../getting-started/installation.md#install-the-cli).
 
-## 2. Look at the database settings
+The package name is blog, so each import in this tutorial starts with `package:blog/`. The project has a `.env` file with a new app key, and it uses SQLite.
 
-You do not change anything here. `dox create` made a `.env` file with a new random app key, and the template uses SQLite:
-
-```ini title=".env"
-APP_PORT=3000
-APP_KEY=<your new random key>
-
-DB_CONNECTION=sqlite
-DB_NAME=db/dox.sqlite
-```
-
-Dox makes the database file at the first start, but not its folder. If you set a path in a new folder, make the folder first. See [Environment variables](../digging-deeper/env.md).
-
-## 3. Start the server
+## 2. Start the server
 
 Start the dev server:
 
@@ -41,15 +29,13 @@ Start the dev server:
 dox s
 ```
 
-It runs the code generator and the server. A saved change in `lib/` goes live with no restart.
-
-The first start is slower, because it compiles the SQLite library and runs the migrations of the template. At the end you see this log line:
+A saved change in `lib/` goes live with no restart. The first start is slower. At the end you see this log line:
 
 ```text
 [server] Server started at http://[::]:3000 with 8 isolate (DoxHttpServer)
 ```
 
-The number of isolates is the number of CPU cores on your machine.
+The number of isolates is the number of CPU cores on your machine, so your number can be different.
 
 ## Check it
 
