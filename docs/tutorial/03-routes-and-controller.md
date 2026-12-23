@@ -49,10 +49,10 @@ class PostController {
 
 What the code does:
 
-- `@Inject()` puts the controller in the container. The code generator adds it to `lib/generated/container.g.dart`, and a new project uses that file.
+- `@Inject()` lets Dox make the controller for a route.
 - A model or a list of models goes back as JSON.
 - `statusCode` sets the status code.
-- `show(int id)` gets the id from the URL. A path like `/api/posts/abc` gets 404, because abc is not an integer.
+- `show(int id)` gets the id from the URL.
 - `input` reads the input with no check. You add checks in [step 4](04-validation.md).
 
 ## 2. Add the routes
@@ -84,25 +84,15 @@ It makes one route for each method of the controller:
 
 | Method | Path | Controller method |
 | --- | --- | --- |
-| `GET` | `/api/posts` | `index` |
-| `POST` | `/api/posts` | `store` |
-| `GET` | `/api/posts/{id}` | `show` |
+| GET | `/api/posts` | `index` |
+| POST | `/api/posts` | `store` |
+| GET | `/api/posts/{id}` | `show` |
 
 Dox finds each router class, so you do not register it.
 
-## 3. Start the server
-
-If the server is off, start it:
-
-```bash
-dox s
-```
-
-If it is on, it restarts when you save a file.
-
 ## Check it
 
-Make a post:
+Make sure that `dox s` runs. Then make a post:
 
 ```bash
 curl -i -X POST http://localhost:3000/api/posts \
@@ -117,7 +107,9 @@ HTTP/1.1 201 Created
 content-type: application/json; charset=utf-8
 ...
 
-{"id":1,"title":"Hello Dox","body":"My first post.","created_at":"2026-10-22T13:58:14.062215Z","updated_at":"2026-10-22T13:58:14.062215Z"}
+{"id":1,"title":"Hello Dox","body":"My first post.",
+  "created_at":"2026-10-22T13:58:14.062215Z",
+  "updated_at":"2026-10-22T13:58:14.062215Z"}
 ```
 
 List the posts:
@@ -127,7 +119,9 @@ curl http://localhost:3000/api/posts
 ```
 
 ```json
-[{"id":1,"title":"Hello Dox","body":"My first post.","created_at":"2026-10-22T13:58:14.062215Z","updated_at":"2026-10-22T13:58:14.062215Z"}]
+[{"id":1,"title":"Hello Dox","body":"My first post.",
+  "created_at":"2026-10-22T13:58:14.062215Z",
+  "updated_at":"2026-10-22T13:58:14.062215Z"}]
 ```
 
 Show one post:
@@ -137,7 +131,9 @@ curl http://localhost:3000/api/posts/1
 ```
 
 ```json
-{"id":1,"title":"Hello Dox","body":"My first post.","created_at":"2026-10-22T13:58:14.062215Z","updated_at":"2026-10-22T13:58:14.062215Z"}
+{"id":1,"title":"Hello Dox","body":"My first post.",
+  "created_at":"2026-10-22T13:58:14.062215Z",
+  "updated_at":"2026-10-22T13:58:14.062215Z"}
 ```
 
 Ask for a post that does not exist. You get 404:
