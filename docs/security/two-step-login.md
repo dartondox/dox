@@ -115,7 +115,7 @@ Route.post('/auth/two-factor', <dynamic>[
 ]);
 ```
 
-Also limit the wrong codes for each user. See [Using the throttle in your own login](authentication.md#using-the-throttle-in-your-own-login). A `RateLimit` counts by ip only.
+Also limit the wrong codes for each user. See [Using the throttle in your own login](authentication.md#using-the-throttle-in-your-own-login). By default, a `RateLimit` counts by ip.
 
 !!! warning
     A route without `requireTwoFactor` still takes a step-one token. Register must give no token, and every other place that gives a token must also do both steps.
@@ -125,3 +125,4 @@ Also limit the wrong codes for each user. See [Using the throttle in your own lo
 - [Authentication](authentication.md#abilities): token abilities and rotation.
 - [Using the throttle in your own login](authentication.md#using-the-throttle-in-your-own-login): limit the wrong codes for each user.
 - [Rate limiting](rate-limiting.md): limit the requests of each ip.
+- [Mail](../digging-deeper/mail.md): send the code by mail.

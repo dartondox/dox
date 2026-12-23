@@ -135,7 +135,7 @@ Change `APP_KEY` from time to time, or when a person who knew it leaves the team
     ```
 
 4. Deploy. Every instance must get the new env at the same time.
-5. Wait until the old cookies, JWT tokens and signed URLs expire: the session `lifetime`, the `maxAge` of your own cookies, the `expiresIn` of the JWT driver, and the `expires` of your signed URLs.
+5. Wait until the old cookies, JWT tokens and signed URLs expire: the session `lifetime`, the `maxAge` of your own cookies, the `expiresIn` of the JWT driver, and the `expires` of your signed URLs. A signed URL with no `expires` stops when you remove the old key, so make it again.
 6. Encrypt the values that you stored with `Crypt` again, because only the old key can read them.
 7. Remove the old key from `APP_PREVIOUS_KEYS` and deploy again.
 
