@@ -135,6 +135,35 @@ dox audit
 
 The command finds five usual security mistakes and says how to correct each one. See [Audit](../packages/audit.md).
 
+## Debug with the agent
+
+Telescope records the requests, queries, errors and jobs of your app. The agent can read them as JSON, so it sees what the app did. Add the package one time with `dox add telescope`.
+
+List the last errors, then read one with its trace:
+
+```bash
+dox telescope:list exceptions --limit=5
+dox telescope:show <id>
+```
+
+After the agent corrects the bug, send the recorded request again:
+
+```bash
+dox replay <id>
+```
+
+The command prints the recorded status and the new status. See [Telescope](../packages/telescope.md#reading-entries-from-the-command-line).
+
+## Make a feature from a spec
+
+Let the agent write a short spec file, not each file of the feature. `dox make:feature` then writes the models, migrations, DTOs, controllers, routes and tests:
+
+```bash
+dox make:feature specs/orders.yaml
+```
+
+The same spec always gives the same code. See [Generate a feature](../digging-deeper/make-feature.md).
+
 ## llms.txt and llms-full.txt
 
 For a chat or a tool with no skills, the docs site has two plain text files in the [llms.txt](https://llmstxt.org) format:
@@ -161,4 +190,6 @@ If your agent cannot hold the large file, give it `llms.txt`. The agent then ope
 ## Next steps
 
 - [Installation](installation.md): create a project.
+- [Audit](../packages/audit.md): the rules of `dox audit`.
+- [Telescope](../packages/telescope.md): the debug dashboard and its commands.
 - [MCP server](../packages/mcp.md): give AI clients tools from your own app.
