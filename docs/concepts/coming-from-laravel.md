@@ -170,7 +170,7 @@ A Blade name that is not a Dox tag, like `@foreach` or `@endif`, is printed as t
 Three things are not the same as in Blade:
 
 - `@includeIf(condition, 'name')` in Dox takes a condition first. It does not check if the template exists.
-- `{{ true }}` prints `true`, a variable that does not exist prints nothing, and the text `'0'` is true. Turn on the `bladeOutput`, `strictVariables` and `stringZeroIsFalse` options to work like Blade. See [Strict options](../the-basic/views.md#strict-options).
+- `{{ true }}` prints `true`, a variable that does not exist prints nothing, and the text `'0'` is true. Turn on the `bladeOutput`, `strictVariables` and `stringZeroIsFalse` options to work like Blade. See [Config](../the-basic/views.md#config).
 - `@json` is safe in a `<script>` block and in an attribute in single quotes, not in an attribute in double quotes.
 
 ## Eloquent vs Dox Model

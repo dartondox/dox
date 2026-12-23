@@ -6,88 +6,26 @@ icon: lucide/app-window
 
 Inertia lets you build a single page app with React, Vue or Svelte, and keep routes and controllers in Dox.
 
-A controller gives a page name and its props, and Inertia shows the page in the browser. The first visit gets a full HTML page. After that, links and forms get only JSON. The `dox_inertia` package is the server side. Use it with Vite and the Inertia 3 client (`@inertiajs/react`, `@inertiajs/vue3` or `@inertiajs/svelte`).
+A controller gives a page name and its props. The `dox_inertia` package is the server side. On the client, use Vite and the Inertia 3 client: `@inertiajs/react`, `@inertiajs/vue3` or `@inertiajs/svelte`.
 
 ## Setup
 
-Add the package with the CLI. It does steps 1 to 3 below, and prints the steps you do yourself:
+Add the package with the CLI. It makes the root view, the config and the provider:
 
 ```bash
 dox add inertia
 ```
 
-### Set it up by hand
+Then do these three steps.
 
-Add the package:
+### 1. Vite
+
+Install Vite and the Inertia client. This example uses React:
 
 ```bash
-dart pub add dox_inertia
+npm install @inertiajs/react react react-dom
+npm install --save-dev vite @vitejs/plugin-react
 ```
-
-### 1. Root view
-
-The **root view** is the HTML page of the first visit. Dox puts the script and style tags in place of `@vite`, and the page in place of `@inertia`:
-
-```html title="resources/views/app.html"
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>My app</title>
-    @vite
-  </head>
-  <body>
-    @inertia
-  </body>
-</html>
-```
-
-### 2. Config
-
-Tell Dox where your Vite files are:
-
-```dart title="lib/config/inertia.dart"
-import 'package:dox_inertia/dox_inertia.dart';
-
-InertiaConfig inertiaConfig = InertiaConfig(
-  entryPoints: <String>['resources/js/app.jsx'],
-  devServerUrl: 'http://localhost:5173',
-  reactRefresh: true,
-);
-```
-
-| Option | Default | What it does |
-| --- | --- | --- |
-| `rootView` | `resources/views/app.html` | the HTML page of the first visit |
-| `entryPoints` | `['resources/js/app.js']` | the Vite entry files |
-| `publicPath` | `public` | the folder of public files |
-| `buildDirectory` | `build` | the folder in `publicPath` where `vite build` writes its files |
-| `devServerUrl` | null | the URL of the Vite dev server. See [Vite](#vite). |
-| `reactRefresh` | false | add the React Fast Refresh code in dev mode |
-| `version` | hash of the manifest | the asset version. See [Asset version](#asset-version). |
-| `encryptHistory` | false | encrypt the browser history of every page. See [History encryption](#history-encryption). |
-| `ssr` | null | server side rendering. See [SSR](#server-side-rendering-ssr). |
-
-Paths are from the project root.
-
-### 3. Provider
-
-The provider sets up Inertia in every isolate. Put it in `lib/`:
-
-```dart title="lib/providers/inertia_provider.dart"
-import 'package:dox_inertia/dox_inertia.dart';
-
-import '../config/inertia.dart';
-
-class AppInertiaProvider extends InertiaProvider {
-  AppInertiaProvider() : super(inertiaConfig);
-}
-```
-
-With no provider, Dox uses the defaults. `Inertia.configure(config)` sets the config with no provider, and `Inertia.config` reads it.
-
-### 4. Vite
 
 Set up Vite so it writes a manifest into `public/build`:
 
@@ -126,7 +64,13 @@ createInertiaApp({
 })
 ```
 
-### 5. Serve the built files
+Start the Vite dev server next to `dox s`. For production, run `npx vite build`:
+
+```bash
+npx vite
+```
+
+### 2. Serve the built files
 
 In production the browser loads `/build/assets/...`. Add a route for them, or let your proxy serve `public/build`:
 
@@ -139,7 +83,7 @@ Route.get('/build/{path*}', (String path) {
 });
 ```
 
-### 6. Middleware
+### 3. Middleware
 
 Add three middleware to `globalMiddleware`, in this order:
 
@@ -159,6 +103,97 @@ AppConfig appConfig = AppConfig(
 
 You can also add them to a router, in the same order.
 
+## Configuration
+
+Set the options in `InertiaConfig`:
+
+```dart title="lib/config/inertia.dart"
+import 'package:dox_inertia/dox_inertia.dart';
+import 'package:my_app/config/app.dart';
+import 'package:my_app/config/env.dart';
+
+InertiaConfig inertiaConfig = InertiaConfig(
+  entryPoints: <String>['resources/js/app.jsx'],
+  // the Vite dev server, only in development
+  devServerUrl: (appConfig.isDevelopment || env.appEnv == 'local')
+      ? 'http://localhost:5173'
+      : null,
+  reactRefresh: true,
+);
+```
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `rootView` | `resources/views/app.html` | the HTML page of the first visit |
+| `entryPoints` | `['resources/js/app.js']` | the Vite entry files |
+| `publicPath` | `public` | the folder of public files |
+| `buildDirectory` | `build` | the folder in `publicPath` where `vite build` writes its files |
+| `devServerUrl` | null | the URL of the Vite dev server. See [Vite](#vite). |
+| `reactRefresh` | false | add the React Fast Refresh code in dev mode |
+| `version` | hash of the manifest | the asset version. See [Asset version](#asset-version). |
+| `encryptHistory` | false | encrypt the browser history of every page. See [History encryption](#history-encryption). |
+| `ssr` | null | server side rendering. See [SSR](#server-side-rendering-ssr). |
+
+Paths are from the project root.
+
+## Set it up by hand
+
+To set up Inertia with no CLI, add the package:
+
+```bash
+dart pub add dox_inertia
+```
+
+Then make the config file of [Configuration](#configuration) and the two files below.
+
+### Root view
+
+The **root view** is the HTML page of the first visit. Dox puts the script and style tags in place of `@vite`, and the page in place of `@inertia`:
+
+```html title="resources/views/app.html"
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My app</title>
+    @vite
+  </head>
+  <body>
+    @inertia
+  </body>
+</html>
+```
+
+### Provider
+
+Put the provider in `lib/`:
+
+```dart title="lib/providers/inertia_provider.dart"
+import 'package:dox_inertia/dox_inertia.dart';
+
+import '../config/inertia.dart';
+
+class AppInertiaProvider extends InertiaProvider {
+  AppInertiaProvider() : super(inertiaConfig);
+}
+```
+
+Run the generator, so the app finds the provider. Then do the three steps of [Setup](#setup):
+
+```bash
+dox build_runner:build
+```
+
+### Config with no provider
+
+Set the config with no provider, and read it. Call `Inertia.configure` in code that runs in every isolate, like the `setup()` of a provider:
+
+```dart
+Inertia.configure(inertiaConfig);
+InertiaConfig config = Inertia.config;
+```
+
 ## Rendering pages
 
 Give the request, the page name and the props. The page name is the file in `resources/js/Pages`, with no extension:
@@ -175,7 +210,7 @@ class UserController {
 }
 ```
 
-A function prop, like `users`, runs only when the prop is sent. It can give a Future. Props become JSON, so a model works. `Inertia.render(req, ...)` is the same as `inertia(req, ...)`.
+A prop can be a function, like `users`. It runs only when the prop is sent. `Inertia.render(req, ...)` is the same as `inertia(req, ...)`.
 
 A Dart integer above 2^53 loses precision in JavaScript, so send such a number as a string.
 
@@ -205,7 +240,16 @@ class HandleInertiaRequests extends InertiaMiddleware {
 }
 ```
 
-A page prop with the same name wins. Share from any middleware or controller with `Inertia.share(req, {...})`, and read all shared props with `Inertia.shared(req)`.
+A page prop with the same name wins.
+
+### Sharing from other code
+
+Share props from any middleware or controller, and read all shared props:
+
+```dart
+Inertia.share(req, <String, dynamic>{'locale': 'en'});
+Map<String, dynamic> props = Inertia.shared(req);
+```
 
 ### Global values
 
@@ -224,7 +268,7 @@ void setup() {
 
 ## Partial reloads
 
-The client can ask for some props only, with `router.reload({ only: ['users'] })`. Dox then sends only those props. Ask for a top level prop, like `auth`, not `auth.user`.
+The client can ask for some props only, with `router.reload({ only: ['users'] })`. Ask for a top level prop, like `auth`, not `auth.user`.
 
 These helpers change when a prop is sent:
 
@@ -302,13 +346,13 @@ router.post(url, data, { errorBag: 'login' })
 
 ## Redirects
 
-Redirect with `redirect(url)` or `back(req)`. After PUT, PATCH or DELETE, `InertiaMiddleware` changes a 302 into 303, so the browser follows with GET:
+Redirect with `redirect(url)` or `back(req)`:
 
 ```dart
 return redirect('/users');
 ```
 
-A controller that returns nothing to an Inertia request sends the browser back, like `back(req)`.
+A controller that returns nothing sends the browser back. After PUT, PATCH or DELETE, a 302 becomes a 303.
 
 ### External redirects
 
@@ -336,24 +380,28 @@ const { flash } = usePage()
 
 ## Vite
 
-In dev mode, `@vite` loads the entry files from the Vite dev server, with hot reload. In production, Dox reads `public/build/.vite/manifest.json`.
+In dev mode, `@vite` loads the entry files from the Vite dev server, with hot reload. In production, it loads the built files.
 
-Dox is in dev mode when `devServerUrl` is set, or when `public/hot` exists. So set `devServerUrl` from the env:
+Dox is in dev mode when `devServerUrl` is set, or when `public/hot` exists. In production, Dox ignores `public/hot`. So set `devServerUrl` only in development:
 
 ```dart title="lib/config/inertia.dart"
+import 'package:dox_inertia/dox_inertia.dart';
+import 'package:my_app/config/app.dart';
+import 'package:my_app/config/env.dart';
+
 InertiaConfig inertiaConfig = InertiaConfig(
   entryPoints: <String>['resources/js/app.jsx'],
-  devServerUrl: Env.get<String>('APP_ENV') == 'development'
+  // the Vite dev server, only in development
+  devServerUrl: (appConfig.isDevelopment || env.appEnv == 'local')
       ? 'http://localhost:5173'
       : null,
+  reactRefresh: true,
 );
 ```
 
-When `APP_ENV` is production, Dox ignores `public/hot` and prints a warning.
-
 ## Asset version
 
-When the asset version changes, the next link click loads the full page again, with the new files. The default is a hash of the Vite manifest, read one time for each isolate. So restart the server after `vite build`.
+The asset version tells the browser to load new files. Dox reads it at start, so restart the server after `vite build`.
 
 Set your own version, for example the git commit:
 
@@ -361,7 +409,7 @@ Set your own version, for example the git commit:
 InertiaConfig(version: Env.get<String>('GIT_SHA'));
 ```
 
-`Inertia.version` gives the current version.
+Read the current version with `Inertia.version`.
 
 ## Root view data
 
@@ -410,7 +458,7 @@ List<dynamic> get middleware => <dynamic>[
 
 ## History encryption
 
-The browser keeps the props of each page in its history. After a logout, the back button can show private data. With history encryption, the browser encrypts the page data, and a cleared history can not be read. It works only on HTTPS and on localhost.
+Encrypt the page data in the browser history, so the back button shows no private data after a logout. It works only on HTTPS and on localhost.
 
 Turn it on for all pages:
 
@@ -429,7 +477,9 @@ Or for all pages of a router:
 
 ```dart
 @override
-List<dynamic> get middleware => <dynamic>[const EncryptHistoryMiddleware()];
+List<dynamic> get middleware => <dynamic>[
+  const EncryptHistoryMiddleware(),
+];
 ```
 
 Clear the history, for example at logout. It needs `SessionMiddleware`:
@@ -441,7 +491,7 @@ return redirect('/login');
 
 ## Server side rendering (SSR)
 
-With SSR, the first visit gets the full HTML of the page, so search engines can read it. The Inertia SSR server renders it. It is a Bun or Node process next to your Dox app. Links and forms never use it.
+With SSR, the first visit gets the full HTML of the page, so search engines can read it. The Inertia SSR server renders it. It is a Bun or Node process next to your Dox app.
 
 ### 1. The SSR entry file
 
@@ -522,7 +572,7 @@ InertiaConfig inertiaConfig = InertiaConfig(
 
 The head tags of the page go before `</head>`. So when your pages set a title with `<Head>`, remove the title from the root view.
 
-When the SSR server is down or slow, the visitor gets the normal page, and Dox prints one warning.
+When the SSR server is down or slow, the visitor gets the normal page.
 
 ## Next steps
 

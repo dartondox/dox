@@ -4,13 +4,13 @@ icon: lucide/ruler
 
 # Validation rules
 
-This page lists every annotation you can put on a `@Dto` field, with its error code and default message.
+Dox has these annotations for a `@Dto` field, each with its error code and default message.
 
 To learn how DTOs work, read [Validation](validation.md) first. How to read the tables:
 
 - Code is the error code. Use it in `@Dto(messages: ...)` and in a `MessageResolver`.
 - Message is the default English text. `{field}` is the last key of the path.
-- Every annotation also takes `message:`. It wins over every other message.
+- Every annotation with a code also takes `message:`. It wins over every other message.
 - All limits include the limit itself, unless the table says "exclusive".
 - On a list field, a value rule checks each item. Only the list rules check the list itself.
 
@@ -80,49 +80,51 @@ These are also for string fields:
 
 - `@HexColor()` takes # and 6 hex digits, in any case. With `short: true` it also takes 3 digits, like #abc.
 - `@Digits` and `@DigitsBetween` take only 0-9, with no sign and no dot. Use a string field, so leading zeros stay.
-- `@DateFormatted` uses these letters:
-  day `d`, `j`, `D` (Mon), `l` (Monday), `N`, `w`, `S` (st), `z`;
-  month `m`, `n`, `M` (Jan), `F` (January), `t`;
-  year `Y`, `y`, `L`;
-  time `a`, `A`, `g`, `h`, `G`, `H`, `i`, `s`, `v`, `u`;
-  time zone `e`, `T`, `P`, `p`, `O`, `Z`, `I`;
-  full `U`, `c`, `r`.
-  Put `\` before a letter to use it as text, like `Y-m-d\TH:i`. Any other letter stops the build. Other characters must be there as they are.
-  `j`, `n`, `g`, `G`, `z` and `U` take no leading zero, so `j/n/Y` rejects 01/02/2024.
-  The date must exist, so 2023-02-29 fails. Names need the case shown (Jan, not jan), and a day name must fit the date. The field stays a string. Use a `DateTime` field for ISO 8601 dates.
+- `@DateFormatted`: see [Date format letters](#date-format-letters). The field stays a string. Use a `DateTime` field for ISO 8601 dates.
 - `@Password` options: `min` (default 8), `letters`, `mixedCase` (one upper and one lower case letter), `numbers` and `symbols`. The others are off by default. Letters, numbers and symbols are Unicode. `{rules}` lists the options you set, like "at least 8 characters and one number".
+
+### Date format letters
+
+`@DateFormatted` takes these letters:
+
+| Part | Letters |
+| --- | --- |
+| Day | `d`, `j`, `D` (Mon), `l` (Monday), `N`, `w`, `S` (st), `z` |
+| Month | `m`, `n`, `M` (Jan), `F` (January), `t` |
+| Year | `Y`, `y`, `L` |
+| Time | `a`, `A`, `g`, `h`, `G`, `H`, `i`, `s`, `v`, `u` |
+| Time zone | `e`, `T`, `P`, `p`, `O`, `Z`, `I` |
+| Full | `U`, `c`, `r` |
+
+- Put `\` before a letter to use it as text, like `Y-m-d\TH:i`. Any other letter stops the build.
+- `j`, `n`, `g`, `G`, `z` and `U` take no leading zero, so `j/n/Y` rejects 01/02/2024.
+- The date must exist, so 2023-02-29 fails. Names need the case shown (Jan, not jan), and a day name must fit the date.
 
 ## Other fields
 
-These rules read another key of the same object, like a password and its confirmation. Give the input key, like `account_type`, not the Dart name. A Dart name stops the build.
+These rules read another key of the same object, like a password and its confirmation. Give the input key, like `account_type`, not the Dart name.
 
-| Annotation | Code | Message |
-| --- | --- | --- |
-| `@Confirmed()` | `confirmed` | `The {field} confirmation does not match` |
-| `@Same('email')` | `same` | `The {field} must match {other}` |
-| `@RequiredIf('type', 'company')` | `required_if` | `The {field} is required when {other} is {values}` |
-| `@RequiredWith(['phone'])` | `required_with` | `The {field} is required when {others} is present` |
-| `@RequiredUnless('type', 'guest')` | `required_unless` | `The {field} is required unless {other} is {values}` |
-| `@RequiredWithout(['email'])` | `required_without` | `The {field} is required when {others} is not present` |
-| `@RequiredWithoutAll(['email', 'phone'])` | `required_without_all` | `The {field} is required when none of {others} are present` |
-| `@Different('old_password')` | `different` | `The {field} and {other} must be different` |
-| `@ProhibitedIf('type', 'guest')` | `prohibited_if` | `The {field} is prohibited when {other} is {values}` |
-| `@GreaterThanField('min_price')` | `greater_than` | `The {field} must be greater than {min}` |
-| `@GreaterThanOrEqualField('min_price')` | `min` | `The {field} must be greater than or equal {min}` |
-| `@LessThanField('max_price')` | `less_than` | `The {field} must be less than {max}` |
-| `@LessThanOrEqualField('max_price')` | `max` | `The {field} must be less than or equal {max}` |
+| Annotation | Code | Message | Notes |
+| --- | --- | --- | --- |
+| `@Confirmed()` | `confirmed` | `The {field} confirmation does not match` | on `password`, it needs the key `password_confirmation`. `@Confirmed(other: 'password_again')` reads another key. The DTO needs no field for that key. |
+| `@Same('email')` | `same` | `The {field} must match {other}` | |
+| `@Different('old_password')` | `different` | `The {field} and {other} must be different` | a missing other key passes. On a list field, it checks the full list. |
+| `@RequiredIf('type', 'company')` | `required_if` | `The {field} is required when {other} is {values}` | a list of values works too: `@RequiredIf('type', ['company', 'shop'])` |
+| `@RequiredUnless('type', 'guest')` | `required_unless` | `The {field} is required unless {other} is {values}` | a list of values works too. A missing other key counts as null. |
+| `@RequiredWith(['phone'])` | `required_with` | `The {field} is required when {others} is present` | when any of the keys has a value |
+| `@RequiredWithout(['email'])` | `required_without` | `The {field} is required when {others} is not present` | when any of the keys is missing |
+| `@RequiredWithoutAll(['email', 'phone'])` | `required_without_all` | `The {field} is required when none of {others} are present` | when all of the keys are missing |
+| `@ProhibitedIf('type', 'guest')` | `prohibited_if` | `The {field} is prohibited when {other} is {values}` | the field must be missing or empty. 0 and false fail. |
+| `@GreaterThanField('min_price')` | `greater_than` | `The {field} must be greater than {min}` | for number fields |
+| `@GreaterThanOrEqualField('min_price')` | `min` | `The {field} must be greater than or equal {min}` | for number fields |
+| `@LessThanField('max_price')` | `less_than` | `The {field} must be less than {max}` | for number fields |
+| `@LessThanOrEqualField('max_price')` | `max` | `The {field} must be less than or equal {max}` | for number fields |
 
-- `@Confirmed()` on `password` needs the key `password_confirmation` with the same value. The error is on `password`. Use `@Confirmed(other: 'password_again')` for another key. The DTO needs no field for the confirmation key.
-- `@Confirmed`, `@Same` and `@Different` compare the raw input of both keys, so `@Trim` does not change the compare. A missing other key passes `@Different`.
-- Text and numbers match by text, so 1234 matches "1234".
-- The required rules work on a nullable field, a `Maybe` field or a field with a default. On an always-required field the build stops.
-- `@RequiredIf` and `@RequiredUnless` also take a list of values, like `@RequiredIf('type', ['company', 'shop'])`. An enum value matches its name: `@RequiredIf('role', Role.admin)` matches "admin".
-- `@RequiredWith`: the field is required when any of the keys has a value. `@RequiredWithout`: when any of the keys is missing. `@RequiredWithoutAll`: when all of them are missing.
-- `@RequiredUnless`: a missing other key counts as null, so the field is required then.
-- `@ProhibitedIf`: when the other key matches, the field must be missing or empty. 0 and false fail.
-- The field compare rules (`@GreaterThanField` and the others) are for number fields. A missing other key, or one that is not a number, fails. `{min}` and `{max}` in the message are the other key.
-- On a list field, `@Different` checks the full list. The field compare rules do not fit a list.
 - Missing means: not there, null, blank text, an empty list or an empty map.
+- Text and numbers match by text, so 1234 matches "1234". An enum value matches its name: `@RequiredIf('role', Role.admin)` matches "admin".
+- `@Confirmed`, `@Same` and `@Different` compare the raw input of both keys, so `@Trim` does not change the result.
+- The required rules are for a nullable field, a `Maybe` field or a field with a default.
+- The four field compare rules fail when the other key is missing or is not a number. `{min}` and `{max}` in the message are the other key.
 
 ## Present or missing
 
@@ -190,11 +192,9 @@ These change the value before the rules run. They always run in this order: `@Tr
 
 | Annotation | Does |
 | --- | --- |
-| `@OrDefault()` | a bad value gives the default of the field (or null, or `Maybe.missing()`), not an error. |
+| `@OrDefault()` | a bad value gives the default of the field (or null, or `Maybe.missing()`), not an error. See [Using the default for bad values](validation.md#using-the-default-for-bad-values). |
 
-- It drops type errors and the errors of the normal rules of the field.
-- Errors from async rules and from `validate()` still give 422.
-- The field needs a default, a nullable type or a `Maybe` type.
+Errors from async rules and from `validate()` still give 422.
 
 ## Numbers
 
@@ -269,7 +269,7 @@ Use these rules on `RequestFile` and `List<RequestFile>` fields:
 - `@MimeTypes` takes MIME types and checks the real bytes like `@Mimes`. `image/*` means jpg, jpeg, png, gif, webp, bmp, tif, tiff, ico, heic, heif, avif and psd. Browsers can not show most of these, so for web images use `@Image()`. Write `image/jpeg`: `image/jpg` never matches.
 - `@Dimensions` limits: `width`, `height` (exact), `minWidth`, `maxWidth`, `minHeight`, `maxHeight` and `ratio` (width / height). It reads the header of PNG, GIF, WebP and JPEG files. Any other file fails. A ratio passes when it is off by less than one pixel.
 
-With fluent schemas, use `v.file()`. Sizes there are in bytes:
+In a fluent schema, use `v.file()`. Sizes there are in bytes:
 
 ```dart
 v.file()
@@ -277,8 +277,6 @@ v.file()
     .mimeTypes(<String>['image/jpeg', 'image/png'])
     .dimensions(minWidth: 100, maxWidth: 2000);
 ```
-
-The fluent methods are `maxSize`, `minSize`, `mimes`, `mimeTypes`, `dimensions`, `image` and `extensions`.
 
 ## Database
 
@@ -357,22 +355,6 @@ Dox checks the input in four steps:
 4. Async rules (`@Unique`, `@Exists`, your `AsyncRule`), one at a time, in field order.
 
 Each step runs only when the step before it had no errors, so the database never gets input that is already wrong. Inside one step, Dox collects the errors of all fields.
-
-## What the generator checks
-
-The build stops with a clear error when:
-
-- a field is not final, or is not a parameter of the unnamed constructor,
-- a field type is not supported (see [Field types](dto.md#field-types)),
-- a rule does not fit the field type (like `@Email()` on an `int`),
-- a `Maybe<T>` field has no `const Maybe.missing()` default,
-- a required, present, prohibited or exclude rule, or `@OrDefault()`, is on a field that is always required,
-- a rule that reads another key names a Dart field (like `accountType`) instead of its input key (`account_type`),
-- a date rule has a text that is not a date, a word or another date field,
-- `@DateFormatted` has a letter it does not know,
-- `@Regex` has a bad pattern, or a size text is bad,
-- two `@Dto` classes in the app have the same name,
-- the class is generic, or extends another class (other than `Object`).
 
 ## Next steps
 
