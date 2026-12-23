@@ -272,6 +272,17 @@ await Cache().tag('users').flush(); // removes only the items of this tag
 
 For many tags, call `tags(['a', 'b'])`.
 
+By default, `store()`, `tag()` and `tags()` change the `Cache` object on which you call them. If you keep that object in a variable, its subsequent calls stay in that store or tag. To get a new object each time, set the `cacheCopies` flag in your app config:
+
+```dart title="lib/config/app.dart"
+AppConfig appConfig = AppConfig(
+  appKey: env.appKey,
+  flags: const CoreFlags(cacheCopies: true),
+);
+```
+
+Without the flag, call `Cache()` for each operation, as in the examples on this page.
+
 ## Atomic locks
 
 A **lock** lets only one request, or one server, run some code at a time:

@@ -357,6 +357,19 @@ void coreFlagTests(CoreFlags flags) {
     expect(identical(first, tagged), !flags.cacheCopies);
   });
 
+  test('cacheCopies: tag() on a kept Cache', () async {
+    Cache held = Cache();
+    await held.put('plain_before', 1);
+    await held.tag('users').put('u2', 'Bob');
+    await held.put('plain_after', 2);
+    // off: `held` stays in the tag, so `plain_after` is a tagged key
+    expect(await Cache().get('plain_after'), flags.cacheCopies ? 2 : isNull);
+    expect(await held.get('plain_before'), flags.cacheCopies ? 1 : isNull);
+    await Cache().tag('users').flush();
+    expect(await Cache().get('plain_after'), flags.cacheCopies ? 2 : isNull);
+    expect(await Cache().tag('users').get('u2'), isNull);
+  });
+
   test('a HealthCheck cache check uses its store in both modes', () async {
     expect(await HealthCheck.cache('b')(), isTrue);
   });
