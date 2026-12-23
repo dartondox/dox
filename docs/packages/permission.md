@@ -451,7 +451,7 @@ await user.hasPermissionTo('delete posts'); // true
 
 ### With the JWT user cache
 
-With [`userCacheTtl`](../security/authentication.md#caching-the-user) on the JWT driver, requests share one user model for that time. Each change that you make with this package drops the users that it changes from that cache.
+With [`userCacheTtl`](../security/jwt.md#caching-the-user) on the JWT driver, requests share one user model for that time. Each change that you make with this package drops the users that it changes from that cache.
 
 !!! warning
     Turn on `revocation` on the JWT driver. With it off, only the isolate that makes the change drops the users. The other isolates and servers keep the old roles and permissions until `userCacheTtl` ends.
