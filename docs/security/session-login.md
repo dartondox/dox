@@ -27,7 +27,7 @@ AuthConfig authConfig = AuthConfig(
 );
 ```
 
-With the cookie session driver, an old copy of the cookie works until the session `lifetime` ends, also after logout. If logout must end old cookies, use the cache [session driver](../the-basic/session.md#drivers).
+The session keeps only the user id, so a deleted user is logged out on the next request. By default the session is in the cookie. An old copy of the cookie then works until the session `lifetime` ends, also after logout. If logout must end old cookies, use the cache [session driver](../the-basic/session.md#drivers).
 
 ## Logging in
 
@@ -37,7 +37,7 @@ With the cookie session driver, an old copy of the cookie works until the sessio
 bool ok = await Auth().attemptSession(req, credentials);
 ```
 
-A login changes the CSRF token. See [After login](csrf.md#after-login).
+Login and logout both change the CSRF token. See [After login](csrf.md#after-login).
 
 ### Logging in without a password
 

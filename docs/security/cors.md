@@ -61,7 +61,7 @@ CORSConfig cors = CORSConfig(
 );
 ```
 
-The browser blocks an origin that is not in the list.
+For another origin, Dox sends no CORS header, so the page can not read the answer.
 
 ## Sending cookies
 

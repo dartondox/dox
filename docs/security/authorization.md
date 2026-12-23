@@ -33,7 +33,7 @@ Then run `dart run build_runner build`.
 
 ## Writing gates
 
-A gate gets the user and a subject. Return true when the user may do it:
+A gate gets the user and a subject. Return true when the user may do it. A check with another user or subject type is denied:
 
 ```dart
 Gate.define('update-post',
@@ -138,7 +138,7 @@ class PostPolicy extends Policy<User, Post> {
 
 ### Registering a policy
 
-Register the policy for its model:
+Register the policy for its model. A method with a wrong signature fails here, when the app starts:
 
 ```dart
 Gate.policy<Post>(PostPolicy());
@@ -215,7 +215,7 @@ Route.post('/posts', <dynamic>[
 ]);
 ```
 
-For a policy method with a model, use `param`. The subject is the value that `Route.bind` gives for that route param:
+For a policy method with a model, use `param`. The subject is the value that `Route.bind` gives for that route param. When `Route.bind` finds nothing, the answer is 404:
 
 ```dart
 Route.bind<Post>('post', (String id) => Post().find(id));
@@ -329,7 +329,7 @@ Gate.policyOf<Post>()?.abilities.keys; // the Post policy, or null
 
 ## Testing
 
-Remove all gates, policies and hooks before each test:
+When each test adds its own rules, remove all gates, policies and hooks before each test. In a test of the full app, this also removes the rules of your providers and of `dox_permission`, and their checks are then denied:
 
 ```dart
 setUp(Gate.flush);

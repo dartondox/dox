@@ -50,7 +50,7 @@ Old hashes keep their cost, so they still verify. Also set `hashRounds` on your 
 
 ## Long passwords
 
-bcrypt reads at most 72 bytes (`Hash.maxBytes`). `Hash.make` and `Hash.makeAsync` throw an `ArgumentError` for a longer password. Limit the length in your DTO:
+bcrypt reads at most 72 bytes (`Hash.maxBytes`). `Hash.make` and `Hash.makeAsync` throw an `ArgumentError` for a longer password, and `Hash.verify` gives false. Limit the length in your DTO:
 
 ```dart
 @Length(min: 8, max: 72)

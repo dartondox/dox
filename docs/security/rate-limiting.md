@@ -19,7 +19,7 @@ Route.post('/auth/login', <dynamic>[
 ]);
 ```
 
-Each client ip can now send 5 login requests per minute. The 6th request gets 429:
+Each client ip can now send 5 login requests per minute. The 6th request gets 429. `Retry-After` is the number of seconds until the client can try again:
 
 ```text
 HTTP/1.1 429 Too Many Requests
@@ -29,6 +29,8 @@ X-RateLimit-Remaining: 0
 
 {"code":"too_many_requests","message":"Too Many Requests"}
 ```
+
+A blocked request also counts, so a client that keeps sending stays blocked.
 
 ## Limiting every route
 

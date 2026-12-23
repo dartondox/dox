@@ -131,7 +131,7 @@ Requests in that time share one user object, so do not change it for one request
 
 ### Dropping a user from every guard
 
-In code that does not know the guard, like a package, use the static methods. They drop the user from the cache of each guard that uses the same table:
+In code that does not know the guard, like a package, use the static methods. They drop the user from the cache of each guard that uses the same table. Turn on `revocation` for them. Without it, only the isolate that makes the call drops the user, and the other isolates and servers keep it until `userCacheTtl` ends:
 
 ```dart
 await Auth.forgetCachedUser(user);
@@ -156,7 +156,7 @@ With `secret` set to `APP_KEY` and no `previousSecrets`, the driver uses `AppCon
 
 ## Checking tokens in another service
 
-Another service that checks the tokens needs the HMAC key of the driver, not `secret`:
+Another service that checks the tokens needs the HMAC key of the driver, not `secret`. With HMAC, a service that has this key can also make tokens:
 
 ```dart
 JWTKey key = driver.signingKey;

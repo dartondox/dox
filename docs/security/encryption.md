@@ -19,7 +19,7 @@ dox key:generate
 !!! warning
     Keep `APP_KEY` in `.env` or in the secrets of your host. Never put it in code or in git.
 
-The key must have 32 characters and must not be a sample key, or the app does not start in production.
+The key must have 32 characters and must not be a sample key, or the app does not start. In `development`, `local`, `test` and `testing` it only prints a warning.
 
 ## Encrypting values
 
@@ -73,6 +73,8 @@ AESEncryptor.decode(encoded, secret, purpose: 'app:invoice');
 If another service must read a value, it needs the 32-byte key of the purpose. `KeyDerivation.forAppKey` gives it for `APP_KEY`. The purposes of Dox are `KeyDerivation.encrypt` (the default), `KeyDerivation.cookie`, `KeyDerivation.jwt` and `KeyDerivation.signedUrl`:
 
 ```dart
+import 'dart:typed_data';
+
 Uint8List key = KeyDerivation.derive(secret, 'app:invoice');
 Uint8List appKey = KeyDerivation.forAppKey('app:invoice');
 ```
@@ -105,7 +107,7 @@ DoxCookie('theme', 'dark', encrypt: false);             // plain text
 String? raw = req.cookie('theme', decrypt: false);      // as sent
 ```
 
-`req.cookie(key)` gives null when the cookie was changed or was made with another key. To decrypt a raw cookie value yourself, use `DoxCookie.decrypt(name, value)`.
+`req.cookie(key)` gives null when the cookie was changed, was made with another key, or was made for another cookie name. To decrypt a raw cookie value yourself, use `DoxCookie.decrypt(name, value)`.
 
 ## Rotating the key {#change-the-key-key-rotation}
 
@@ -133,8 +135,9 @@ Change `APP_KEY` from time to time, or when a person who knew it leaves the team
     ```
 
 4. Deploy. Every instance must get the new env at the same time.
-5. Wait until the old cookies expire: the session `lifetime`, and the `maxAge` of your own cookies.
-6. Remove the old key from `APP_PREVIOUS_KEYS` and deploy again. Before you do this, encrypt the values that you stored with `Crypt` again, because only the old key can read them.
+5. Wait until the old cookies, JWT tokens and signed URLs expire: the session `lifetime`, the `maxAge` of your own cookies, the `expiresIn` of the JWT driver, and the `expires` of your signed URLs.
+6. Encrypt the values that you stored with `Crypt` again, because only the old key can read them.
+7. Remove the old key from `APP_PREVIOUS_KEYS` and deploy again.
 
 `APP_PREVIOUS_KEYS` can hold many keys, with commas between them. A JWT secret that is not `APP_KEY` needs its own `previousSecrets`. See [JWT tokens](jwt.md#changing-the-secret).
 

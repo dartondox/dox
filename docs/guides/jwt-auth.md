@@ -303,7 +303,7 @@ By default the server can not cancel one token. You can do this:
 | Log every user out at once | Change `APP_KEY`. Every old token stops working. |
 | Block one user | Delete the user. `AuthMiddleware` loads the user on each request, so a deleted user gets 401. |
 
-To cancel one token, or all tokens of a user, turn on [revocation](../security/authentication.md#revoke-tokens). Or use [access tokens](../security/authentication.md#access-tokens).
+To cancel one token, or all tokens of a user, turn on [revocation](../security/jwt.md#revoking-tokens). Or use [access tokens](../security/authentication.md#access-tokens).
 
 ## Next steps
 

@@ -35,6 +35,8 @@ Every answer now has these headers:
 
 `Content-Security-Policy` is off by default, because a good policy depends on your pages.
 
+A 404 for an unknown URL and a preflight OPTIONS answer run no middleware. They get only the headers of the server: `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff` and `X-XSS-Protection: 0`.
+
 ## Changing a header
 
 Give an option a new value to change its header, or null to remove it. Use `extra` for other headers:

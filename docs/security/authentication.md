@@ -174,7 +174,7 @@ dart run build_runner build
 
 ## Access tokens
 
-An **access token** is an API token that you can revoke at any time. You see the plain token only one time, when you make it.
+An **access token** is an API token that you can revoke at any time. The table keeps only a SHA-256 hash of the token, so you see the plain token only one time, when you make it.
 
 The [setup](#setup) added the `api` guard with `AccessTokenAuthDriver`. Its options:
 
@@ -350,7 +350,7 @@ AccessToken token = await auth.createAccessToken(
 
 ### Checking an ability
 
-`tokenCan` is true when the token of the request has the ability or `*`:
+`tokenCan` is true when the token of the request has the ability or `*`. It is always false for a session or JWT login:
 
 ```dart
 if (!(req.auth as Auth).tokenCan('posts:read')) {
@@ -434,7 +434,9 @@ Future<Map<String, dynamic>> refresh(DoxRequest req) async {
 }
 ```
 
-Give `name` or `expiresIn` to change them on the new token. Each rotate gives a full new life, so a client that rotates again and again stays logged in.
+A token can be rotated only once, also in the grace time. A second rotate gets 401. Give `name` or `expiresIn` to change them on the new token.
+
+Each rotate gives a full new life, so a client that rotates again and again stays logged in. To set a limit, keep the first login time yourself.
 
 For a client that sends requests in parallel, give a short `grace` time. A stolen old token also works in that time:
 
@@ -525,7 +527,7 @@ Route.get('/posts', <dynamic>[
 ]);
 ```
 
-`AuthMiddleware().asOptional()` gives the same middleware.
+`AuthMiddleware().asOptional()` gives the same middleware. A database error in a token check then goes on as a guest and is reported. With the session driver, it gives 500.
 
 ### Pages for guests only
 
@@ -624,16 +626,16 @@ After `maxAttempts` failed logins for the same email and ip, the next try throws
 !!! warning
     Always give the ip with `Auth(ip: req.ip())`. Without an ip, the count is for the account only, so anyone can lock an account. `attemptSession` takes the ip from the request.
 
-With many servers, use a shared store, like `LoginThrottle(store: 'redis')`. The throttle does not stop many tries sent at the same time, so also keep a `RateLimit` on the login route.
+With many servers, or with the memory store, use a shared store, like `LoginThrottle(store: 'redis')`. The memory store keeps one count for each isolate. The throttle does not stop many tries sent at the same time, so also keep a `RateLimit` on the login route.
 
 ### Using the throttle in your own login
 
-To count the failed tries of your own check, like a two-step code, call the throttle yourself. The first value of `key` is a name for the count:
+To count the failed tries of your own check, like a two-step code, call the throttle yourself. The first value of `key` is a name for the count. Give no ip here, so the count is for the user on every ip:
 
 ```dart
 LoginThrottle throttle = LoginThrottle(maxAttempts: 3);
 String key =
-    LoginThrottle.key('two-step', <Object?>[user.email], req.ip());
+    LoginThrottle.key('two-step', <Object?>[user.email], null);
 
 await throttle.check(key); // throws LoginThrottledException
 await throttle.hit(key);   // count one failed try
@@ -730,7 +732,7 @@ For a password login in your driver, `AuthDriver.checkCredentials(credentials, g
 
 ## When the database fails
 
-When the database fails in an access token check, the request gets 401. Many clients take 401 as "logged out". Turn on `throwOnError` to throw the error:
+When the database fails in an access token check, the request gets 401 and the error is reported. Many clients take 401 as "logged out". Turn on `throwOnError` to throw the error:
 
 ```dart
 AccessTokenAuthDriver(
@@ -760,7 +762,6 @@ The status codes: 401 means the user is not logged in. 403 means the user may no
 
 | Error | Cause | Fix |
 | --- | --- | --- |
-
 | `LateInitializationError: Field 'config' has not been initialized.` | `Auth.initialize` did not run. `AppAuthProvider` is missing, or the generator did not run. | Add [`AppAuthProvider`](#5-load-the-config-when-the-app-starts), then run `dart run build_runner build`. |
 | `401` `Authentication failed` | No `Authorization` header, a bad, expired or revoked token, a deleted user, or a token of another guard. | Send `Authorization: Bearer <token>`. Log in again. |
 | `403` `Forbidden` | The token does not have the ability. | Use a token with the ability. See [Token abilities](#abilities). |
