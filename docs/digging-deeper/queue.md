@@ -145,6 +145,8 @@ class CreateQueueTables extends Migration {
 }
 ```
 
+An older queue migration can have no `job_batches` table. Run `dox queue:table` again. It writes a `create_job_batches_table` migration for that table only. Then run `dox migrate`.
+
 To keep the jobs in another database connection, use `QueueConfig(connection: 'postgres')`.
 
 #### Adding the pop indexes to an old table
