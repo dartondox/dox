@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fixed: the Dart VM can crash when an isolate stops while the `file` store reads its folder in `flush` or `prune`. The store now reads the full folder in one step. During this step, the isolate does no other work.
+
 ## 3.2.3
 
 - New: `CacheStore.listen(listener)` runs a function after each `get`, `put`, `forget`, `add`, `many`, `increment`, `decrement`, `pull`, `remember` and `flush` of every store, with the key, the action (`hit`, `missed`, `set`, `forget` or `flush`) and the value. A `put` with a zero or negative ttl is a `forget`. With no listener, the cost is one check of an empty list.

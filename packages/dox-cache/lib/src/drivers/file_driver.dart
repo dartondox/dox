@@ -188,6 +188,12 @@ class FileDriver extends CacheDriver {
     return existed;
   }
 
+  /// The entries of [storeDirectory]. Sync on purpose. Never list a folder
+  /// with the async `Directory.list()`: when the isolate ends while it runs
+  /// (a `dox serve` reload, the end of a test file), the Dart VM uses memory
+  /// that is freed, and the process crashes.
+  List<FileSystemEntity> _entries() => storeDirectory.listSync();
+
   /// Delete the value files of this store, also values that `pull` moved
   /// away. Temp files of writes that run right now, and lock files, are
   /// kept.
@@ -195,7 +201,7 @@ class FileDriver extends CacheDriver {
   Future<void> flush() async {
     if (!await storeDirectory.exists()) return;
     List<File> files = <File>[];
-    await for (FileSystemEntity entity in storeDirectory.list()) {
+    for (FileSystemEntity entity in _entries()) {
       if (entity is! File) continue;
       String name = entity.uri.pathSegments.last;
       if (_dataName.hasMatch(name) || _movedValueName.hasMatch(name)) {
@@ -227,7 +233,7 @@ class FileDriver extends CacheDriver {
     List<File> values = <File>[];
     List<File> others = <File>[];
     if (!await storeDirectory.exists()) return 0;
-    await for (FileSystemEntity entity in storeDirectory.list()) {
+    for (FileSystemEntity entity in _entries()) {
       if (entity is! File) continue;
       if (_isDataFile(entity)) {
         values.add(entity);

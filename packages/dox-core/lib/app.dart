@@ -347,6 +347,8 @@ class Dox {
     isolateCount = isolatesToSpawn;
     isWebServer = true;
     if (_stops != stops) return;
+    // once, in the primary isolate, before any request waits for it
+    sweepOldTempFiles();
     // each isolate group has its own slots, so there the warning is only
     // for the fallback
     bool tryGroups = config.flags.isolateGroups && isolatesToSpawn > 1;
@@ -382,8 +384,6 @@ class Dox {
       await DoxServer().close(force: true);
       return;
     }
-    // once, in the primary isolate. Not awaited: the server serves already.
-    unawaited(sweepOldTempFiles());
     List<int> others = <int>[
       ...config.additionalPorts,
       for (PortConfig p in config.ports) p.port,

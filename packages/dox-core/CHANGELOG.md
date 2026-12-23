@@ -54,7 +54,7 @@
 - New dependencies: `ffi` and `dox_convert`. The JSON and UTF-8 code is now in `dox_convert`. The API of `dox_core` does not change.
 - Changed: `JSON.parse` of a `String` uses the Dox decoder. The values and the errors do not change.
 - Fixed: a stop of the server kept some temporary files of uploads on the disk. Now the stop deletes them, also the files of a handler that did not end.
-- New: when the server starts, it deletes `dox-upload-*.tmp` files that are more than 24 hours old. A process that was killed can leave these files.
+- New: when the server starts, it deletes `dox-upload-*.tmp` files that are more than 24 hours old. A process that was killed can leave these files. The start waits until this is complete.
 
 ## 3.2.20
 

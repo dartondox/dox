@@ -97,10 +97,15 @@ void deleteTempFilesNow() {
 /// no memory left, SIGKILL. Only files with the exact name of a temp file,
 /// last written more than 24 hours ago: other processes share the folder.
 /// A link is never followed. It gives no error.
-Future<void> sweepOldTempFiles() async {
+///
+/// Sync on purpose. Never list a folder with the async `Directory.list()`:
+/// when the isolate ends while it runs (a `dox serve` reload, the end of a
+/// test file), the Dart VM uses memory that is freed, and the process
+/// crashes.
+void sweepOldTempFiles() {
   try {
     DateTime limit = DateTime.now().subtract(const Duration(hours: 24));
-    await for (FileSystemEntity entity in Directory.systemTemp.list(
+    for (FileSystemEntity entity in Directory.systemTemp.listSync(
       followLinks: false,
     )) {
       if (entity is! File ||
@@ -108,8 +113,8 @@ Future<void> sweepOldTempFiles() async {
         continue;
       }
       try {
-        if ((await entity.stat()).modified.isBefore(limit)) {
-          await entity.delete();
+        if (entity.statSync().modified.isBefore(limit)) {
+          entity.deleteSync();
         }
       } catch (_) {
         /// gone, or of another user
