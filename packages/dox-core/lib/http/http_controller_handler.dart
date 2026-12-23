@@ -265,6 +265,42 @@ class ControllerPlan {
     'bool': PathType.boolean,
   };
 
+  /// The arguments that take a path param by their type, as argument
+  /// index => param name. The other path arguments take the other params
+  /// in order. The route docs use this too, so they agree with the server.
+  ///
+  /// [types] are the type names of the arguments, [bound] is param name =>
+  /// type of `Route.bind`, and [isModel] is true for a `@DoxModel`.
+  static Map<int, String> paramsByName(
+    List<String> types,
+    List<String> paramNames, {
+    required Map<String, String> bound,
+    required bool Function(int index, String type) isModel,
+  }) {
+    // an argument of a `Route.bind` type takes its param
+    Map<int, String> args = <int, String>{};
+    for (int i = 0; i < types.length; i++) {
+      for (String param in paramNames) {
+        if (bound[param] == types[i] && !args.containsValue(param)) {
+          args[i] = param;
+          break;
+        }
+      }
+    }
+    // a @DoxModel argument takes the param with its name (`{user}` for
+    // `User`), when the route has one
+    for (int i = 0; i < types.length; i++) {
+      if (args.containsKey(i) || !isModel(i, types[i])) continue;
+      String param = types[i][0].toLowerCase() + types[i].substring(1);
+      if (paramNames.contains(param) &&
+          !bound.containsKey(param) &&
+          !args.containsValue(param)) {
+        args[i] = param;
+      }
+    }
+    return args;
+  }
+
   /// The plan for [fn] on [route]. Throws a [StateError] when a
   /// parameter type is not known.
   static ControllerPlan of(Function fn, RouteData route) {
@@ -277,35 +313,26 @@ class ControllerPlan {
         if (explicit.containsKey(param))
           RouteParamBinder(param, explicit[param]!.resolve),
     ];
-    // a parameter of a bound type takes its param, the others take the
-    // rest of the params in order
-    Map<int, String> boundArgs = <int, String>{};
-    for (int i = 0; i < types.length; i++) {
-      String name = _withoutNull(types[i]);
-      for (RouteParamBinder binder in binders) {
-        String param = binder.param;
-        if (explicit[param]!.type == name && !boundArgs.containsValue(param)) {
-          boundArgs[i] = param;
-          break;
-        }
-      }
-    }
-    // a parameter of a @DoxModel type takes the param with its name
-    // (`{user}` for `User`), else the next param in order
+    // a parameter of a @DoxModel type has a binder
     Map<int, RouteBinder<Object>> models = <int, RouteBinder<Object>>{};
-    for (int i = 0; i < types.length; i++) {
-      if (boundArgs.containsKey(i)) continue;
-      String name = _withoutNull(types[i]);
-      if (_pathTypes.containsKey(name) || name == 'dynamic') continue;
-      RouteBinder<Object>? find = ioc.modelBinderNamed(name);
-      if (find == null) continue;
-      models[i] = find;
-      String param = name[0].toLowerCase() + name.substring(1);
-      if (route.paramNames.contains(param) &&
-          !explicit.containsKey(param) &&
-          !boundArgs.containsValue(param)) {
-        boundArgs[i] = param;
-        binders.add(RouteParamBinder(param, find));
+    Map<int, String> boundArgs = paramsByName(
+      <String>[for (String type in types) _withoutNull(type)],
+      route.paramNames,
+      bound: <String, String>{
+        for (MapEntry<String, RouteBinding> binding in explicit.entries)
+          binding.key: binding.value.type,
+      },
+      isModel: (int i, String name) {
+        if (_pathTypes.containsKey(name) || name == 'dynamic') return false;
+        RouteBinder<Object>? find = ioc.modelBinderNamed(name);
+        if (find != null) models[i] = find;
+        return find != null;
+      },
+    );
+    for (MapEntry<int, RouteBinder<Object>> model in models.entries) {
+      String? param = boundArgs[model.key];
+      if (param != null && !explicit.containsKey(param)) {
+        binders.add(RouteParamBinder(param, model.value));
       }
     }
     List<String> params = <String>[

@@ -179,25 +179,66 @@ class ControllerReader {
   }
 
   /// schemas of the path params: the positional arguments that are not
-  /// the request and not a `@Dto`, in order.
+  /// the request, not a `@Dto` and not a class of the container, in order.
+  /// A class argument also has its type name in `x-dox-arg` (and
+  /// `x-dox-model` for a `@DoxModel`): dox_core finds its param with it.
   Future<List<Map<String, dynamic>>> _params(MethodElement method) async {
     List<Map<String, dynamic>> params = <Map<String, dynamic>>[];
     List<FormalParameterElement> args = method.formalParameters;
     for (int i = 0; i < args.length; i++) {
-      String type = args[i].type.element?.displayName ?? '';
+      Element? element = args[i].type.element;
+      String type = element?.displayName ?? '';
       if (!args[i].isPositional ||
           requests.isDto(args[i].type) ||
           type == 'DoxRequest' ||
           type == 'IDoxRequest' ||
+          (element != null && _isInjected(element)) ||
           (i == 0 && args[i].type is DynamicType)) {
         continue;
       }
-      params.add(
-        await types.of(args[i].type, nullable: false, toJson: false) ??
-            <String, dynamic>{'type': 'string'},
-      );
+      params.add(await _param(args[i].type));
     }
     return params;
+  }
+
+  /// The classes that `dox_builder` puts in the container: `@Inject`,
+  /// routers and providers. A class that the app registers by hand is not
+  /// known here: it has a schema, and dox_core leaves it out because it is
+  /// no model and has no `Route.bind`.
+  bool _isInjected(Element element) {
+    if (annotations.has(element, 'Inject')) return true;
+    if (element is! InterfaceElement) return false;
+    return element.allSupertypes.any(
+      (InterfaceType type) =>
+          (type.element.name == 'Router' ||
+              type.element.name == 'DoxProvider') &&
+          (type.element.library.uri.toString().startsWith('package:dox_')),
+    );
+  }
+
+  /// A path param is text in the URL. A `@DoxModel` argument is the key
+  /// of the model, and a class of `Route.bind` can be any text.
+  Future<Map<String, dynamic>> _param(DartType type) async {
+    Element? element = type.element;
+    DartType? value = type;
+    Map<String, dynamic> marks = <String, dynamic>{};
+    if (element is InterfaceElement && !element.library.isDartCore) {
+      marks['x-dox-arg'] = element.displayName;
+      DartObject? model = annotations.first(element, 'DoxModel');
+      if (model != null) {
+        marks['x-dox-model'] = true;
+        value = model.getField('primaryKeyType')?.toTypeValue();
+      } else if (element is ClassElement) {
+        value = null;
+      }
+    }
+    Map<String, dynamic>? schema = value == null
+        ? null
+        : await types.of(value, nullable: false, toJson: false);
+    return <String, dynamic>{
+      ...schema ?? <String, dynamic>{'type': 'string'},
+      ...marks,
+    };
   }
 
   /// `@Response` annotations, else the return type, else what the code

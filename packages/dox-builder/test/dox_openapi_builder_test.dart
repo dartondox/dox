@@ -812,9 +812,13 @@ export 'src/dox_model.dart';
 export 'src/openapi_annotation.dart';
 export 'src/serialize.dart';
 export 'src/json_writer.dart';
+export 'src/inject_annotation.dart';
 ''',
       'dox_annotation|lib/src/dox_model.dart': _annotationFile(
         'dox_model.dart',
+      ),
+      'dox_annotation|lib/src/inject_annotation.dart': _annotationFile(
+        'inject_annotation.dart',
       ),
       'dox_annotation|lib/src/serialize.dart': _annotationFile(
         'serialize.dart',
@@ -1208,7 +1212,7 @@ class Routes {
 'email': <String, dynamic>{'type': 'string', 'format': 'email'},
 'bio': <String, dynamic>{'type': <dynamic>['string', 'null'], 'description': 'Short text about the user.'},
 'age': <String, dynamic>{'type': 'integer', 'minimum': 18, 'maximum': 130, 'default': 18},
-'role': <String, dynamic>{'type': 'string', 'enum': <dynamic>['admin', 'user'], 'default': 'user'},
+'role': <String, dynamic>{'type': 'string', 'title': 'Role', 'enum': <dynamic>['admin', 'user'], 'default': 'user'},
 'host': <String, dynamic>{'type': 'string', 'pattern': '^(?:[a-z]+)\\\$'},
 'slug': <String, dynamic>{'type': 'string', 'pattern': '^[a-zA-Z0-9_-]+\\\$'},
 'first_name': <String, dynamic>{'type': <dynamic>['string', 'null']},
@@ -1856,8 +1860,9 @@ class UserController {
         expect(
           out,
           contains(
-            _flat("'level': {'type': 'string', 'enum': <dynamic>['low']}")
-                .replaceAll('{', '<String,dynamic>{'),
+            _flat(
+              "'level': {'type': 'string', 'title': 'Level', 'enum': <dynamic>['low']}",
+            ).replaceAll('{', '<String,dynamic>{'),
           ),
         );
       });
@@ -1926,7 +1931,7 @@ class UserController {
       test('a column with a cast or a beforeSave', () {
         has('item', r"{'\$ref': '#/components/schemas/Item'}");
         const String names =
-            "{'type': <dynamic>['string', 'null'], "
+            "{'type': <dynamic>['string', 'null'], 'title': 'Level', "
             "'enum': <dynamic>['low', 'high']}";
         component(
           'Item',
@@ -2077,5 +2082,96 @@ class UserController {
         expect(out, contains("'second':<String,dynamic>{'type':'integer'}"));
       },
     );
+  });
+
+  group('DoxOpenApiBuilder | path params and enums |', () {
+    late String out;
+
+    setUpAll(() async {
+      out = await _generate(<String, String>{
+        'a|lib/shop.dart': r"""
+import 'package:dox_core/dox_core.dart';
+
+@DoxModel()
+class Blog {}
+
+@DoxModel(primaryKeyType: String)
+class Token {}
+
+class Coupon {}
+
+@Inject()
+class Mailer {}
+
+class Boot extends Router {}
+
+enum ItemKind { book, game }
+
+@Dto()
+class CreateItem {
+  final ItemKind kind;
+  const CreateItem({required this.kind});
+}
+
+@DoxController()
+class ShopController {
+  String show(DoxRequest req, Blog blog) => '';
+  String token(Token token) => '';
+  String coupon(Mailer mailer, Coupon coupon) => '';
+  String setup(Boot boot, Coupon coupon) => '';
+  String store(CreateItem item) => '';
+}
+""",
+      });
+    });
+
+    String params(String method, String types, String schema) {
+      return _flat(
+        "method: '$method', argumentTypes: <String>[$types], "
+        "tags: <String>['Shop'], params: <Map<String, dynamic>>["
+        '<String, dynamic>{$schema}]',
+      );
+    }
+
+    test('a model param has the type of the primary key of the model', () {
+      expect(
+        out,
+        contains(
+          params(
+            'show',
+            "'DoxRequest', 'Blog'",
+            "'type': 'integer', 'x-dox-arg': 'Blog', 'x-dox-model': true",
+          ),
+        ),
+      );
+      expect(
+        out,
+        contains(
+          params(
+            'token',
+            "'Token'",
+            "'type': 'string', 'x-dox-arg': 'Token', 'x-dox-model': true",
+          ),
+        ),
+      );
+    });
+
+    test('a bound class is a string, a container class is not a param', () {
+      const String coupon = "'type': 'string', 'x-dox-arg': 'Coupon'";
+      expect(out, contains(params('coupon', "'Mailer', 'Coupon'", coupon)));
+      expect(out, contains(params('setup', "'Boot', 'Coupon'", coupon)));
+    });
+
+    test('an enum has the name of the enum', () {
+      expect(
+        out,
+        contains(
+          _flat(
+            "'kind': <String, dynamic>{'type': 'string', 'title': 'ItemKind', "
+            "'enum': <dynamic>['book', 'game']}",
+          ),
+        ),
+      );
+    });
   });
 }

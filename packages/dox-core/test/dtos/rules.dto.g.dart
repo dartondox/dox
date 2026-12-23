@@ -593,6 +593,7 @@ class _$CreateUserDto extends DtoSchema<CreateUser>
         },
         'role': <String, dynamic>{
           'type': 'string',
+          'title': 'Role',
           'enum': <dynamic>['admin', 'user'],
           'default': 'user',
         },
@@ -6116,6 +6117,7 @@ class _$AllTypesDto extends DtoSchema<AllTypes>
         },
         'role': <String, dynamic>{
           'type': <dynamic>['string', 'null'],
+          'title': 'Role',
           'enum': <dynamic>['admin', 'user'],
         },
         'list': <String, dynamic>{
@@ -8479,6 +8481,7 @@ class _$MoreRulesDto extends DtoSchema<MoreRules> implements JsonObjectWriter {
         },
         'role': <String, dynamic>{
           'type': <dynamic>['string', 'null'],
+          'title': 'Role',
           'enum': <dynamic>['admin', 'user'],
         },
         'admin_code': <String, dynamic>{

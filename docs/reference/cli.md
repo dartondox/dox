@@ -79,7 +79,7 @@ Compiles the app to a native binary for production, in `build/bundle`. It runs b
 | `build/bundle/bin/server` | the native binary, no Dart SDK needed |
 | `build/bundle/bin/queue` | the queue worker, when `bin/queue.dart` exists |
 | `build/bundle/bin/schedule` | the scheduler, when `bin/schedule.dart` exists |
-| `build/bundle/lib/` | native libraries from build hooks (SQLite, `dox_http_server`, `dox_http_native`, ...) |
+| `build/bundle/lib/` | native libraries from build hooks (SQLite, `dox_http_server`, `dox_http_native`, ...). On Linux, it also has the code of each program. |
 | `build/bundle/db/` | your migrations and seeders. SQLite files are not copied. |
 | `build/bundle/.env.example` | copy it to `.env` or set real env vars |
 
@@ -421,7 +421,7 @@ dox route:list --json
 [{"method":"GET","path":"/api/ping","name":null,"handler":"ApiController.pong","middleware":["LogMiddleware"]}]
 ```
 
-Providers do not run, so a route that a provider adds, like the Socket.IO mount, is not in the list. A function with no name shows as Closure. A fallback route has the method FALLBACK, and a mount has the method MOUNT.
+Providers do not run, so a route that a provider adds, like the Socket.IO mount, is not in the list. A function with no name shows as Closure. A fallback route has the method FALLBACK, and a mount has the method MOUNT. A `Route.staticFiles` folder has the method STATIC.
 
 ## App description
 
@@ -435,7 +435,7 @@ Prints your app as JSON, for an AI agent or a script. This command needs `dox_bu
 
 | Part | What it has |
 | --- | --- |
-| `routes` | Each route with its handler, middleware, file, request and response. The part also has the `schemas` that the routes use. |
+| `routes` | Each route with its handler, middleware, file, path parameters (`params`), request and response. The part also has the `schemas` that the routes use. |
 | `models` | Each `@DoxModel` with its table, fields, relations, computed getters and scopes. |
 | `packages` | The Dox packages of the app and their versions. |
 | `migrations` | The files in `db/migration`. The command does not connect to the database. |

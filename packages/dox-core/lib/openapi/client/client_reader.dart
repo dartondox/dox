@@ -242,9 +242,13 @@ class ClientReader {
         if (value is String) value,
     ];
     if (texts.isEmpty) return const ClientType(ClientKind.text);
-    // the document does not name an enum: the same values are one choice
-    String key = texts.join('\n');
-    String plain = name.endsWith('Item')
+    // the title is the name of the enum of the app. Without it, the same
+    // values are one choice with the name of the first field that has them.
+    Object? title = schema['title'];
+    String key = <String>[if (title is String) title, ...texts].join('\n');
+    String plain = title is String
+        ? ClientNames.pascal(title)
+        : name.endsWith('Item')
         ? name.substring(0, name.length - 'Item'.length)
         : name;
     String className = _choices[key] ??= _names.unique(plain);

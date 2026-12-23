@@ -294,7 +294,8 @@ class JsonSchemaReader {
       for (FieldElement value in element.constants) {
         names.add(value.displayName);
       }
-      return <String, dynamic>{'type': 'string', 'enum': names};
+      // the title is the name of the enum, for a typed client
+      return <String, dynamic>{'type': 'string', 'title': name, 'enum': names};
     }
     if (_isFile(type)) {
       return <String, dynamic>{'type': 'string', 'format': 'binary'};

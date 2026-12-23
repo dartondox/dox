@@ -990,6 +990,7 @@ void main() {
           },
           'role': <String, dynamic>{
             'type': 'string',
+            'title': 'Role',
             'enum': <String>['admin', 'user'],
             'default': 'user',
           },
