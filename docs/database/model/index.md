@@ -114,7 +114,7 @@ The field type tells Dox how to read the value:
 | `Map<String, dynamic>?` or `List<dynamic>?` | JSON |
 | an enum, like `Status?` | text with the enum name |
 
-A `double` keeps approximately 15 digits. On Postgres, use `String?` for a decimal that needs all its digits. On MySQL, MariaDB and SQLite, the text comes from a number: `9.50` reads as `'9.5'`.
+A `double` keeps approximately 15 digits. On Postgres, use `String?` for a decimal that needs all its digits. On MySQL, MariaDB and SQLite, the text comes from a number and can be `'10'`, `'10.0'` or `'1e-7'`. To show a price, use a `double?` field and format it.
 
 For other types, use a [cast](casts.md).
 
