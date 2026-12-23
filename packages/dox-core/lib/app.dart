@@ -5,6 +5,7 @@ import 'dart:isolate' show IsolateSpawnException;
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_static_handler.dart';
+import 'package:dox_core/http/request/upload_temp_files.dart';
 import 'package:dox_core/isolate/compute_pool.dart';
 import 'package:dox_core/isolate/dox_isolate.dart';
 import 'package:dox_core/isolate/group_identity.dart';
@@ -372,6 +373,8 @@ class Dox {
       await DoxServer().close(force: true);
       return;
     }
+    // once, in the primary isolate. Not awaited: the server serves already.
+    unawaited(sweepOldTempFiles());
     List<int> others = <int>[
       ...config.additionalPorts,
       for (PortConfig p in config.ports) p.port,
@@ -530,6 +533,9 @@ class Dox {
     try {
       await _stopIsolate();
     } finally {
+      // last: the providers may still read an upload. Here, so a stop that
+      // throws deletes them too.
+      deleteTempFilesNow();
       // write the log lines that wait in the buffer, also after an error
       LogBuffer.flush();
     }
