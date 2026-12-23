@@ -149,10 +149,18 @@ class ExtraUserData {
     this.lastSeen,
     required this.roles,
   });
+
+  factory ExtraUserData.of(User m) {
+    return ExtraUserData(
+      loginCount: m.loginCount,
+      lastSeen: m.lastSeen,
+      roles: m.roles,
+    );
+  }
 }
 ```
 
-A controller can return the class or a list of it, and a serializer can use it as a value. The class must not extend another class or have a mixin.
+A controller can return the class or a list of it, and a serializer can use it as a value. The class must be public. It must not be generic or abstract, extend another class or have a mixin.
 
 ## Examples
 

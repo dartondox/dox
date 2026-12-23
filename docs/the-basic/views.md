@@ -337,7 +337,7 @@ A page puts its content in the component:
 
 ### Props
 
-The second argument of `@component` is the props. A component does not see the variables of the page, so pass what it needs. In the component, each prop is a variable:
+The second argument of `@component` is the props. A component does not see the variables of the page, so pass what it needs. It still sees the globals and the [form helpers](#forms). In the component, each prop is a variable:
 
 ```html
 <title>{{ title }}</title>
@@ -611,7 +611,7 @@ Some tag names of other template engines, like `@foreach`, are not Dox tags. Dox
 dox_view: warning: posts/index:12 "@foreach" is not a Dox tag. Use "@each(item in items) ... @end".
 ```
 
-Turn the warnings off with `ViewConfig(bladeWarnings: false)`. For the Dox tag of each name, see [the tag table](../concepts/coming-from-laravel.md#views).
+Turn the warnings off with `ViewConfig(bladeWarnings: false)`.
 
 ## Errors
 

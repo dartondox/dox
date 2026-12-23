@@ -109,10 +109,15 @@ Set the options in `InertiaConfig`:
 
 ```dart title="lib/config/inertia.dart"
 import 'package:dox_inertia/dox_inertia.dart';
+import 'package:my_app/config/app.dart';
+import 'package:my_app/config/env.dart';
 
 InertiaConfig inertiaConfig = InertiaConfig(
   entryPoints: <String>['resources/js/app.jsx'],
-  devServerUrl: 'http://localhost:5173',
+  // the Vite dev server, only in development
+  devServerUrl: (appConfig.isDevelopment || env.appEnv == 'local')
+      ? 'http://localhost:5173'
+      : null,
   reactRefresh: true,
 );
 ```
@@ -182,7 +187,7 @@ dox build_runner:build
 
 ### Config with no provider
 
-Set the config with no provider, and read it:
+Set the config with no provider, and read it. Call `Inertia.configure` in code that runs in every isolate, like the `setup()` of a provider:
 
 ```dart
 Inertia.configure(inertiaConfig);
@@ -347,6 +352,8 @@ Redirect with `redirect(url)` or `back(req)`:
 return redirect('/users');
 ```
 
+A controller that returns nothing sends the browser back. After PUT, PATCH or DELETE, a 302 becomes a 303.
+
 ### External redirects
 
 Go to an outside site, or a page that is not an Inertia page, with a full page load:
@@ -375,14 +382,20 @@ const { flash } = usePage()
 
 In dev mode, `@vite` loads the entry files from the Vite dev server, with hot reload. In production, it loads the built files.
 
-Dox is in dev mode when `devServerUrl` is set, or when `public/hot` exists. So set `devServerUrl` from the env:
+Dox is in dev mode when `devServerUrl` is set, or when `public/hot` exists. In production, Dox ignores `public/hot`. So set `devServerUrl` only in development:
 
 ```dart title="lib/config/inertia.dart"
+import 'package:dox_inertia/dox_inertia.dart';
+import 'package:my_app/config/app.dart';
+import 'package:my_app/config/env.dart';
+
 InertiaConfig inertiaConfig = InertiaConfig(
   entryPoints: <String>['resources/js/app.jsx'],
-  devServerUrl: Env.get<String>('APP_ENV') == 'development'
+  // the Vite dev server, only in development
+  devServerUrl: (appConfig.isDevelopment || env.appEnv == 'local')
       ? 'http://localhost:5173'
       : null,
+  reactRefresh: true,
 );
 ```
 

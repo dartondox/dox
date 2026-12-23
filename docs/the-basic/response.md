@@ -137,12 +137,14 @@ response(data).statusCode(201);
 
 ### Setting headers
 
-Set one header. Pass `replace: true` when a middleware already set it:
+Set one header. When a middleware already set it, the client gets both values. Pass `replace: true` to send only yours:
 
 ```dart
 response(data).header('X-Key', 'value');
 response(data).header('X-Key', 'value', replace: true);
 ```
+
+The `replaceHeaders` flag makes `header` replace by default. See [Core flags](../reference/app-config.md#core-flags).
 
 Set many headers:
 
@@ -241,13 +243,16 @@ DoxCookie token = DoxCookie(
 return response('ok').cookie(token);
 ```
 
-A cookie also takes `domain:` and `expires:`.
+A cookie also takes `domain:`. Set the lifetime with `maxAge:`.
 
 Delete a cookie:
 
 ```dart
-return response('ok').cookie(DoxCookie('token', ''), setExpire: true);
+return response('ok')
+    .cookie(DoxCookie('token', '', path: '/'), setExpire: true);
 ```
+
+Use the same `path` and `domain` as the cookie that you delete.
 
 ### A cookie for JavaScript
 
@@ -259,6 +264,7 @@ DoxCookie theme = DoxCookie(
   'dark',
   encrypt: false,
   httpOnly: false,
+  path: '/',
 );
 return response('ok').cookie(theme);
 ```
@@ -334,7 +340,7 @@ The writer has these methods:
 
 Write one value after each `key()`. The writer adds the commas.
 
-`JSON.stringify()` and `jsonEncode()` do not call `writeJson()`. If you use them with the class, also give it a `toJson()`.
+`JSON.stringify()` also calls `writeJson()`. `jsonEncode()` and the `sdkJsonEncoder` flag do not. If you use them with the class, also give it a `toJson()`.
 
 ## Next steps
 

@@ -26,6 +26,8 @@ CreateUser user = await CreateUser.schema.validateMap(input);
 
 In a controller, this answers 422.
 
+`dox_core` has its own `ValidationException` and hides the one of `dox_validation`. To catch the error in your own code, import `package:dox_validation/dox_validation.dart` with a prefix, or use `safeValidateMap`.
+
 ### Validating without throwing
 
 Get a `ParseResult`, which never throws for bad input:
