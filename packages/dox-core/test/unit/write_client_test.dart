@@ -14,6 +14,7 @@ class _Router extends Router {
   void register() {
     Route.get('ping', (DoxRequest req) => 'pong');
     Route.get('pong', PingController().index);
+    Route.websocket('ws', (WebSocket socket, DoxRequest req) {});
   }
 }
 
@@ -64,6 +65,12 @@ void main() {
       expect(await write(), contains('getPing'));
     },
   );
+
+  test('a WebSocket route is not in the client', () async {
+    String code = await write();
+    expect(code, contains('getPing'));
+    expect(code, isNot(contains('getWs')));
+  });
 
   test('after loadRoutes the client has the routes', () async {
     expect(await write(), contains('getPing'));

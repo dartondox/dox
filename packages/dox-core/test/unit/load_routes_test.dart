@@ -28,6 +28,7 @@ class _ApiRouter extends Router {
     Route.get('ping', (DoxRequest req) => 'pong').name('api.ping');
     Route.fallback((DoxRequest req) => 'none');
     Route.mount('raw', _raw, middleware: true);
+    Route.staticFiles('files', 'public');
   }
 }
 
@@ -84,6 +85,8 @@ void main() {
     expect(loaded.mounts.keys, <String>['raw']);
     expect(loaded.mountsWithMiddleware, <String>{'raw'});
     expect(_Provider.setups, 0);
+    expect(loaded.statics.single.prefix, <String>['api', 'files']);
+    expect(loaded.statics.single.root, endsWith('public'));
   });
 
   test('loadRoutes twice, then a normal start: no duplicates', () async {

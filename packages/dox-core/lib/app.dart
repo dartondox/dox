@@ -766,8 +766,9 @@ class Dox {
     OpenApiRegistry? registry,
   }) async {
     await _registerForDocs();
+    // a WebSocket is not a request that a client function can send
     OpenApi docs = OpenApiDocument(_docsConfigFor(registry))
-        .build(Route().routes);
+        .build(Route().routes.where((RouteData r) => !r.isWebSocket));
     // through text, so every map in it is a `Map<String, dynamic>`
     Map<String, dynamic> document = jsonDecode(docs.toJsonString());
     File file = File(path);
@@ -842,6 +843,7 @@ class Dox {
         fallbacks: List<RouteData>.of(route.fallbacks),
         mounts: Map<String, RawRequestHandler>.of(route.mounts),
         mountsWithMiddleware: Set<String>.of(route.mountsWithMiddleware),
+        statics: List<StaticFolder>.of(route.statics),
       );
     } finally {
       _clearRoutes();
@@ -920,6 +922,7 @@ class AppRoutes {
     required this.fallbacks,
     required this.mounts,
     required this.mountsWithMiddleware,
+    this.statics = const <StaticFolder>[],
   });
 
   /// every route, in the order they were added
@@ -933,4 +936,7 @@ class AppRoutes {
 
   /// the prefixes of the mounts that run the global middleware first
   final Set<String> mountsWithMiddleware;
+
+  /// the folders added with `Route.staticFiles`
+  final List<StaticFolder> statics;
 }

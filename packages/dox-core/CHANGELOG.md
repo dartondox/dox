@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Fixed: a WebSocket route was a function in the typed API client. The client now leaves out WebSocket routes.
+- Fixed: an enum of your app got the name of a DTO and a field in the typed API client, for example `CreateItemKind`. It now has the name of the enum, and all types use the same one. This needs dox_builder 3.3.0 or later.
+- New: `AppRoutes.statics` has the folders of `Route.staticFiles`. `dox route:list` and `dox describe` use it.
 - Changed: `dox_http_server`, the server in Dart, is now the default server. You do not have to change your code or your deployment. To go back to the native server (`dox_http_native`), set the environment variable `DOX_SERVER=native`. A server in `startServer(server:)` always has priority.
 - If the `pubspec.yaml` of your app contains `dox_http_server: ^0.0.x`, remove that line or change it to `^0.1.0`. If you do not, `dart pub upgrade` keeps the older version of `dox_core`.
 - Changed: with the new default server, on Windows, the app uses all its isolates. With the native server, it uses one.

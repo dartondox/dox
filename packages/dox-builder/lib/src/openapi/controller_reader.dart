@@ -179,25 +179,42 @@ class ControllerReader {
   }
 
   /// schemas of the path params: the positional arguments that are not
-  /// the request and not a `@Dto`, in order.
+  /// the request, not a `@Dto` and not an `@Inject` class, in order.
   Future<List<Map<String, dynamic>>> _params(MethodElement method) async {
     List<Map<String, dynamic>> params = <Map<String, dynamic>>[];
     List<FormalParameterElement> args = method.formalParameters;
     for (int i = 0; i < args.length; i++) {
-      String type = args[i].type.element?.displayName ?? '';
+      Element? element = args[i].type.element;
+      String type = element?.displayName ?? '';
       if (!args[i].isPositional ||
           requests.isDto(args[i].type) ||
           type == 'DoxRequest' ||
           type == 'IDoxRequest' ||
+          (element != null && annotations.has(element, 'Inject')) ||
           (i == 0 && args[i].type is DynamicType)) {
         continue;
       }
-      params.add(
-        await types.of(args[i].type, nullable: false, toJson: false) ??
-            <String, dynamic>{'type': 'string'},
-      );
+      params.add(await _param(args[i].type));
     }
     return params;
+  }
+
+  /// A path param is text in the URL. A `@DoxModel` argument is the key
+  /// of the model, and a class of `Route.bind` can be any text.
+  Future<Map<String, dynamic>> _param(DartType type) async {
+    const Map<String, dynamic> text = <String, dynamic>{'type': 'string'};
+    Element? element = type.element;
+    DartType? value = type;
+    if (element is ClassElement) {
+      DartObject? model = annotations.first(element, 'DoxModel');
+      if (model != null) {
+        value = model.getField('primaryKeyType')?.toTypeValue();
+      } else if (!element.library.isDartCore) {
+        return text;
+      }
+    }
+    if (value == null) return text;
+    return await types.of(value, nullable: false, toJson: false) ?? text;
   }
 
   /// `@Response` annotations, else the return type, else what the code

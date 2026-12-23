@@ -685,4 +685,36 @@ void _regressions() {
     expect(code, isNot(contains('throw FormatException')));
     expect(_dart(_document), contains('unknown(null);'));
   });
+
+  test('an enum keeps its name, and all models share it', () {
+    Map<String, dynamic> kind = <String, dynamic>{
+      'type': 'string',
+      'title': 'ItemKind',
+      'enum': <String>['book', 'game'],
+    };
+    Map<String, dynamic> object() {
+      return <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{'kind': kind},
+      };
+    }
+
+    Map<String, dynamic> doc = _app(<String, dynamic>{
+      '/a': _get('ItemController.one', <String, dynamic>{
+        '200': _json(<String, dynamic>{r'$ref': '${_refs}ItemView'}),
+      }),
+    });
+    doc['components'] = <String, dynamic>{
+      'schemas': <String, dynamic>{
+        'CreateItem': object(),
+        'ItemView': object(),
+      },
+    };
+    String dart = _dart(doc);
+    expect(dart, contains('enum ItemKind {'));
+    expect(dart, isNot(contains('CreateItemKind')));
+    expect(dart, isNot(contains('ItemViewKind')));
+    expect(_ts(doc), contains('export type ItemKind ='));
+    expect(_ts(doc), isNot(contains('CreateItemKind')));
+  });
 }
