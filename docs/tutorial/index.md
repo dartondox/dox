@@ -2,7 +2,7 @@
 
 This tutorial takes you from an empty folder to a small blog API that runs as one native binary.
 
-Each step has the full code and a `curl` command to check your work. The finished project is on GitHub: [examples/blog-api](https://github.com/dartondox/dox/tree/main/examples/blog-api). CI builds it and runs its tests on each push.
+Each step has the full code and a `curl` command to check your work. The finished project is on GitHub: [examples/blog-api](https://github.com/dartondox/dox/tree/main/examples/blog-api).
 
 ## What you will build
 
@@ -10,13 +10,13 @@ A JSON API for blog posts. Anyone can read posts. Only a logged in user can writ
 
 | Method | Path | Who | What it does |
 | --- | --- | --- | --- |
-| `GET` | `/api/posts` | anyone | list all posts |
-| `GET` | `/api/posts/{id}` | anyone | one post, or 404 |
-| `POST` | `/api/posts` | logged in user | make a post (201, or 422 on bad input) |
-| `PUT` | `/api/posts/{id}` | logged in user | change a post |
-| `POST` | `/api/auth/register` | anyone | make an account, get a token |
-| `POST` | `/api/auth/login` | anyone | log in, get a token |
-| `GET` | `/api/auth/user` | logged in user | the user of the token |
+| GET | `/api/posts` | anyone | list all posts |
+| GET | `/api/posts/{id}` | anyone | one post, or 404 |
+| POST | `/api/posts` | logged in user | make a post (201, or 422 on bad input) |
+| PUT | `/api/posts/{id}` | logged in user | change a post |
+| POST | `/api/auth/register` | anyone | make an account, get a token |
+| POST | `/api/auth/login` | anyone | log in, get a token |
+| GET | `/api/auth/user` | logged in user | the user of the token |
 
 ## What you need
 
@@ -62,7 +62,7 @@ blog/
 │   │   ├── post/post.model.dart  *
 │   │   └── user/user.model.dart
 │   ├── config/
-│   │   ├── app.dart              * adds the DTO list
+│   │   ├── app.dart
 │   │   ├── database.dart
 │   │   └── env.dart              the .env keys, typed
 │   ├── routes/api.dart           *

@@ -8,7 +8,7 @@ In this step you make the posts table with a migration, and a `Post` model to re
 
 ## 1. Make the model and the migration
 
-Stop `dox s` first with Ctrl+C. The server runs new migrations when it starts, so it would run the migration before you add the columns.
+Stop `dox s` with Ctrl+C. If the server runs, it runs the new migration before you add the columns.
 
 Make the model and its migration:
 
@@ -22,7 +22,7 @@ This makes two files and updates one:
 | --- | --- |
 | `lib/app/models/post/post.model.dart` | the model (new) |
 | `db/migration/<date>_create_posts_table.dart` | the migration (new) |
-| `db/migration/migrations.dart` | the list of all Dart migrations. Dox writes it. Do not edit it. |
+| `db/migration/migrations.dart` | the list of migrations. Dox writes it. |
 
 ## 2. Add the columns to the migration
 
@@ -74,30 +74,9 @@ class Post extends PostGenerator {
 }
 ```
 
-Each field is nullable, because a new `Post()` has no values. The id and the timestamps come from `PostGenerator`.
+Make each field nullable. The id and the timestamps are already in the model.
 
-## 4. See how migrations run
-
-You do not change anything here. The template's `bin/server.dart` runs the migrations before the server starts:
-
-```dart title="bin/server.dart"
-import '../db/migration/migrations.dart';
-
-void main() async {
-  Dox().initialize(appConfig);
-
-  await Migrator(
-    migrations: migrations,
-    config: databaseConfig.getConnectionConfig(),
-  ).migrate();
-
-  await Dox().startServer();
-}
-```
-
-This also works in the native binary of [step 7](07-build-and-deploy.md).
-
-## 5. Run the migration and the generator
+## 4. Run the migration and the generator
 
 Run the new migration:
 
@@ -110,9 +89,9 @@ Migrating: 2026_10_22_205345_create_posts_table
 Migrated: 2026_10_22_205345_create_posts_table
 ```
 
-If `dox s` was still on, the table can exist without the new columns. Then run `dox migration:rollback` and `dox migration:run` again.
+The server also runs new migrations each time it starts.
 
-The model also needs its generated file. `dox s` makes it, so if the server is off, run the generator one time:
+The model also needs its generated file. Run the generator one time:
 
 ```bash
 dart run build_runner build

@@ -7,7 +7,7 @@ icon: lucide/package
 In this step you compile the app to one native binary, run it, and run it in Docker.
 
 !!! warning "Use a native binary in production"
-    `dox s` and `dart run` use the JIT compiler. It uses approximately 25 times more memory and starts slower.
+    `dox s` and `dart run` use approximately 25 times more memory and start slower.
 
 ## 1. Build the binary
 
@@ -24,7 +24,7 @@ Generated: /.../blog/build/bundle/bin/server
 [Dox] Built build/bundle. Run it with: cd build/bundle && ./bin/server
 ```
 
-It runs the code generator, then `dart build cli`. The `build/bundle` folder has all that the app needs:
+The `build/bundle` folder has all that the app needs:
 
 | Path | What it is |
 | --- | --- |
@@ -52,10 +52,10 @@ Migrating: 2026_10_25_000000000_create_queue_tables
 Migrated: 2026_10_25_000000000_create_queue_tables
 Migrating: 2026_10_22_205345_create_posts_table
 Migrated: 2026_10_22_205345_create_posts_table
-... "message":"Server started at http://[::]:3000 with 8 isolate (DoxHttpServer)" ...
+... Server started at http://[::]:3000 with 8 isolate (DoxHttpServer) ...
 ```
 
-The migrations run again, because the bundle has a new database file. The binary has the migration list in it.
+The migrations run again, because the bundle has a new database file.
 
 On a server you can set real environment variables in place of `.env`. They win over `.env`.
 
@@ -77,48 +77,7 @@ The list is empty, because the database file is new. Stop the server with Ctrl+C
 
 ## 3. Docker
 
-The project has a `Dockerfile`. It builds the same bundle and copies it into an empty scratch image:
-
-```dockerfile title="Dockerfile"
-FROM dart:stable AS build
-
-# Resolve dependencies first, so this layer is cached.
-WORKDIR /app
-COPY pubspec.* ./
-RUN dart pub get
-
-COPY . .
-RUN dart pub get --offline
-
-# The dox CLI. `dox build` runs build_runner, then AOT-compiles
-# bin/server.dart, bin/queue.dart and bin/schedule.dart with
-# `dart build cli`. It puts all of them in build/bundle/bin, the native
-# libraries in build/bundle/lib and the migrations in build/bundle/db.
-# The queue worker and the scheduler run as their own processes:
-# `/app/bin/queue work` and `/app/bin/schedule work`.
-RUN dart pub global activate dox
-RUN /root/.pub-cache/bin/dox build
-
-# Lay out the final file tree:
-# /app/bin/server, /app/bin/queue, /app/bin/schedule, /app/lib (native
-# libraries), /app/db/migration, /app/storage and a writable /tmp
-# (uploads bigger than 1 MB are streamed to a temp file).
-RUN mkdir -p /out/app/storage /out/tmp \
-  && chmod 1777 /out/tmp \
-  && cp -r build/bundle/. /out/app/
-
-# Minimal serving image: the AOT runtime files from the dart image
-# (`/runtime/`) plus our bundle. No Dart SDK, no source code.
-FROM scratch
-COPY --from=build /runtime/ /
-COPY --from=build /out/ /
-WORKDIR /app
-
-# Config comes from env variables. The image has no .env file,
-# so secrets stay out of it.
-EXPOSE 3000
-CMD ["/app/bin/server"]
-```
+The project has a `Dockerfile`. It builds the same bundle and puts it in a small image with no Dart SDK.
 
 Build and run the image. The image has no `.env` file, so give the config as environment variables. The app key must have exactly 32 characters, or the app does not start:
 

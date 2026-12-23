@@ -13,7 +13,7 @@ Without the real API, an agent guesses class and method names, and the code does
 
 ## Skills
 
-A skill is a `SKILL.md` file with the real API of one package and the steps for the usual tasks. The agent reads a skill only when your task matches it. A skill comes with the package, so it always agrees with the package version of your app.
+A skill is a `SKILL.md` file with the real API of one package and the steps for the usual tasks. A skill comes with the package, so it always agrees with the package version of your app.
 
 These packages ship a skill:
 
@@ -85,9 +85,9 @@ dart run skills@ get
 
 With `--all`, it also removes the skills of packages that you do not use now.
 
-### Packages that come in through another package
+### Get the skill of a package you do not import
 
-The tool reads only the packages in your `pubspec.yaml`. For example, the cache uses ioredis. To get its skill, add it to your app:
+The tool reads only `pubspec.yaml`. To get the skill of a package that another package uses, add it to your app:
 
 ```bash
 dart pub add ioredis
@@ -106,21 +106,9 @@ For Claude Code, the core skill is `.claude/skills/dox-core-guide/SKILL.md`. If 
 
 ## AGENTS.md
 
-The `AGENTS.md` file in the root folder of your app tells the agent how your project is organized. Most coding agents read it before they change code.
+Most coding agents read the `AGENTS.md` file in the root folder of your app before they change code.
 
-The starter project has one. It holds:
-
-- what the project is, and the links to the llms files
-- the command that installs the skills, and the list of skills
-- the folder layout and the file names
-- the `dox` commands that make files
-- when to run the code generator, and which files are generated
-- the conventions for routes, input, models, migrations, jobs, config and errors
-- how to switch the database
-- the checks to run before a change is done: `dart format .`, `dart analyze` and `dart test`
-- a list of things that the agent must not do
-
-The file is yours. Edit it when your app gets its own rules.
+The starter project has one. It tells the agent the folder layout, the `dox` commands and the rules of the project. Edit it when your app gets its own rules.
 
 ## dox describe
 
@@ -130,7 +118,7 @@ The skills and `AGENTS.md` do not know your routes and models. `dox describe` pr
 dox describe
 ```
 
-The JSON has the routes with their requests and responses, the models with their relations, the Dox packages and the migrations. The `dox-core-guide` skill tells the agent when to run the command.
+The JSON has the routes with their requests and responses, the models with their relations, the Dox packages and the migrations.
 
 For all the options, see [`dox describe`](../reference/cli.md#dox-describe).
 
@@ -156,8 +144,6 @@ For a chat or a tool with no skills, the docs site has two plain text files in t
 | [llms.txt](https://dartondox.dev/llms.txt) | A short description of Dox, then one line for each page with its title and its link. |
 | [llms-full.txt](https://dartondox.dev/llms-full.txt) | All the docs as one Markdown file, in the order of the menu. |
 
-The docs build makes them again at each change, so they agree with this site.
-
 ### Use them
 
 Give the files to an agent in one of these ways:
@@ -171,15 +157,6 @@ Give the files to an agent in one of these ways:
     ```
 
 If your agent cannot hold the large file, give it `llms.txt`. The agent then opens only the pages that it needs.
-
-## Skills or llms-full.txt
-
-| | Skills | `llms-full.txt` |
-| --- | --- | --- |
-| Use it for | code changes in your app | questions in a chat, or a tool with no skills |
-| Size | small, one skill for each package | large, all the docs |
-| Version | the package version of your app | the latest Dox version |
-| How the agent gets it | automatically, when the task matches | you give it the link or the file |
 
 ## Next steps
 
