@@ -458,13 +458,17 @@ void main() {
       List<int> states = <int>[];
       for (int i = 0; i < 50; i++) {
         int fd = c.dialSocket(raw);
-        if (c.isWindows) poller.set(fd, c.epollIn | c.epollOut, add: true);
+        if (c.isWindows) {
+          poller.set(fd, c.epollIn | c.epollOut, add: true, use: 0);
+        }
         if (!c.connect(fd, raw, port)) {
           states.add(-1);
           c.closeSocket(fd);
           continue;
         }
-        if (!c.isWindows) poller.set(fd, c.epollIn | c.epollOut, add: true);
+        if (!c.isWindows) {
+          poller.set(fd, c.epollIn | c.epollOut, add: true, use: 0);
+        }
         open.add(fd);
       }
       Stopwatch clock = Stopwatch()..start();

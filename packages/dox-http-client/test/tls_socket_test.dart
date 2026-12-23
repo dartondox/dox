@@ -74,7 +74,7 @@ void main() {
     int fd = c.dialSocket(address);
     fds.add(fd);
     // Windows: only an event of a poller says that a connect is up.
-    Poller poller = Poller()..set(fd, c.epollOut, add: true);
+    Poller poller = Poller()..set(fd, c.epollOut, add: true, use: 0);
     expect(c.connect(fd, address, server.port), isTrue);
     for (int i = 0, state = 0; state == 0; i++) {
       expect(i, lessThan(1000));

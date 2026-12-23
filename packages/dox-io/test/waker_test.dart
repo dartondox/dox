@@ -26,14 +26,14 @@ int _eventsOf(Poller poller, int fd) {
 Future<int> _dial(Poller poller, int port) async {
   int fd = c.dialSocket(_loopback);
   if (fd < 0) throw StateError('no socket');
-  poller.set(fd, c.epollIn | c.epollOut, add: true);
+  poller.set(fd, c.epollIn | c.epollOut, add: true, use: 0);
   // no expect: an isolate of a test calls this too
   if (!c.connect(fd, _loopback, port)) throw StateError('no connection');
   for (int i = 0; c.dialState(fd, _eventsOf(poller, fd)) != 1; i++) {
     if (i == 500) throw StateError('no connection');
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
-  poller.set(fd, c.epollIn);
+  poller.set(fd, c.epollIn, use: 0);
   return fd;
 }
 
@@ -98,7 +98,7 @@ void main() {
     await peer.close();
     Poller poller = Poller();
     int fd = c.dialSocket(_loopback);
-    poller.set(fd, c.epollIn | c.epollOut, add: true);
+    poller.set(fd, c.epollIn | c.epollOut, add: true, use: 0);
     bool goesOn = c.connect(fd, _loopback, port);
     int state = 0;
     // Windows tries for approximately 2 seconds
@@ -122,7 +122,7 @@ void main() {
     socket.destroy();
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(poller.waitNow(), 0);
-    poller.set(fd, c.epollIn, add: true);
+    poller.set(fd, c.epollIn, add: true, use: 0);
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(poller.waitNow(), 1);
     c.closeSocket(fd);

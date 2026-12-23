@@ -98,13 +98,14 @@ final class Poller implements Finalizable {
   /// first time. Windows: with
   /// [select] off the socket does not set the event of this poller (a socket
   /// that several pollers share sets its own event). [use]: see [newUse], the
-  /// same one in each call for a file until its next add.
+  /// same one in each call for a file while it is open. A file that no owner
+  /// checks (a listen socket that is open before the poller) gives 0.
   void set(
     int file,
     int events, {
     bool add = false,
     bool select = true,
-    int use = 0,
+    required int use,
   }) {
     if (c.isWindows) return _winSet(file, events, select);
     if (!c.isMac) {
@@ -139,7 +140,7 @@ final class Poller implements Finalizable {
   void ignore(int file) {
     if (c.isWindows) return remove(file);
     if (c.isMac) {
-      set(file, 0);
+      set(file, 0, use: 0);
       _kev(_ch, 0, file, _except, _evDelete);
       _kevent(fd, _change.address, 1, nullptr, 0, nullptr);
       return;

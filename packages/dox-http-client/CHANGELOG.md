@@ -1,6 +1,5 @@
 ## Unreleased
 
-- Changed: the client uses the new `Poller` of `dox_io`, which has no table of file numbers. Each connection keeps its own number.
 - The client is Dart code now. It contains no Rust. Your code does not change, and the public API stays the same.
 - Changed: the native library is new. It only decodes gzip and Brotli bodies.
   - There are builds for the same systems as before. On other systems, the build hook does not run `cargo` any more. Build the library with `tool/build_native.sh`, or with `tool/build_native.ps1` on Windows.

@@ -533,7 +533,9 @@ class _Engine {
     if (fd < 0) return -1;
     c.closer.attach(owner, c.token(fd), detach: owner);
     // Windows does not tell of a connect that ended before
-    if (c.isWindows) _poller.set(fd, c.epollIn | c.epollOut, add: true);
+    if (c.isWindows) {
+      _poller.set(fd, c.epollIn | c.epollOut, add: true, use: use);
+    }
     if (!c.connect(fd, raw, conn.pool.port)) {
       _close(fd, owner);
       return -1;

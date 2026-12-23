@@ -248,7 +248,7 @@ class _Helper implements Finalizable {
     c.mark(_stop, _words.address);
     _words[_made] = 2;
     c.nativeCloser.attach(this, c.token(_stop), detach: this);
-    _outer.set(end, c.epollIn, add: true);
+    _outer.set(end, c.epollIn, add: true, use: 0);
     _words[_go] = 1;
   }
 
