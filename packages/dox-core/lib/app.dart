@@ -533,6 +533,9 @@ class Dox {
     try {
       await _stopIsolate();
     } finally {
+      // last: the providers may still read an upload. Here, so a stop that
+      // throws deletes them too.
+      deleteTempFilesNow();
       // write the log lines that wait in the buffer, also after an error
       LogBuffer.flush();
     }
@@ -561,8 +564,6 @@ class Dox {
     if (isolateId != 1 || _spawner.isolates.isEmpty) {
       ComputePool.instance.close();
     }
-    // last: the providers may still read an upload
-    deleteTempFilesNow();
   }
 
   /// the real address of [server], like `http://127.0.0.1:3000` or

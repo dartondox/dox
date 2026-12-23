@@ -53,14 +53,15 @@ void main() {
     client = DoxHttpClient();
   });
 
-  tearDown(() async {
+  tearDown(() {
     client.close();
-    await Dox().stop();
     IOOverrides.global = null;
     temp.deleteSync(recursive: true);
   });
 
   Future<void> start() async {
+    // only a test that starts a server stops one: `stop` needs a config
+    addTearDown(Dox().stop);
     await startHttpServer(
       AppConfig(
         appKey: testAppKey,
