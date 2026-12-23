@@ -102,8 +102,9 @@ Your app uses every CPU core and ships as one small native binary.
 
 </div>
 
-The speed comes from the native server. It runs on the isolate's own thread,
-so a request never waits for another thread. See
+The speed comes from the HTTP server. It runs on the isolate's own thread,
+so a request never waits for another thread. These numbers are from the native
+server (`DOX_SERVER=native`). See
 [Performance](digging-deeper/performance.md) for every route and how it was run.
 
 ## What you get
@@ -112,7 +113,7 @@ so a request never waits for another thread. See
 
 -   :material-lightning-bolt: **Fast by default**
 
-    A native HTTP server, one isolate per CPU core and streamed bodies.
+    Its own HTTP server, one isolate per CPU core and streamed bodies.
     `dox build` makes one native binary. See [Performance](digging-deeper/performance.md).
 
 -   :material-database-outline: **ORM and query builder**
@@ -350,7 +351,7 @@ Start the server in dev mode:
 dox s
 ```
 
-It runs `bin/server.dart` and `build_runner watch`. It hot reloads a change in `lib/app/`, and it restarts the server for a change to routes, providers or config. At each start the server runs the new migrations, on the port in `APP_PORT` (default 3000):
+It runs `bin/server.dart` and `build_runner watch`. A saved change in `lib/` goes live with no restart. At each start the server runs the new migrations, on the port in `APP_PORT` (default 3000):
 
 ```bash
 curl localhost:3000/ping
@@ -360,7 +361,7 @@ curl localhost:3000/ping
 pong
 ```
 
-Add `--ignore-build-runner` to skip the builder, or `--no-reload` to stop hot reload. To start the server with no CLI, run `dart run bin/server.dart`.
+Add `--ignore-build-runner` to skip the builder, or `--no-reload` to restart the server on each change. To start the server with no CLI, run `dart run bin/server.dart`.
 
 For production, build a native binary with `dox build`. See [Deployment](../digging-deeper/deployment.md).
 
@@ -416,7 +417,8 @@ Dox has many packages, so you add only what you need:
 | `dox_inertia` | [Inertia.js pages](../the-basic/inertia.md) |
 | `dox_telescope` | [debug dashboard: requests, queries, jobs, exceptions and more](../packages/telescope.md) |
 | `dox_pulse` | [queue dashboard and supervisor: jobs, retries, metrics and balanced workers](../packages/pulse.md) |
-| `dox_http_native` | [native HTTP server](../digging-deeper/native-server.md) (Rust) |
+| `dox_http_server` | [HTTP server](../digging-deeper/http-server.md) (Dart), the default |
+| `dox_http_native` | [native HTTP server](../digging-deeper/native-server.md) (Rust), with `DOX_SERVER=native` |
 | `dox_postgres_native`, `dox_mysql_native` | native drivers for [Postgres](../database/postgres-native.md) and [MySQL/MariaDB](../database/mysql-native.md) |
 
 ## Next steps
@@ -465,6 +467,7 @@ These packages ship a skill:
 | `dox_view` | `dox-view-guide` | HTML pages with `.dox.html` templates, layouts, components, forms with CSRF |
 | `dox_inertia` | `dox-inertia-guide` | Inertia.js pages with React, Vue or Svelte, shared props, Vite and SSR |
 | `dox_mcp` | `dox-mcp-guide` | an MCP server: tools, a route with auth, sessions, OAuth sign-in |
+| `dox_telescope` | `dox-telescope-guide`, `dox-telescope-debug` | the setup of the debug dashboard, and how to debug with the recorded requests, queries, errors and traces |
 | `dox_grpc` | `dox-grpc-guide` | gRPC services: the `.proto` file, the service class, status codes, deadlines |
 | `dox_graphql` | `dox-graphql-guide` | a GraphQL API from annotations and ORM models, auth and limits |
 | `ioredis` | `ioredis-guide` | Redis connections, commands, pipelines, transactions, pub/sub |
@@ -550,6 +553,31 @@ The starter project has one. It holds:
 - a list of things that the agent must not do
 
 The file is yours. Edit it when your app gets its own rules.
+
+## dox describe
+
+The skills and `AGENTS.md` do not know your routes and models. `dox describe` prints them as JSON, so the agent does not have to read each file:
+
+```bash
+dox describe
+```
+
+The JSON has the routes with their requests and responses, the models with their relations, the Dox packages and the migrations. The `dox-core-guide` skill tells the agent when to run the command.
+
+For all the options, see [`dox describe`](../reference/cli.md#dox-describe).
+
+## Check the code of the agent
+
+An agent can forget an auth middleware or a validation. `dox audit` finds these mistakes. Add the package one time with `dox add audit`.
+
+After the agent changes the code, run the builder and the audit:
+
+```bash
+dox build_runner:build
+dox audit
+```
+
+The command finds five usual security mistakes and says how to correct each one. See [Audit](../packages/audit.md).
 
 ## llms.txt and llms-full.txt
 
@@ -788,12 +816,12 @@ Start the dev server:
 dox s
 ```
 
-It runs the code generator and the server. It hot reloads your code in `lib/app/`, and it restarts the server when you change routes or config.
+It runs the code generator and the server. A saved change in `lib/` goes live with no restart.
 
 The first start is slower, because it compiles the SQLite library and runs the migrations of the template. At the end you see this log line:
 
 ```text
-[server] Server started at http://[::]:3000 with 8 isolate (native)
+[server] Server started at http://[::]:3000 with 8 isolate (DoxHttpServer)
 ```
 
 The number of isolates is the number of CPU cores on your machine.
@@ -1807,7 +1835,7 @@ Migrating: 2026_10_25_000000000_create_queue_tables
 Migrated: 2026_10_25_000000000_create_queue_tables
 Migrating: 2026_10_22_205345_create_posts_table
 Migrated: 2026_10_22_205345_create_posts_table
-... "message":"Server started at http://[::]:3000 with 8 isolate (native)" ...
+... "message":"Server started at http://[::]:3000 with 8 isolate (DoxHttpServer)" ...
 ```
 
 The migrations run again, because the bundle has a new database file. The binary has the migration list in it.
@@ -1921,13 +1949,13 @@ Each request takes the same path. The pages in "The basics" follow this order:
   <li markdown="span" class="dox-flow__end">**[Response](../the-basic/response.md)**<span>send the answer</span></li>
 </ol>
 
-Dox has two parts. The native server (`dox_http_native`) owns the sockets and parses HTTP. Your Dart app runs the routes, middleware, DTOs, controllers and the ORM.
+Dox has two parts. The HTTP server (`dox_http_server`) reads the sockets and parses HTTP. Your Dart app runs the routes, middleware, DTOs, controllers and the ORM. The two parts run on the thread of the isolate.
 
 A request goes through these steps:
 
-1. The native server parses the request. A broken request gets 400, headers over 16 KB get 431, and a body over the size limit gets 413.
-2. The native server gives the requests to Dart in a batch.
-3. Dart finds the route by the method, the host and the path. No match gets 404. A CORS preflight gets 204.
+1. The server parses the request. A broken request gets 400, headers over 16 KB get 431, and a body over the size limit gets 413.
+2. The server gives the request to the router.
+3. The router finds the route by the method, the host and the path. No match gets 404. A CORS preflight gets 204.
 4. Dart adds the CORS headers of the route.
 5. Dart reads the body, if the request has a content type.
 6. Dart runs the middleware in this order: global, router, group, route. If a middleware returns a value that is not the request, Dart sends that value as the response.
@@ -1935,16 +1963,16 @@ A request goes through these steps:
 8. The controller runs and returns a value.
 9. The `responseHandler` of `AppConfig` runs, if you set one.
 10. Dox makes the response: a string is text, a map or model is JSON, and a file is streamed.
-11. Dart gives the answers of the batch back to the native server, which writes them to the socket.
+11. The server writes the answer to the socket.
 
 If a step throws, Dox catches the error. An `IHttpException` gives its own status. Any other error gives 500 and goes to the `report` method of your `ExceptionHandler`.
 
 <div class="dox-seq" style="--lanes:5" role="group" aria-label="The steps of a request, from the client to the controller and back">
-  <div class="dox-seq__head"><strong>Client</strong><strong>Native server</strong><strong>Dart isolate</strong><strong>Middleware</strong><strong>Controller</strong></div>
+  <div class="dox-seq__head"><strong>Client</strong><strong>HTTP server</strong><strong>Dart isolate</strong><strong>Middleware</strong><strong>Controller</strong></div>
   <ol>
     <li style="--a:1;--b:2">TCP connection, HTTP request</li>
     <li style="--a:2" class="dox-seq__self">parse request, check size limits</li>
-    <li style="--a:2;--b:3">batch of requests (one message)</li>
+    <li style="--a:2;--b:3">the request</li>
     <li style="--a:3" class="dox-seq__self">router: method, host, path</li>
     <li style="--a:3" class="dox-seq__self">CORS headers, read body</li>
     <li style="--a:3;--b:4">global, router, group, route middleware</li>
@@ -1953,7 +1981,7 @@ If a step throws, Dox catches the error. An `IHttpException` gives its own statu
     <li style="--a:3;--b:5">call with typed parameters</li>
     <li style="--a:3;--b:5" class="dox-seq__back dox-seq__reply">return value</li>
     <li style="--a:3" class="dox-seq__self">response handler, build the response</li>
-    <li style="--a:2;--b:3" class="dox-seq__back">batch of answers (one call)</li>
+    <li style="--a:2;--b:3" class="dox-seq__back">the answer</li>
     <li style="--a:1;--b:2" class="dox-seq__back">bytes</li>
   </ol>
 </div>
@@ -1978,13 +2006,13 @@ An **isolate** is like a thread with its own memory. Dox starts one isolate for 
 
 Each isolate runs its own HTTP server on the same port:
 
-| System | Native server |
+| System | How the isolates share the port |
 | --- | --- |
-| Linux | one socket per isolate (`SO_REUSEPORT`) |
+| Linux | one socket for each isolate (`SO_REUSEPORT`) |
 | macOS | the isolates share one socket |
-| Windows | only one isolate serves HTTP |
+| Windows | the isolates share one socket |
 
-See [Native server](../digging-deeper/native-server.md#how-it-works).
+With `DOX_SERVER=native`, only one isolate serves HTTP on Windows. See [HTTP server](../digging-deeper/http-server.md#how-it-works).
 
 ### What each isolate gets
 
@@ -2463,7 +2491,7 @@ An AOT binary can not load Dart files at run time. So the CLI keeps a list of yo
 | Laravel | Dox |
 | --- | --- |
 | `laravel new blog` | `dox create blog` |
-| `php artisan serve` | `dox serve` (or `dox s`), with hot restart and `build_runner watch` |
+| `php artisan serve` | `dox serve` (or `dox s`). A saved change goes live with no restart, and it runs `build_runner watch` |
 | `php artisan make:resource` | `dox make:serializer` |
 | `php artisan key:generate` | `dox key:generate` |
 | `php artisan route:list` | `dox route:list` (also `--json`) |
@@ -2585,7 +2613,7 @@ Dox has no fake HTTP kernel. Instead, `DoxTestClient.start(appConfig)` starts th
 - Isolates, not PHP-FPM workers. One process runs one isolate per CPU core, and each isolate keeps its state between requests. Data that must be shared goes to the database, Redis or files. See [How Dox works](how-dox-works.md#isolates).
 - Code generation, not reflection. build_runner writes the model code, the DTO checks, the env class and the OpenAPI docs. Run `dox build_runner:build` after a change, or let `dox serve` watch.
 - One native binary. `dox build` makes an AOT binary in `build/bundle`, with no vendor folder on the server. The Docker image is approximately 11 MB.
-- A native HTTP server and native database drivers, written in Rust. They come ready-built, so you do not need Rust.
+- Its own HTTP server, written in Dart, and native database drivers, written in Rust. The drivers come ready-built, so you do not need Rust.
 - Types everywhere. A DTO has typed fields, a path param is an integer, and the compiler finds many mistakes.
 - Explicit async. Database calls return a `Future`, and one isolate serves many requests while it waits.
 - JSON API first. For HTML pages, add [views](../the-basic/views.md) or [Inertia](../the-basic/inertia.md).
@@ -2643,7 +2671,7 @@ Each project is good at different things, so this page gives facts only. Project
 | CLI and code generation | `dox` CLI, `build_runner` for DTOs, models and OpenAPI | `dart_frog` CLI: `create`, `dev` (hot reload), `build` | `serverpod` CLI, generates server and client code | No CLI (`shelf_router_generator` for routes from annotations) | No CLI | `vania` CLI: `create`, `serve` (hot reload), `make:*`, `migrate`, `build` |
 | Native binary | `dox build` makes an AOT binary | `dart_frog build` makes a production build with a Dockerfile | Deploy to Serverpod Cloud, Docker or Terraform. Binary: see their docs. | Your app is plain Dart. Compile it like any Dart program. | Your app is plain Dart. Compile it like any Dart program. | `vania build` makes a native binary |
 | Multi-core | One isolate per CPU core by default | See their docs | One isolate per process. Scale with more processes and server roles. | `serve(..., shared: true)` and your own isolates | Yes, a multi-isolate mode is in their README | `APP_ISOLATES` runs more isolates (since 2.1.0) |
-| HTTP server | Native server in Rust, also for WebSocket | Shelf on `dart:io` | Relic (their own, 2.0 in November 2026) for the web server. API server: see their docs. | `dart:io` `HttpServer` (`shelf_io`) | `dart:io` | `dart:io` |
+| HTTP server | Its own server in Dart (`dox_http_server`), also for WebSocket. A server in Rust is an option. | Shelf on `dart:io` | Relic (their own, 2.0 in November 2026) for the web server. API server: see their docs. | `dart:io` `HttpServer` (`shelf_io`) | `dart:io` | `dart:io` |
 | Databases | Postgres, MySQL, MariaDB, SQLite | Not built in | Postgres, SQLite (also SQLite on the device). Redis for cache. | Not built in | Not built in | MySQL, MariaDB, Postgres, MongoDB (a driver package for each) |
 | Code sharing with Flutter | `@Dto` classes in a pure Dart package, see [Share code with Flutter](../guides/share-code-with-flutter.md) | Plain Dart packages. A generated client is marked "in progress" in their feature list. | Generated client package, and shared packages for models | Plain Dart packages | Plain Dart packages | Plain Dart packages |
 | License | MIT | MIT | BSD-3 for most packages. The main `serverpod` package is SSPL. | BSD-3-Clause | MIT for the core. Some parts BSD. | MIT |
@@ -2706,7 +2734,7 @@ Each package has its own version, and some packages are in their own repos. See 
 
 | Package | What it does | State | Tests |
 | --- | --- | --- | --- |
-| `dox_core` | Routes, middleware, controllers, request and response, isolates, config, the IoC container, exception handler, sessions, CSRF, rate limit, security headers, health check, test client | Stable | 528 tests in 61 files. CI runs them on the native server. |
+| `dox_core` | Routes, middleware, controllers, request and response, isolates, config, the IoC container, exception handler, sessions, CSRF, rate limit, security headers, health check, test client | Stable | 528 tests in 61 files. CI runs them on the default server. |
 | `dox_orm` | Query builder, models, relations, `whereHas`, scopes, casts, `withCount`, transactions, row locks, many to many writes, polymorphic relations, factories, seeders | Stable | 549 tests in 51 files. CI runs them on Postgres, MariaDB, MySQL 8.4 and SQLite. |
 | `dox_validation` | `@Dto` rules, fluent schemas, JSON Schema, Standard Schema | Stable | 149 tests in 8 files |
 | `dox_builder` | Code generator for models, DTOs, env classes, the container and OpenAPI | Stable | 86 tests in 5 files |
@@ -2731,7 +2759,8 @@ Each package has its own version, and some packages are in their own repos. See 
 | `dox_mailer` | Email with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark and sendmail, mailables, Markdown mail, notifications | New | 168 tests in 16 files, with a fake SMTP server |
 | [`dox_telescope`](../packages/telescope.md) | Debug dashboard for development: requests, queries, exceptions, logs, jobs, scheduled tasks, cache, mail, Redis and more, with a trace view for each request | New | 209 tests in 22 files, with SQLite, Postgres and MySQL in CI |
 | [`dox_pulse`](../packages/pulse.md) | Queue dashboard and supervisor for production: pending, completed and failed jobs, retries, metrics, tags, balanced worker processes and long-wait alerts | New | 63 tests in 4 files, with SQLite, Postgres and MySQL |
-| `dox_http_native` | Native HTTP/1.1 and WebSocket server in Rust, on the isolate's own thread. Dox has no other server. | New | 65 Dart tests in 4 files, and 32 Rust tests |
+| `dox_http_server` | HTTP/1.1, HTTP/2 and WebSocket server in Dart, on the thread of the isolate. The default server. See [HTTP server](../digging-deeper/http-server.md). | New | 596 tests in 68 files |
+| `dox_http_native` | Native HTTP/1.1 and WebSocket server in Rust, on the isolate's own thread. The server that `DOX_SERVER=native` selects. | New | 65 Dart tests in 4 files, and 32 Rust tests |
 | `dox_postgres_native` | Native Postgres client (Rust tokio-postgres), the Postgres driver. Has TLS (`sslmode`, `sslRootCert`). | New | 41 tests in 7 files, plus the `dox_orm` tests |
 | `dox_mysql_native` | Native MySQL and MariaDB client (Rust mysql_async), the MySQL driver. Has TLS. | New | 30 tests in 2 files, plus the `dox_orm` tests |
 
@@ -2838,7 +2867,7 @@ The Release workflow (`.github/workflows/publish.yaml`) publishes one package to
 The full guide is [RELEASING.md](https://github.com/dartondox/dox/blob/main/RELEASING.md) in the repo. In short, for each package that changed:
 
 1. Run `bin/bump.sh <package> <version>`. It sets the version of that package only. Raise the constraint of a newer sibling by hand. Then close the Unreleased section of its `CHANGELOG.md`.
-2. Merge the release PR, then push the tag `<package>-v<version>`. This publishes that package to pub.dev. Release in dependency order: `dox_annotation`, `dox_cache`, `dox_builder`, `dox_core`.
+2. Merge the release PR, then push the tag `<package>-v<version>`. This publishes that package to pub.dev. Release in dependency order: `dox_annotation`, `dox_cache`, `dox_builder`, `dox_http_server`, `dox_core`.
 3. Release the matching `dox-sample` template.
 
 A fix in the builder needs only a `dox_builder` release. Many packages are in other repos. See [Packages in other repos](#packages-in-other-repos) and [Native packages](#native-packages).
@@ -2919,6 +2948,18 @@ To work on one of them and Dox together:
 The apps in `examples/` use these clones, so clone them before you run an example. In the other repo, a `pubspec_overrides.yaml` that points to `../dox/packages/...` uses your local Dox packages.
 
 Each of these repos has its own version. To release one, push a `v<version>` tag in that repo.
+
+## The HTTP server
+
+The default server, `dox_http_server`, is in this repo, in `packages/dox-http-server`. It is Dart code, so you do not need Rust or a C compiler to change it.
+
+Its TLS and gzip library (`libdox_tls`) is in `packages/dox-io` and comes ready-built. To build the library yourself, run `tool/build_tls.sh` in that package, or `tool/build_tls.ps1` on Windows. The build hook then uses your build from `build/tls/`.
+
+The server and the HTTP client share code in 2 packages of this repo. `packages/dox-convert` has the JSON and UTF-8 code. `packages/dox-io` has the socket code, the TLS code and the HTTP/2 header compression.
+
+The HTTP client, `dox_http_client`, is in `packages/dox-http-client`. It is Dart code too. Its library (`libdox_client`) decodes compressed bodies. For TLS, it uses `libdox_tls`, like the server. To build the library yourself, run `tool/build_native.sh` in the package, or `tool/build_native.ps1` on Windows. The build hook then uses your build from `build/native/`.
+
+To run the tests of `dox_core` on the native server, set `DOX_TEST_SERVER=native`. For the `dart:io` server, set `DOX_TEST_SERVER=io`.
 
 ## Native packages
 
@@ -11095,6 +11136,8 @@ With 4 isolates, HTTP/1.1 and HTTP/2 both do approximately 630,000 requests a se
 
 ## Without Dox
 
+With `dox_http_server` on its own, set `server.http2 = true` and `server.maxConcurrentStreams`. See [HTTP server](http-server.md#without-dox).
+
 With the [native server](native-server.md) on its own, give the same options to `NativeHttpServer.bind`. `http2ResetBurst` and `http2ResetRate` limit the resets of one connection. Raise them behind a proxy that sends many cancels:
 
 ```dart
@@ -11110,7 +11153,7 @@ NativeHttpServer server = await NativeHttpServer.bind(
 ## Next steps
 
 - [gRPC](grpc.md): gRPC services on the same server.
-- [Native server](native-server.md): the server below Dox.
+- [HTTP server](http-server.md): the server below Dox.
 - [Deployment](deployment.md): HTTPS with or without a proxy.
 
 
@@ -13182,22 +13225,22 @@ Source: https://dartondox.dev/latest/digging-deeper/isolate/
 
 Dox runs your app on many isolates (threads) at once, so it can use every CPU core.
 
-Each isolate runs its own [native server](native-server.md) on the same port, and the operating system spreads the connections between them:
+Each isolate runs its own [HTTP server](http-server.md) on the same port, and the connections go to the different isolates:
 
-<div class="dox-fan" role="group" aria-label="One port, one native server and one isolate per CPU">
-  <div class="dox-fan__top"><strong>Port 3000</strong><span>the OS spreads the connections</span></div>
+<div class="dox-fan" role="group" aria-label="One port, one HTTP server and one isolate per CPU">
+  <div class="dox-fan__top"><strong>Port 3000</strong><span>each connection goes to one isolate</span></div>
   <div class="dox-fan__cols">
     <ol>
-      <li><strong>Rust acceptor</strong></li>
+      <li><strong>HTTP server</strong></li>
       <li><strong>Isolate 1, main</strong><span>own memory cache</span></li>
       <li data-via="crash: the process exits"><strong>Supervisor</strong><span>restarts the process: Docker, systemd</span></li>
     </ol>
     <ol>
-      <li><strong>Rust acceptor</strong></li>
+      <li><strong>HTTP server</strong></li>
       <li><strong>Isolate 2</strong><span>own memory cache</span><em>crash: started again after 1 second</em></li>
     </ol>
     <ol>
-      <li><strong>Rust acceptor</strong></li>
+      <li><strong>HTTP server</strong></li>
       <li><strong>Isolate N</strong><span>own memory cache</span><em>crash: started again after 1 second</em></li>
     </ol>
   </div>
@@ -13205,7 +13248,7 @@ Each isolate runs its own [native server](native-server.md) on the same port, an
 
 ## Setup
 
-Dox starts one isolate per CPU the process may use. In a container, it uses the CPU limit, and a quota rounds up: 1.5 CPUs gives 2 isolates. On Windows only one isolate serves HTTP.
+Dox starts one isolate per CPU the process may use. In a container, it uses the CPU limit, and a quota rounds up: 1.5 CPUs gives 2 isolates. With `DOX_SERVER=native` on Windows, only one isolate serves HTTP.
 
 To change the number, set `totalIsolate` in the app config. A new app reads it from `APP_TOTAL_ISOLATE`:
 
@@ -13306,7 +13349,7 @@ If the first isolate dies, the process exits with a non-zero code. Let a supervi
 ## Next steps
 
 - [Providers](providers.md): code that runs in each isolate at start.
-- [Native server](native-server.md): the HTTP server in each isolate.
+- [HTTP server](http-server.md): the HTTP server in each isolate.
 - [Deployment](deployment.md): run the app on a server.
 
 
@@ -13508,6 +13551,8 @@ dox update
 
 To remove the CLI, run `dart pub global deactivate dox`.
 
+To move an app to the newest Dox packages, see [`dox project:upgrade`](../reference/cli.md#dox-projectupgrade).
+
 ## Creating a project
 
 `dox create` copies the [dox-sample](https://github.com/dartondox/dox-sample) template and makes `.env` with a new `APP_KEY`:
@@ -13529,11 +13574,15 @@ To pick a template release, pass `--version <release tag>`.
 dox serve
 ```
 
-A change in `lib/app/` hot reloads into the running server. A change in routes, providers, config, `bin/`, `db/` or generated files restarts the server. Hot reload keeps the old value of a changed static or global value until a restart.
+A saved change in `lib/` goes live with no restart, in approximately 0.3 to 0.5 seconds. This is also true for routes, providers, config and generated files. The old code answers its open requests, then stops. If the new code does not compile or does not start, the old code goes on and `dox serve` shows the error.
+
+Data in memory, like a memory cache or a static value, starts empty after each change.
+
+A change in `bin/` or `db/` and a new package restart the server.
 
 The server prints the VM service link. Open it in a browser to get DevTools, the debugger and the profiler.
 
-Turn off hot reload or `build_runner watch` with these options:
+Turn off the reload or `build_runner watch` with these options:
 
 ```bash
 dox s --no-reload             # restart on every change
@@ -13621,6 +13670,16 @@ dox make:provider Cache      # lib/providers/cache_provider.dart
 dox make:command send_report # run it with dox app:send-report
 ```
 
+### A full feature
+
+`make:feature` writes the models, migrations, DTOs, controllers, routes and tests from a spec file:
+
+```bash
+dox make:feature specs/orders.yaml
+```
+
+See [Generate a feature](make-feature.md).
+
 ## Listing routes
 
 `dox route:list` prints every route of the app. Add `--json` for JSON output:
@@ -13630,6 +13689,16 @@ dox route:list
 ```
 
 See [`dox route:list`](../reference/cli.md#dox-routelist).
+
+## Describing the app
+
+`dox describe` prints your app as JSON: the routes, the models, the Dox packages and the migrations. An AI agent can run it to learn your app before it changes the code:
+
+```bash
+dox describe
+```
+
+See [`dox describe`](../reference/cli.md#dox-describe).
 
 ## Running migrations
 
@@ -13683,7 +13752,280 @@ Add `--seed` to `migration:run`, `migration:refresh` or `migration:fresh` to als
 
 - [CLI reference](../reference/cli.md): every command and option.
 - [Add a package](../getting-started/add-a-package.md): `dox add`.
+- [Generate a feature](make-feature.md): a full API from a spec file.
 - [Package commands](package-commands.md): commands that come from a package.
+
+
+---
+
+# Generate a feature
+
+Source: https://dartondox.dev/latest/digging-deeper/make-feature/
+
+# Generate a feature
+
+`dox make:feature` reads a short spec file and writes the models, migrations, DTOs, controllers, routes and tests of a feature.
+
+A new feature usually needs the same files for each model. With a spec, you write the fields one time and get a JSON API that has tests. The same spec always gives the same code, and the code is yours to change.
+
+## Your first feature
+
+The app needs the ORM. Add it first:
+
+```bash
+dox add orm
+```
+
+Write a spec with two models. A customer has many orders:
+
+```yaml title="specs/orders.yaml"
+models:
+  customer:
+    fields:
+      name: string|trim|max:100
+      email: string|email|unique
+    has_many: [order]
+  order:
+    fields:
+      reference: string|max:50|unique
+      status: string|in:draft,paid|default:draft
+      total: double|min:0
+      note: text|nullable
+    belongs_to: [customer]
+    routes: [index, show, store]
+```
+
+List the files with `--dry-run`. This option writes nothing:
+
+```bash
+dox make:feature specs/orders.yaml --dry-run
+```
+
+Write the files, then run the builder, the migrations and the tests:
+
+```bash
+dox make:feature specs/orders.yaml
+dox build_runner:build
+dox migrate
+dart test
+```
+
+Start the app with `dox serve`. The API now has these routes:
+
+| Route | What it does |
+| --- | --- |
+| GET `/api/customers` | Lists the customers, the newest first, 20 for each page. Use `?page=2` for the next page. |
+| GET `/api/customers/{id}` | Gives one customer with its orders. |
+| POST `/api/customers` | Creates a customer and answers 201. |
+| PUT `/api/customers/{id}` | Changes a customer. |
+| DELETE `/api/customers/{id}` | Deletes a customer. |
+| GET `/api/orders` | Lists the orders, each with its customer. |
+| GET `/api/orders/{id}` | Gives one order with its customer. |
+| POST `/api/orders` | Creates an order. The body needs `customer_id`. |
+
+These routes are open to everyone. See [Routes that need a user](#routes-that-need-a-user).
+
+## The files
+
+The command writes these files for each model. `<name>` is the model name, like `order`:
+
+| File | What |
+| --- | --- |
+| `lib/app/models/<name>/<name>.model.dart` | The model with its fields and relations. |
+| `db/migration/<time>_create_<table>_table.dart` | The migration for the table. |
+| `lib/app/dtos/save_<name>/save_<name>.dto.dart` | The DTO with the validation rules. Only for a model with `store` or `update`. |
+| `lib/app/http/controllers/<name>.controller.dart` | The controller. |
+| `lib/routes/<name>.dart` | The router with the prefix `/api/<table>`. |
+| `test/<name>_test.dart` | The HTTP tests. |
+
+A model with no routes gets only the model and the migration.
+
+The command never changes a file of yours. The one exception is `db/migration/migrations.dart`, which is a generated list.
+
+## The spec
+
+A spec has one key, `models`. Each model has `fields`, and can have `belongs_to`, `has_many`, `routes` and `auth`. A wrong key or rule stops the command, and it writes nothing.
+
+### Fields
+
+A field is a type and its rules, with `|` between them. Write the field name in snake_case:
+
+```yaml
+fields:
+  title: string|trim|max:120
+  views: int|min:0|default:0
+  published_at: datetime|nullable
+```
+
+Each model already has `id`, `created_at` and `updated_at`.
+
+| Type | Dart type | Column |
+| --- | --- | --- |
+| `string` | `String` | Text with a maximum of 255 characters. |
+| `text` | `String` | Long text. |
+| `int` | `int` | A whole number. |
+| `bigint` | `int` | A large whole number. |
+| `double` | `double` | A number with decimals. |
+| `bool` | `bool` | True or false. |
+| `datetime` | `DateTime` | A date and time. |
+
+### Rules
+
+A field is required if it has no `nullable` and no `default`.
+
+| Rule | For | Meaning |
+| --- | --- | --- |
+| `nullable` | all types | The field can be empty. |
+| `unique` | all types but `text` and `bool` | No two rows have the same value. Not with `in`. |
+| `hidden` | all types | The field is not in the JSON. |
+| `default:<value>` | all types but `datetime` | The value when the body does not have the field. Not with `nullable`, `unique`, `email`, `url` or `uuid`. |
+| `trim` | text | Removes the spaces at the start and the end. |
+| `email`, `url`, `uuid` | text | The text must have this format. Use only one of them. |
+| `in:a,b` | text | The text must be one of these values. Not with `min`, `max`, `email`, `url` or `uuid`. |
+| `min:<length>`, `max:<length>` | text | The shortest and the longest text. |
+| `min:<value>`, `max:<value>` | numbers | The smallest and the largest number. |
+
+The rules go into the DTO. See [Validation](../the-basic/validation.md).
+
+The command stops if Dart or Dox already uses a name, like a model `session` or a field `first`.
+
+### Parents with `belongs_to`
+
+`belongs_to` gives the model a parent. The table gets the column `<parent>_id`, and the body of a create or an update needs it:
+
+```yaml
+order:
+  belongs_to: [customer]
+```
+
+The parent is a model of the spec or a model in `lib/app/models`. Its primary key must be a number with the name `id`.
+
+An option after the parent sets what a delete of the parent does:
+
+```yaml
+belongs_to: [customer|nullable, shop|cascade]
+```
+
+| Option | Delete of the parent |
+| --- | --- |
+| none | The API refuses the delete with 409 while the parent has rows. |
+| `nullable` | The parent is optional. The rows stay, with no parent. |
+| `cascade` | The database deletes the rows together with the parent. |
+
+### Children with `has_many`
+
+`has_many` adds the list of children to the parent model. The `show` route of the parent then gives the children:
+
+```yaml
+customer:
+  has_many: [order]
+```
+
+Each child must be in the spec and must have the `belongs_to`.
+
+### Routes
+
+`routes` selects the routes of a model. The default is all five:
+
+```yaml
+routes: [index, show, store]
+```
+
+| Name | Route |
+| --- | --- |
+| `index` | GET `/api/<table>` |
+| `show` | GET `/api/<table>/{id}` |
+| `store` | POST `/api/<table>` |
+| `update` | PUT `/api/<table>/{id}` |
+| `destroy` | DELETE `/api/<table>/{id}` |
+
+A `_` in the table name becomes `-` in the path, like `/api/order-items`. For a model with no routes, write `routes: []`.
+
+### Routes that need a user
+
+By default, the routes of a model are open to everyone. Set `auth: true` to put `AuthMiddleware` on all routes of the model:
+
+```yaml
+order:
+  auth: true
+```
+
+This needs auth in the app. Run `dox add auth` first. See [Authentication](../security/authentication.md).
+
+`auth` makes sure that there is a user. It does not check who owns the row. Add this check in the controller, or use a [policy](../security/authorization.md).
+
+## What the API does
+
+Read these rules before you use the API in production.
+
+### A delete can answer 409
+
+If a child in the spec still needs the row, the delete answers 409. Delete the children first, or use `cascade` for the parent.
+
+If a parent is only in your app and its controller has a delete, the command prints the check. Add it before each delete of the parent. Without it, the delete of a parent with rows answers 500.
+
+The command knows only the models of the spec and their parents. If your app has other models that need the row, add a check for them in the controller.
+
+### An update replaces all fields
+
+PUT is a full update. A field that is not in the body gets its default or no value. A required field must be in each update.
+
+A `hidden` field is different, because the client can not see it. With `nullable` or a default, it keeps its old value when the body does not have it. With none of these, it must be in each update.
+
+### Open routes show related rows
+
+`index` and `show` also give the parents, and `show` gives the children. Open routes leave out a model of the spec that has `auth: true`.
+
+Open routes do not leave out a parent that is only in your app. If this parent is `user`, everyone can read the fields of the user that are not hidden. Set `auth: true`, or remove the `preload` call from the controller.
+
+### Open routes can delete protected rows
+
+With `cascade`, an open delete of the parent also deletes its children. This includes children with `auth: true`. Set `auth: true` on the parent too.
+
+### A password is saved as plain text
+
+The command does not hash a field with the name `password`. Hash it in the controller before the save, and add `hidden` to the field:
+
+```dart
+user.password = await Hash.makeAsync(body.password);
+```
+
+Write the field as `string|min:8|max:72|hidden`. The column needs space for the hash, which has 60 characters. bcrypt takes at most 72 bytes, but `max` counts characters. A password with letters outside ASCII can still be too long.
+
+See [Hashing](../security/hashing.md).
+
+## Add a model later
+
+Put the new model in the same spec and run the command again. It writes only the files that are not there, and shows `keep` for the other files:
+
+```bash
+dox make:feature specs/orders.yaml
+```
+
+The command does not change your code for a later change in the spec. Do these changes yourself:
+
+- **A new model needs a change in an old model.** The command prints the lines. Add them to the files that it names.
+- **You changed a field of an old model.** Change the model, the DTO and the controller, and add a migration.
+- **You set `auth: true` for an old model.** Its routes stay open until you add the lines that the command prints.
+
+## The tests
+
+Each model with routes gets a test file. The tests call the routes with `DoxTestClient` and check the answers.
+
+The tests use the database of `.env`. They run the migrations on it, and they delete the rows that they make. To use another database for tests, see [Use a test database](testing.md#use-a-test-database-with-envtesting).
+
+The tests are smaller for these models:
+
+- A model with `auth: true`. The test only checks that a request with no user gets 401.
+- A model with a required parent that is not in the spec. The test makes no rows.
+- A model with a `unique` field that has less than 10000 possible values. The test makes no rows.
+
+## Next steps
+
+- [`dox make:feature`](../reference/cli.md#dox-makefeature): the command in the CLI reference.
+- [Validation](../the-basic/validation.md): add rules to the DTO.
+- [Audit](../packages/audit.md): find open routes and other security problems.
+- [OpenAPI](../packages/openapi.md): API docs from the controllers and the DTOs.
 
 
 ---
@@ -13986,7 +14328,9 @@ A small app can run the jobs and the schedule inside the server, with `QueueConf
 
 ## HTTPS without a proxy
 
-Dox can serve HTTPS itself, so a small server needs no proxy for TLS. The TLS work is in Rust (rustls), in the [native server](native-server.md). TLS is off by default.
+Dox can serve HTTPS itself, so a small server needs no proxy for TLS. The [HTTP server](http-server.md) does the TLS work with a ready-built BoringSSL library. With `DOX_SERVER=native`, the native server uses rustls. TLS is off by default.
+
+The build gets the library from GitHub. If your build computer has no access to GitHub, see [Set the path of the library](http-server.md#set-the-path-of-the-library).
 
 Use a proxy when you also want gzip, automatic certificates or more than one app on a server. See [HTTPS: put a proxy in front](#https-put-a-proxy-in-front).
 
@@ -14438,17 +14782,221 @@ Socket.IO rooms then need a shared adapter, like Redis.
 
 ---
 
+# HTTP server
+
+Source: https://dartondox.dev/latest/digging-deeper/http-server/
+
+# HTTP server
+
+Dox runs on the HTTP server of the package `dox_http_server`. The server is written in Dart, and it speaks HTTP/1.1, HTTP/2 and WebSocket.
+
+## Setup
+
+Each Dox app has this server. `dox_core` brings the package, so you add nothing:
+
+```dart
+await Dox().startServer();
+```
+
+The start log shows the name of the server:
+
+```text
+[server] Server started at http://[::]:3000 with 8 isolate (DoxHttpServer)
+```
+
+The server runs on Linux, macOS and Windows. On Linux, it needs glibc 2.33 or later, for example Debian 12, Ubuntu 22.04 or RHEL 9.
+
+!!! note "Upgrade from Dox 3.2"
+    If the `pubspec.yaml` of your app has the line `dox_http_server: ^0.0.x`, remove the line or change it to `^0.1.0`. If you do not, `dart pub upgrade` keeps the older version of `dox_core`.
+
+## How it works
+
+Each isolate runs its own server, on the thread of the isolate. Thus a request does not wait for a different thread.
+
+1. The server asks the system which sockets are ready. It uses epoll on Linux, kqueue on macOS and WSAPoll on Windows, through `dart:ffi`.
+2. The server reads the sockets and parses the requests.
+3. Dart runs your handlers.
+4. The server writes the answers to the sockets.
+
+When the isolate has no work, a small helper isolate watches the sockets and wakes it.
+
+A slow synchronous handler stops all the sockets of its isolate. An `await` gives the isolate back.
+
+The server has the same API as the `dart:io` `HttpServer`, so code for `dart:io` works with no change.
+
+## Select a server
+
+Dox has two servers. To change the server with no change of your code, set the environment variable `DOX_SERVER`. You can also set it in `.env`:
+
+| `DOX_SERVER` | Server | Start log |
+| --- | --- | --- |
+| not set, empty or `dox` | `dox_http_server`, the default | `(DoxHttpServer)` |
+| `native` | [`dox_http_native`](native-server.md), written in Rust | `(NativeHttpServer)` |
+
+```bash
+DOX_SERVER=native ./bin/server
+```
+
+A different value stops the start with this error:
+
+```text
+Invalid argument (DOX_SERVER): must be dox or native: "nativ"
+```
+
+### Select a server in code
+
+A server in `startServer(server:)` has priority over `DOX_SERVER`. Use it when the app must always run on one server:
+
+```dart
+await Dox().startServer(server: BuiltInServer.nativeHttpServer);
+```
+
+| Value | Server |
+| --- | --- |
+| `BuiltInServer.doxHttpServer` | `dox_http_server` |
+| `BuiltInServer.nativeHttpServer` | `dox_http_native` |
+| `BuiltInServer.ioHttpServer` | the `dart:io` server of the Dart SDK. It has no HTTP/2. |
+
+## Limits
+
+These limits stop a bad client before your code runs:
+
+| Limit | Value | Answer |
+| --- | --- | --- |
+| Request line and headers | 16 KB | 431 |
+| Body | `maxBodySize` (10 MB) | 413 |
+| Multipart form | `maxMultipartSize` (100 MB) | 413 |
+| No body bytes for | `bodyTimeout` (120 seconds) | 408 |
+| Body slower than | `minBodyRate` (240 bytes in each second) | 408 |
+| Request head arrives in | `idleTimeout` (30 seconds) | connection closed |
+| Keep-alive connection with no request | `idleTimeout` (30 seconds) | connection closed |
+| Client does not read its answer for | `idleTimeout` (30 seconds) | connection closed |
+| Request bodies in memory, in one isolate | 256 MB | 503 for the next request with a body |
+| `Content-Length` together with chunked | - | 400 |
+
+The values in parentheses are the defaults of `AppConfig`. You can change them in [App config](../reference/app-config.md).
+
+The server also gives `400` to these requests:
+
+- An HTTP/1.1 request with no `Host` header.
+- A `Host` header with incorrect characters.
+- A path with `\`.
+- A `CONNECT` request.
+
+If your health check does not send a `Host` header, add one.
+
+## The library for TLS and gzip
+
+The server needs no native library for plain HTTP. TLS and gzip use a small native library, `libdox_tls`, of the package `dox_io`. The library contains BoringSSL and libdeflate.
+
+You do not build the library. A build hook gets a ready-built library when you build the app. There are builds for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64).
+
+Build with `dox build` or `dart build cli`. `dart compile exe` does not run build hooks, so the app has no library.
+
+If the library is not there:
+
+- A server with [TLS](deployment.md#https-without-a-proxy) does not start. It gives a `TlsException`.
+- gzip uses the libdeflate or the zlib of the system, or `dart:io`.
+
+### Set the path of the library
+
+The build hook gets the library from the GitHub release. If your build computer has no access to GitHub, give the path of the library in the root `pubspec.yaml` of your app:
+
+```yaml
+hooks:
+  user_defines:
+    dox_io:
+      lib_path: /path/to/libdox_tls.so
+```
+
+The hook uses the first source that it finds:
+
+1. The `lib_path` in `pubspec.yaml`.
+2. A local build in `build/tls/` of `dox_io`. To make it, run `tool/build_tls.sh`, or `tool/build_tls.ps1` on Windows.
+3. The ready-built library from the GitHub release. The hook checks its sha256.
+
+`dox_convert` has a second small library, `libdox_convert`, for long text. You can set its `lib_path` in the same way. If this library is not there, Dox uses its Dart code.
+
+## Differences between the two servers
+
+Your routes, middleware and controllers are the same on the two servers. These items are different:
+
+| Item | `dox_http_server` (default) | `dox_http_native` |
+| --- | --- | --- |
+| Language | Dart | Rust |
+| TLS library | BoringSSL | rustls |
+| Windows | uses all the isolates | uses one isolate |
+| `AppConfig.minBodyRate` | has an effect | no effect |
+| `AppConfig.tlsHandshakesPerTick` | has an effect | no effect |
+| `AppConfig.fileThreads` | no effect | has an effect |
+| Request with no `Host`, a bad `Host`, a `\` in the path, or `CONNECT` | 400 | accepted |
+| Client that does not read its answer | closed after `idleTimeout` | not closed |
+| More than 256 MB of request bodies in one isolate | 503 | no limit |
+| `req.response as NativeResponse` | does not work | works |
+| `NativeWebSocket.upgrade` | does not work | works |
+
+For a WebSocket, use `Route.websocket` or `upgradeWebSocket`. They operate on each server. See [WebSocket](../the-basic/routing.md#websocket-routes).
+
+To let a client stop a download for a longer time, increase `idleTimeout`.
+
+## Without Dox
+
+`dox_http_server` also works on its own, in any Dart app:
+
+```bash
+dart pub add dox_http_server
+```
+
+Bind a server and read the requests, as with the `dart:io` `HttpServer`:
+
+```dart
+import 'dart:io';
+
+import 'package:dox_http_server/dox_http_server.dart';
+
+Future<void> main() async {
+  DoxHttpServer server = await DoxHttpServer.bind(3000);
+  await for (HttpRequest request in server) {
+    request.response
+      ..write('Hello')
+      ..close();
+  }
+}
+```
+
+HTTP/2 is off by default. Set `server.http2 = true` to turn it on.
+
+## Next steps
+
+- [Native server](native-server.md): the server that `DOX_SERVER=native` selects.
+- [HTTP/2](http2.md): turn on HTTP/2.
+- [Isolate](isolate.md): one server for each CPU core.
+- [Performance](performance.md): the benchmark numbers.
+
+
+---
+
 # Native server
 
 Source: https://dartondox.dev/latest/digging-deeper/native-server/
 
 # Native server
 
-Dox runs on a native HTTP server from the package `dox_http_native`: Rust owns the sockets and parses HTTP, and all your code stays in Dart.
+`dox_http_native` is the second HTTP server of Dox. Rust owns the sockets and parses HTTP, and all your code stays in Dart.
+
+The default server is [`dox_http_server`](http-server.md). Use the native server when you want to go back to the server of Dox 3.2, or when your code needs `NativeResponse` or `NativeWebSocket`.
 
 ## Setup
 
-Every Dox app uses the native server, and you do not need Rust. The package gets a ready-built library for your system when you build the app. See [Performance](performance.md) for the numbers.
+Set the environment variable `DOX_SERVER=native`. You do not change your code:
+
+```bash
+DOX_SERVER=native ./bin/server
+```
+
+The start log then ends with `(NativeHttpServer)`. To select the server in code, see [Select a server](http-server.md#select-a-server).
+
+`dox_core` brings the package, and you do not need Rust. The package gets a ready-built library for your system when you build the app.
 
 Build with `dox build` or `dart build cli`. `dart compile exe` does not run build hooks, so the app has no library. See [Deployment](deployment.md).
 
@@ -14467,13 +15015,15 @@ Build with `dox build` or `dart build cli`. `dart compile exe` does not run buil
 
 These are the defaults of `AppConfig`, where you can change them. See [App config](../reference/app-config.md).
 
+The native server ignores `minBodyRate` and `tlsHandshakesPerTick`. Only the native server uses `fileThreads`. See [Differences between the two servers](http-server.md#differences-between-the-two-servers).
+
 ## Writing handlers
 
 The server has the same API as the `dart:io` `HttpServer`, so code for `dart:io` keeps working. Each isolate runs the server on its own thread, so a slow synchronous handler blocks all the sockets of its isolate. An `await` gives the isolate back.
 
 ## When the library does not load
 
-Dox stops at start and the error says why and how to fix it:
+With `DOX_SERVER=native`, Dox stops at start and the error says why and how to fix it:
 
 ```
 Unsupported operation: dox_http_native did not load: <reason>.
@@ -14488,7 +15038,9 @@ The native server also speaks HTTP/2 (h2c) on the same port, with `http2: true`.
 
 ## WebSocket
 
-`NativeWebSocket.upgrade(request)` gives a `dart:io` `WebSocket`. Your route, middleware and the `Origin` check run first, and a normal answer (like 403) refuses the upgrade:
+`Route.websocket` and `upgradeWebSocket` operate on each server. Use them when you can. See [WebSocket routes](../the-basic/routing.md#websocket-routes).
+
+`NativeWebSocket.upgrade(request)` operates only on the native server. It gives a `dart:io` `WebSocket`. Your route, middleware and the `Origin` check run first, and a normal answer (like 403) refuses the upgrade:
 
 ```dart
 if (NativeWebSocket.isUpgradeRequest(request)) {
@@ -14526,7 +15078,7 @@ A streamed response with a `contentLength` must send exactly that many bytes, or
 
 ### Checking the response state
 
-Cast `req.response` to `NativeResponse` to read its state. `headSent` is true when the status and headers went out, so no error page can go out after it. `isGone` is true when the client left, and `gone` completes when it leaves:
+Cast `req.response` to `NativeResponse` to read its state. This cast operates only on the native server. `headSent` is true when the status and headers went out, so no error page can go out after it. `isGone` is true when the client left, and `gone` completes when it leaves:
 
 ```dart
 NativeResponse res = req.response as NativeResponse;
@@ -14654,6 +15206,7 @@ To use your local copy in the Dox repo, see [Contribute](../community/contribute
 
 ## Next steps
 
+- [HTTP server](http-server.md): the default server.
 - [HTTP/2](http2.md): turn on HTTP/2.
 - [Performance](performance.md): the benchmark numbers.
 - [Isolate](isolate.md): one server per CPU core.
@@ -14711,7 +15264,7 @@ For a 6.7 kB JSON body:
 | 1 (default) | 13.5 µs | 1,421 bytes |
 | 6 | 32.6 µs | 1,270 bytes |
 
-Use a low level when the server CPU is the limit, as for most APIs. Use a higher level when the network is slow and the bodies are big. The client reads every level the same way. Levels 10 to 12 are slow and use 9 MB of memory each. One thread gzips all answers of a server, so a slow level makes the other gzipped answers wait.
+Use a low level when the server CPU is the limit, as for most APIs. Use a higher level when the network is slow and the bodies are big. The client reads every level the same way. Levels 10 to 12 are slow and use 9 MB of memory each. The default server does gzip on the thread of the isolate, so a slow level makes the other answers of that isolate wait.
 
 ## Logging
 
@@ -14748,6 +15301,8 @@ To write the JSON of a class by hand, see [Write the JSON yourself](../the-basic
 ## Benchmark
 
 This benchmark uses the rules of [the-benchmarker/web-frameworks](https://github.com/the-benchmarker/web-frameworks). Each server answers `GET /` (empty body), `GET /user/:id` (the id) and `POST /user` (empty body). "Dox server only" is `dox_http_native` with no framework.
+
+These numbers are from 2026-11-22, on the native server (`dox_http_native`). It was the only server then. The default server is now [`dox_http_server`](http-server.md), and these tests did not measure it.
 
 It measures only the HTTP stack. A real app spends most of its time on the database and your own code. See [App benchmark](#app-benchmark).
 
@@ -14849,7 +15404,7 @@ The other two routes at 256 connections:
 
 ### Why it is fast
 
-The server runs on the thread of the isolate, so a request never waits for another thread to wake up. See [Native server](native-server.md#how-it-works). A profile with `perf` (4 server cores, 64 connections):
+The server runs on the thread of the isolate, so a request never waits for another thread to wake up. This is true for the two servers. See [HTTP server](http-server.md#how-it-works). A profile of the native server with `perf` (4 server cores, 64 connections):
 
 | | Dox | Bun |
 | --- | ---: | ---: |
@@ -17295,6 +17850,380 @@ For one number column, [`increment()`](query-builder.md#incrementing-and-decreme
 
 ---
 
+# Vector search
+
+Source: https://dartondox.dev/latest/database/vector-search/
+
+# Vector search
+
+Vector search lets the users of your app find things by meaning, not only by the exact words they type.
+
+## What it does
+
+A help center has an article with the title "Reset your password". A user searches for "I can't log in". The two texts share no words, so a normal search finds nothing. Vector search finds the article:
+
+| Article | Distance |
+|---|---|
+| Reset your password | 0.42 |
+| Change your email address | 0.61 |
+| Update your payment card | 0.83 |
+
+The distance tells how far the meaning of an article is from the search text. A smaller number is a better match. The numbers on this page are examples.
+
+This works because an AI model can change a text into a list of numbers, called an **embedding** or a vector. Texts with a similar meaning get similar numbers.
+
+## How it works
+
+Your app saves the embedding of each article. For a search, it gets the embedding of the search text, and Postgres finds the articles with the closest numbers:
+
+```mermaid
+flowchart TB
+  subgraph find [Search]
+    direction TB
+    b1[Search text] --> b2[Embedding API]
+    b2 --> b3[List of numbers]
+    b3 --> b4[(Postgres compares)]
+    b4 --> b5[Closest articles]
+  end
+  subgraph save [Save an article]
+    direction TB
+    a1[Article text] --> a2[Embedding API]
+    a2 --> a3[List of numbers]
+    a3 --> a4[(Saved in Postgres)]
+  end
+```
+
+Dox does the Postgres part. The embedding API is a service that you call, like the one of OpenAI.
+
+## Set it up
+
+### 1. Use Postgres with pgvector
+
+Vector search needs Postgres with the **pgvector** extension. The `postgres` Docker image does not have pgvector. In the `docker-compose.yml` of your app, change one line:
+
+```yaml title="docker-compose.yml"
+  postgres:
+    image: pgvector/pgvector:pg18 # was: postgres:18
+```
+
+Then start the database. The data of a `postgres:18` database stays. If your file has another Postgres version, keep its number, for example `pgvector/pgvector:pg17`:
+
+```bash
+docker compose up -d postgres
+```
+
+With no compose file, start the database with this command:
+
+```bash
+docker run -d --name my_app_db -p 5432:5432 \
+  -e POSTGRES_DB=dox -e POSTGRES_PASSWORD=postgres \
+  pgvector/pgvector:pg18
+```
+
+A new Dox app uses SQLite. To use Postgres, set these values:
+
+```bash title=".env"
+DB_CONNECTION=postgres
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=dox
+DB_USERNAME=postgres
+DB_PASSWORD=postgres
+```
+
+Then remove these two lines from `pubspec.yaml`, if they are there. They turn off the Postgres driver:
+
+```yaml title="pubspec.yaml"
+    dox_postgres_native:
+      skip: true
+```
+
+If your app already uses Postgres, only the database needs a change. On a hosted database, turn on the pgvector extension in the settings of your provider.
+
+### 2. Get an embedding
+
+Dox does not make embeddings. Your app gets them from an embedding API. This example uses OpenAI, and it needs the HTTP client and an API key:
+
+```bash
+dart pub add dox_http_client
+```
+
+```bash title=".env"
+OPENAI_API_KEY=sk-...
+```
+
+```dart title="lib/config/env.dart"
+String get openaiApiKey; // OPENAI_API_KEY, required
+```
+
+Then add a service that sends a text and returns its embedding:
+
+```dart title="lib/app/services/embedding.service.dart"
+import 'dart:convert';
+
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_http_client/dox_http_client.dart';
+import 'package:my_app/config/env.dart';
+
+final DoxHttpClient _client = DoxHttpClient();
+
+@Inject()
+class EmbeddingService {
+  Future<List<double>> embed(String text) async {
+    DoxHttpClientResponse res = await _client.post(
+      Uri.parse('https://api.openai.com/v1/embeddings'),
+      headers: <String, String>{
+        'authorization': 'Bearer ${env.openaiApiKey}',
+        'content-type': 'application/json',
+      },
+      body: jsonEncode(<String, String>{
+        'model': 'text-embedding-3-small',
+        'input': text,
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw StateError('Embedding API: ${res.statusCode} ${res.body}');
+    }
+    Map<String, dynamic> json = await res.json();
+    List<dynamic> numbers = json['data'][0]['embedding'];
+    return <double>[for (num n in numbers) n.toDouble()];
+  }
+}
+```
+
+This model returns 1536 numbers for each text. You can use any embedding API. Use the same model to save and to search.
+
+### 3. Add the model and the table
+
+Make the model and its migration:
+
+```bash
+dox make:model Article -m
+```
+
+In the migration, turn on pgvector and add a vector column with an index. The number 1536 must be the number of items that your embedding model returns:
+
+```dart title="db/migration/<date>_create_articles_table.dart"
+// ignore_for_file: file_names
+import 'package:dox_migration/dox_migration.dart';
+
+class CreateArticlesTable extends Migration {
+  @override
+  Future<void> up(Schema schema) async {
+    await schema.ensureVectorExtension();
+    await schema.create('articles', (Table table) {
+      table.id();
+      table.string('title');
+      table.vector('embedding', 1536).nullable();
+      table.vectorIndex('embedding');
+      table.timestamps();
+    });
+  }
+
+  @override
+  Future<void> down(Schema schema) async {
+    await schema.dropIfExists('articles');
+  }
+}
+```
+
+In the model, add the two columns. `VectorCast()` reads the vector column as a `List<double>`, and `hidden` keeps the long list out of the JSON:
+
+```dart title="lib/app/models/article/article.model.dart"
+import 'package:dox_orm/dox_orm.dart';
+
+part 'article.model.g.dart';
+
+@DoxModel(table: 'articles')
+class Article extends ArticleGenerator {
+  @override
+  List<String> get hidden => <String>['embedding'];
+
+  @Column()
+  String? title;
+
+  @Column(cast: VectorCast())
+  List<double>? embedding;
+}
+```
+
+Run the migration:
+
+```bash
+dox migration:run
+```
+
+```text
+Migrating: <date>_create_articles_table
+Migrated: <date>_create_articles_table
+```
+
+### 4. Save articles with their embedding
+
+Get the embedding of the text, and save it with the article:
+
+```dart title="lib/app/http/controllers/article.controller.dart"
+import 'package:dox_core/dox_core.dart';
+import 'package:my_app/app/models/article/article.model.dart';
+import 'package:my_app/app/services/embedding.service.dart';
+
+@Inject()
+class ArticleController {
+  ArticleController(this.embeddings);
+
+  final EmbeddingService embeddings;
+
+  Future<Article> store(DoxRequest req) async {
+    String title = req.input('title');
+    Article article = Article()
+      ..title = title
+      ..embedding = await embeddings.embed(title);
+    await article.save();
+    return article;
+  }
+}
+```
+
+```dart title="lib/routes/api.dart"
+Route.post('/articles', (ArticleController c) => c.store);
+```
+
+Start the app with `dox s`, which also runs the generator for the new classes. Then add some articles:
+
+```bash
+curl -X POST http://localhost:3000/api/articles \
+  -H 'content-type: application/json' \
+  -d '{"title": "Reset your password"}'
+```
+
+```json
+{
+  "id": 1,
+  "title": "Reset your password",
+  "created_at": "2026-12-22T09:00:00.000000Z",
+  "updated_at": "2026-12-22T09:00:00.000000Z"
+}
+```
+
+### 5. Search
+
+Get the embedding of the search text. Then `orderByVectorDistance()` puts the closest articles first, and `limit()` sets how many you get. Add this method to the controller:
+
+```dart title="lib/app/http/controllers/article.controller.dart"
+Future<List<Article>> search(DoxRequest req) async {
+  List<double> query = await embeddings.embed(req.input('q', ''));
+  return Article()
+      .orderByVectorDistance('embedding', query)
+      .limit(3)
+      .get();
+}
+```
+
+```dart title="lib/routes/api.dart"
+Route.get('/articles/search', (ArticleController c) => c.search);
+```
+
+Search for a text that is in no title:
+
+```bash
+curl -G http://localhost:3000/api/articles/search \
+  --data-urlencode "q=I can't log in"
+```
+
+```text
+[
+  { "id": 1, "title": "Reset your password", ... },
+  { "id": 2, "title": "Change your email address", ... },
+  { "id": 3, "title": "Update your payment card", ... }
+]
+```
+
+Always add `limit()`. Without it, Postgres does not use the index and the search is slow.
+
+## Make it better
+
+### Keep only close matches
+
+A search always returns the closest articles, also when none of them is a good match. `whereVectorDistance()` keeps only the articles with a distance of at most `max`:
+
+```dart
+List<Article> articles = await Article()
+    .whereVectorDistance('embedding', query, max: 0.6)
+    .orderByVectorDistance('embedding', query)
+    .limit(3)
+    .get();
+```
+
+The right `max` is different for each embedding model. Look at the distances of your own data first.
+
+### Show the distance
+
+`selectVectorDistance()` adds the distance to each article. Read it from `originalMap`:
+
+```dart
+List<Article> articles = await Article()
+    .selectVectorDistance('embedding', query)
+    .orderByVectorDistance('embedding', query)
+    .limit(3)
+    .get();
+
+return <Map<String, dynamic>>[
+  for (Article article in articles)
+    <String, dynamic>{
+      'title': article.title,
+      'distance': article.originalMap['distance'],
+    },
+];
+```
+
+```json
+[
+  { "title": "Reset your password", "distance": 0.42 },
+  { "title": "Change your email address", "distance": 0.61 },
+  { "title": "Update your payment card", "distance": 0.83 }
+]
+```
+
+## Choose a distance
+
+Most apps keep the default, cosine, and can skip this section.
+
+| Distance | What it measures |
+|---|---|
+| `VectorDistance.cosine` | The angle between two vectors, from 0 to 2. The usual choice for text. |
+| `VectorDistance.l2` | The straight line between two vectors. |
+| `VectorDistance.innerProduct` | The negative inner product. The fastest one for vectors of length 1. |
+
+Give the same distance to the index and to each query. If they are different, Postgres does not use the index:
+
+```dart
+table.vectorIndex('embedding', distance: VectorDistance.l2);
+
+Article().orderByVectorDistance('embedding', query,
+    distance: VectorDistance.l2);
+```
+
+## If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| `extension "vector" is not available` | The Postgres server has no pgvector. Do [step 1](#1-use-postgres-with-pgvector). |
+| `vector columns need Postgres with pgvector` | The app uses SQLite or MySQL. Change it to Postgres. |
+| `expected 1536 dimensions, not 3` | The embedding has another number of items than the column. Use the same number in `table.vector()`. |
+| `vector column cannot have more than 2000 dimensions for hnsw index` | An index takes a maximum of 2000 numbers. Use an embedding model with fewer numbers. |
+| `chunk() and lazy() can not be used with orderByVectorDistance()` | Use `limit()` and `get()`. |
+| The search is slow | Add `limit()`, and use the same distance in the index and in the query. |
+| You get fewer articles than `limit()` | `whereVectorDistance()` removes the articles that are too far. With other `where` conditions on a big table, the index can also stop too soon. In Postgres, run `ALTER DATABASE dox SET hnsw.max_scan_tuples = 100000;` and `ALTER DATABASE dox SET hnsw.scan_mem_multiplier = 4;` with the name of your database, then restart the app. Some searches become slower. If Postgres answers `permission denied to set parameter`, run `SELECT '[1]'::vector;` first in the same session. With pgvector older than 1.0, also set `hnsw.iterative_scan` to `strict_order`. |
+
+## Next steps
+
+- [Schema](schema.md): the other column types and indexes.
+- [Query builder](query-builder.md): add `where` conditions to a search.
+- [Attribute casts](model/casts.md): the other casts of a model.
+
+
+---
+
 # Migration
 
 Source: https://dartondox.dev/latest/database/migration/
@@ -19730,6 +20659,7 @@ where('status', Status.live.name)
 | `BoolCast()` | a bool | boolean, a number (0 is false), or the text 1, 0, true, false, t, f |
 | `EnumCast<E>(E.values)` | an enum | text with the enum name |
 | `EnumCast<E>(E.values, byIndex: true)` | an enum | a number, the enum index |
+| `VectorCast()` | a `List<double>` | a pgvector column, Postgres only. See [Vector search](../vector-search.md) |
 
 ## Unknown enum values
 
@@ -24108,26 +25038,13 @@ dox openapi:generate              # storage/openapi/openapi.json and .yaml
 dox openapi:generate docs/api     # another folder
 ```
 
-It runs `bin/openapi.dart` of your app. A new app does not have this file, so make it. `writeOpenApi` runs your providers and registers the routes:
-
-```dart title="bin/openapi.dart"
-import 'dart:io';
-
-import 'package:dox_core/dox_core.dart';
-import 'package:my_app/config/app.dart';
-
-Future<void> main(List<String> args) async {
-  Dox().initialize(appConfig);
-  await Dox().writeOpenApi(args.isEmpty ? 'storage/openapi' : args.first);
-  exit(0);
-}
-```
+For a typed client for Flutter or TypeScript, see [API client](api-client.md).
 
 ## Production setup
 
-You can also make the document at build time, put the files in the image, and serve them. The URLs stay the same. You need `lib/config/openapi.dart` (see [Setup](#setup)) and `bin/openapi.dart` (see [Write the files](#write-the-files)).
+You can also make the document at build time, put the files in the image, and serve them. The URLs stay the same.
 
-1. Make both files, if you do not have them.
+1. Make `lib/config/openapi.dart`, if you do not have it. See [Setup](#setup).
 
 2. Add a controller that serves the files. If your `pubspec.yaml` has no `dox_openapi`, run `dart pub add dox_openapi`:
 
@@ -24202,7 +25119,7 @@ You can also make the document at build time, put the files in the image, and se
       # ... the lines that follow stay as they are
     ```
 
-    `bin/openapi.dart` loads your app config, so it needs an `APP_KEY`. The dummy key is only for this step. If a provider connects to a database in `setup()`, the build step must reach that database.
+    The command loads your app config, so it needs an `APP_KEY`. The dummy key is only for this step. If a provider connects to a database in `setup()`, the build step must reach that database.
 
 5. Start the image with `APP_ENV=production` and open `/docs`.
 
@@ -24280,7 +25197,307 @@ docs.route('GET', '/users/{id}',
 ## Next steps
 
 - [API docs with OpenAPI](../guides/api-docs-with-openapi.md): a docs page for your API, step by step.
+- [API client](api-client.md): a typed client for Flutter and TypeScript.
 - [DTOs](../the-basic/dto.md): the classes that become schemas.
+
+
+---
+
+# API client
+
+Source: https://dartondox.dev/latest/packages/api-client/
+
+# API client
+
+`dox client:generate` writes a typed client for all the routes of your app, for Flutter, Dart or TypeScript.
+
+Your front end calls a route as a function, like `await api.posts.show(1)`. The request and the answer have types, so the compiler finds a wrong field before the app runs.
+
+## Setup
+
+1. Run the builder in the backend folder. Without it, the client has no types. `dox serve` also runs it on each save:
+
+    ```bash
+    dox build_runner:build
+    ```
+
+2. Run the command in the backend folder. The path is where the file goes, usually in the other project:
+
+    ```text
+    my_project/
+    ├── api/    the Dox app: run the command here
+    ├── app/    the Flutter app: gets lib/api.dart
+    └── web/    the web app: gets src/api.ts
+    ```
+
+    ```bash
+    dox client:generate ../app/lib/api.dart    # Flutter and Dart
+    dox client:generate ../web/src/api.ts      # TypeScript
+    ```
+
+3. In a Flutter or Dart project, add the `http` package. TypeScript needs no package:
+
+    ```bash
+    flutter pub add http
+    ```
+
+The command runs the providers of your app, so the database of the app must be reachable.
+
+Run the command again after the API changes. It replaces the whole file, so do not edit the file. It never replaces a file that Dox did not make.
+
+## Create the client
+
+Give the URL of your API. `token` and `headers` are optional. The client sends `headers` with every request:
+
+```dart title="Flutter"
+import 'package:my_app/api.dart';
+
+final Api api = Api(
+  'https://api.my.app',
+  token: savedToken,
+  headers: <String, String>{'X-Api-Key': 'my-key'},
+);
+```
+
+```ts title="TypeScript"
+import { Api } from './api';
+
+const api = new Api('https://api.my.app', {
+  token: savedToken,
+  headers: { 'X-Api-Key': 'my-key' },
+});
+```
+
+## Call a route
+
+Each controller is one group, and each controller method is one function with the same name. So `PostController.show` is `api.posts.show`:
+
+```dart title="Flutter"
+final Post post = await api.posts.show(1);
+print(post.title);
+```
+
+```ts title="TypeScript"
+const post = await api.posts.show(1);
+console.log(post.title);
+```
+
+### Sending query values
+
+Query values are optional named arguments. In TypeScript, the names are the same as in the JSON, like `per_page`:
+
+```dart title="Flutter"
+final PaginationPost page = await api.posts.index(page: 1, perPage: 20);
+print('${page.total} posts, ${page.data.length} on this page');
+```
+
+```ts title="TypeScript"
+const page = await api.posts.index({ page: 1, per_page: 20 });
+console.log(page.total, page.data.length);
+```
+
+### Sending a body
+
+A route with a [DTO](../the-basic/dto.md) takes the same class in the client:
+
+```dart title="Flutter"
+final Post post = await api.posts.store(
+  const SavePost(title: 'Hello', body: 'My first post'),
+);
+```
+
+```ts title="TypeScript"
+const post = await api.posts.store({
+  title: 'Hello',
+  body: 'My first post',
+});
+```
+
+## Log in
+
+Set `api.token` after the login. Then the client sends it as a bearer token with every request. Set it to null to log out:
+
+```dart title="Flutter"
+final AuthLoginResponse login = await api.auth.login(
+  const LoginUser(email: 'ann@my.app', password: 'secret'),
+);
+api.token = login.token;
+```
+
+```ts title="TypeScript"
+const login = await api.auth.login({
+  email: 'ann@my.app',
+  password: 'secret',
+});
+api.token = login.token;
+```
+
+## Errors
+
+An answer with an error status throws an `ApiException`. It has the `status`, the `message` of the answer and the full `body`:
+
+```dart title="Flutter"
+try {
+  await api.posts.show(404);
+} on ApiException catch (e) {
+  print('${e.status}: ${e.message}');
+}
+```
+
+```ts title="TypeScript"
+try {
+  await api.posts.show(404);
+} catch (e) {
+  if (e instanceof ApiException) console.log(e.status, e.message);
+}
+```
+
+### Validation errors
+
+A 422 answer throws an `ApiValidationException`. `errors` has the messages of each field, and `error` gives the first message of one field:
+
+```dart title="Flutter"
+try {
+  await api.posts.store(const SavePost(title: '', body: ''));
+} on ApiValidationException catch (e) {
+  print(e.errors);           // {title: [...], body: [...]}
+  print(e.error('title'));   // the first message, or null
+}
+```
+
+```ts title="TypeScript"
+try {
+  await api.posts.store({ title: '', body: '' });
+} catch (e) {
+  if (e instanceof ApiValidationException) {
+    console.log(e.errors);           // { title: [...], body: [...] }
+    console.log(e.error('title'));   // the first message, or null
+  }
+}
+```
+
+## Upload a file
+
+In Dart, a file field is an `ApiFile` with a name and the bytes. In TypeScript, give a `File` or a `Blob`:
+
+```dart title="Flutter"
+final FileUploadResponse file = await api.files.upload(
+  UploadFile(file: ApiFile('note.txt', bytes), note: 'My note'),
+);
+```
+
+```ts title="TypeScript"
+const file = await api.files.upload({
+  file: new File(['hello'], 'note.txt'),
+  note: 'My note',
+});
+```
+
+`ApiFile` also takes a `contentType`, like `image/png`.
+
+## Download a file
+
+A route that sends a file gives the bytes: a `Uint8List` in Dart and a `Blob` in TypeScript:
+
+```dart title="Flutter"
+final Uint8List bytes = await api.files.download('note.txt');
+```
+
+```ts title="TypeScript"
+const blob = await api.files.download('note.txt');
+```
+
+## Read a key that has no field
+
+In Dart, each class of an answer has `json`, the raw JSON of the answer. Use it for a key that the class does not have. For example, `withCount('posts')` adds `posts_count`:
+
+```dart title="Flutter"
+final User user = await api.users.show(1);
+print(user.json['posts_count']);
+```
+
+In TypeScript, the key is on the object at run time, but the type does not have it.
+
+## Handle a new enum value
+
+In Dart, each enum has a last value `unknown`. An installed app gets it when the server sends a value that you added later, so the old app does not crash. Handle it in a `switch`:
+
+```dart title="Flutter"
+final String label = switch (user.status) {
+  UserStatus.draft => 'Draft',
+  UserStatus.live => 'Live',
+  UserStatus.unknown || null => 'Update the app',
+};
+```
+
+You can not send `unknown` to the server. In TypeScript, a value that the type does not have comes through as its text.
+
+## Clear a value with PATCH
+
+In a PATCH, a field that you do not send keeps its value, and null clears it. In Dart, put the new value in an `ApiValue`:
+
+```dart title="Flutter"
+await api.users.patchProfile(
+  const PatchProfile(
+    bio: ApiValue(null),          // clear
+    website: ApiValue('my.app'),  // change
+  ),
+);
+```
+
+In TypeScript, send null or leave the key out:
+
+```ts title="TypeScript"
+await api.users.patchProfile({ bio: null, website: 'my.app' });
+```
+
+## Find a changed field
+
+When you rename a field in the backend, generate the client again. Each line of the front end that uses the old name then gives a compile error.
+
+## Get exact types
+
+Dox reads the return type and the code of the controller method. It also reads the services, serializers, models and `Pagination` that the method uses.
+
+When Dox can not tell the type, for example for free-form JSON, the client gives a plain map or value. Then add a return type to the method, or a [`@Response`](openapi.md#adding-responses) with the type:
+
+```dart
+@Response(200, Post)
+Future<dynamic> show(DoxRequest req, int id) async {
+  // ...
+}
+```
+
+The [OpenAPI annotations](openapi.md#describe-a-route) also make the types and the comments of the client better.
+
+The client does not know a [response handler](../the-basic/response.md#change-every-response) that wraps all answers, like `{'data': ...}`, so its types do not match such an app.
+
+## Call the API from a browser
+
+A web app or Flutter web on another domain needs [CORS](../security/cors.md). Browsers do not accept `'*'` for the `Authorization` header, so list it in `headers`:
+
+```dart title="lib/config/cors.dart"
+CORSConfig cors = CORSConfig(
+  enabled: true,
+  origin: 'https://my.app',
+  headers: <String>['Content-Type', 'Authorization'],
+);
+```
+
+## Use another generator
+
+If you prefer another generator, write the OpenAPI files and give them to it. For example `openapi-typescript`, which needs TypeScript 5:
+
+```bash
+dox openapi:generate
+npx openapi-typescript storage/openapi/openapi.json -o ../web/src/api.d.ts
+```
+
+## Next steps
+
+- [OpenAPI](openapi.md): describe the routes and the answers.
+- [DTOs](../the-basic/dto.md): the request classes that the client sends.
+- [CORS](../security/cors.md): let a web page on another domain call the API.
 
 
 ---
@@ -24822,8 +26039,8 @@ Future<void> main() async {
 }
 ```
 
-- `io.listen(port)` starts a native server on its own port. Run it in its own small program, like `bin/socket.dart`, behind the same proxy as the HTTP server.
-- `io.attach(httpServer)` uses a server you already have: a `NativeHttpServer` or a `dart:io` one.
+- `io.listen(port)` starts a native server (`dox_http_native`) on its own port. Run it in its own small program, like `bin/socket.dart`, behind the same proxy as the HTTP server.
+- `io.attach(httpServer)` uses a server you already have: a `DoxHttpServer`, a `NativeHttpServer` or a `dart:io` one.
 - In your own server, call `io.handle(request)` when `io.matches(request)` is true.
 - `io.on('connection', (Socket socket) {...})` handles the default namespace `/` with no class. `io.sockets` is that namespace.
 - `io.use(SocketAuth(findUser).handle)` logs users in on the default namespace.
@@ -28434,6 +29651,347 @@ setUp(() {
 
 ---
 
+# Audit
+
+Source: https://dartondox.dev/latest/packages/audit/
+
+# Audit
+
+`dox audit` finds security problems in your app before you deploy it.
+
+The command reads your routes, your models and the code in `lib/`. The same code always gives the same result, so you can use it in CI.
+
+## Setup
+
+Add the package:
+
+```bash
+dox add audit
+```
+
+This command also writes the config file `lib/config/audit.dart`.
+
+## Run the audit
+
+Run the builder first, then the audit:
+
+```bash
+dox build_runner:build
+dox audit
+```
+
+Each finding shows the file, the line, the rule and how to correct the problem:
+
+```text
+lib/config/cors.dart:5  [cors-origin] CORS allows every origin ('*').
+  Fix: List your sites: origin: <String>['https://my.app'].
+
+1 problem found.
+```
+
+If the audit finds nothing, it shows `No problems found.` This result does not prove that the app is safe. See [What the audit does not find](#what-the-audit-does-not-find).
+
+## Rules
+
+| Rule | What it finds |
+| --- | --- |
+| [`write-auth`](#write-auth) | A POST, PUT, PATCH or DELETE route with no auth middleware. |
+| [`hidden-secret`](#hidden-secret) | A secret field, like a password, that is in the JSON of a model. |
+| [`body-validation`](#body-validation) | A controller method of a write route that reads input with no validation. |
+| [`raw-sql`](#raw-sql) | SQL that has a value in its text. |
+| [`cors-origin`](#cors-origin) | A CORS config that allows every origin. |
+
+### write-auth
+
+This rule finds a POST, PUT, PATCH or DELETE route that everyone can call:
+
+```dart
+Route.post('/posts', (PostController c) => c.store);
+```
+
+Add an auth middleware to the route, to its group or to its router:
+
+```dart
+Route.post('/posts', <dynamic>[
+  AuthMiddleware(),
+  (PostController c) => c.store,
+]);
+```
+
+The rule accepts `AuthMiddleware`, `Can`, `HasRole` and `ValidateSignature`. It also accepts your classes that implement `IAuthMiddleware` or extend one of these classes.
+
+`AuthMiddleware(optional: true)` lets guests through. Thus a write route with only this middleware also gets a finding.
+
+If a route is public, like a login route, [ignore the route](#ignore-a-route).
+
+### hidden-secret
+
+This rule finds a text field with the name of a secret that the model does not hide:
+
+```dart
+@DoxModel()
+class User extends UserGenerator {
+  @Column()
+  String? password;
+}
+```
+
+Add the column name to `hidden`:
+
+```dart
+@DoxModel()
+class User extends UserGenerator {
+  @override
+  List<String> get hidden => <String>['password'];
+
+  @Column()
+  String? password;
+}
+```
+
+The rule looks for these words in the name of the field or of the column:
+
+- password, passwd, pwd, passcode and passphrase
+- secret, token, otp and credential
+- recovery code
+- api key, private key, access key, encryption key and signing key
+
+A name that only describes a secret, like `token_type` or `token_expires_at`, gets no finding.
+
+### body-validation
+
+This rule finds a controller method of a write route that reads the input, but does not validate it:
+
+```dart
+Future<Post> store(DoxRequest req) async {
+  Post post = Post()..title = req.input('title');
+  await post.save();
+  return post;
+}
+```
+
+Use a [DTO](../the-basic/dto.md) as a parameter:
+
+```dart
+Future<Post> store(SavePost body) async {
+  Post post = Post()..title = body.title;
+  await post.save();
+  return post;
+}
+```
+
+A call of `req.validate()` in the method is also sufficient:
+
+```dart
+SavePost body = await req.validate<SavePost>();
+```
+
+### raw-sql
+
+This rule finds SQL that has a value in its text. An attacker can then change the SQL:
+
+```dart
+Post().whereRaw('title = $title');
+```
+
+Write `@name` in the SQL, and give the value in a map:
+
+```dart
+Post().whereRaw('title = @title', <String, dynamic>{'title': title});
+```
+
+The rule reads the SQL of `rawQuery`, `whereRaw`, `selectRaw`, `orderByRaw`, `groupByRaw`, `havingRaw` and the raw joins. It also reads `query`, `queryRows`, `execute`, `stream` and `streamRows`.
+
+A name of a column or a table can not be a binding. For such a name, use only names from a fixed list in your code.
+
+### cors-origin
+
+This rule finds a `CORSConfig` that allows every origin:
+
+```dart
+CORSConfig cors = CORSConfig(enabled: true, origin: '*');
+```
+
+List your sites:
+
+```dart
+CORSConfig cors = CORSConfig(
+  enabled: true,
+  origin: <String>['https://my.app'],
+);
+```
+
+A config with `enabled: false` gets no finding.
+
+## Ignore a finding
+
+Some findings are correct for your app. For example, a login route must be public.
+
+### Ignore a route
+
+Add an `AuditIgnore` with the rule and the route to the config. Write the route as `dox route:list` shows it:
+
+```dart title="lib/config/audit.dart"
+import 'package:dox_audit/dox_audit.dart';
+
+const AuditConfig auditConfig = AuditConfig(
+  ignore: <AuditIgnore>[
+    AuditIgnore(rule: 'write-auth', route: 'POST /api/login'),
+  ],
+);
+```
+
+### Ignore a line
+
+Put a comment with the rule on the line above the code:
+
+```dart
+// dox-audit: ignore raw-sql
+query.orderByRaw('$column desc');
+```
+
+The comment can also be at the end of the line. If a call has many lines, put the comment at the line with the method name, like `.orderByRaw(`.
+
+A comment on a controller method does not ignore `write-auth`, because one method can have many routes. Use `ignore` in the config. For `AuthMiddleware(optional: true)`, put the comment above the `Route` call.
+
+### Turn off a rule
+
+`disabled` lists the rules that do not run:
+
+```dart title="lib/config/audit.dart"
+const AuditConfig auditConfig = AuditConfig(
+  disabled: <String>['cors-origin'],
+);
+```
+
+The audit stops with an error if the config has a rule name that does not exist.
+
+## Your own auth middleware
+
+A class that implements `IAuthMiddleware` needs no config. For other middleware that refuse a request with no user, add the names to `authMiddleware`:
+
+```dart title="lib/config/audit.dart"
+const AuditConfig auditConfig = AuditConfig(
+  authMiddleware: <String>['ApiKeyMiddleware'],
+);
+```
+
+## Use it in CI
+
+Run the builder before the audit, as on your computer:
+
+```bash
+dox build_runner:build
+dox audit
+```
+
+The exit code tells the CI job the result:
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The audit found no problems. Routes that it could not check do not change the exit code. See [JSON output](#json-output). |
+| 1 | The audit found problems. |
+| 2 | The audit did not run. For example, the app does not compile, or the generated files are older than the code. |
+
+### JSON output
+
+`--json` prints the result as JSON, for a script:
+
+```bash
+dox audit --json
+```
+
+```json
+{
+  "findings": [
+    {
+      "rule": "cors-origin",
+      "message": "CORS allows every origin ('*').",
+      "fix": "List your sites: origin: <String>['https://my.app'].",
+      "file": "lib/config/cors.dart",
+      "line": 5,
+      "route": null
+    }
+  ],
+  "unchecked": []
+}
+```
+
+`route` has a value only for a finding of a route, like `POST /api/posts`. `unchecked` lists the routes that a rule could not check. Check these routes yourself:
+
+- A write route whose controller code the audit did not find.
+- Each `Route.mount`.
+- `Route.fallback` with `when`.
+
+## Write your own rule
+
+Extend `AuditRule`. The `check` method gets an `AuditApp`, which has the routes, the models and the Dart files:
+
+```dart title="lib/app/audit/admin_path_rule.dart"
+import 'package:dox_audit/dox_audit.dart';
+
+class AdminPathRule extends AuditRule {
+  @override
+  String get id => 'admin-path';
+
+  @override
+  Iterable<AuditFinding> check(AuditApp app) sync* {
+    for (AuditRoute route in app.routes) {
+      if (!route.path.startsWith('/admin')) continue;
+      if (route.middleware.contains('HasRole')) continue;
+      yield AuditFinding(
+        rule: id,
+        message: '${route.label} has no role check.',
+        fix: 'Add HasRole to the route.',
+        file: route.file,
+        line: app.lineOf(route),
+        route: route.label,
+      );
+    }
+  }
+}
+```
+
+Add the rule to `rules`. A config with a rule that is not `const` must be `final`:
+
+```dart title="lib/config/audit.dart"
+final AuditConfig auditConfig = AuditConfig(
+  rules: <AuditRule>[AdminPathRule()],
+);
+```
+
+Your rules run after the five rules of the package. `ignore`, `disabled` and the comments also work for your rule.
+
+Do not read the clock, the network or the environment in a rule. The same code must always give the same findings.
+
+## What the audit does not find
+
+A result with no problems does not prove that the app is safe. The audit checks five known mistakes, and only in the code that it can read. Review these parts yourself:
+
+| Part | What the audit does not find |
+| --- | --- |
+| Other folders | Code that is not in `lib/`, like the migrations in `db/`. |
+| Routes | A route that a provider adds, because `dox route:list` does not show it. |
+| Input | Input that a closure reads, or that a service reads from the request. |
+| Input | Input that a method reads after a validation of other input. One validation is sufficient for the full method. |
+| SQL | SQL that comes as a whole from a parameter, from a DTO field or from another function. |
+| SQL | SQL from a list that another function fills. |
+| Auth | `AuthMiddleware(optional: true)` on a group or a router, or in a variable. The audit finds it only in the `Route` call. |
+| Auth | A user who changes the row of another user. The audit does not check who owns a row. |
+| CORS | An origin that comes from a variable or from the environment. |
+| CORS | `CORSConfig(enabled: false)` with CORS on for one route. |
+
+A route that redirects write methods also gets a `write-auth` finding. Ignore it if the redirect is public.
+
+## Next steps
+
+- [Authentication](../security/authentication.md): protect your routes.
+- [DTOs](../the-basic/dto.md): validate the input.
+- [Production checklist](../reference/production-checklist.md): more checks before you deploy.
+
+
+---
+
 # Telescope
 
 Source: https://dartondox.dev/latest/packages/telescope/
@@ -28700,13 +30258,269 @@ The page of a request, a job or a scheduled task shows a **trace**: one row for 
 
 **Pause recording** stops the recording in every isolate and process, and **Resume recording** starts it again. **Clear** removes all entries.
 
+To do the same from the command line:
+
+```bash
+dox telescope:pause
+dox telescope:resume
+dox telescope:clear
+```
+
 ### Monitoring a tag
 
 Telescope gives tags to entries, like `status:500`, `slow`, `failed` and `Auth:12` for the user id. Add a tag on the **Monitored tags** page to always store the entries with that tag.
 
+To add or remove a tag from the command line:
+
+```bash
+dox telescope:monitor Auth:12
+dox telescope:unmonitor Auth:12
+```
+
+With no tag, `dox telescope:monitor` prints the monitored tags as JSON:
+
+```json
+{"tags":["Auth:12","slow"]}
+```
+
 ### Changing the theme
 
 The switch at the bottom of the menu sets the theme: **System**, **Light** or **Dark**.
+
+## Reading entries from the command line
+
+`dox telescope:list` and `dox telescope:show` print the entries as JSON, so a coding agent or a script can read what the app recorded. The app does not have to run, but the database must run. These two commands only read, and they use the same database as the [commands that remove entries](#removing-entries-with-a-command).
+
+!!! warning
+    Telescope does not hide the values of SQL queries, the messages of log lines and the messages of exceptions. An agent can send them to its AI provider. Use the two commands only on a database that has no data of real users. They run only when `APP_ENV` is `development`, `local`, `test` or `testing`. `dox replay` has the same limit. The other Telescope commands run in all environments.
+
+### Listing entries
+
+With no type, `dox telescope:list` prints the number of entries of each type, and if the recording is paused:
+
+```bash
+dox telescope:list
+```
+
+```json
+{"paused":false,"types":{"requests":42,"queries":310,"exceptions":2}}
+```
+
+Give a type to get its newest entries. The type is the name in the address of its list page, for example `requests`, `queries` or `client-requests`:
+
+```bash
+dox telescope:list exceptions --limit=5
+```
+
+The newest entry is first. Each entry has an `id`:
+
+```json
+{
+  "total": 1,
+  "page": 1,
+  "entries": [
+    {
+      "id": "6c8a...",
+      "type": "exceptions",
+      "label": "error StateError",
+      "detail": "boom",
+      "error": true,
+      "time": "2026-01-05T10:35:26.796Z"
+    }
+  ]
+}
+```
+
+`--limit` is 20 by default, and at most 200. `--page` gives the next entries, and `total` is the number of all entries that match. A new entry shows after `flushInterval`.
+
+### Searching the entries
+
+`--search` takes the same terms as the [search box](#searching) of the dashboard. Put the terms in quotes:
+
+```bash
+dox telescope:list requests --search="status:5*"
+dox telescope:list requests --search="path:/posts slow"
+dox telescope:list jobs --search="status:failed"
+```
+
+### Reading an entry and its trace
+
+Give the `id` of an entry to `dox telescope:show`:
+
+```bash
+dox telescope:show 6c8a...
+```
+
+The output has two keys. `entry` is the entry with its tags and its full `content`. `trace` is all that ran in the same request, job or scheduled task. An entry that is alone has no `trace`. This example is shortened:
+
+```json
+{
+  "root": {"id": "9f2c...", "type": "requests", "label": "GET /posts",
+    "duration_ms": 48.2},
+  "total_ms": 48.2,
+  "time_ms": {"query": 31.5, "http": 0.0, "redis": 0.0, "app": 16.7},
+  "queries": 7,
+  "errors": 1,
+  "slowest": {"id": "41d0...", "type": "queries",
+    "label": "SELECT comments", "duration_ms": 9.8},
+  "spans": [
+    {"id": "b7e1...", "type": "queries", "label": "SELECT posts",
+      "duration_ms": 1.4, "start_ms": 2.1},
+    {"id": "41d0...", "type": "queries", "label": "SELECT comments",
+      "duration_ms": 30.1, "start_ms": 4.2, "count": 6},
+    {"id": "6c8a...", "type": "exceptions", "label": "error StateError",
+      "detail": "boom", "error": true, "start_ms": 40.3}
+  ]
+}
+```
+
+| Key | Value |
+| --- | --- |
+| `root` | The request, the job or the scheduled task. |
+| `total_ms` | The total time. |
+| `time_ms` | The time in queries, HTTP calls, Redis and the app. |
+| `queries`, `errors` | The number of queries and of errors. |
+| `slowest` | The span with the longest time. |
+| `spans` | One span for each thing that ran, in the order of the start time. |
+| `count` | The query ran this number of times. `duration_ms` is then the total time of the runs, and `id` is the first run with an error. If there is no error, it is the first slow run, else the first run. |
+| `spans_left_out` | The trace shows the first 200 spans, and all errors and slow spans. This is the number of the other spans. |
+
+To see the full data of a span, give its `id` to `dox telescope:show`.
+
+`--only` shows only some spans: `queries`, `http`, `redis`, `cache`, `logs`, `errors` or `slow`. The totals stay those of the full trace:
+
+```bash
+dox telescope:show 6c8a... --only=errors
+```
+
+### Using the commands with a coding agent
+
+The package has the skill `dox-telescope-debug`. It shows a coding agent how to find the cause of a problem with these commands. It also shows how to use [`dox replay`](#sending-a-recorded-request-again). [Install the skills](../getting-started/ai-agents.md) in the root folder of your app:
+
+```bash
+dart run skills@ get
+```
+
+Then ask the agent about the problem, for example "Why does GET /posts give a 500?".
+
+## Sending a recorded request again
+
+After you correct a bug, send the request that showed the bug again to see the result. `dox replay` makes that request from its record, so you do not make it by hand. It prints the recorded status and the new status, so you can see if the correction works.
+
+!!! warning
+    A replay is a real request. A `POST`, `PUT`, `PATCH` or `DELETE` changes the data again. It can also send an email again or take a payment again.
+
+The command runs only when `APP_ENV` is `development`, `local`, `test` or `testing`. When it fails, the message goes to stderr and the exit code is 1. An answer with an error status, for example 500, is not a failure of the command: the exit code is 0. In a script, read `replay.status`.
+
+### Replaying a request
+
+Give the `id` of an entry of the type `requests` to `dox replay`. The name of the command is `replay`, not `telescope:replay`. The app must run, and the database must run:
+
+```bash
+dox telescope:list requests --search="status:5*"
+dox replay a3d7...
+```
+
+```json
+{
+  "request": {"method": "POST", "base": "http://localhost:3000", "uri": "/posts"},
+  "recorded": {"status": 500, "duration_ms": 41.2},
+  "replay": {"status": 201, "duration_ms": 12.8, "body": {"id": 7}},
+  "same_status": false
+}
+```
+
+| Key | Value |
+| --- | --- |
+| `request` | The method, the address (`base`) and the recorded `uri`. |
+| `recorded` | The status and the time of the recorded request. |
+| `replay` | The status, the time and the body of the new answer. The body is JSON, or text when the answer is not JSON. |
+| `same_status` | `true` when the two statuses are the same. |
+
+The command does not follow a redirect. `replay` then has the `location` of the redirect.
+
+Telescope records the replay as a new request. Wait 2 seconds (more if you set a longer `flushInterval`), then find it:
+
+```bash
+dox telescope:list requests --limit=1
+```
+
+### Changing the address
+
+The command sends the request to `http://localhost`, on the port of `APP_PORT`. If `APP_PORT` is not set, it uses `PORT`. If `PORT` is not set, it uses 3000. It never sends the request to the recorded host.
+
+`--base` gives another address. The command then does not send the recorded `Host` header:
+
+```bash
+dox replay a3d7... --base=http://localhost:8080
+```
+
+Do not give the address of a server that has the data of real users.
+
+### Giving the hidden values
+
+Telescope does not store the [hidden values](#hiding-secrets), for example a password or the `authorization` header. When the request has hidden values, the command prints their names and stops. It sends nothing:
+
+```text
+Telescope hides some values of this request. Give them:
+  --header="authorization: <value>"
+  --set="user.password=<value>"
+or send the request without them: --without-hidden
+```
+
+`--header` gives a header. `--set` gives a hidden field of the query or the body:
+
+```bash
+dox replay a3d7... --header="authorization: Bearer <token>" --set="user.password=<password>"
+```
+
+The name of a field is its path, with dots: `user.password` for the query key `user[password]`, or for the JSON field `password` in `user`. An item of a list has its index in the path: `items.0.token`. The query and the body can have the same hidden field. Then `token` is the field of the body, and `query.token` is the field of the query.
+
+When only a part of a URL in a field is hidden, give the full URL of that field: `--set="callback_url=https://x.com/cb?token=<token>"`. When the hidden JSON value was not a text, give a JSON value: `--set="token=1234"` then sends a number. `--set` gives only hidden values. The command stops when the request has no hidden value with that path. `--header` can also replace a header that is not hidden, or add a header.
+
+!!! warning
+    A value on the command line can stay in the history of your shell. The command does not print the values that you give, but the answer of the app can have them.
+
+### Leaving out the hidden values
+
+`--without-hidden` sends the request without the hidden headers and fields that you did not give. Use it when the request does not need them:
+
+```bash
+dox replay a3d7... --without-hidden
+```
+
+### Setting the timeout
+
+The command waits 30 seconds for the full answer. `--timeout` changes the number of seconds:
+
+```bash
+dox replay a3d7... --timeout=120
+```
+
+After a timeout, the app can still complete the request. Before you replay a `POST`, `PUT`, `PATCH` or `DELETE` again, look at the data.
+
+### Reading the entry from another database
+
+The command reads the entry from the same database as the [commands that remove entries](#removing-entries-with-a-command). `--url` gives another database:
+
+```bash
+dox replay a3d7... --url=postgres://user:pass@host:5432/telescope
+```
+
+### Requests that can not be replayed
+
+The record is not always the full request. The command refuses these requests, because a different request gives a result that is not correct:
+
+- a request with files (`multipart/form-data`). Telescope does not record files.
+- a request with a body that is not a JSON object or a form, for example a JSON list or plain text
+- a request with a value that Telescope cut because it was too long, and an entry that was too large to record in full
+- a form that has the same field more than one time without brackets, for example `tags=a&tags=b`
+- a request that an older version of `dox_telescope` recorded. Send it one time to record it again.
+- a request with a user name, a password or a `#` part in a URL, when Telescope removed that part. This applies to a body field (for example `url`) and to a header (for example `Referer`). If the same URL also has a hidden query field, the command asks for the full URL.
+
+For a URL in the query, the command can ask for the full value or send the recorded value.
+
+The command also refuses some rare requests, for example a text with a NUL character. The message gives the reason.
 
 ## Hiding secrets
 
@@ -28718,7 +30532,17 @@ Telescope replaces secret values with `********` before it writes an entry. By d
 | Fields (`hiddenFields`) | `password`, `password_confirmation`, `current_password`, `token`, `access_token`, `refresh_token`, `secret`, `client_secret`, `api_key`, `_token`, `csrf_token` |
 | Cache and Redis keys (`hiddenKeyPrefixes`) | `session:`, `rate_limit:`, `auth:throttle:` |
 
-A field is hidden at all depths of the input, the query string, the session, the answer, the cache values and the log data. The hidden columns of a model, and the passwords in a URL or a Redis command, are hidden too.
+A field is hidden at all depths of the input, the query string, the session, the answer, the cache values and the log data. The hidden columns of a model and the passwords in a Redis command are hidden too.
+
+In a URL, Telescope hides the user name, the password, the `#` part and the hidden fields of the query. It does this in these places:
+
+- the address of a request and of an outgoing HTTP request
+- the headers `Referer`, `Location`, `Content-Location` and `Refresh`
+- the fields with these names: `url`, `uri`, `href`, `link`, `redirect`, `redirect_url`, `redirect_uri`, `return_url`, `callback_url`, `location` and `referer`
+
+In a field with a different name, for example `webhook_url`, a URL is stored in full. Add that name to `hiddenFields`.
+
+The recorded address of a request can still show the secrets of a URL that is a query value, for example `?url=https%3A%2F%2F...`. To hide the full value, add the name of the field to `hiddenFields`. Do not add `uri`: this also hides the address of all recorded requests, and `dox replay` can not send them. `url` also hides the `url` field of outgoing HTTP requests. Their `summary` still shows the address.
 
 ### Adding your own keys
 
@@ -31848,7 +33672,7 @@ content-type: text/javascript
 
 ## In production
 
-Put a [proxy](../digging-deeper/deployment.md#https-put-a-proxy-in-front) in front of Dox, and let it do gzip. For a big site, serve `public` from the proxy or a CDN. To read more files from the disk at once, raise [`fileThreads`](../reference/app-config.md).
+Put a [proxy](../digging-deeper/deployment.md#https-put-a-proxy-in-front) in front of Dox, and let it do gzip. For a big site, serve `public` from the proxy or a CDN. With `DOX_SERVER=native`, raise [`fileThreads`](../reference/app-config.md) to read more files from the disk at the same time.
 
 ## Next steps
 
@@ -33230,12 +35054,12 @@ CMD ["/app/bin/server"]
 
 Delete the `public` lines if your app has no `public` folder.
 
-The image has no copy of `libgcc_s.so.1`. The native libraries do not need it from `dox_http_native` 3.2.4, `dox_postgres_native` 3.2.2 and `dox_mysql_native` 3.2.2. With an older version, Dox stops at start with `dox_http_native did not load`. Run `dart pub upgrade` to get the new versions.
+The image has no copy of `libgcc_s.so.1`. The native libraries do not need it from `dox_http_native` 3.2.4, `dox_postgres_native` 3.2.2 and `dox_mysql_native` 3.2.2. With an older version, the error `dox_http_native did not load` shows. Run `dart pub upgrade` to get the new versions.
 
-When the container starts, the start log must end with `(native)`:
+When the container starts, the start log must end with the name of the server:
 
 ```text
-[server] Server started at http://[::]:3000 with 8 isolate (native)
+[server] Server started at http://[::]:3000 with 8 isolate (DoxHttpServer)
 ```
 
 !!! warning "`dox build`, not `dart compile exe`"
@@ -33409,7 +35233,8 @@ The result is in `build/bundle/`:
 ```text
 build/bundle/
   bin/server                         the AOT binary
-  lib/dox_http_native-linux-*.so     the native HTTP server
+  lib/dox_io-linux-*.so              TLS and gzip for the HTTP server
+  lib/dox_http_native-linux-*.so     the native HTTP server (DOX_SERVER=native)
   lib/dox_postgres_native-linux-*.so the native Postgres driver
   lib/dox_mysql_native-linux-*.so    the native MySQL driver
   lib/libsqlite3.so                  SQLite
@@ -33605,10 +35430,10 @@ Migrating: 2023_07_16_131937700_create_users_table
 Migrated: 2023_07_16_131937700_create_users_table
 Migrating: 2026_10_22_205345_create_posts_table
 Migrated: 2026_10_22_205345_create_posts_table
-{"timestamp":"...","status":"info","message":"Server started at http://127.0.0.1:3000 with 2 isolate (native)","logger":{"name":"dox"},"source":"server"}
+{"timestamp":"...","status":"info","message":"Server started at http://127.0.0.1:3000 with 2 isolate (DoxHttpServer)","logger":{"name":"dox"},"source":"server"}
 ```
 
-`(native)` means the native HTTP server loaded.
+`(DoxHttpServer)` is the name of the server. With `DOX_SERVER=native`, it is `(NativeHttpServer)`.
 
 From your machine, make sure that the app port is closed:
 
@@ -33647,7 +35472,7 @@ A restart takes about one second, and Caddy waits for the app. For an update wit
 - [Deployment](../digging-deeper/deployment.md): `dox build`, nginx and many processes.
 - [Environments](environments.md): config per environment and `APP_KEY`.
 - [Docker](docker.md): the app and Postgres in Docker Compose.
-- [Native server](../digging-deeper/native-server.md): the native HTTP server.
+- [HTTP server](../digging-deeper/http-server.md): the default HTTP server.
 
 
 ---
@@ -33804,7 +35629,7 @@ Migrating: 2023_07_16_131937700_create_users_table
 Migrated: 2023_07_16_131937700_create_users_table
 Migrating: 2026_10_22_205345_create_posts_table
 Migrated: 2026_10_22_205345_create_posts_table
-{"timestamp":"...","status":"info","message":"Server started at http://[::]:3000 with 1 isolate (native)","logger":{"name":"dox"},"source":"server"}
+{"timestamp":"...","status":"info","message":"Server started at http://[::]:3000 with 1 isolate (DoxHttpServer)","logger":{"name":"dox"},"source":"server"}
 ```
 
 ## HTTPS and the client IP
@@ -33983,7 +35808,7 @@ Migrating: 2023_07_16_131937700_create_users_table
 Migrated: 2023_07_16_131937700_create_users_table
 Migrating: 2026_10_22_205345_create_posts_table
 Migrated: 2026_10_22_205345_create_posts_table
-{"timestamp":"...","status":"info","message":"Server started at http://[::]:3000 with 1 isolate (native)","logger":{"name":"dox"},"source":"server"}
+{"timestamp":"...","status":"info","message":"Server started at http://[::]:3000 with 1 isolate (DoxHttpServer)","logger":{"name":"dox"},"source":"server"}
 ```
 
 If the deploy fails with "the container did not listen on the port", check `APP_PORT` and `--port`.
@@ -34068,7 +35893,6 @@ This page shows the code you use each day, with a link to the full page in each 
 | `bin/seed.dart` | runs seeders for `dox db:seed` |
 | `bin/queue.dart` | the queue worker for `dox queue:*` |
 | `bin/schedule.dart` | the scheduler for `dox schedule:*` |
-| `bin/openapi.dart` | you add it: writes the OpenAPI files for `dox openapi:generate` |
 | `lib/config/` | `app.dart` (`AppConfig`), `env.dart`, `database.dart`, `cors.dart`, `cache.dart`, `storage.dart`, `logger.dart`, `queue.dart`, `schedule.dart`. You add others, like `openapi.dart`. |
 | `lib/routes/` | `api.dart`, `web.dart`: one `Router` class each |
 | `lib/app/http/controllers/` | `<name>.controller.dart` |
@@ -34088,7 +35912,7 @@ See [CLI](cli.md) and [App config](app-config.md).
 
 ```bash
 dox create my_app                  # newest template
-dox serve                          # dev server, hot reload, build_runner
+dox serve                          # dev server, live reload, build_runner
 dox build                          # AOT bundle in build/bundle
 dox build_runner:build             # make .g.dart files
 dox key:generate                   # APP_KEY in .env
@@ -34107,6 +35931,8 @@ dox make:command send_report       # run it with dox app:send-report
 dox make:mail Welcome [--no-view]
 dox make:view pages/about
 dox make:test Ping [--unit]
+dox make:feature specs/orders.yaml  # models, API and tests from a spec
+dox describe [part] [--pretty]     # the app as JSON, for AI agents
 dox route:list [--json]            # no server start
 dox migrate                        # migration:run
 dox migrate --seed                 # then run the seeders
@@ -34116,6 +35942,9 @@ dox db:seed [--class=UserSeeder]
 dox queue:work                     # run queued jobs
 dox schedule:work                  # run scheduled tasks
 dox openapi:generate [dir]
+dox client:generate ../app/lib/api.dart   # typed client, .dart or .ts
+dox audit [--json]                 # find security problems (dox_audit)
+dox project:upgrade [--dry-run]    # move the app to the newest Dox
 ```
 
 See [CLI](cli.md).
@@ -34431,6 +36260,7 @@ List<Map<String, dynamic>> rows = await QueryBuilder.table('blogs')
 | `groupBy('age')`, `having(...)`, `havingRaw(...)` | groups |
 | `distinct()`, `selectRaw('count(*) as total')` | distinct rows, raw select |
 | `latest()`, `oldest()`, `inRandomOrder()` | order |
+| `orderByVectorDistance('embedding', vector)` | most similar rows first, Postgres only. See [Vector search](../database/vector-search.md) |
 | `chunk(100, (rows) { ... })`, `chunkById(...)` | work on a big table |
 | `insert({...})`, `insertMultiple([...])` | insert |
 | `upsert([...], ['email'])` | insert or update, returns an `int` |
@@ -34758,8 +36588,10 @@ AppConfig appConfig = AppConfig(
 | `maxMultipartSize` | `int` | 100 MB | The biggest multipart body in bytes, for file uploads. A bigger body gets 413. |
 | `maxFormFields` | `int` | 1000 | The most fields of a urlencoded body, and the most parts of a multipart body. A body with more gets 413, and the connection closes. |
 | `bodyTimeout` | `Duration` | 120 seconds | A client that sends no body bytes for this time gets 408. |
-| `idleTimeout` | `Duration` | 30 seconds | Dox closes a keep-alive connection with no new request for this time. See [Behind a load balancer](../digging-deeper/deployment.md#behind-a-load-balancer). |
-| `maxConnections` | `int?` | no limit | The most open connections for each isolate and each port. See [Native server](../digging-deeper/native-server.md#security-notes). |
+| `minBodyRate` | `int` | 240 | The minimum average speed of a request body, in bytes in each second. A slower body gets 408. `0` stops the check. The native server ignores it. |
+| `minBodyRateGrace` | `Duration` | 10 seconds | The time at the start of a body that `minBodyRate` does not check. |
+| `idleTimeout` | `Duration` | 30 seconds | Dox closes a keep-alive connection with no new request for this time. The default server also closes a connection when the client does not read its answer for this time. See [Behind a load balancer](../digging-deeper/deployment.md#behind-a-load-balancer). |
+| `maxConnections` | `int?` | no limit | The most open connections for each isolate and each port. See [Security notes](../digging-deeper/native-server.md#security-notes). |
 | `shutdownTimeout` | `Duration` | 8 seconds | The time that open requests get to finish when the server stops. See [Graceful shutdown](../digging-deeper/deployment.md#graceful-shutdown). |
 
 ## HTTPS and HTTP/2
@@ -34769,6 +36601,7 @@ AppConfig appConfig = AppConfig(
 | `tls` | `TlsOptions?` | none | The certificate file and the key file for HTTPS. See [HTTPS without a proxy](../digging-deeper/deployment.md#https-without-a-proxy). |
 | `http2` | `bool` | false | Accept HTTP/2 on the same port. See [HTTP/2](../digging-deeper/http2.md). |
 | `maxConcurrentStreams` | `int` | 250 | The most open requests on one HTTP/2 connection. |
+| `tlsHandshakesPerTick` | `int` | 8 | The maximum number of costly TLS handshake steps in one turn of the event loop of each isolate. Thus many new TLS clients do not stop the connected clients. The native server ignores it. |
 
 ## Behind a proxy
 
@@ -34782,7 +36615,7 @@ AppConfig appConfig = AppConfig(
 | --- | --- | --- | --- |
 | `compress` | `bool` | false | gzip the responses. See [gzip](../digging-deeper/performance.md#gzip). |
 | `compressLevel` | `int` | 1 | The gzip level, from 1 (fast) to 12 (small). |
-| `fileThreads` | `int` | 4 | The most threads that read static files from the disk, from 1 to 64. See [Static files](../guides/static-files.md). |
+| `fileThreads` | `int` | 4 | The most threads that read static files from the disk, from 1 to 64. It has an effect only with `DOX_SERVER=native`. See [Static files](../guides/static-files.md). |
 | `responseHandler` | `ResponseHandlerInterface?` | none | A class that can change each response before Dox sends it. See [Custom errors](../guides/custom-errors.md). |
 
 ## Routing and requests
@@ -35018,18 +36851,24 @@ dox s
 dox server
 ```
 
-Starts the dev server with hot reload and `build_runner watch`. To change the port, set `APP_PORT`, like `APP_PORT=9000 dox serve`.
+Starts the dev server and `build_runner watch`. A saved change goes live with no restart. To change the port, set `APP_PORT`, like `APP_PORT=9000 dox serve`.
 
 | Option | Meaning |
 | --- | --- |
-| `--no-reload` | Turn hot reload off. Every change restarts the server. |
+| `--no-reload` | Every change restarts the server. |
 | `--ignore-build-runner` | Do not start `dart run build_runner watch`. |
 
 | Changed | Result |
 | --- | --- |
-| A `.dart` file in `lib/app/` (not `.g.dart`) | Hot reload, in approximately 0.1 to 0.2 seconds. A static or global value keeps its old value until a restart. |
-| Routes, providers, config, `lib/generated/`, `bin/`, `db/` or a generated `.g.dart` file | The server restarts. |
-| A hot reload that fails, for example a compile error | The server restarts. |
+| A file in `lib/`: also routes, providers, config and generated files | The new code goes live in approximately 0.3 to 0.5 seconds, or 1 to 2 seconds when build_runner must run. The old code answers its open requests, then stops. |
+| Code that does not compile or does not start | Nothing changes. The old code goes on, and `dox serve` shows the error. |
+| `bin/`, `db/` or a new package | The server restarts. |
+| An app that opens a port of its own | The server restarts at each change. |
+| A change on Windows | The server restarts. |
+
+- Data in memory, like a memory cache or a static value, starts empty after each change.
+- `dox serve` uses one isolate when the app does not set a number. To use more, set `APP_TOTAL_ISOLATE` in the starter app, or `totalIsolate` in `AppConfig`.
+- Under `dox serve`, `Platform.script` is not `bin/server.dart`. To find a file of your project, use `Directory.current`.
 
 The server shows a VM service link at start. Open it for DevTools, or attach VS Code with "Dart: Attach to Dart Process".
 
@@ -35046,7 +36885,7 @@ Compiles the app to a native binary for production, in `build/bundle`. It runs b
 | `build/bundle/bin/server` | the native binary, no Dart SDK needed |
 | `build/bundle/bin/queue` | the queue worker, when `bin/queue.dart` exists |
 | `build/bundle/bin/schedule` | the scheduler, when `bin/schedule.dart` exists |
-| `build/bundle/lib/` | native libraries from build hooks (SQLite, `dox_http_native`, ...) |
+| `build/bundle/lib/` | native libraries from build hooks (SQLite, `dox_http_server`, `dox_http_native`, ...) |
 | `build/bundle/db/` | your migrations and seeders. SQLite files are not copied. |
 | `build/bundle/.env.example` | copy it to `.env` or set real env vars |
 
@@ -35111,7 +36950,15 @@ Checks the real environment and `.env` with your `AppEnv` class. It shows `The e
 dox openapi:generate [dir]
 ```
 
-Writes `openapi.json` and `openapi.yaml` into `dir` (default `storage/openapi`). It runs `bin/openapi.dart`. If that file is missing, the command shows the code for it. See [OpenAPI](../packages/openapi.md).
+Writes `openapi.json` and `openapi.yaml` into `dir` (default `storage/openapi`). If your app has a `bin/openapi.dart`, the command runs that file. See [OpenAPI](../packages/openapi.md#write-the-files).
+
+### `dox client:generate`
+
+```
+dox client:generate <file>
+```
+
+Writes a typed client for the routes of the app into `file`. A `.dart` file is for Flutter and Dart, and a `.ts` file is for TypeScript, like `dox client:generate ../app/lib/api.dart`. It replaces only a file that Dox made. See [API client](../packages/api-client.md).
 
 ### `dox update`
 
@@ -35120,6 +36967,52 @@ dox update
 ```
 
 Installs the newest CLI with the same major version. It needs curl.
+
+### `dox project:upgrade`
+
+```
+dox project:upgrade [--dry-run]
+```
+
+Moves your app to the newest Dox. Use it when a new Dox is available and your app has older package versions. Commit your work first, so that `git diff` shows each change.
+
+```bash
+dox update                       # the newest CLI
+cd my_app
+dox project:upgrade --dry-run    # show the plan, change nothing
+dox project:upgrade
+dart test
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | Show the new versions and the steps, and change nothing. |
+
+The command does these steps:
+
+1. It writes the newest versions of the Dox packages that work together in `pubspec.yaml`. A package from a path or from git stays as it is.
+2. For an older app with the database queue, it adds `dox_queue_database`. It then changes the queue provider and the queue migration. It also changes the old builder name in `build.yaml`.
+3. It runs build_runner, if your app uses it.
+4. It runs `dart analyze`.
+5. It shows a list with the title `Check these by hand:`.
+
+The command does not correct the items of the list. Each item is a change in Dox that can change how your app works. For example:
+
+- The default server changed. To go back to the native server, set `DOX_SERVER=native`.
+- Code that needs the native server, with its file and line.
+- A health check that sends no Host header gets 400.
+- A queue provider that the command did not find.
+
+The exit code is 1 in these conditions:
+
+| Condition | Result |
+| --- | --- |
+| Your app can not get the newest Dox. | The command puts `pubspec.yaml` and `pubspec.lock` back. |
+| build_runner or `dart analyze` finds an error. | The new versions stay. Save the list of step 5, because a second run does not show all of it. Correct the error, then run the command again. |
+
+If you stop the command before it is complete, put your files back with git and start again.
+
+The command upgrades only an app with the same major version as the CLI. It does not upgrade an app in a pub workspace.
 
 ### `dox version`
 
@@ -35268,6 +37161,20 @@ You can join short options: `-mcr` is the same as `-m -c -r`. Each extra file is
 
 If the model file exists, the command makes no file. If an extra file exists, only that file is skipped.
 
+### `dox make:feature`
+
+```
+dox make:feature <spec.yaml> [--dry-run]
+```
+
+Writes the models, migrations, DTOs, controllers, routes and tests of a YAML spec file. It needs `dox add orm`. Run `dox build_runner:build` after it.
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | List the files and write nothing. |
+
+It writes only the files that are not there, so you can add a model to the spec and run it again. See [Generate a feature](../digging-deeper/make-feature.md) for the spec format.
+
 ### `dox make:migration`
 
 ```
@@ -35321,6 +37228,78 @@ dox route:list --json
 ```
 
 Providers do not run, so a route that a provider adds, like the Socket.IO mount, is not in the list. A function with no name shows as Closure. A fallback route has the method FALLBACK, and a mount has the method MOUNT.
+
+## App description
+
+### `dox describe`
+
+```
+dox describe [part] [--model=<name>] [--pretty]
+```
+
+Prints your app as JSON, for an AI agent or a script. This command needs `dox_builder` 3.3.0 or later for the models.
+
+| Part | What it has |
+| --- | --- |
+| `routes` | Each route with its handler, middleware, file, request and response. The part also has the `schemas` that the routes use. |
+| `models` | Each `@DoxModel` with its table, fields, relations, computed getters and scopes. |
+| `packages` | The Dox packages of the app and their versions. |
+| `migrations` | The files in `db/migration`. The command does not connect to the database. |
+
+If you do not give a part, the JSON has all the parts. For a large app, get one part at a time.
+
+| Option | Meaning |
+| --- | --- |
+| `--model=<name>` | Print only the model with this name. |
+| `--pretty` | Print the JSON with line breaks and spaces. |
+
+```bash
+dox describe models
+dox describe --model=Post --pretty
+```
+
+```json
+{
+  "dox": { "describe": 1, "app": "blog", "stale": false },
+  "models": [
+    {
+      "name": "Post",
+      "table": "posts",
+      "primary_key": "id",
+      "timestamps": true,
+      "soft_deletes": false,
+      "file": "lib/app/models/post/post.model.dart",
+      "fields": [
+        { "name": "id", "column": "id", "type": "int", "nullable": false },
+        { "name": "title", "column": "title", "type": "String", "nullable": true }
+      ],
+      "relations": [
+        {
+          "name": "author",
+          "type": "BelongsTo",
+          "model": "User",
+          "foreign_key": "user_id",
+          "local_key": "id",
+          "defaults": ["foreign_key", "local_key"]
+        }
+      ],
+      "computed": [],
+      "scopes": [],
+      "hidden": [],
+      "visible": []
+    }
+  ]
+}
+```
+
+- `describe` is the version of the format.
+- `defaults` lists the names that are not in your code. The ORM makes these names, and the flags `pluralTableNames` and `belongsToKeyFromRelation` can change them.
+- `table`, `hidden` or `visible` is `null` when your code calculates the value. Read the model file to find it.
+- `stale` is `true` when a file in `lib/` is newer than the last build. Run `dox build_runner:build`, then run the command again.
+
+The models come from `lib/generated/describe.g.json`, which `dox_builder` writes. The routes come from your app, as in [`dox route:list`](#dox-routelist). Thus a route that a provider adds is not in the list.
+
+If the routes or the models do not load, that part is `null`. The command then shows the error and gives exit code 1.
 
 ## Migrations
 
@@ -35443,6 +37422,8 @@ A package can add commands to the CLI. They show in `dox help` when the package 
 | `dox orm:install` | `dox_orm` | Set up the ORM and migrations. `dox add orm` runs it. |
 | `dox auth:install` | `dox_auth` | Set up access token auth. |
 | `dox auth:tokens-table` | `dox_auth` | Make a migration for the `auth_access_tokens` table. |
+| `dox audit [--json]` | `dox_audit` | Find security problems in the app. See [Audit](../packages/audit.md). |
+| `dox audit:install` | `dox_audit` | Write `lib/config/audit.dart`. `dox add audit` runs it. |
 | `dox permission:table` | `dox_permission` | Make a migration for the roles and permissions tables. |
 | `dox cache:install` | `dox_cache` | Set up the cache stores. |
 | `dox cache:table` | `dox_cache_database` | Make a migration for the cache table. |
@@ -35485,6 +37466,7 @@ See [Permission](../packages/permission.md).
 | --- | --- | --- |
 | `create` | | Project |
 | `add` | | Project |
+| `project:upgrade` | | Project |
 | `serve` | `server`, `s` | Development |
 | `make:controller` | `create:controller` | Development |
 | `make:middleware` | `create:middleware` | Development |
@@ -35494,6 +37476,7 @@ See [Permission](../packages/permission.md).
 | `make:mail` | | Development |
 | `make:view` | | Development |
 | `make:test` | | Development |
+| `describe` | | Development |
 | `route:list` | | Development |
 | `build` | | Build |
 | `build_runner:build` | | Build Runner |
@@ -35503,6 +37486,8 @@ See [Permission](../packages/permission.md).
 | `key:generate` | | Generation |
 | `env:generate` | | Generation |
 | `openapi:generate` | | Generation |
+| `client:generate` | | Generation |
+| `make:feature` | | Generation |
 | `migration:run` | `migrate` | Database |
 | `migration:rollback` | `migrate:rollback` | Database |
 | `migration:reset` | `migrate:reset` | Database |
@@ -35563,6 +37548,7 @@ This page lists every env var that Dox and its packages read.
 | `APP_URL` | `dox_core` (`Route.signedUrl`) | not set | The scheme and host in front of an absolute [signed URL](../security/signed-urls.md). | `APP_URL=https://example.com` |
 | `PORT` | `dox_core` (`DoxServer.portFor()`) | not set | The port to listen on, when `APP_PORT` is not set. Cloud Run, Fly, Render and Heroku set it. | `PORT=8080` |
 | `APP_HOST` | `dox_core` (`DoxServer.hostFor()`) | not set (all interfaces, `::`) | The host to listen on. `127.0.0.1` keeps the app off the network, for an app behind a proxy on the same machine. `AppConfig.host` wins over it. | `APP_HOST=127.0.0.1` |
+| `DOX_SERVER` | `dox_core` (`startServer()`) | not set (`dox`) | The HTTP server. `dox` or empty is `dox_http_server`, the default. `native` is `dox_http_native`. A different value stops the start. A server in `startServer(server:)` has priority. See [Select a server](../digging-deeper/http-server.md#select-a-server). | `DOX_SERVER=native` |
 | `DATABASE_URL` | `dox_orm` (`DatabaseConfig.url`), `dox_migration` | not set | A database url. It wins over `DB_CONNECTION` and the other `DB_*` keys. The app reads it with the line `url: env.databaseUrl` in `lib/config/database.dart`. Without that line, only the shell value is read. See [Database url](../database/index.md#database_url). | `DATABASE_URL=postgres://app:secret@db:5432/blog?sslmode=require` |
 | `DB_CONNECTION` | `dox_migration` (`DbConnection.config()`) | sqlite | `sqlite`, `postgres` or `mysql`. Any other value is an error. | `DB_CONNECTION=postgres` |
 | `DB_HOST` | `dox_migration` | `localhost` | Database host. A path that starts with `/` is a Unix socket: the folder for Postgres, the socket file for MySQL. | `DB_HOST=127.0.0.1` |
@@ -35977,7 +37963,8 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | Check | How | Read more |
 | --- | --- | --- |
 | AOT binary, not `dart run` | Run `dox build`, then `build/bundle/bin/server`. Keep `bin/` and `lib/` together. Do not use `dart compile exe`. | [Deployment](../digging-deeper/deployment.md) |
-| Native server loads | The start line says `(native)`. If the library does not load, the app stops and prints the fix. | [Native server](../digging-deeper/native-server.md) |
+| The server starts | The start line ends with `(DoxHttpServer)`. With `DOX_SERVER=native`, it ends with `(NativeHttpServer)`. | [HTTP server](../digging-deeper/http-server.md) |
+| Health check sends `Host` | The server gives `400` to an HTTP/1.1 request with no `Host` header. | [HTTP server](../digging-deeper/http-server.md#limits) |
 | Native database driver loads | The database works. If the library does not load, the app stops and prints the fix. | [Postgres native](../database/postgres-native.md) |
 | Isolates = cores | Keep the default `totalIsolate`. It uses the CPUs the container allows (cpuset and CPU quota). Use fewer when the database runs on the same machine. With SQLite, 1-2 isolates are enough. | [Isolate](../digging-deeper/isolate.md) |
 | More than 8 cores | Turn on `CoreFlags(isolateGroups: true)`. Each isolate then has its own heap and garbage collector. If not, the Dart VM runs only 8 isolates at the same time. | [Deployment](../digging-deeper/deployment.md#give-each-isolate-its-own-memory) |
@@ -36071,7 +38058,7 @@ This page lists known problems, with the text you see, the cause and the fix.
 
 ## The native HTTP library did not load
 
-Symptom: The app stops at start with this error:
+Symptom: With `DOX_SERVER=native`, the app stops at start with this error. With the default server, the error comes at the first encrypted cookie:
 
 ```
 Unsupported operation: dox_http_native did not load: <reason>.
@@ -36119,17 +38106,17 @@ dox_mysql_native did not load: <reason>.
 
 The fix is the same as above, with the `dox-postgres-native` or `dox-mysql-native` repo.
 
-See [Native server](../digging-deeper/native-server.md), [Postgres native](../database/postgres-native.md) and [MySQL native](../database/mysql-native.md).
+See [Native server](../digging-deeper/native-server.md#where-the-library-comes-from), [Postgres native](../database/postgres-native.md) and [MySQL native](../database/mysql-native.md).
 
 ## Port already in use
 
 Symptom: At start:
 
 ```
-SocketException: dox_http_native: bind failed (<code>) (OS Error: errno = <errno>), port = 3000
+SocketException: dox_http_server: bind failed (OS Error: errno = <errno>), port = 3000
 ```
 
-The `errno` is `48` on macOS and `98` on Linux.
+The `errno` is `48` on macOS and `98` on Linux. With `DOX_SERVER=native`, the text starts with `SocketException: dox_http_native: bind failed`.
 
 Cause: Another process listens on the port, like an old `bin/server.dart` or a second copy of the app.
 
@@ -36141,6 +38128,41 @@ kill <pid>
 ```
 
 Or set `APP_PORT=3001` in `.env`.
+
+## The TLS library is not there
+
+Symptom: An app with `AppConfig.tls` stops at start with this error:
+
+```
+TlsException: dox_io: no TLS library (libdox_tls.so). Build it with tool/build_tls.sh of dox_io, or set the lib_path user define of dox_io in the root pubspec.yaml.
+```
+
+Cause: The default server uses the library `libdox_tls` for TLS. The build hook did not get it. Common reasons:
+
+- The build computer has no access to GitHub.
+- There is no ready-built library for your OS and CPU.
+- You compiled with `dart compile exe`. It does not run build hooks.
+
+Fix: Do one of these:
+
+1. Build with `dox build` on a computer that has access to GitHub.
+2. Set `lib_path` in the root `pubspec.yaml`. See [Set the path of the library](../digging-deeper/http-server.md#set-the-path-of-the-library).
+
+## A health check gets 400
+
+Symptom: After an upgrade to Dox 3.3, a health check or a script gets `400`, and your code does not run.
+
+Cause: The default server refuses an HTTP/1.1 request with no `Host` header. It also refuses a `Host` with incorrect characters, a path with `\`, and a `CONNECT` request.
+
+Fix: Add a `Host` header to the request. See [HTTP server](../digging-deeper/http-server.md#limits).
+
+## `dart pub upgrade` keeps the old `dox_core`
+
+Symptom: After `dart pub upgrade`, the app does not get `dox_core` 3.3.
+
+Cause: The `pubspec.yaml` of your app has the line `dox_http_server: ^0.0.x`. `dox_core` 3.3 needs `dox_http_server` 0.1.0 or later.
+
+Fix: Remove the line, or change it to `^0.1.0`. Then run `dart pub upgrade` again.
 
 ## build_runner: conflicting outputs
 
@@ -36279,13 +38301,15 @@ A `<...>` part changes, like a name or a number. Dart puts a prefix in front of 
 | `APP_KEY is not set. Run `dox key:generate` and put the key in .env` | `appKey` is empty. The app stops. In `development`, `local`, `test` or `testing` it is only a warning. | Run `dox key:generate`, or set `APP_KEY` in the env. |
 | `APP_KEY must be exactly 32 characters. Run `dox key:generate`` | The key is shorter or longer. Same rule as above. | Run `dox key:generate`. |
 | `APP_KEY is a public sample key. Run `dox key:generate` for a new one` | The key is a known sample key. Same rule as above. | Run `dox key:generate`. |
-| `Unsupported operation: dox_http_native did not load: <reason>. Fix: ...` | The native HTTP library is missing or from another version. The app stops at start. | Do what the `Fix:` part says. See [Troubleshooting](troubleshooting.md#the-native-http-library-did-not-load). |
-| `Server started at http://<host>:<port> with <n> isolate (native)` | Normal start. `<host>` is the address it listens on: `[::]` means all interfaces. | Nothing. |
-| `Windows: the server runs on one isolate` | Windows has no `SO_REUSEPORT`. This applies to the two servers. | Nothing. |
+| `Unsupported operation: dox_http_native did not load: <reason>. Fix: ...` | The native HTTP library is missing or from another version. With `DOX_SERVER=native`, the app stops at start. With the default server, the error comes at the first encrypted cookie. | Do what the `Fix:` part says. See [Troubleshooting](troubleshooting.md#the-native-http-library-did-not-load). |
+| `Server started at http://<host>:<port> with <n> isolate (DoxHttpServer)` | Normal start. `<host>` is the address it listens on: `[::]` means all interfaces. The last part is the server: `(NativeHttpServer)` with `DOX_SERVER=native`. | Nothing. |
+| `Invalid argument (DOX_SERVER): must be dox or native: "<value>"` | `DOX_SERVER` has a value that is not `dox` or `native`. The app stops at start. | Correct the value, or remove it. See [Select a server](../digging-deeper/http-server.md#select-a-server). |
+| `TlsException: dox_io: no TLS library (<file>). Build it with ...` | The app uses `AppConfig.tls`, and the build has no `libdox_tls` library. The app stops at start. | See [Troubleshooting](troubleshooting.md#the-tls-library-is-not-there). |
+| `Windows: the server runs on one isolate` | The app runs with `DOX_SERVER=native` on Windows. The native server uses one isolate there. | Nothing. The default server uses all the isolates. |
 | `Socket.IO runs on <n> isolates: clients should use transports: ['websocket'] ...` | Socket.IO with more than one isolate and long-polling on. | Use `transports: ['websocket']` in the client. |
 | `[server] isolate <n> error: <error>` | An error killed a worker isolate. The stack is on the next line. | Fix the error. Dox restarts the isolate. |
 | `[server] isolate <n> exited, restarting` | A worker isolate died. A new one starts after 1 second. | Look at the error line above it. |
-| `SocketException: dox_http_native: bind failed (<code>) (OS Error: errno = <errno>), port = <port>` | The port is in use. | See [Troubleshooting](troubleshooting.md#port-already-in-use). |
+| `SocketException: dox_http_server: bind failed (OS Error: errno = <errno>), port = <port>` | The port is in use. With `DOX_SERVER=native`, the text starts with `SocketException: dox_http_native: bind failed (<code>)`. | See [Troubleshooting](troubleshooting.md#port-already-in-use). |
 
 ## dox_core: routes and controllers
 
@@ -36334,7 +38358,9 @@ An HTTP exception with a text message answers `{"code":"<errorCode>","message":"
 | `429` | `Too Many Requests` | A `RateLimit` middleware sees too many requests. The `Retry-After` header says how many seconds to wait. | Wait, then try again. See [Rate limiting](../security/rate-limiting.md). |
 | `422` | `{"_root":"The input has too many items (max 1000) or levels (max 10)"}` | Form or query keys with more than 1000 list items or 10 levels. | Send less nested data. |
 | `422` | `{"<field>":"<message>"}` | A DTO check failed. The [core flag](app-config.md#core-flags) `laravelErrors` changes the shape. | See [Validation rules](../the-basic/validation-rules.md). |
-| `431` | (no text) | Native server: request line plus headers over 16 KB. | Send smaller headers or cookies. |
+| `400` | (from the server) | The server refuses the request before your code runs. Examples: an HTTP/1.1 request with no `Host` header, a path with `\`, a `CONNECT` request. | Send a correct request. Add a `Host` header to your health check. See [HTTP server](../digging-deeper/http-server.md#limits). |
+| `431` | (no text) | The request line plus the headers are over 16 KB. | Send smaller headers or cookies. |
+| `503` | (from the server) | The request bodies in memory use more than 256 MB in one isolate. The request has a body. Default server only. | Try again later. |
 | `500` | `Server Error`, code `server_error`. In `development` or `local`, the body is the error text. | Any error that is not an HTTP exception. It also goes to `ExceptionHandler.report`. | Look at the server log. |
 
 ## dox_core: DTOs, storage and config
@@ -36490,7 +38516,7 @@ These stop `dart run build_runner build`.
 
 ## Native libraries (build hooks)
 
-These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_http_native`, `dox_postgres_native` or `dox_mysql_native`. When a library is missing, the app stops with the reason and the fix.
+These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_http_native`, `dox_postgres_native` or `dox_mysql_native`. When the library of a database driver is missing, the app stops with the reason and the fix. For `dox_http_native`, see [Troubleshooting](troubleshooting.md#the-native-http-library-did-not-load).
 
 | Text | When | What to do |
 | --- | --- | --- |
@@ -36498,11 +38524,12 @@ These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_ht
 | `<pkg>: download <file>: <status>` / `<pkg>: download <file> failed: <error>` | The GitHub download failed. | Check the network, then `dart pub get` again. |
 | `<pkg>: sha256 of <file> does not match` | The downloaded file is not the expected one. | Delete `.dart_tool` and try again. |
 | `<pkg>: cargo build failed` | The build from source failed. | Read the cargo output below it. |
-| `Bad state: <pkg>: <path> does not exist` | The `lib_path` user define points to a missing file. | Fix the path in `pubspec.yaml`. |
+| `Bad state: <pkg>: <path> does not exist` | The `lib_path` user define points to a missing file. This also applies to `dox_io`. | Fix the path in `pubspec.yaml`. |
+| `dox_io: no TLS library for <os>-<arch> (<url>). Build it with tool/build_tls.sh, or set lib_path.` | The download of `libdox_tls` failed. The build continues. | If the app uses TLS, see [Troubleshooting](troubleshooting.md#the-tls-library-is-not-there). |
 | `<pkg> did not load: the native library is not in the build (...).` | The app opens Postgres or MySQL, but `pubspec.yaml` skips that driver. | Remove its `skip` line. See [Skip unused drivers](../database/index.md#skip-unused-drivers). |
-| `Unsupported operation: dox_http_native can not detach the socket. Use NativeWebSocket.upgrade for a WebSocket.` | Code called `detachSocket()` on a response. Rust owns the socket. | For a WebSocket use `NativeWebSocket.upgrade(request)`. |
+| `Unsupported operation: dox_http_native can not detach the socket. Use NativeWebSocket.upgrade for a WebSocket.` | Code called `detachSocket()` on a response with `DOX_SERVER=native`. Rust owns the socket. | For a WebSocket use `Route.websocket` or `upgradeWebSocket`. |
 
-See [Native server](../digging-deeper/native-server.md).
+See [HTTP server](../digging-deeper/http-server.md) and [Native server](../digging-deeper/native-server.md).
 
 ## dox_socketio
 
@@ -36542,7 +38569,10 @@ These show on stderr. The connection or the request fails, and the app continues
 | `lib/config/env.dart is already there. Delete it to make it again.` | `dox env:generate` again. | Delete the file, or edit it by hand. |
 | `lib/config/env.dart is missing. Run `dox env:generate` first.` | `dox env:check` with no env class. | Run `dox env:generate`. |
 | `pubspec.yaml has no name.` | `dox env:check` can not find the package name. | Add `name:` to `pubspec.yaml`. |
-| `bin/openapi.dart is missing. Make it with: ...` | `dox openapi:generate` with no entry file. | Make `bin/openapi.dart`. See [OpenAPI](../packages/openapi.md). |
+| `<file> is not a file that Dox made, so it stays as it is. Give another name, or delete the file first.` | `dox client:generate` with the path of a file that is not a Dox client. | Give another name, or delete the file first. See [API client](../packages/api-client.md). |
+| `Give a file that ends with .dart (Flutter) or .ts (TypeScript), for example ../app/lib/api.dart` | `dox client:generate` with another file type. | Give a `.dart` or `.ts` path. |
+| `The client has no types, because lib/generated/openapi.g.dart is missing.` | `dox client:generate` before the builder ran. | Run `dox build_runner:build`, then the command again. |
+| `This command needs dox_core <version> or later.` | `dox client:generate` in an app with an older `dox_core`. | Run `dart pub upgrade dox_core`. |
 | `zsh: command not found: dox` | `$HOME/.pub-cache/bin` is not in `PATH`. | See [Troubleshooting](troubleshooting.md#dox-command-not-found-after-dart-pub-global-activate). |
 
 ## Next steps
