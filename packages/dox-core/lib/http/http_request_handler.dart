@@ -11,6 +11,7 @@ import 'package:dox_core/http/http_route_handler.dart';
 import 'package:dox_core/http/request/http_request_body.dart';
 import 'package:dox_core/http/request/upload_temp_files.dart';
 import 'package:dox_core/router/route_data.dart';
+import 'package:dox_core/router/route_index.dart';
 import 'package:dox_core/utils/utils.dart';
 
 /// this is a class which get matched routes and
@@ -148,9 +149,19 @@ void _runOverridden(
   RequestBody body,
   ContentType? contentType,
 ) {
-  String? method =
-      MethodOverride.fromHeader(req.headers.value(MethodOverride.headerName)) ??
-      MethodOverride.from(body.map);
+  String? method = MethodOverride.fromHeader(
+    req.headers.value(MethodOverride.headerName),
+  );
+  if (method == null) {
+    if (!isBadBody(body)) {
+      method = MethodOverride.from(body.map);
+    } else if (body.kind == BodyKind.urlEncoded) {
+      _overrideFailed(req, body, contentType);
+      return;
+    }
+    // JSON that is not valid goes on: it is not from an HTML form, and the
+    // POST route can answer it itself
+  }
   RouteMatch? match = httpRouteHandler(req, method: method, body: body);
   if (match == null) return;
   httpCorsHandler(match.route.corsEnabled, req);
@@ -163,6 +174,39 @@ void _runOverridden(
   );
   if (method != null) doxReq.method = method;
   _run(req, doxReq);
+}
+
+/// The form is not valid, so nobody knows if it asks for another method, and
+/// no controller runs. The global middleware of the POST route run, so the
+/// answer has their headers. Then comes the 400.
+void _overrideFailed(
+  HttpRequest req,
+  RequestBody body,
+  ContentType? contentType,
+) {
+  RouteIndex index = Route().index;
+  RouteMatch? match = index.match(
+    requestPath(req),
+    req.method,
+    index.requestHost(req),
+  );
+  RouteData? route = match?.route;
+  List<dynamic> global = Dox().allGlobalMiddleware;
+  Object? controllers = route?.controllers;
+  RouteData refused = RouteData(
+    method: req.method,
+    path: route?.path ?? requestPath(req),
+    corsEnabled: route?.corsEnabled,
+    controllers: <dynamic>[
+      // a route can leave out some of them
+      if (controllers is List<dynamic>)
+        for (Object? item in controllers)
+          if (global.contains(item)) item,
+      // not a read: a middleware can put a map in the place of the body
+      (DoxRequest _) => throw BadBodyException(BodyErrors.form),
+    ],
+  )..errorRenderer = route?.errorRenderer;
+  runRoute(req, (route: refused, params: match?.params), body: body);
 }
 
 /// hand the request to a mounted handler. it writes the response itself.
@@ -454,6 +498,8 @@ Future<void> _terminate(
     try {
       await end.terminate(doxReq, sent);
     } catch (error, stackTrace) {
+      /// the client sent a body that is not valid: no error of the app
+      if (error is BadBodyException) continue;
       try {
         ExceptionHandler.reportVia(handler, error, stackTrace);
       } catch (_) {

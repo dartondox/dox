@@ -148,7 +148,11 @@ void main() {
       ));
       expect(await post('/echo', '\ufeff${lists('a', 513)}'), tooDeep);
       expect(await post('/echo', '\ufeff{"a":1e309}'), tooLarge);
-      expect(await post('/echo', '\ufeff\ufeff{"a":1}'), (200, '{}'));
+      // JSON can not have a second one
+      expect(
+        await post('/echo', '\ufeff\ufeff{"a":1}'),
+        badRequest('The body is not valid JSON'),
+      );
     });
 
     test('a route that does not read the body answers', () async {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/http/request/http_request_body.dart';
 
 /// Runs work after the response is sent, so the client does not wait
 /// for it. Any code can add work. It does not need the request.
@@ -88,6 +89,8 @@ class AfterResponse {
     try {
       await work();
     } catch (error, stackTrace) {
+      // the client sent a body that is not valid: no error of the app
+      if (error is BadBodyException) return;
       try {
         ExceptionHandler.reportVia(
           Dox().config.exceptionHandler,

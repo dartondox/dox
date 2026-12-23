@@ -368,6 +368,8 @@ Then send the form as POST with a `_method` field:
 </form>
 ```
 
+A form that is not valid gets a 400, and no controller runs, because Dox can not read its `_method`.
+
 For a client that sends the `X-HTTP-Method-Override` header, turn it on with `header: true`:
 
 ```dart

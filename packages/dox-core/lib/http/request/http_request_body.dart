@@ -32,7 +32,26 @@ enum BodyKind {
   other,
 }
 
+/// The errors of a body that an app can not use. A DTO and `req.body` give the
+/// same ones. Not exported.
+abstract final class BodyErrors {
+  static const String json = 'The body is not valid JSON';
+  static const String form = 'The form body is not valid';
+  static const String tooDeep = 'The body is nested too deep';
+}
+
+/// The 400 for a read of a body that is not valid. An app catches it as a
+/// [BadRequestException]. Not exported: Dox tells it from the other errors,
+/// because the client made it, also in a read after the answer.
+class BadBodyException extends BadRequestException {
+  BadBodyException(String message) : super(message: message);
+}
+
 /// The body of a request, read once.
+///
+/// [map] and [json] throw a [BadRequestException] when the body is not valid
+/// JSON, not a valid form, or JSON with too many levels. [kind], [text] and
+/// [parts] never throw, so an app can answer such a body itself.
 class RequestBody {
   RequestBody(
     Map<String, dynamic> map, {
@@ -40,7 +59,16 @@ class RequestBody {
     this._json,
     this.text,
     this.parts,
-  }) : _map = map;
+  }) : _map = map,
+       _error = _kind == BodyKind.invalidJson ? BodyErrors.json : null;
+
+  /// A urlencoded body with a bad `%` code or a character that is not encoded.
+  RequestBody._badForm(this.text, this._request)
+    : _map = null,
+      _kind = BodyKind.urlEncoded,
+      _json = null,
+      parts = null,
+      _error = BodyErrors.form;
 
   /// An empty body. Its map is made on the first read of [map], so a
   /// request with no body (most GETs) makes no map. Each body has its own
@@ -74,7 +102,8 @@ class RequestBody {
       );
       _json = data;
       if (fault == JsonFault.tooDeep) {
-        _tooDeep = true;
+        _error = BodyErrors.tooDeep;
+        _request = unread.request;
       } else if (fault == JsonFault.notFinite) {
         // an app can use the body, but it can not send this number back
         RequestState.of(unread.request).hasInfinity = true;
@@ -82,17 +111,30 @@ class RequestBody {
       if (data is Map<String, dynamic>) _map = data;
     } catch (err) {
       _kind = BodyKind.invalidJson;
+      _error = BodyErrors.json;
+      _request = unread.request;
     }
   }
 
-  /// true for a JSON body with more than `maxJsonDepth` levels
-  bool _tooDeep = false;
+  /// one of [BodyErrors], or null for a body that an app can use
+  String? _error;
 
-  /// [_parse], and 400 for a value that the code of an app can not use.
+  /// the request of a body with an [_error]
+  HttpRequest? _request;
+
+  /// The request that gets its error answer now. While this runs, a body with
+  /// an [_error] reads as empty, see [readBadBodyAsEmpty].
+  static HttpRequest? _answered;
+
+  bool get _readsAsEmpty =>
+      _error != null && _request != null && identical(_request, _answered);
+
+  /// [_parse], and the 400 of [_error]: the same one for each read.
   void _read() {
     _parse();
-    if (_tooDeep) {
-      throw BadRequestException(message: 'The body is nested too deep');
+    if (_error case String error) {
+      if (_readsAsEmpty) return;
+      throw BadBodyException(error);
     }
   }
 
@@ -100,19 +142,24 @@ class RequestBody {
 
   /// The body as a map (`req.body`). A repeated form key keeps the last
   /// value. Bracket keys nest: `tags[]=a&tags[]=b` gives a list.
+  /// A body that is not valid throws a [BadRequestException].
   Map<String, dynamic> get map {
     _read();
+    // not kept: after the error answer, a read gives the error again
+    if (_readsAsEmpty) return <String, dynamic>{};
     return _map ??= <String, dynamic>{};
   }
 
+  /// The kind of the body. It never throws.
   BodyKind get kind {
-    _read();
+    _parse();
     return _kind;
   }
 
   BodyKind _kind;
 
-  /// The decoded JSON value, any type.
+  /// The decoded JSON value, any type. A body that is not valid throws a
+  /// [BadRequestException].
   Object? get json {
     _read();
     return _json;
@@ -151,6 +198,29 @@ Uint8List? unreadJson(RequestBody body) => body._unread?.bytes;
 Map<String, dynamic>? madeBodyMap(RequestBody body) {
   body._read();
   return body._map;
+}
+
+/// True for a [body] that is not valid: a read of its values throws. Not
+/// exported.
+bool isBadBody(RequestBody body) {
+  body._parse();
+  return body._error != null;
+}
+
+/// True when [body] is not valid, and reads as empty now. Not exported.
+bool readsAsEmpty(RequestBody body) => body._readsAsEmpty;
+
+/// Runs [answer], which makes the error answer of [request]. The code of the
+/// app can read the input there, for example for an error page. A body that is
+/// not valid then gives no values, and not one more error. Not exported.
+T readBadBodyAsEmpty<T>(HttpRequest request, T Function() answer) {
+  HttpRequest? before = RequestBody._answered;
+  RequestBody._answered = request;
+  try {
+    return answer();
+  } finally {
+    RequestBody._answered = before;
+  }
 }
 
 /// For tests only (not exported): false while an empty body has not made
@@ -322,15 +392,21 @@ class HttpBody {
     }
     String text = DoxUtf8.decode(bytes, allowMalformed: true);
     Map<String, dynamic>? map = UrlEncoded.parse(bytes);
-    if (map == null) {
-      try {
+    try {
+      if (map == null) {
         map = Uri.splitQueryString(text);
-      } catch (err) {
-        /// bad percent encoding: an empty body
-        map = <String, dynamic>{};
+        // it leaves out a field with no name, and does not look at its value
+        if (text.startsWith('=') || text.contains('&=')) {
+          const FormInput().pairs(text);
+        }
       }
+      map = const FormInput().nested(map, () => const FormInput().pairs(text));
+    } on ValidationException {
+      rethrow;
+    } catch (_) {
+      // it is a 400 only when the app reads it
+      return RequestBody._badForm(text, request);
     }
-    map = const FormInput().nested(map, () => const FormInput().pairs(text));
     return RequestBody(map, kind: BodyKind.urlEncoded, text: text);
   }
 

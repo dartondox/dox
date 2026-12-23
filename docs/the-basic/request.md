@@ -41,6 +41,18 @@ Map<String, dynamic> data = await req.validateSchema(v.object(
 
 Add a `DoxRequest` parameter to read the raw values. Dox does not check these values.
 
+When you read the input and the body is not valid JSON or not a valid form, the client gets a 400. To answer such a body yourself, catch the error:
+
+```dart
+try {
+  return req.all();
+} on BadRequestException catch (error) {
+  return response('Bad input: ${error.message}').statusCode(400);
+}
+```
+
+For JSON only, `req.requestBody.kind == BodyKind.invalidJson` tells the same with no error.
+
 ### Retrieving an input value
 
 Read one value from the query string or the body. The body wins when both have the key:

@@ -64,10 +64,10 @@ An HTTP exception with a text message answers `{"code":"<errorCode>","message":"
 | --- | --- | --- | --- |
 | `404` | `<METHOD> <path> not found` | No route matches. | Check the method, the path and the router `prefix`. |
 | `404` | `Not Found` | A typed path param does not fit, like `abc` for `int id`, or a `Route.bind` finds no row. | Send a valid value. |
-| `400` | `The body is not valid JSON` | A DTO reads a JSON body that does not parse. | Send valid JSON. |
+| `400` | `The body is not valid JSON` | A DTO or your code reads a JSON body that does not parse. | Send valid JSON. |
 | `400` | `The body is nested too deep` | A JSON body has more levels than `maxJsonDepth`. | Send fewer levels, or raise the limit. |
 | `400` | `The body has a number that is too large` | A JSON body has a number that a `double` can not hold, like `1e309`, and your code sends it back. | Send a smaller number. |
-| `400` | `The form body is not valid` | A urlencoded body that can not be decoded. | Fix the client encoding. |
+| `400` | `The form body is not valid` | A DTO or your code reads a urlencoded body that can not be decoded. | Encode the values, like `%C3%A9` for `é`. |
 | `415` | `Unsupported Media Type` | A DTO reads a body that is not JSON or form data. | Send `Content-Type: application/json` or form data. |
 | `413` | `Payload Too Large` | The body is bigger than `maxBodySize` or `maxMultipartSize`, or it has more fields or parts than `maxFormFields`. | Send less, or raise the limit. |
 | `419` | `CSRF token mismatch` | `CsrfMiddleware` finds no CSRF token, or a wrong one, on a `POST`, `PUT`, `PATCH` or `DELETE`. | Send the token. See [CSRF](../security/csrf.md). |
