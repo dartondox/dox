@@ -14,6 +14,10 @@ import 'config/app.dart';
 Future<void> main(List<String> args, [Object? message]) async {
   if (message is SendPort) return _child(args, message);
   int rounds = int.parse(args.single);
+  RawReceivePort errors = RawReceivePort((Object? error) {
+    stderr.writeln('$error');
+    exit(1);
+  });
   for (int i = 0; i < rounds; i++) {
     // 0: the app starts, then the isolate exits. 1: many sweeps, then it
     // exits. 2: it is killed while it sweeps.
@@ -29,6 +33,8 @@ Future<void> main(List<String> args, [Object? message]) async {
       <String>['$way', '$wait'],
       events.sendPort,
       onExit: exit.sendPort,
+      // an isolate that fails did not do its work: the test must see it
+      onError: errors.sendPort,
     );
     if (way == 2) {
       await reached.future;
