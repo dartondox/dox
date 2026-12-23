@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Fixed: the OpenAPI document could give a path parameter the type of a different parameter. A controller argument now finds its parameter in the document as it does in the server.
 - Fixed: a WebSocket route was a function in the typed API client. The client now leaves out WebSocket routes.
 - Fixed: an enum of your app got the name of a DTO and a field in the typed API client, for example `CreateItemKind`. It now has the name of the enum, and all types use the same one. This needs dox_builder 3.3.0 or later.
 - New: `AppRoutes.statics` has the folders of `Route.staticFiles`. `dox route:list` and `dox describe` use it.

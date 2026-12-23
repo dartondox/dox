@@ -169,17 +169,64 @@ class OpenApiRouteReader {
     return id;
   }
 
-  /// path param schemas. the controller arguments match the params
-  /// by position.
+  /// path param schemas by name. `dox_builder` gives one schema for each
+  /// path argument of the controller, with the type of a class argument.
+  /// The arguments find their params like in [ControllerPlan.of]. A file of
+  /// an older builder has no types, so its schemas match by position.
   Map<String, Object> _params(RouteData route, OpenApiOperation? op) {
     if (op == null || op.params.isEmpty) return const <String, Object>{};
-    Map<String, Object> params = <String, Object>{};
     List<String> names = route.paramNames;
-    for (int i = 0; i < names.length && i < op.params.length; i++) {
-      params[names[i]] = op.params[i];
+    Map<String, RouteBinding> bindings = Route().bindings;
+    List<String> types = <String>[
+      for (Map<String, dynamic> param in op.params)
+        param[_argType] as String? ?? '',
+    ];
+    Set<String> models = <String>{
+      for (Map<String, dynamic> param in op.params)
+        if (param[_argModel] == true) param[_argType] as String,
+    };
+    Map<int, String> byName = ControllerPlan.paramsByName(
+      types,
+      names,
+      bound: <String, String>{
+        for (MapEntry<String, RouteBinding> binding in bindings.entries)
+          binding.key: binding.value.type,
+      },
+      isModel: (int i, String type) => models.contains(type),
+    );
+    Iterator<String> rest = <String>[
+      for (String name in names)
+        if (!byName.containsValue(name)) name,
+    ].iterator;
+    Map<String, Object> params = <String, Object>{};
+    for (int i = 0; i < op.params.length; i++) {
+      String type = types[i];
+      String? name = byName[i];
+      if (name == null) {
+        // the server injects a class of the container, it is no param
+        if (type.isNotEmpty &&
+            !models.contains(type) &&
+            Dox().ioc.typeNamed(type) != null) {
+          continue;
+        }
+        if (!rest.moveNext()) continue;
+        name = rest.current;
+      }
+      // `Route.bind` gets the text of the URL, whatever the class is
+      params[name] = type.isNotEmpty && bindings.containsKey(name)
+          ? <String, dynamic>{'type': 'string'}
+          : <String, dynamic>{
+              for (MapEntry<String, dynamic> entry in op.params[i].entries)
+                if (entry.key != _argType && entry.key != _argModel)
+                  entry.key: entry.value,
+            };
     }
     return params;
   }
+
+  /// keys of a path param schema that `dox_builder` adds
+  static const String _argType = 'x-dox-arg';
+  static const String _argModel = 'x-dox-model';
 
   /// request schema: the route `body:`, else the generated schema
   /// (a `@Dto` class)

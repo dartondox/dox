@@ -2103,6 +2103,8 @@ class Coupon {}
 @Inject()
 class Mailer {}
 
+class Boot extends Router {}
+
 enum ItemKind { book, game }
 
 @Dto()
@@ -2116,6 +2118,7 @@ class ShopController {
   String show(DoxRequest req, Blog blog) => '';
   String token(Token token) => '';
   String coupon(Mailer mailer, Coupon coupon) => '';
+  String setup(Boot boot, Coupon coupon) => '';
   String store(CreateItem item) => '';
 }
 """,
@@ -2126,17 +2129,37 @@ class ShopController {
       return _flat(
         "method: '$method', argumentTypes: <String>[$types], "
         "tags: <String>['Shop'], params: <Map<String, dynamic>>["
-        "<String, dynamic>{'type': '$schema'}]",
+        '<String, dynamic>{$schema}]',
       );
     }
 
     test('a model param has the type of the primary key of the model', () {
-      expect(out, contains(params('show', "'DoxRequest', 'Blog'", 'integer')));
-      expect(out, contains(params('token', "'Token'", 'string')));
+      expect(
+        out,
+        contains(
+          params(
+            'show',
+            "'DoxRequest', 'Blog'",
+            "'type': 'integer', 'x-dox-arg': 'Blog', 'x-dox-model': true",
+          ),
+        ),
+      );
+      expect(
+        out,
+        contains(
+          params(
+            'token',
+            "'Token'",
+            "'type': 'string', 'x-dox-arg': 'Token', 'x-dox-model': true",
+          ),
+        ),
+      );
     });
 
-    test('a bound class is a string, an @Inject class is not a param', () {
-      expect(out, contains(params('coupon', "'Mailer', 'Coupon'", 'string')));
+    test('a bound class is a string, a container class is not a param', () {
+      const String coupon = "'type': 'string', 'x-dox-arg': 'Coupon'";
+      expect(out, contains(params('coupon', "'Mailer', 'Coupon'", coupon)));
+      expect(out, contains(params('setup', "'Boot', 'Coupon'", coupon)));
     });
 
     test('an enum has the name of the enum', () {
