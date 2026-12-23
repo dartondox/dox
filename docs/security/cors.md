@@ -61,7 +61,7 @@ CORSConfig cors = CORSConfig(
 );
 ```
 
-Dox sends back the request origin when it is in the list, with `Vary: Origin`. For other origins it sends no header, and the browser blocks the call.
+The browser blocks an origin that is not in the list.
 
 ## Sending cookies
 

@@ -6,18 +6,16 @@ icon: lucide/fingerprint
 
 `Hash` turns a password into a bcrypt hash that you can store, and checks a password against it later.
 
-A **hash** is one-way: you can not turn it back into the password. `Hash` is in `package:dox_core/dox_core.dart`. For a normal login you do not need it, because `Auth().attempt()` checks the password. See [Authentication](authentication.md).
+A **hash** is one-way: you can not turn it back into the password. For a normal login, `Auth().attempt()` checks the password for you. See [Authentication](authentication.md).
 
 ## Hashing passwords
 
-Hash the password before you save it. `makeAsync` runs bcrypt in another isolate, so the server does not wait:
+Hash the password before you save it:
 
 ```dart
 user.password = await Hash.makeAsync(body.password);
 await user.save();
 ```
-
-The result, like `$2a$10$...`, holds the salt, so you store only this one string.
 
 !!! warning
     Never send the hash to the client. Put the column in the `hidden` list of the model.
@@ -52,7 +50,7 @@ Old hashes keep their cost, so they still verify. Also set `hashRounds` on your 
 
 ## Long passwords
 
-bcrypt reads at most 72 bytes. `Hash.make` and `Hash.makeAsync` throw an `ArgumentError` for a longer password, and `Hash.verify` gives false. Limit the length in your DTO:
+bcrypt reads at most 72 bytes (`Hash.maxBytes`). `Hash.make` and `Hash.makeAsync` throw an `ArgumentError` for a longer password. Limit the length in your DTO:
 
 ```dart
 @Length(min: 8, max: 72)
@@ -63,7 +61,7 @@ String password;
 
 ## Comparing secrets
 
-To check an API key or a token, use `Hash.equals`, not `==`. It takes the same time for every value of the same length, so the time does not tell how much of the key was right:
+To check an API key or a token, use `Hash.equals`, not `==`. With `==`, the time of the check can tell how much of the key was right:
 
 ```dart
 bool ok = Hash.equals(req.header('X-Api-Key') ?? '',

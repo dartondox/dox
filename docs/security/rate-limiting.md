@@ -30,11 +30,9 @@ X-RateLimit-Remaining: 0
 {"code":"too_many_requests","message":"Too Many Requests"}
 ```
 
-`Retry-After` is the number of seconds until the client can try again. Every answer has the `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers. A blocked request also counts, so a client that keeps sending stays blocked.
-
 ## Limiting every route
 
-Put it in `globalMiddleware`:
+Put `RateLimit` in `globalMiddleware`:
 
 ```dart title="lib/config/app.dart"
 AppConfig appConfig = AppConfig(
@@ -47,7 +45,7 @@ AppConfig appConfig = AppConfig(
 
 ## Counting by user
 
-Each ip has its own count. To count by another value, give a `key` function that returns a string, like the user id after `AuthMiddleware`:
+Each ip has its own count. To count by another value, like the user id after `AuthMiddleware`, give a `key` function:
 
 ```dart
 Route.get('/reports', <dynamic>[
@@ -93,29 +91,31 @@ AppConfig appConfig = AppConfig(
 );
 ```
 
-An IPv4 address stays as it is. Your own `key` function does not change. To use the same rule in it, call `RateLimit.ipBucket(req.ip())`.
+In your own `key` function, use `RateLimit.ipBucket(req.ip())` for the same rule.
 
-## Where the counts live
+## More than one server
 
-When the default [cache](../digging-deeper/cache.md) store is Redis, the counts are in Redis, and all servers share them. For Redis options, see [Redis options](../digging-deeper/cache.md#redis-options).
-
-With any other default store, each server keeps its counts in its main isolate. So with 3 servers, a client can send up to 3 times `max`. To use a store by name, give `store`:
+Without Redis, each server keeps its own counts. So with 3 servers, a client can send up to 3 times `max`. To share the counts, use a Redis [cache store](../digging-deeper/cache.md#redis-options). Make it the default store, or give its name with `store`:
 
 ```dart
 RateLimit(max: 10, store: 'redis')
 ```
 
-In a test, give a ready store with `cacheStore`.
+## Testing
+
+In a test, give a ready store with `cacheStore`:
+
+```dart
+RateLimit(max: 2, cacheStore: store)
+```
 
 ## Sliding window
 
-By default the count starts at 0 in each window. So a client can send `max` requests at the end of one minute and `max` more at the start of the next. To stop this burst, set `sliding: true`:
+A client can send a burst of two times `max` at the border of two windows. To stop this burst, set `sliding: true`:
 
 ```dart
 RateLimit(max: 5, per: Duration(minutes: 1), sliding: true)
 ```
-
-The count is then the count of this window plus a part of the window before. It costs one more read per request.
 
 ## Next steps
 

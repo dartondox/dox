@@ -35,8 +35,6 @@ Every answer now has these headers:
 
 `Content-Security-Policy` is off by default, because a good policy depends on your pages.
 
-A 404 for an unknown URL and a preflight OPTIONS answer get only the server headers `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff` and `X-XSS-Protection: 0`, because middleware runs only for routes.
-
 ## Changing a header
 
 Give an option a new value to change its header, or null to remove it. Use `extra` for other headers:
@@ -64,7 +62,7 @@ const SecurityHeaders(
 
 ## HSTS behind a proxy
 
-Dox sends `Strict-Transport-Security` only on an https request. With `AppConfig.tls`, each request is https. Behind a proxy, a request is https only when a trusted proxy sends `X-Forwarded-Proto: https`. Add your proxy to `AppConfig.trustedProxies`, or Dox never sends HSTS:
+Dox sends `Strict-Transport-Security` only on an https request. Behind a proxy, a request is https only when a trusted proxy sends `X-Forwarded-Proto: https`. Add your proxy to `AppConfig.trustedProxies`, or Dox never sends HSTS:
 
 ```dart
 AppConfig(trustedProxies: <String>['127.0.0.1', '::1']);

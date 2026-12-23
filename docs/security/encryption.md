@@ -4,9 +4,9 @@ icon: lucide/lock-keyhole
 
 # Encryption
 
-`Crypt` and `AESEncryptor` encrypt and decrypt text with AES-256-GCM, so you can store or send data that nobody else can read or change.
+`Crypt` encrypts a value with your `APP_KEY`, so nobody else can read or change it.
 
-Dox uses the same encryption for cookies and the cookie session driver, with your `APP_KEY`. To store passwords, do not encrypt them: [hash](hashing.md) them.
+Dox uses the same key for cookies and the cookie session driver. Do not encrypt passwords: [hash](hashing.md) them.
 
 ## Setup
 
@@ -19,11 +19,11 @@ dox key:generate
 !!! warning
     Keep `APP_KEY` in `.env` or in the secrets of your host. Never put it in code or in git.
 
-The app stops at startup when `APP_KEY` is empty, is not 32 bytes, or is a public sample key. In `development`, `local`, `test` and `testing` it only prints a warning.
+The key must have 32 characters and must not be a sample key, or the app does not start in production.
 
 ## Encrypting values
 
-`Crypt` uses the `APP_KEY` of the app. Use `encryptString` for text, and `encrypt` for any JSON value:
+Use `encryptString` for text, and `encrypt` for any JSON value:
 
 ```dart
 String secret = Crypt.encryptString('card-1234');
@@ -31,7 +31,7 @@ String secret = Crypt.encryptString('card-1234');
 String data = Crypt.encrypt(<String, dynamic>{'id': 5});
 ```
 
-The result is base64 text. The same value gives a different result each time.
+You can not search or compare encrypted values, because the same value gives a different result each time.
 
 ## Decrypting values
 
@@ -43,9 +43,7 @@ String card = Crypt.decryptString(secret); // 'card-1234'
 Map<String, dynamic> map = Crypt.decrypt(data);
 ```
 
-A changed text, or a text made with another key, throws a `DecryptException`, and the client gets 400. The old keys in `previousKeys` also work, see [Rotating the key](#change-the-key-key-rotation).
-
-The flag `decryptServerError` makes this error a reported 500. See [Core flags](../reference/app-config.md#core-flags).
+A changed text, or a text made with another key, throws a `DecryptException`, and the client gets 400. With the `decryptServerError` [core flag](../reference/app-config.md#core-flags), it is a reported 500. The old keys in `previousKeys` also decrypt. See [Rotating the key](#change-the-key-key-rotation).
 
 ## Using your own key
 
@@ -58,33 +56,34 @@ String encoded = AESEncryptor.encode('Hello world', secret);
 String decoded = AESEncryptor.decode(encoded, secret); // 'Hello world'
 ```
 
-`decode` throws a `DecryptException` when the text was changed or the key is wrong. To also try old keys, give `previousSecrets: Dox().config.previousKeys`.
+To also try old keys in `decode`, give `previousSecrets: Dox().config.previousKeys`.
 
 ### One key per purpose
 
-Dox makes a 32-byte key from your key and a label (the **purpose**). Give each use its own `purpose`, so a value made for one use does not work for another. `decode` needs the same `purpose`:
+Give each use its own `purpose`. A value made for one purpose does not decrypt with another:
 
 ```dart
-AESEncryptor.encode(text, secret, purpose: 'app:invoice');
+String encoded =
+    AESEncryptor.encode(text, secret, purpose: 'app:invoice');
+AESEncryptor.decode(encoded, secret, purpose: 'app:invoice');
 ```
 
-Dox uses these labels for its own keys:
+### The key of a purpose
 
-| Label | Used for |
-| --- | --- |
-| `dox:cookie` | encrypted cookies, and the cookie session driver |
-| `dox:jwt` | the HMAC key of `JwtAuthDriver` (with a `SecretKey`) |
-| `dox:encrypt` | `AESEncryptor` when you give no `purpose` |
-| `dox:signed-url` | signed URLs |
+If another service must read a value, it needs the 32-byte key of the purpose. `KeyDerivation.forAppKey` gives it for `APP_KEY`. The purposes of Dox are `KeyDerivation.encrypt` (the default), `KeyDerivation.cookie`, `KeyDerivation.jwt` and `KeyDerivation.signedUrl`:
 
-To get the raw 32-byte key of a label, use `KeyDerivation.derive(secret, label)`, or `KeyDerivation.forAppKey(label)` for `APP_KEY`.
+```dart
+Uint8List key = KeyDerivation.derive(secret, 'app:invoice');
+Uint8List appKey = KeyDerivation.forAppKey('app:invoice');
+```
 
 ### Associated data
 
-`encode` and `decode` also take `associatedData`, like a cookie name. It is not in the output, but `decode` needs the same value:
+Bind a value to a context, like a cookie name, with `associatedData`. `decode` needs the same value:
 
 ```dart
-String encoded = AESEncryptor.encode(text, secret, associatedData: 'theme');
+String encoded =
+    AESEncryptor.encode(text, secret, associatedData: 'theme');
 AESEncryptor.decode(encoded, secret, associatedData: 'theme');
 ```
 
@@ -106,7 +105,7 @@ DoxCookie('theme', 'dark', encrypt: false);             // plain text
 String? raw = req.cookie('theme', decrypt: false);      // as sent
 ```
 
-`req.cookie(key)` gives null when the cookie was changed, was made with another key, or was made for another cookie name. To decrypt a raw cookie value yourself, use `DoxCookie.decrypt(name, value)`.
+`req.cookie(key)` gives null when the cookie was changed or was made with another key. To decrypt a raw cookie value yourself, use `DoxCookie.decrypt(name, value)`.
 
 ## Rotating the key {#change-the-key-key-rotation}
 
@@ -135,11 +134,9 @@ Change `APP_KEY` from time to time, or when a person who knew it leaves the team
 
 4. Deploy. Every instance must get the new env at the same time.
 5. Wait until the old cookies expire: the session `lifetime`, and the `maxAge` of your own cookies.
-6. Remove the old key from `APP_PREVIOUS_KEYS` and deploy again.
+6. Remove the old key from `APP_PREVIOUS_KEYS` and deploy again. Before you do this, encrypt the values that you stored with `Crypt` again, because only the old key can read them.
 
-`APP_PREVIOUS_KEYS` can hold many keys, with commas between them. Dox writes a cookie again with the new key the next time it sends it.
-
-The old keys read encrypted cookies, the cookie session driver, the CSRF token, `Crypt.decrypt`, and JWT tokens signed with `APP_KEY`. A JWT secret that is not `APP_KEY` needs its own `previousSecrets`, see [Authentication](authentication.md#change-the-jwt-secret).
+`APP_PREVIOUS_KEYS` can hold many keys, with commas between them. A JWT secret that is not `APP_KEY` needs its own `previousSecrets`. See [JWT tokens](jwt.md#changing-the-secret).
 
 ### When the key leaked
 

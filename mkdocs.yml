@@ -213,6 +213,9 @@ nav:
         - database/model/relationship/polymorphic.md
   - Security:
     - security/authentication.md
+    - security/jwt.md
+    - security/session-login.md
+    - security/two-step-login.md
     - security/authorization.md
     - security/cors.md
     - security/csrf.md
