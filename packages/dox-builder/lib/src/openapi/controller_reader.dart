@@ -203,7 +203,8 @@ class ControllerReader {
 
   /// The classes that `dox_builder` puts in the container: `@Inject`,
   /// routers and providers. A class that the app registers by hand is not
-  /// known here, dox_core leaves it out when it makes the docs.
+  /// known here: it has a schema, and dox_core leaves it out because it is
+  /// no model and has no `Route.bind`.
   bool _isInjected(Element element) {
     if (annotations.has(element, 'Inject')) return true;
     if (element is! InterfaceElement) return false;

@@ -12,7 +12,8 @@ class Comment {}
 
 class User {}
 
-/// registered by hand, so `dox_builder` does not know it
+/// registered in a provider's `setup()`: `dox_builder` does not know it, and
+/// the container does not have it when `dox describe` makes the docs
 class Clock {}
 
 class PostController {
@@ -62,7 +63,6 @@ void main() {
     Dox().ioc.bindModel<Post>((String id) => Post());
     Dox().ioc.bindModel<Comment>((String id) => Comment());
     Dox().ioc.bindModel<User>((String id) => User());
-    Dox().ioc.instance<Clock>(Clock());
     Route().setRoutes(<RouteData>[]);
     Route().bindings.clear();
   });
@@ -72,14 +72,16 @@ void main() {
     Route().bindings.clear();
   });
 
-  /// the param schemas of the docs, and the arg params of the server
+  /// the param schemas of the docs, and the arg params of the server.
+  /// [served] adds what only a started app has in the container.
   (Map<String, Object>, List<String?>) read(
     String path,
     String method,
     Function action,
     List<String> argumentTypes,
-    List<Map<String, dynamic>> params,
-  ) {
+    List<Map<String, dynamic>> params, {
+    void Function()? served,
+  }) {
     Route.get(path, action);
     RouteData route = Route().routes.last;
     OpenApiRouteReader reader = OpenApiRouteReader(
@@ -99,8 +101,10 @@ void main() {
         ),
       ),
     );
+    Map<String, Object> docs = reader.read(route)!.params;
+    served?.call();
     return (
-      reader.read(route)!.params,
+      docs,
       <String?>[
         for (ControllerArg arg in ControllerPlan.of(action, route).args)
           arg.param,
@@ -169,13 +173,14 @@ void main() {
     expect(docs, <String, Object>{'user': _text});
   });
 
-  test('a class that the app registered by hand is no param', () {
+  test('a class that only a provider registers is no param', () {
     var (Map<String, Object> docs, List<String?> args) = read(
       'clocks/{id}',
       'clock',
       controller.clock,
       <String>['Clock', 'int'],
       <Map<String, dynamic>>[_clock, _int],
+      served: () => Dox().ioc.instance<Clock>(Clock()),
     );
     expect(args, <String>['', 'id']);
     expect(docs, <String, Object>{'id': _int});

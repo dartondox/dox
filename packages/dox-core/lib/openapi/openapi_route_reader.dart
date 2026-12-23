@@ -203,12 +203,10 @@ class OpenApiRouteReader {
       String type = types[i];
       String? name = byName[i];
       if (name == null) {
-        // the server injects a class of the container, it is no param
-        if (type.isNotEmpty &&
-            !models.contains(type) &&
-            Dox().ioc.typeNamed(type) != null) {
-          continue;
-        }
+        // the server gives a param to a class only with `Route.bind` or a
+        // model. It injects every other class. The container is not asked:
+        // `dox describe` runs no provider, so it can miss a class
+        if (type.isNotEmpty && !models.contains(type)) continue;
         if (!rest.moveNext()) continue;
         name = rest.current;
       }
