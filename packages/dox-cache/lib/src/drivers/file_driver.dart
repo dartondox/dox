@@ -9,6 +9,7 @@ import '../cache_driver.dart';
 import '../cache_encrypter.dart';
 import '../cache_lock.dart';
 import '../constants/cache_constants.dart';
+import '../helper_queue.dart';
 
 /// Keeps one JSON text file per key.
 ///
@@ -326,7 +327,7 @@ class FileDriver extends CacheDriver {
   /// The paths of the files in [folder]: those with a name that [first]
   /// takes, and of the rest those that [second] takes. It lists in a short
   /// helper isolate, so the event loop of this isolate does not wait for a
-  /// big folder.
+  /// big folder. At most 2 helpers run at a time (see [HelperQueue]).
   ///
   /// The helper uses `listSync` on purpose. Never list a folder with the
   /// async `Directory.list()`: when the isolate ends while it runs (a `dox
@@ -340,20 +341,22 @@ class FileDriver extends CacheDriver {
     bool Function(String name) first,
     bool Function(String name) second,
   ) {
-    return Isolate.run(() {
-      List<String> a = <String>[];
-      List<String> b = <String>[];
-      for (FileSystemEntity entity in Directory(folder).listSync()) {
-        if (entity is! File) continue;
-        String name = entity.uri.pathSegments.last;
-        if (first(name)) {
-          a.add(entity.path);
-        } else if (second(name)) {
-          b.add(entity.path);
+    return listHelpers.run(
+      () => Isolate.run(() {
+        List<String> a = <String>[];
+        List<String> b = <String>[];
+        for (FileSystemEntity entity in Directory(folder).listSync()) {
+          if (entity is! File) continue;
+          String name = entity.uri.pathSegments.last;
+          if (first(name)) {
+            a.add(entity.path);
+          } else if (second(name)) {
+            b.add(entity.path);
+          }
         }
-      }
-      return (a, b);
-    });
+        return (a, b);
+      }),
+    );
   }
 
   static bool _isDataName(String name) => _dataName.hasMatch(name);

@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Fixed: the Dart VM can crash when an isolate stops while the `file` store reads its folder in `flush` or `prune`. The store now reads the folder in a short helper isolate. Thus a large folder does not delay the requests of the isolate.
+- Fixed: the Dart VM can crash when an isolate stops while the `file` store reads its folder in `flush` or `prune`. The store now reads the folder in a short helper isolate. Thus a large folder does not delay the requests of the isolate. A maximum of 2 helpers run at a time.
 
 ## 3.2.3
 
