@@ -232,7 +232,7 @@ Warnings go to stderr with a `[strict]` tag. `blockLimit` is how long code may b
 StrictConfig(enabled: true, blockLimit: Duration(milliseconds: 100))
 ```
 
-A route that blocks the isolate for too long warns one time:
+A route that blocks the isolate for too long warns one time. With `dart run` and `dox serve`, the first call of a route has a limit of 1 second, because Dart compiles the code in that call:
 
 ```text
 [strict] GET /invoices/{id} blocked the isolate for 180 ms (limit 50 ms). Other requests on this isolate had to wait. Move heavy CPU work (like bcrypt, PDF or image work) to await Dox().compute(...), and use Hash.makeAsync or Hash.verifyAsync for passwords.

@@ -325,6 +325,15 @@ class Dox {
       );
     }
 
+    /// the same for the levels of a JSON body
+    if (config.maxJsonDepth < 1) {
+      throw ArgumentError.value(
+        config.maxJsonDepth,
+        'maxJsonDepth',
+        'must be 1 or more',
+      );
+    }
+
     /// Windows has no SO_REUSEPORT: with the native server one isolate
     /// owns the listener. The Dart server shares one listener between the
     /// isolates of the process.

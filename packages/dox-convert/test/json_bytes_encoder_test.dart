@@ -320,6 +320,56 @@ class _Runs implements JsonWritable {
 }
 
 void main() {
+  group('a value that is too deep |', () {
+    Object? lists() {
+      Object? value = 1;
+      for (int i = 0; i < 100000; i++) {
+        value = <Object?>[value];
+      }
+      return value;
+    }
+
+    Object? maps() {
+      Object? value = 1;
+      for (int i = 0; i < 100000; i++) {
+        value = <String, Object?>{'a': value};
+      }
+      return value;
+    }
+
+    Object? models() {
+      Object? value = 1;
+      for (int i = 0; i < 100000; i++) {
+        value = _Model(<Object?>[value]);
+      }
+      return value;
+    }
+
+    Matcher tooDeep = throwsA(
+      isA<JsonUnsupportedObjectError>().having(
+        (JsonUnsupportedObjectError e) => '$e',
+        'text',
+        contains('nested too deep'),
+      ),
+    );
+
+    test('a clear error, and the encoder still works', () {
+      for (Object? value in <Object?>[lists(), maps()]) {
+        expect(() => _own.convert(value), tooDeep);
+        expect(() => _own.convertView(value), tooDeep);
+        expect(() => _own.convertText(value), tooDeep);
+        expect(_own.isBusy, isFalse);
+        expect(_own.isLent, isFalse);
+        expect(_text(<String, Object?>{'a': 1}), '{"a":1}');
+      }
+    });
+
+    test('objects in objects: the same error', () {
+      expect(() => _own.convert(models()), tooDeep);
+      expect(_text(<String, Object?>{'a': 1}), '{"a":1}');
+    });
+  });
+
   /// The writers do not check bounds: each one makes room first. So each
   /// kind of write is put at each place around the end of the first
   /// buffer (4096 bytes) and of the second (8192), with a new encoder,

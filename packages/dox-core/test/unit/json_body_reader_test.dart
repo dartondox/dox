@@ -58,6 +58,33 @@ class Outer implements JsonObjectReader {
 
 void main() {
   group('JSON body to DTO |', () {
+    test('an ID of 19 digits', () {
+      for (String id in <String>[
+        '1234567890123456789', '9223372036854775807', //
+        '-9223372036854775807', '1000000000000000000',
+      ]) {
+        // in the order of the DTO, and in another one
+        for (String body in <String>[
+          '{"whole":$id,"number":$id}',
+          '{"number":$id,"whole": $id }',
+          '{"any":$id,"whole":$id,"wholes":[$id,1]}',
+        ]) {
+          JsonValues? dto = fast(body, $JsonValuesDto);
+          expect(dto?.whole, int.parse(id), reason: body);
+          expect(dto!.number ?? dto.any, int.parse(id), reason: body);
+        }
+      }
+      // these are not in an int: the map path tells what is wrong
+      for (String number in <String>[
+        '9223372036854775808', '9999999999999999999', '-9223372036854775809', //
+        '18446744073709551617', '0123456789012345678', '1234567890123456789.5',
+        '1234567890123456789e1',
+      ]) {
+        expect(fast('{"whole":$number}', $JsonValuesDto), isNull);
+        expect(fast('{"text":"a","whole":$number}', $JsonValuesDto), isNull);
+      }
+    });
+
     const Map<String, dynamic> all = <String, dynamic>{
       'text': 'a text',
       'whole': -1234,

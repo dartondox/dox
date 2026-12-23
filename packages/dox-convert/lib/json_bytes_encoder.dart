@@ -15,6 +15,30 @@ import 'package:dox_convert/src/json_double.dart';
 import 'package:dox_convert/src/json_shape.dart';
 import 'package:dox_convert/src/native_text.dart';
 
+/// The error for a value with so many lists, maps and objects in each other
+/// that the stack has no room for them.
+class JsonTooDeepError extends JsonUnsupportedObjectError {
+  JsonTooDeepError(super.unsupportedObject, {super.cause});
+
+  /// The error for [value] when the stack had no room, else null. An encoder
+  /// puts the [error] of an object into one for each object around it.
+  static JsonTooDeepError? of(Object? value, Error error) {
+    Object? cause = error;
+    while (cause is JsonUnsupportedObjectError) {
+      value = cause.unsupportedObject;
+      cause = cause.cause;
+    }
+    return cause is StackOverflowError
+        ? JsonTooDeepError(value, cause: cause)
+        : null;
+  }
+
+  @override
+  String toString() =>
+      'Converting object to JSON failed: it is nested too deep: '
+      '${Error.safeToString(unsupportedObject)}';
+}
+
 /// Encodes a value to JSON as UTF-8 bytes, in one pass, into one buffer.
 ///
 /// It gives the same bytes and the same errors as `JsonUtf8Encoder`. That
@@ -367,6 +391,14 @@ class JsonBytesEncoder implements JsonBlockWriter {
     try {
       _writeObject(value);
       return Uint8List.sublistView(_buffer, 0, _length);
+    } on Error catch (error) {
+      // a count of the levels would cost time for each value
+      JsonTooDeepError? deep = JsonTooDeepError.of(value, error);
+      if (deep == null) rethrow;
+      // the stack can end in the middle of a write
+      _use(_startSize);
+      _length = 0;
+      throw deep;
     } finally {
       _busy = false;
       // an error left them open

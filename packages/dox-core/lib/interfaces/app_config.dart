@@ -126,6 +126,14 @@ class AppConfig {
   /// busy for seconds. Default 1000.
   final int maxFormFields;
 
+  /// The most levels of lists and objects in each other that a JSON body can
+  /// have. A deeper body gets 400 Bad Request. Code that calls itself for
+  /// each level, like the JSON encoder, has no room on the stack from
+  /// approximately 1,500 levels. `JSON.parse()` has no such limit.
+  /// Default 512. Less than 1 throws an `ArgumentError` when the server
+  /// starts: there is no value for no limit.
+  final int maxJsonDepth;
+
   /// Idle time with no body bytes. A client that sends no request body
   /// bytes for this long gets 408 Request Timeout. A slow but steady
   /// upload is fine. It stops clients that hold a connection open.
@@ -338,6 +346,7 @@ class AppConfig {
     this.maxBodySize = 10 * 1024 * 1024,
     this.maxMultipartSize = 100 * 1024 * 1024,
     this.maxFormFields = 1000,
+    this.maxJsonDepth = 512,
     this.bodyTimeout = const Duration(seconds: 120),
     this.minBodyRate = 240,
     this.minBodyRateGrace = const Duration(seconds: 10),
@@ -391,7 +400,9 @@ class CORSConfig {
 /// isolate wait. When on, Dox writes a `[strict]` warning to stderr when:
 ///
 /// - the sync part of the middleware and controller of a route takes
-///   longer than [blockLimit] (once per route),
+///   longer than [blockLimit] (once per route). With `dart run` and
+///   `dox serve`, Dart compiles the code in the first call of a route, so
+///   that call has a limit of 1 second,
 /// - the event loop was blocked longer than that, also after an `await`
 ///   (at most once in 10 seconds),
 /// - `Hash.make`, `Hash.verify` or `Hash.check` runs in the web server
