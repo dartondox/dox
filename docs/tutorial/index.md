@@ -21,6 +21,7 @@ A JSON API for blog posts. Anyone can read posts. Only a logged in user can writ
 ## What you need
 
 - Dart 3.13 or newer. Check it with `dart --version`.
+- git, because `dox create` uses it.
 - curl, to call the API.
 - Approximately 15 minutes.
 

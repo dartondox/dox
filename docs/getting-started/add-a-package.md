@@ -49,8 +49,8 @@ You can run `dox add` again. It adds only what is missing, and it never overwrit
 | `dox add mcp` | An MCP server with a sample tool. See [MCP](../packages/mcp.md). |
 | `dox add grpc` | gRPC: a sample `.proto` file, a router with the health service and `APP_HTTP2` in `.env`. See [gRPC](../digging-deeper/grpc.md). |
 | `dox add graphql [--no-orm]` | A GraphQL API. See [GraphQL](../packages/graphql.md). |
-| `dox add telescope` | The debug dashboard. See [Telescope](../packages/telescope.md). |
-| `dox add pulse` | The queue dashboard. See [Pulse](../packages/pulse.md). |
+| `dox add telescope` | The debug dashboard. Needs `dox add orm` first. See [Telescope](../packages/telescope.md). |
+| `dox add pulse` | The queue dashboard. Needs `dox add orm` and `dox add queue` first. See [Pulse](../packages/pulse.md). |
 | `dox add audit` | The security audit of your code. See [Audit](../packages/audit.md). |
 
 The first `dox add orm` can take longer, because it gets the database drivers.

@@ -71,7 +71,9 @@ For the options of the command, see [`dox serve`](../reference/cli.md#dox-serve)
 
 ## Start the server with Docker
 
-The starter project has a Docker setup. This starts the app, a queue worker and a Postgres database:
+The starter project has a Docker setup with a Postgres database. The project skips the Postgres driver, so first remove the `dox_postgres_native:` line and the `skip: true` line below it from `pubspec.yaml`. See [Skip unused drivers](../database/index.md#skip-unused-drivers).
+
+Then start the app, a queue worker and the database:
 
 ```bash
 docker compose up -d --build
@@ -83,7 +85,7 @@ To run only the database in Docker and the app with `dox s`, start only the data
 docker compose up -d postgres
 ```
 
-Then set `DB_CONNECTION=postgres` and `DB_NAME=dox` in `.env`. Also remove the `dox_postgres_native` lines from `pubspec.yaml`. See [Skip unused drivers](../database/index.md#skip-unused-drivers).
+Then set `DB_CONNECTION=postgres` and `DB_NAME=dox` in `.env`.
 
 ## Run the code generator
 
@@ -97,6 +99,6 @@ dox build_runner:build   # runs one time
 ## Next steps
 
 - [Build a blog API](../tutorial/index.md): a full app, step by step.
-- [Add a package](add-a-package.md): the Dox packages, and how to add one with one command.
+- [Add a package](add-a-package.md): add a feature with one command.
 - [AI agents](ai-agents.md): give your AI coding agent the real Dox API.
 - [CLI](../reference/cli.md): all commands of the CLI.

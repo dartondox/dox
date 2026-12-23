@@ -37,7 +37,7 @@ The `build/bundle` folder has all that the app needs:
 
 ## 2. Run the binary
 
-The binary reads `.env` from the folder where you start it, so copy your file there:
+Stop `dox s` first. The binary reads `.env` from the folder where you start it, so copy your file there:
 
 ```bash
 cd build/bundle
@@ -79,7 +79,7 @@ The list is empty, because the database file is new. Stop the server with Ctrl+C
 
 The project has a `Dockerfile`. It builds the same bundle and puts it in a small image with no Dart SDK.
 
-Build and run the image. The image has no `.env` file, so give the config as environment variables. The app key must have exactly 32 characters, or the app does not start:
+Stop the binary and go back to the project folder with `cd ../..`. Then build and run the image. The image has no `.env` file, so give the config as environment variables. The app key must have exactly 32 characters, or the app does not start:
 
 ```bash
 docker build -t blog .

@@ -8,7 +8,7 @@ In this step you make the posts table with a migration, and a `Post` model to re
 
 ## 1. Make the model and the migration
 
-Stop `dox s` with Ctrl+C. If the server runs, it runs the new migration before you add the columns.
+Stop `dox s` with Ctrl+C. If the server runs, it runs the new migration before you add the columns. If that occurs, run `dox migration:rollback` after you add the columns.
 
 Make the model and its migration:
 
