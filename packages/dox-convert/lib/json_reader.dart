@@ -365,8 +365,19 @@ base class JsonReader {
   /// know when a loop over single digits ends.
   @pragma('vm:unsafe:no-bounds-checks')
   num _numberAt(int start) {
+    // one digit, like a status or a count: no word is needed
+    int first = byteAt(start);
+    int next = byteAt(start + 1);
+    if ((next < 0x30 || next > 0x39) &&
+        next != 0x2e &&
+        next | 0x20 != 0x65 &&
+        first >= 0x30 &&
+        first <= 0x39) {
+      to = start + 1;
+      return first - 0x30;
+    }
     int a = start;
-    int minus = byteAt(a) == 0x2d ? 1 : 0;
+    int minus = first == 0x2d ? 1 : 0;
     a += minus;
     int d = wordAt(a) ^ _zeros8;
     int stop = _notDigit(d);

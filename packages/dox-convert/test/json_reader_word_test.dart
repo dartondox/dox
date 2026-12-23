@@ -65,6 +65,23 @@ void _check(String text) {
   expect(_same(JsonReader.parseText(text), expected), isTrue, reason: text);
 }
 
+/// A double with digits near 2^53. Its text has a dot, an exponent or both.
+String _nearLimit(Random random) {
+  int digits = (1 << 53) + random.nextInt(4001) - 2000;
+  // also 15 digits, and 17: the last ones over the limit
+  if (random.nextInt(4) == 0) digits ~/= 10;
+  if (random.nextInt(4) == 0) digits = digits * 10 + random.nextInt(10);
+  int power = random.nextInt(39) - 19;
+  String text = '$digits';
+  int part = random.nextInt(text.length);
+  int exponent = power + part;
+  String sign = random.nextBool() ? '-' : '';
+  String whole = text.substring(0, text.length - part);
+  String dot = part == 0 ? '' : '.${text.substring(text.length - part)}';
+  if (exponent == 0 && part > 0) return '$sign$whole$dot';
+  return '$sign$whole${dot}e$exponent';
+}
+
 void main() {
   const List<String> ends = <String>[
     ',', '}', ']', ' ', '\t', '\n', '\r', '.', 'e', 'E', '-', '+', '', //
@@ -128,6 +145,46 @@ void main() {
           }
         }
       }
+    }
+  });
+
+  test('one digit before each byte', () {
+    for (int digit = 0; digit <= 9; digit++) {
+      for (int next = 0; next < 128; next++) {
+        String text = '$digit${String.fromCharCode(next)}';
+        for (String body in <String>[
+          text, '-$text', '[$text', '[$text]', '[-$text]', '[${text}1]', //
+          '[$text,2]', '{"a":$text}', '{"a":$text"b":1}', '[1.$text]',
+        ]) {
+          _check(body);
+        }
+      }
+    }
+  });
+
+  test('100000 doubles at the limit of the exact division', () {
+    // The digits are near 2^53, and the power of 10 of the whole number is
+    // -19 to 19. A list has 100 of them.
+    Random random = Random(53);
+    for (int round = 0; round < 1000; round++) {
+      List<String> texts = <String>[
+        for (int i = 0; i < 100; i++) _nearLimit(random),
+      ];
+      List<double> expected = texts.map(double.parse).toList();
+      Uint8List body = utf8.encode('[${texts.join(',')}]');
+      List<dynamic> list = JsonReader.parse(body)! as List<dynamic>;
+      // the code of a DTO reads the same numbers one by one
+      JsonReader reader = JsonReader(body)..startList();
+      bool more = reader.firstItem();
+      for (int i = 0; i < 100; i++) {
+        expect(more, isTrue);
+        num? one = reader.number();
+        more = reader.nextItem();
+        if (!identical(list[i], expected[i]) || !identical(one, expected[i])) {
+          fail('${texts[i]}: ${list[i]} and $one, and not ${expected[i]}');
+        }
+      }
+      expect(more, isFalse);
     }
   });
 
