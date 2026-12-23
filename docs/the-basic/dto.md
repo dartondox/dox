@@ -4,9 +4,9 @@ icon: lucide/package
 
 # DTOs
 
-A DTO is a typed Dart class that describes the input of a request, so your controller gets checked data instead of a raw map.
+A **DTO** (data transfer object) is a typed class that describes and checks the input of a request.
 
-A **DTO** (data transfer object) is a class with `@Dto()`. Each field has a Dart type and some [rules](validation.md#rules). When the input is wrong, the client gets 422, and your method does not run.
+A DTO is a class with `@Dto()`. Each field has a Dart type and some [rules](validation.md#rules). Bad input gets 422, and your method does not run.
 
 ## Creating a DTO
 
@@ -16,7 +16,7 @@ Make a DTO with the CLI. It writes `lib/app/dtos/<name>/<name>.dto.dart`:
 dox make:dto CreateUser
 ```
 
-Then run the generator. It writes a `.dto.g.dart` file next to the DTO. `dox serve` and `dox build_runner:watch` run it on every save:
+Run the generator after each change to a DTO. `dox serve` does this for you on every save:
 
 ```bash
 dox build_runner:build
@@ -49,7 +49,7 @@ class CreateUser {
 }
 ```
 
-Keep the `part` line and the `schema` line. They connect the class to its generated code.
+Keep the `part` line and the `schema` line.
 
 A field that is not nullable and has no default is required. See [Required and optional fields](validation.md#required-and-optional-fields).
 
@@ -67,7 +67,7 @@ These field types work:
 | `List<T>` | an array | `tags=a&tags=b` or `tags[]=a` |
 | `Map<String, T>` | an object | bracket keys: `meta[color]` |
 
-JSON is strict: "18" is not an integer. See [Types in detail](validation-rules.md#types-in-detail).
+In JSON, "18" is not an integer. See [Types in detail](validation-rules.md#types-in-detail).
 
 ### Numbers as text in JSON
 
@@ -105,7 +105,7 @@ An error in a nested value has a path key, like `items.1.quantity`.
 
 ### Input keys
 
-The input key is the field name in snake case, so `firstName` reads `first_name`. Use `@Name` to pick another key:
+The input key is the field name in snake case. Use `@Name` to set another key:
 
 ```dart
 final String firstName; // key: first_name
@@ -114,11 +114,11 @@ final String firstName; // key: first_name
 final String email; // key: emailAddress
 ```
 
-`@Dto(keyCase: KeyCase.field)` uses the field names as they are. Unknown keys are dropped, and `@Dto(strict: true)` makes them an error. All options are in [Keys and DTO options](validation-rules.md#keys-and-dto-options).
+To use the field names as they are, set `@Dto(keyCase: KeyCase.field)`. To make an unknown key an error, set `@Dto(strict: true)`. See [Keys and DTO options](validation-rules.md#keys-and-dto-options).
 
 ## Registering DTOs
 
-The generator writes the list of all DTOs to `lib/generated/dtos.g.dart`. Give it to the app config one time. A new app already has this line:
+Give the list of all DTOs in `lib/generated/dtos.g.dart` to the app config. A new app already has this line:
 
 ```dart title="lib/config/app.dart"
 import 'package:my_app/generated/dtos.g.dart';
@@ -149,7 +149,7 @@ A method can have one DTO parameter, next to others like `DoxRequest` and path p
 
 ### Validating inside the method
 
-Check the input later in the method. It gives the object, or throws the 422 error:
+To check the input at a later point in the method, call `validate`. Bad input throws the 422 error:
 
 ```dart
 CreateUser data = await req.validate<CreateUser>();
@@ -157,14 +157,14 @@ CreateUser data = await req.validate<CreateUser>();
 
 ### Body and query string
 
-Dox reads one source. It never mixes the query and the body:
+Dox reads the query or the body, not the two together:
 
 | Request | Dox reads |
 | --- | --- |
 | GET, HEAD, DELETE | the query string |
 | POST, PUT, PATCH | the body (JSON, form or multipart) |
 
-Set `source` to pick the source, on the DTO or on one call:
+Set `source` to select the source, on the DTO or on one call:
 
 ```dart
 @Dto(source: Source.query) // on the DTO
@@ -188,41 +188,19 @@ final RequestFile avatar;
 final List<RequestFile> documents;
 ```
 
-Dox checks the real file type from its first bytes. To save the file, see [Request: form data](request.md#form-data-file).
+To save the file, see [Request: uploaded files](request.md#form-data-file).
 
 ## When validation fails
 
-Dox answers 422 with one message for each field:
-
-```json
-{
-  "email": "The email is not a valid email"
-}
-```
-
-On a form post with a [session](session.md#validation-errors-and-old-input), Dox redirects back with the errors. To change the messages, see [Validation](validation.md).
+Bad input gets 422 with one message for each field. See [The error response](validation.md#the-error-response).
 
 ## Converting a DTO
 
-Build a DTO from trusted data with no checks, or turn it into a map with the input keys:
-
-```dart
-CreateUser user = CreateUser.schema.fromMap(<String, dynamic>{
-  'name': 'Ann',
-  'email': 'ann@dox.dev',
-});
-Map<String, dynamic> map = CreateUser.schema.toMap(user);
-```
-
-Get the JSON Schema of the DTO:
-
-```dart
-Map<String, dynamic> json = CreateUser.schema.toJsonSchema();
-```
+To build a DTO from a map, turn it into a map or get its JSON Schema, see [Validating a map](../packages/validation.md#validating-a-map).
 
 ## Returning a DTO
 
-A DTO can also be the response. Return the object, or a list of them, from a controller. Dox writes the fields as JSON, with the same keys that the DTO reads:
+Return a DTO, or a list of them, from a controller. Dox sends it as JSON, with the same keys that the DTO reads:
 
 ```dart
 @Dto()
@@ -231,7 +209,11 @@ class ProductView {
   final String productName;
   final DateTime? soldAt;
 
-  const ProductView({required this.id, required this.productName, this.soldAt});
+  const ProductView({
+    required this.id,
+    required this.productName,
+    this.soldAt,
+  });
 }
 ```
 
@@ -247,16 +229,11 @@ The client gets this JSON:
 {"id": 1, "product_name": "Book", "sold_at": null}
 ```
 
-Dox writes the fields directly into the bytes of the response and makes no `Map`. Thus a DTO is a fast type to return.
-
 These rules apply:
 
-- The DTO must be in `AppConfig(dtos: dtos)`. See [Registering DTOs](#registering-dtos).
 - A `DateTime` becomes ISO 8601 text. An enum becomes its name.
 - A `Maybe` field with no value is not in the JSON.
-- A DTO class with its own `toJson()` keeps it. The response is then the map of that method.
-
-Run `dart run build_runner build` after you change a field.
+- A DTO with its own `toJson()` sends the map of that method.
 
 ## Using a DTO in other places
 
@@ -272,20 +249,7 @@ Make a DTO directly to skip the checks:
 CreateUser input = const CreateUser(name: 'Ann', email: 'ann@dox.dev');
 ```
 
-Test the checks with `safeValidateMap`. It never throws:
-
-```dart
-ParseResult<CreateUser> result =
-    await CreateUser.schema.safeValidateMap(<String, dynamic>{
-  'name': 'A',
-  'email': 'not-an-email',
-});
-
-expect(result.success, isFalse);
-expect(result.errors['email'], 'The email is not a valid email');
-```
-
-`validateMap` gives the object or throws. Pass `source: Source.query` to read the map like a query string, and `params:` to give path params. `@Unique` and `@Exists` need a test database.
+To test the checks, use `safeValidateMap`. See [Validating without throwing](../packages/validation.md#validating-without-throwing). `@Unique` and `@Exists` need a test database.
 
 ## Next steps
 

@@ -4,7 +4,7 @@ icon: lucide/layers
 
 # Middleware
 
-Middleware is code that runs before the controller, and if you want, after it too.
+Middleware is code that runs before the controller, and also after it if you want.
 
 ## Making a middleware
 
@@ -28,7 +28,7 @@ class LoggerMiddleware implements IDoxMiddleware {
 }
 ```
 
-`handle` can be async. Return the request to go on. Return any other value to send it as the response, or throw an exception to send an error. Then the controller does not run.
+Return the request to go on. To stop the request, return any other value as the response, or throw an exception. `handle` can be async.
 
 !!! warning
     Do not forget `return req`. A middleware that returns null ends the request with an empty 200.
@@ -49,13 +49,13 @@ dynamic apiKeyMiddleware(DoxRequest req) {
 }
 ```
 
-Compare secrets with `Hash.equals`, not `==`, so the time does not tell an attacker how much of the key was right.
+Compare secrets with `Hash.equals`, not `==`, so an attacker can not guess the key from the response time.
 
 ## Registering middleware
 
 ### On a route
 
-Put the middleware in a list before the controller. They run from left to right:
+Put the middleware in a list before the controller. The list runs from left to right:
 
 ```dart
 Route.get('/ping', <dynamic>[
@@ -117,8 +117,6 @@ class AuditProvider extends DoxProvider {
 }
 ```
 
-A second add of the same middleware is skipped, so use a top-level function or a const instance.
-
 ### Skip a middleware on one route
 
 Take every middleware of a type out of one route, also a global one:
@@ -127,8 +125,6 @@ Take every middleware of a type out of one route, also a global one:
 Route.post('/events', (EventController c) => c.stream)
     .withoutMiddleware<RequestTimeout>();
 ```
-
-It also takes out the subtypes of the type, so use a specific type.
 
 ### The order
 
@@ -160,7 +156,7 @@ class SeeOtherMiddleware implements IDoxNextMiddleware {
 }
 ```
 
-If the controller throws, `next()` gives the error response from the [ExceptionHandler](errors.md), so the code after it always runs.
+When the controller throws, `next()` gives the error response from the [ExceptionHandler](errors.md). Thus the code after it always runs.
 
 A function works too:
 
@@ -189,11 +185,11 @@ class MetricsMiddleware
 }
 ```
 
-An error in `terminate` goes to `ExceptionHandler.report`. It never changes the answer.
+An error in `terminate` goes to `ExceptionHandler.report`.
 
 ### From any code
 
-`AfterResponse` adds work after the answer from a controller, a service or a package. Turn it on in the `setup()` of a provider:
+`AfterResponse` runs work after the answer is sent, from a controller, a service or a package. Turn it on in the `setup()` of a provider:
 
 ```dart title="lib/providers/app_provider.dart"
 @override
@@ -210,13 +206,13 @@ AfterResponse.run(() => mailer.sendWelcome(user));
 
 Work that did not run yet is lost when the server stops. For work that must run, use a [queue](../digging-deeper/queue.md#dispatching-jobs).
 
-`AfterResponse.disable()` turns it off again, for tests. `AfterResponse.enabled` tells if it is on.
+In tests, turn it off with `AfterResponse.disable()`. `AfterResponse.enabled` tells if it is on.
 
 ## Built-in middleware
 
 ### Request id
 
-`RequestId` gives each request an id. It is sent in the `X-Request-Id` header, and you read it as `req.requestId`:
+`RequestId` gives each request an id. Dox sends it in the `X-Request-Id` header, and you read it as `req.requestId`:
 
 ```dart title="lib/config/app.dart"
 AppConfig appConfig = AppConfig(
@@ -227,9 +223,9 @@ AppConfig appConfig = AppConfig(
 );
 ```
 
-Put it before `LogMiddleware`, so each log line gets the id. Dox keeps a safe id from the client. `RequestId(trustClient: false)` always makes a new one.
+Put it before `LogMiddleware`, so each log line gets the id. Dox keeps an id that the client sends. To always make a new id, use `RequestId(trustClient: false)`.
 
-To make an id yourself, call `RequestId.make()`. It gives 32 hex characters.
+To make an id yourself, call `RequestId.make()`.
 
 ### ETag and 304 Not Modified
 
@@ -240,7 +236,7 @@ Route.get('/posts',
     <dynamic>[const ETag(), (PostController c) => c.index]);
 ```
 
-It works on 200 answers with a body in memory. The controller still runs, so it saves bandwidth, not server time.
+The controller still runs. `ETag` saves bandwidth, not server time.
 
 To make a weak ETag yourself, use `ETag.of(bytes)`. `ETag.matches(ifNoneMatch, tag)` tells if the header of the client has the tag.
 
@@ -259,7 +255,7 @@ For every route, add the `RequestTimeout` middleware to `globalMiddleware`:
 RequestTimeout(Duration(seconds: 30))
 ```
 
-Dart can not stop a running Future, so the controller keeps running and its late result is dropped. A global timeout also ends long streams. See [Skip a middleware on one route](#skip-a-middleware-on-one-route).
+The controller is not stopped. Only its late result is dropped. A global timeout also ends long streams, so [skip it](#skip-a-middleware-on-one-route) on stream routes.
 
 ### Server timing
 
@@ -276,22 +272,24 @@ AppConfig appConfig = AppConfig(
 !!! warning "Development or trusted clients only"
     The header tells every client how long your code takes. An attacker can use it, for example to guess if an email has an account.
 
-It sends the time in the controller as `handler` and the full time as `total`. Add your own time to the current request:
+The header then looks like this:
+
+```
+Server-Timing: db;dur=4.10;desc="3 calls", handler;dur=9.34, total;dur=9.92
+```
+
+#### Adding your own time
+
+Add a time to the current request:
 
 ```dart
 ServerTiming.add('db', Duration(milliseconds: 4));
 ```
 
-Run a function and add the time it took:
+Or run a function and add the time it took:
 
 ```dart
 String html = await ServerTiming.measure('render', () => view.render());
-```
-
-The header then looks like this. A name you add again adds up, with a count:
-
-```
-Server-Timing: db;dur=4.10;desc="3 calls", handler;dur=12.34, total;dur=13.02
 ```
 
 #### Timing database queries
@@ -317,11 +315,11 @@ See [Listen to queries](../database/index.md#listen-to-queries).
 
 ### Log requests
 
-`LogMiddleware` logs one line for each request. It follows the logger config. These are its options:
+`LogMiddleware` logs one line for each request. These are its options:
 
 | Option | What it does |
 | --- | --- |
-| `enabled` | false turns the request logs off. Not set: follow the logger. |
+| `enabled` | false turns the request logs off. Not set: follow the logger config. |
 | `withHeader` | true also logs the headers. |
 | `redact` | Fields and headers whose name has one of these words are logged as `[REDACTED]`. Default: `LogMiddleware.defaultRedact` (password, secret, token, cookie and more). |
 | `filter` | A function that changes the line before it is logged. |
