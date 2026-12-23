@@ -16,6 +16,18 @@ import '../utils/backend.dart';
 
 final DoxHttpClient httpClient = DoxHttpClient();
 
+/// the system temp folder of this test file. Other test files run at the
+/// same time and write `dox-upload-*` files too, so the tests here must
+/// not count the files of the shared folder.
+final class _OwnTemp extends IOOverrides {
+  _OwnTemp(this.folder);
+
+  final Directory folder;
+
+  @override
+  Directory getSystemTempDirectory() => folder;
+}
+
 /// the temp files of big uploads that exist now
 Set<String> tempFiles() {
   return Directory.systemTemp
@@ -52,7 +64,12 @@ void main() {
     const String boundary = 'dox-boundary';
     late Set<String> before;
 
+    late Directory ownTemp;
+
     setUpAll(() async {
+      ownTemp = Directory.systemTemp.createTempSync('upload-temp-test-');
+      IOOverrides.global = _OwnTemp(ownTemp);
+
       /// a short idle time: the server hears that a client left after it
       await startHttpServer(
         AppConfig(
@@ -68,6 +85,8 @@ void main() {
     tearDownAll(() async {
       httpClient.close();
       await Dox().server.close();
+      IOOverrides.global = null;
+      ownTemp.deleteSync(recursive: true);
     });
 
     setUp(() {
@@ -79,6 +98,9 @@ void main() {
       Route.post('/up/normal', (DoxRequest req) {
         RequestFile file = req.file('f')!;
         path = file.file!.path;
+
+        /// the server writes into the folder that the tests count
+        expect(path, startsWith(ownTemp.path));
         expect(File(path!).existsSync(), isTrue);
         return 'ok';
       });

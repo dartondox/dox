@@ -7,7 +7,6 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/form_data_visitor.dart';
 import 'package:dox_core/http/request/http_request_body.dart';
-import 'package:dox_core/http/request/upload_temp_files.dart';
 import 'package:test/test.dart';
 
 /// the temp files are kept by request, so all tests use one
@@ -129,8 +128,6 @@ void main() {
     }
   });
 
-  tearDownAll(() => releaseTempFiles(_request));
-
   test('a big last file is complete', () async {
     String text = 'x' * (3 * 1024 * 1024);
     Map<String, dynamic> inputs = await _read(
@@ -145,6 +142,10 @@ void main() {
         await file.stream().expand((List<int> c) => c).length,
         text.length,
       );
+
+      /// the test deletes its files itself. `releaseTempFiles` does not
+      /// wait for the delete, and the test isolate can end before it.
+      await file.file!.delete();
     }
   });
 }
