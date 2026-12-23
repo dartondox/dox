@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 
@@ -188,28 +189,19 @@ class FileDriver extends CacheDriver {
     return existed;
   }
 
-  /// The entries of [storeDirectory]. Sync on purpose. Never list a folder
-  /// with the async `Directory.list()`: when the isolate ends while it runs
-  /// (a `dox serve` reload, the end of a test file), the Dart VM uses memory
-  /// that is freed, and the process crashes.
-  List<FileSystemEntity> _entries() => storeDirectory.listSync();
-
   /// Delete the value files of this store, also values that `pull` moved
   /// away. Temp files of writes that run right now, and lock files, are
   /// kept.
   @override
   Future<void> flush() async {
     if (!await storeDirectory.exists()) return;
-    List<File> files = <File>[];
-    for (FileSystemEntity entity in _entries()) {
-      if (entity is! File) continue;
-      String name = entity.uri.pathSegments.last;
-      if (_dataName.hasMatch(name) || _movedValueName.hasMatch(name)) {
-        files.add(entity);
-      }
-    }
-    for (File file in files) {
-      await _delete(file);
+    var (List<String> values, List<String> moved) = await _list(
+      storeDirectory.path,
+      _isDataName,
+      _movedValueName.hasMatch,
+    );
+    for (String path in values.followedBy(moved)) {
+      await _delete(File(path));
     }
   }
 
@@ -230,18 +222,14 @@ class FileDriver extends CacheDriver {
   /// eg. of an app with another key in the same folder.
   Future<int> _prune({required bool deleteBroken}) async {
     int removed = 0;
-    List<File> values = <File>[];
-    List<File> others = <File>[];
     if (!await storeDirectory.exists()) return 0;
-    for (FileSystemEntity entity in _entries()) {
-      if (entity is! File) continue;
-      if (_isDataFile(entity)) {
-        values.add(entity);
-      } else if (_isPrunable(entity)) {
-        others.add(entity);
-      }
-    }
-    for (File file in values) {
+    var (List<String> values, List<String> others) = await _list(
+      storeDirectory.path,
+      _isDataName,
+      _prunableName.hasMatch,
+    );
+    for (String path in values) {
+      File file = File(path);
       if (!await _isGone(file, deleteBroken)) continue;
       CacheLock lock = _keyLock(file, '');
       if (!await lock.get()) continue;
@@ -257,7 +245,8 @@ class FileDriver extends CacheDriver {
         await lock.release();
       }
     }
-    for (File file in others) {
+    for (String path in others) {
+      File file = File(path);
       String name = file.uri.pathSegments.last;
       RegExpMatch? moved = _movedName.firstMatch(name);
       if (moved != null) {
@@ -334,13 +323,40 @@ class FileDriver extends CacheDriver {
     r'^[0-9a-f]{64}\.[0-9]+\.[0-9a-f]{32}\.mv$',
   );
 
-  static bool _isDataFile(File file) {
-    return _dataName.hasMatch(file.uri.pathSegments.last);
+  /// The paths of the files in [folder]: those with a name that [first]
+  /// takes, and of the rest those that [second] takes. It lists in a short
+  /// helper isolate, so the event loop of this isolate does not wait for a
+  /// big folder.
+  ///
+  /// The helper uses `listSync` on purpose. Never list a folder with the
+  /// async `Directory.list()`: when the isolate ends while it runs (a `dox
+  /// serve` reload, the end of a test file), the Dart VM uses memory that
+  /// is freed, and the process crashes.
+  ///
+  /// Static, so the closure sends only its arguments to the helper, not the
+  /// driver.
+  static Future<(List<String>, List<String>)> _list(
+    String folder,
+    bool Function(String name) first,
+    bool Function(String name) second,
+  ) {
+    return Isolate.run(() {
+      List<String> a = <String>[];
+      List<String> b = <String>[];
+      for (FileSystemEntity entity in Directory(folder).listSync()) {
+        if (entity is! File) continue;
+        String name = entity.uri.pathSegments.last;
+        if (first(name)) {
+          a.add(entity.path);
+        } else if (second(name)) {
+          b.add(entity.path);
+        }
+      }
+      return (a, b);
+    });
   }
 
-  static bool _isPrunable(File file) {
-    return _prunableName.hasMatch(file.uri.pathSegments.last);
-  }
+  static bool _isDataName(String name) => _dataName.hasMatch(name);
 
   /// The stored entry, or null when missing, expired or broken.
   Future<Map<String, dynamic>?> _read(File file) async {

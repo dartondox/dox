@@ -1,10 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
 
 /// The start sweeps the temp folder. An isolate that ends during or right
 /// after it must not crash the VM (an async `Directory.list()` does).
-/// The crash ends the whole process, so the app runs in one of its own.
+/// The crash ends the whole process, so the app runs in one of its own. It
+/// runs from a kernel file: each isolate then starts with no compile.
 void main() {
   test(
     'an isolate that ends during or after the sweep does not crash',
@@ -14,13 +16,29 @@ void main() {
       for (int i = 0; i < 2000; i++) {
         File('${temp.path}/f$i').createSync();
       }
-      ProcessResult result = await Process.run(
+      String kernel = '${temp.path}/sweep_app.dill';
+      ProcessResult compiled = await Process.run(
         Platform.resolvedExecutable,
-        <String>['run', 'test/integration/requirements/sweep_app.dart', '45'],
+        <String>[
+          'compile',
+          'kernel',
+          'test/integration/requirements/sweep_app.dart',
+          '-o',
+          kernel,
+        ],
+      );
+      expect(compiled.exitCode, 0, reason: '${compiled.stderr}');
+      Process app = await Process.start(
+        Platform.resolvedExecutable,
+        <String>[kernel, '45'],
         environment: <String, String>{'TMPDIR': temp.path},
       );
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-      expect(result.stdout, contains('rounds done: 45'));
+      // a test that times out leaves no process
+      addTearDown(() => app.kill(ProcessSignal.sigkill));
+      Future<String> out = utf8.decodeStream(app.stdout);
+      Future<String> errors = utf8.decodeStream(app.stderr);
+      expect(await app.exitCode, 0, reason: '${await out}\n${await errors}');
+      expect(await out, contains('rounds done: 45'));
     },
     timeout: const Timeout(Duration(minutes: 3)),
     // TMPDIR moves the temp folder on Linux and macOS

@@ -108,7 +108,9 @@ void sweepOldTempFiles() {
     for (FileSystemEntity entity in Directory.systemTemp.listSync(
       followLinks: false,
     )) {
+      // the plain check first: a `Uri` for each file of a big folder is slow
       if (entity is! File ||
+          !entity.path.contains('dox-upload-') ||
           !_tempName.hasMatch(entity.uri.pathSegments.last)) {
         continue;
       }
