@@ -301,22 +301,140 @@ base class JsonReader {
       _depth--;
       return result;
     }
-    if (c == 0x74 || c == 0x66 || c == 0x6e) {
-      here = a;
-      _literal();
-      to = here;
-      return c == 0x6e ? null : c == 0x74;
-    }
-    int value = integerAt(a);
-    if (to != 0) {
-      c = byteAt(to);
-      // not `1.5`, `1e3` and `-0`, which are doubles
-      if (c != 0x2e && c != 0x65 && c != 0x45 && (value != 0 || to == a + 1)) {
-        return value;
+    // a letter
+    if (c >= 0x41) return _wordAt(a);
+    // Most numbers are 1 to 7 digits, and then a comma, a space or an end. They
+    // have no branch for their length: the CPU can not guess it.
+    int d = wordAt(a) ^ _zeros8;
+    int stop = _notDigit(d);
+    if (stop != 0) {
+      int bits = stop.trailingZeroBitCount - 7;
+      int c = ((d >>> bits) & 0xff) ^ 0x30;
+      if ((c < 0x2d || c | 0x20 == 0x7d) &&
+          bits != 0 &&
+          (d & 0xff != 0 || bits == 8)) {
+        to = a + (bits >> 3);
+        return _digits(d, bits);
       }
     }
-    here = a;
-    num? other = number();
+    return _otherNumberAt(a);
+  }
+
+  /// `true`, `false` or `null` at [a].
+  @pragma('vm:prefer-inline')
+  bool? _wordAt(int a) {
+    int w = wordAt(a);
+    int four = w & 0xFFFFFFFF;
+    to = a + 4;
+    if (four == 0x65757274) return true;
+    if (four == 0x6c6c756e) return null;
+    if (w & 0xFFFFFFFFFF != 0x65736c6166) giveUp();
+    to = a + 5;
+    return false;
+  }
+
+  /// The top bit of the first byte in [d] that is not a digit, where [d] is
+  /// the text with each byte ^ 0x30. The bits above it can be wrong.
+  @pragma('vm:prefer-inline')
+  static int _notDigit(int d) => ((d + 0x7676767676767676) | d) & _tops;
+
+  /// The number of the first [bits] / 8 digits of [d], from 1 to 8 digits.
+  @pragma('vm:prefer-inline')
+  static int _digits(int d, int bits) {
+    // the digits go to the end of the word, after zeros
+    d = d << (64 - bits);
+    d = (d * 2561) >>> 8;
+    d = ((d & 0x00FF00FF00FF00FF) * 6553601) >>> 16;
+    return ((d & 0x0000FFFF0000FFFF) * 42949672960001) >>> 32;
+  }
+
+  static const int _zeros8 = 0x3030303030303030;
+
+  /// [_powers] as plain numbers: no object for each one
+  static final Float64List _powers8 = Float64List.fromList(_powers);
+
+  /// The number of the digits of [value] and then the ones from [a] on. [to]
+  /// is after them. It is right for 19 digits at most.
+  @pragma('vm:prefer-inline')
+  @pragma('vm:unsafe:no-bounds-checks')
+  int _moreDigits(int a, int value) {
+    int d = wordAt(a) ^ _zeros8;
+    int stop = _notDigit(d);
+    while (stop == 0) {
+      value = value * 100000000 + _digits(d, 64);
+      a += 8;
+      d = wordAt(a) ^ _zeros8;
+      stop = _notDigit(d);
+    }
+    int bits = stop.trailingZeroBitCount - 7;
+    if (bits != 0) {
+      value = value * JsonDouble.tens[bits >> 3] + _digits(d, bits);
+      a += bits >> 3;
+    }
+    to = a;
+    return value;
+  }
+
+  /// The number at [start]. It takes the digits 8 at a time: the CPU can not
+  /// know when a loop over single digits ends.
+  @pragma('vm:never-inline')
+  @pragma('vm:unsafe:no-bounds-checks')
+  num _otherNumberAt(int start) {
+    int a = start;
+    int minus = byteAt(a) == 0x2d ? 1 : 0;
+    a += minus;
+    int d = wordAt(a) ^ _zeros8;
+    int stop = _notDigit(d);
+    int value;
+    int digits;
+    if (stop != 0) {
+      int bits = stop.trailingZeroBitCount - 7;
+      if (bits == 0 || (d & 0xff == 0 && bits != 8)) giveUp();
+      value = _digits(d, bits);
+      digits = bits >> 3;
+    } else {
+      if (d & 0xff == 0) giveUp();
+      value = _moreDigits(a + 8, _digits(d, 64));
+      digits = to - a;
+    }
+    a += digits;
+    int part = 0;
+    int c = byteAt(a);
+    if (c == 0x2e) {
+      d = wordAt(++a) ^ _zeros8;
+      stop = _notDigit(d);
+      if (stop != 0) {
+        int bits = stop.trailingZeroBitCount - 7;
+        if (bits == 0) giveUp();
+        part = bits >> 3;
+        value = value * JsonDouble.tens[part] + _digits(d, bits);
+      } else {
+        value = _moreDigits(a + 8, value * 100000000 + _digits(d, 64));
+        part = to - a;
+      }
+      a += part;
+      digits += part;
+      c = byteAt(a);
+      // both are exact in a double, so the result is the nearest double
+      if (c | 0x20 != 0x65 && digits <= 18 && value <= _exact) {
+        double result = value / _powers8[part];
+        to = a;
+        return minus != 0 ? -result : result;
+      }
+    } else if (c | 0x20 != 0x65 &&
+        !_isTooLong(digits, value) &&
+        (minus == 0 || value != 0)) {
+      to = a;
+      return minus != 0 ? -value : value;
+    }
+    _p = a - _base;
+    num other = _longNumber(
+      start - _base,
+      value,
+      digits,
+      part,
+      power: c | 0x20 == 0x65,
+    );
     to = here;
     return other;
   }
@@ -663,16 +781,17 @@ base class JsonReader {
   }) {
     int exponent = 0;
     if (power) {
-      int c = _b[++_p];
-      if (c == 0x2b || c == 0x2d) _p++;
+      int sign = _b[++_p];
+      if (sign == 0x2b || sign == 0x2d) _p++;
       int from = _p;
-      _skipDigits();
-      // a longer one is out of the table
-      if (_p - from > 3) digits = 20;
-      for (int i = from; digits <= 19 && i < _p; i++) {
-        exponent = exponent * 10 + _b[i] - 0x30;
+      int c = _b[_p];
+      while (c >= 0x30 && c <= 0x39) {
+        // a longer one is out of the table
+        if (exponent < 1000) exponent = exponent * 10 + c - 0x30;
+        c = _b[++_p];
       }
-      if (c == 0x2d) exponent = -exponent;
+      if (_p == from) giveUp();
+      if (sign == 0x2d) exponent = -exponent;
     }
     exponent -= part;
     // an ID of 19 digits. One that is too big is a double: the SDK makes it
@@ -684,6 +803,13 @@ base class JsonReader {
     bool isDouble = power || part > 0;
     if (isDouble && digits <= 19 && value != 0 && JsonDouble.takes(exponent)) {
       bool negative = _b[start] == 0x2d;
+      if (value > 0 && value <= _exact && exponent >= -18 && exponent <= 18) {
+        // both are exact in a double, so the result is the nearest double
+        double result = exponent < 0
+            ? value / _powers8[-exponent]
+            : value * _powers8[exponent];
+        return negative ? -result : result;
+      }
       double? exact = JsonDouble.of(value, exponent, negative: negative);
       if (exact != null) return exact;
     }
