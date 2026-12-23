@@ -1,5 +1,13 @@
 ## Unreleased
 
+- Changed: when your code reads a body that is not valid JSON or not a valid form, the client gets `400`. The message is `The body is not valid JSON` or `The form body is not valid`, as with a `@Dto`. Before, `req.all()`, `req.input()` and `req.body` gave no values from such a body, and the route continued.
+  - JSON with only white space, or with only a BOM, is not valid. A form is not valid when it has an incorrect `%` code, or a character that is not encoded, for example `é`.
+  - An empty body, and a route that does not read the body, do not change.
+  - To answer such a body yourself, catch the `BadRequestException` of `req.all()`. `req.requestBody.kind` and `req.requestBody.text` give no error.
+  - In `renderErrorsWith` and in `ExceptionHandler.render`, such a body gives no values and no error. `req.all()` then has only the query values.
+- Changed: with `MethodOverride`, a `POST` with a form that is not valid gets `400`, because Dox cannot find its `_method`.
+- Changed: for a body that is not valid, `LogMiddleware` writes only the query values. It does not give the `400`.
+- Changed: a `@Dto` and `req.all()` agree on a form with a bad value that has no name, for example `a=1&=%zz`. The two give `400`.
 - Fixed: a small JSON body with thousands of lists or objects in each other gave `500`. Now a JSON body can have 512 levels, and a deeper body gets `400`. To change the limit, set `AppConfig.maxJsonDepth`. `JSON.parse` has no such limit.
 - Faster: `req.body` for a JSON body of 1 MB to 16 MB. In a test with lists of rows of 1.5 MB to 10 MB, it used 35% to 65% of the time. It also used less memory for these rows, but it can use more for a list of very short texts or empty lists. The result does not change. A body of more than 16 MB, or with more than 64 levels, does not get faster.
 - Faster: a small JSON body that starts with a BOM.

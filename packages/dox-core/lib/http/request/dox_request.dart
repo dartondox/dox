@@ -79,7 +79,16 @@ class DoxRequest implements IDoxRequest {
   late String method = httpRequest.method.toUpperCase();
 
   /// The body map. For a request with no body it is made on first use.
-  Map<String, dynamic> get body => _body ??= requestBody.map;
+  /// A body that is not valid throws a [BadRequestException]. While the error
+  /// answer is made (`Route.renderErrorsWith`, `ExceptionHandler`), such a
+  /// body gives no values.
+  Map<String, dynamic> get body => _body ?? _readBody();
+
+  Map<String, dynamic> _readBody() {
+    Map<String, dynamic> map = requestBody.map;
+    return readsAsEmpty(requestBody) ? map : _body = map;
+  }
+
   set body(Map<String, dynamic> value) => _body = value;
   Map<String, dynamic>? _body;
 
@@ -227,8 +236,13 @@ class DoxRequest implements IDoxRequest {
 
   /// query and body together, made on first use
   Map<String, dynamic>? _all;
-  Map<String, dynamic> get _allRequest =>
-      _all ??= <String, dynamic>{...query, ...body};
+  Map<String, dynamic> get _allRequest => _all ?? _readAll();
+
+  Map<String, dynamic> _readAll() {
+    Map<String, dynamic> all = <String, dynamic>{...query, ...body};
+    return readsAsEmpty(requestBody) ? all : _all = all;
+  }
+
   set _allRequest(Map<String, dynamic> map) => _all = map;
 
   /// The body as it was read, for DTOs. `body` is its map.

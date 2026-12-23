@@ -52,7 +52,7 @@ class LogMiddleware implements IDoxMiddleware {
     if (!logger.enabled) return req;
     if (filter == null && !Logger.shouldLog('info', logger.level)) return req;
     Map<String, dynamic> payload = <String, dynamic>{
-      'request': _redact(req.toJson()),
+      'request': _redact(_inputOf(req)),
     };
 
     if (withHeader) {
@@ -82,6 +82,16 @@ class LogMiddleware implements IDoxMiddleware {
     String message = '${text.remove('message') ?? ''}';
     Logger.log(status, message, text, 'request');
     return req;
+  }
+
+  /// The input of [req]. A body that is not valid is left out: a log does not
+  /// refuse a request, the code that needs the body does.
+  static Map<String, dynamic> _inputOf(IDoxRequest req) {
+    try {
+      return req.toJson();
+    } on BadRequestException {
+      return req is DoxRequest ? req.query : <String, dynamic>{};
+    }
   }
 
   /// a copy of [value] with the values of secret keys replaced

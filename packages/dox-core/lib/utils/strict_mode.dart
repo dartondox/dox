@@ -30,7 +30,8 @@ class StrictMode {
 
   /// The routes that had a call. With [_jit], the first call of a route has
   /// the limit [_warmUpLimit].
-  static final Set<RouteData> _called = Set<RouteData>.identity();
+  /// It keeps no route alive: Dox makes one for each form that it refuses.
+  static Expando<bool> _called = Expando<bool>();
 
   /// True when code ran for the first time since the last tick of the
   /// watchdog: the end of the start, or the first call of a route.
@@ -55,7 +56,7 @@ class StrictMode {
   static void configure(StrictConfig config) {
     enabled = config.enabled;
     _limit = config.blockLimit;
-    _called.clear();
+    _called = Expando<bool>();
     _routes.clear();
     _hashSites.clear();
     // a running watchdog must follow the new config
@@ -69,7 +70,8 @@ class StrictMode {
   /// took longer than the limit
   static void checkHandler(RouteData route, Duration took) {
     Duration limit = _limit;
-    if (_jit && _called.add(route)) {
+    if (_jit && _called[route] == null) {
+      _called[route] = true;
       _warmUp = true;
       if (limit < _warmUpLimit) limit = _warmUpLimit;
     }

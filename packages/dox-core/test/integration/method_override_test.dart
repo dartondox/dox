@@ -8,6 +8,13 @@ const Map<String, String> form = <String, String>{
   'content-type': 'application/x-www-form-urlencoded',
 };
 
+DoxResponse? renderRouteError(Object error, DoxRequest req) =>
+    response('rendered').statusCode(299);
+
+const Map<String, String> json = <String, String>{
+  'content-type': 'application/json',
+};
+
 class FormRouter extends Router {
   @override
   void register() {
@@ -17,6 +24,13 @@ class FormRouter extends Router {
     Route.delete('post/{id}', (DoxRequest req) => 'delete ${req.method}');
     Route.post('post/{id}', (DoxRequest req) => 'post ${req.method}');
     Route.get('post/{id}', (DoxRequest req) => 'get ${req.method}');
+    Route.post(
+      'rendered',
+      (DoxRequest req) => 'ok',
+    ).renderErrorsWith(renderRouteError);
+    Route.post('kind', (DoxRequest req) => req.requestBody.kind.name);
+    Route.post('reads', (DoxRequest req) => req.all());
+    Route.put('only-put', (DoxRequest req) => 'put');
   }
 }
 
@@ -51,7 +65,7 @@ void main() {
 
     setUpAll(() async {
       client = await DoxTestClient.start(
-        config(<dynamic>[const MethodOverride()]),
+        config(<dynamic>[const SecurityHeaders(), const MethodOverride()]),
       );
     });
 
@@ -106,6 +120,47 @@ void main() {
         body: 'not multipart',
         headers: <String, String>{'content-type': 'multipart/form-data'},
       )).expectStatus(404);
+    });
+
+    test(
+      'a form that is not valid is a 400: its _method is not known',
+      () async {
+        TestResponse res = await client.post(
+          '/post/5',
+          body: '_method=PUT&a=%ZZ',
+          headers: form,
+        );
+        // with the headers of the global middleware
+        res
+            .expectStatus(400)
+            .expectBody(contains('The form body is not valid'))
+            .expectHeader('x-content-type-options', 'nosniff');
+        // the renderer of the POST route gets it
+        (await client.post(
+          '/rendered',
+          body: 'a=%ZZ',
+          headers: form,
+        )).expectStatus(299).expectBody('rendered');
+        // a path with no POST route
+        (await client.post(
+          '/only-put',
+          body: 'a=%ZZ',
+          headers: form,
+        )).expectStatus(400);
+      },
+    );
+
+    test('JSON that is not valid goes to the POST route', () async {
+      for (String body in <String>['{"_method":', '${'[' * 600}${']' * 600}']) {
+        (await client.post('/kind', body: body, headers: json))
+            .expectStatus(200)
+            .expectBody(body.startsWith('{') ? 'invalidJson' : 'json')
+            .expectHeader('x-content-type-options', 'nosniff');
+      }
+      (await client.post('/reads', body: '{"_method":', headers: json))
+          .expectStatus(400)
+          .expectBody(contains('The body is not valid JSON'))
+          .expectHeader('x-content-type-options', 'nosniff');
     });
 
     test('the X-HTTP-Method-Override header is off by default', () async {
