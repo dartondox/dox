@@ -161,13 +161,10 @@ void main() {
     test('a start deletes an old file', () async {
       File old = make(uuidName);
       await start();
-      for (int i = 0; i < 100 && old.existsSync(); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
       expect(old.existsSync(), isFalse);
     });
 
-    test('the sweep deletes only old files with the exact name', () async {
+    test('the sweep deletes only old files with the exact name', () {
       String other = uuidName.replaceFirst('8371ef51', '00000000');
       File old = make(uuidName);
       List<File> kept = <File>[
@@ -185,7 +182,7 @@ void main() {
         '${temp.path}/${uuidName.replaceFirst('8371ef51', '22222222')}',
       )..createSync(kept.last.path);
 
-      await sweepOldTempFiles();
+      sweepOldTempFiles();
 
       expect(old.existsSync(), isFalse);
       for (File file in kept) {
@@ -195,9 +192,9 @@ void main() {
       expect(link.existsSync(), isTrue);
     }, testOn: '!windows');
 
-    test('the sweep gives no error with no folder', () async {
+    test('the sweep gives no error with no folder', () {
       IOOverrides.global = _OwnTemp(Directory('${temp.path}/none'));
-      await sweepOldTempFiles();
+      sweepOldTempFiles();
       IOOverrides.global = _OwnTemp(temp);
     });
   });
