@@ -106,13 +106,15 @@ The field type tells Dox how to read the value:
 
 | Field type | Column |
 |---|---|
-| `String?` | text, varchar |
+| `String?` | text, varchar, decimal |
 | `int?` | integer types |
-| `double?` | float, double. MySQL also gives decimal as a double. Postgres gives numeric as a string. |
+| `double?` or `num?` | float, double, decimal |
 | `bool?` | boolean, or a number like tinyint (0 is false) |
 | `DateTime?` | date, datetime, timestamp |
 | `Map<String, dynamic>?` or `List<dynamic>?` | JSON |
 | an enum, like `Status?` | text with the enum name |
+
+A `double` keeps approximately 15 digits. On Postgres, use `String?` for a decimal that needs all its digits. On MySQL, MariaDB and SQLite, the text comes from a number and can be `'10'`, `'10.0'` or `'1e-7'`. To show a price, use a `double?` field and format it.
 
 For other types, use a [cast](casts.md).
 
