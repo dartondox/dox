@@ -176,6 +176,12 @@ Dox answers 422 with one message for each field. The key is the path to the valu
 }
 ```
 
+When a field is missing or has the wrong type, Dox sends only those errors. To also run the rules of the other fields, set this flag in the `setup()` of a provider:
+
+```dart
+Validator.flags = const ValidationFlags(dtoAllErrors: true);
+```
+
 On a form post with a [session](session.md#validation-errors-and-old-input), Dox redirects back with the errors.
 
 The `laravelErrors` flag sends `{"message": "...", "errors": {"field": ["..."]}}`. See [Core flags](../reference/app-config.md#core-flags).
