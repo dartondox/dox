@@ -189,6 +189,70 @@ class Note {
       expect(out, contains('bool get hasModelHooks => true;'));
     });
 
+    test('a number or text field takes a decimal of every driver', () async {
+      String out = await _generate('''
+@DoxModel(timestamps: false)
+class Item {
+  @Column()
+  double? price;
+
+  @Column()
+  double cost = 0;
+
+  @Column()
+  num? amount;
+
+  @Column()
+  String? label;
+
+  @Column()
+  int? qty;
+
+  @Column(beforeGet: read)
+  double? custom;
+
+  static double? read(Map<String, dynamic> m) => null;
+}
+''');
+      String code = out.replaceAll(RegExp(r'\s+'), ' ');
+      expect(
+        code,
+        contains(
+          "..price = switch (m['price']) { double v => v, null => null, "
+          'num v => v.toDouble(), String v => double.parse(v), '
+          'Object? v => v as double?, }',
+        ),
+      );
+
+      /// null in a field that can not be null fails in the last case
+      expect(
+        code,
+        contains(
+          "..cost = switch (m['cost']) { double v => v, "
+          'num v => v.toDouble(), String v => double.parse(v), '
+          'Object? v => v as double, }',
+        ),
+      );
+      expect(
+        code,
+        contains(
+          "..amount = switch (m['amount']) { num v => v, null => null, "
+          'String v => num.parse(v), Object? v => v as num?, }',
+        ),
+      );
+      expect(
+        code,
+        contains(
+          "..label = switch (m['label']) { String v => v, null => null, "
+          "num v => '\$v', Object? v => v as String?, }",
+        ),
+      );
+
+      /// other types and a beforeGet column stay as they were
+      expect(code, contains("..qty = m['qty'] as int?"));
+      expect(code, contains('..custom = Item.read(m)'));
+    });
+
     test('no computed getters, no setComputedValues override', () async {
       String out = await _generate('''
 @DoxModel()
@@ -197,7 +261,7 @@ class Tag {
   String? name;
 }
 ''');
-      expect(out, contains("..name = m['name'] as String?"));
+      expect(out, contains("..name = switch (m['name']) {"));
       expect(out, isNot(contains('setComputedValues')));
       expect(out, isNot(contains('hasModelHooks')));
     });
@@ -427,7 +491,7 @@ class Device {}
 ''');
       expect(out, contains('String? get uuid => tempIdValue as String?;'));
       expect(out, contains('set uuid(String? val) => tempIdValue = val;'));
-      expect(out, contains("..uuid = m['uuid'] as String?"));
+      expect(out, contains("..uuid = switch (m['uuid']) {"));
     });
 
     test('the primary key is int by default', () async {

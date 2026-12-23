@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Fix: a `double`, `num` or `String` field of a model reads a decimal column on each database. Before, a `double?` field failed on Postgres, a `String?` field failed on MySQL and SQLite, and a `double?` field failed on SQLite for a whole number. A value that already has the type of the field does not change. Run build_runner again to get the fix, with the dox_orm that has the related fix for `save()`.
 - New: the builder writes `lib/generated/describe.g.json`, which has the fields, relations, computed getters and scopes of each `@DoxModel`. The command `dox describe` reads this file.
 - New: the OpenAPI document has the exact type of more answers, with no annotations. The builder reads the code of the controller method, and of the services, serializers and models that it uses. If the builder is not sure of a type, the document has no type for that answer.
 - Changed: some schema names are different. A page of users is `Pagination_User`, not `Pagination`. A `@Dto` or a model with its own `toJson()` has a second schema for its answers, for example `Post_Json`. If you make code from the OpenAPI document, make it again.

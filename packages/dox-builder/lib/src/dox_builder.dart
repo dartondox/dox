@@ -510,11 +510,33 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
             }
           """;
       } else {
-        setValue = "m[$key] as ${values['type']}";
+        setValue = _readValue('m[$key]', values['type']);
       }
       content += "..$filedName = $setValue\n";
     });
     return content += ';';
+  }
+
+  /// the code that reads a column value into a field of [type].
+  ///
+  /// A decimal column is a String on Postgres (it keeps all the digits),
+  /// a double on MySQL, and an int or a double on SQLite. So a `double`,
+  /// `num` or `String` field also takes the other forms. The first case is
+  /// the type of the field, and null has its own case: this order is as
+  /// fast as a cast, and one `String?` case is slower. The last case throws
+  /// the same TypeError as a cast.
+  String _readValue(String value, String type) {
+    String base = type.replaceFirst('?', '');
+    String? cases = switch (base) {
+      'double' => 'num v => v.toDouble(), String v => double.parse(v),',
+      'num' => 'String v => num.parse(v),',
+      'String' => r"num v => '$v',",
+      _ => null,
+    };
+    if (cases == null) return '$value as $type';
+    String none = type == base ? '' : 'null => null,';
+    return 'switch ($value) '
+        '{ $base v => v, $none $cases Object? v => v as $type, }';
   }
 
   /// setColumnValue() sets a field by its column name. increment() and
