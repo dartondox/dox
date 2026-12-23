@@ -11,8 +11,8 @@ resolution: workspace
 dependencies:
   code_assets: ^2.1.0
   crypto: ^3.0.7
-  dox_convert: ^0.0.1
-  dox_io: ^0.0.1
+  dox_convert: ^0.0.1-dev.2
+  dox_io: ^0.0.1-dev.2
   hooks: ^2.2.0
   http: ^1.6.0
 
