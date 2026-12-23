@@ -80,7 +80,7 @@ abstract final class JsonDouble {
   static final Int64List _smallFives = _powersOf(5, 23);
 
   /// `10^i`, each one exact
-  static final Int64List _tens = _powersOf(10, 19);
+  static final Int64List tens = _powersOf(10, 19);
 
   static Int64List _powersOf(int base, int count) {
     Int64List powers = Int64List(count);
@@ -145,8 +145,8 @@ abstract final class JsonDouble {
       }
     }
     decimals = size;
-    int whole = size > 18 ? 0 : n ~/ _tens[size];
-    part = whole == 0 ? n : n - whole * _tens[size];
+    int whole = size > 18 ? 0 : n ~/ tens[size];
+    part = whole == 0 ? n : n - whole * tens[size];
     return whole;
   }
 

@@ -301,22 +301,94 @@ base class JsonReader {
       _depth--;
       return result;
     }
-    if (c == 0x74 || c == 0x66 || c == 0x6e) {
-      here = a;
-      _literal();
-      to = here;
-      return c == 0x6e ? null : c == 0x74;
+    // a letter
+    if (c >= 0x41) return _wordAt(a);
+    return _numberAt(a);
+  }
+
+  /// `true`, `false` or `null` at [a].
+  @pragma('vm:prefer-inline')
+  bool? _wordAt(int a) {
+    int w = wordAt(a);
+    int four = w & 0xFFFFFFFF;
+    to = a + 4;
+    if (four == 0x65757274) return true;
+    if (four == 0x6c6c756e) return null;
+    if (w & 0xFFFFFFFFFF != 0x65736c6166) giveUp();
+    to = a + 5;
+    return false;
+  }
+
+  /// The top bit of the first byte in [d] that is not a digit, where [d] is
+  /// the text with each byte ^ 0x30. The bits above it can be wrong.
+  @pragma('vm:prefer-inline')
+  static int _notDigit(int d) => ((d + 0x7676767676767676) | d) & _tops;
+
+  /// The number of the first [bits] / 8 digits of [d], 7 at most.
+  @pragma('vm:prefer-inline')
+  static int _digits(int d, int bits) {
+    // the digits go to the end of the word, after zeros
+    d = (d << 8) << (56 - bits);
+    d = (d * 2561) >>> 8;
+    d = ((d & 0x00FF00FF00FF00FF) * 6553601) >>> 16;
+    return ((d & 0x0000FFFF0000FFFF) * 42949672960001) >>> 32;
+  }
+
+  static const int _zeros8 = 0x3030303030303030;
+
+  /// [_powers] as plain numbers: no object for each one
+  static final Float64List _powers8 = Float64List.fromList(_powers);
+
+  /// Most numbers have up to 7 digits before the dot, and after it. They need
+  /// no loop: the CPU can not know when a loop over digits ends.
+  @pragma('vm:unsafe:no-bounds-checks')
+  num _numberAt(int start) {
+    int a = start;
+    int minus = byteAt(a) == 0x2d ? 1 : 0;
+    a += minus;
+    int d = wordAt(a) ^ _zeros8;
+    int stop = _notDigit(d);
+    if (stop == 0) return _otherNumberAt(start);
+    int bits = stop.trailingZeroBitCount - 7;
+    if (bits == 0 || (d & 0xff == 0 && bits != 8)) giveUp();
+    int value = _digits(d, bits);
+    int c = ((d >>> bits) & 0xff) ^ 0x30;
+    a += bits >> 3;
+    if (c == 0x2e) {
+      d = wordAt(++a) ^ _zeros8;
+      stop = _notDigit(d);
+      if (stop == 0) return _otherNumberAt(start);
+      bits = stop.trailingZeroBitCount - 7;
+      c = ((d >>> bits) & 0xff) ^ 0x30;
+      if (bits == 0 || c == 0x65 || c == 0x45) return _otherNumberAt(start);
+      int part = bits >> 3;
+      // 14 digits: both are exact in a double
+      double result =
+          (value * JsonDouble.tens[part] + _digits(d, bits)) / _powers8[part];
+      to = a + part;
+      return minus != 0 ? -result : result;
     }
+    if (c == 0x65 || c == 0x45 || (minus != 0 && value == 0)) {
+      return _otherNumberAt(start);
+    }
+    to = a;
+    return minus != 0 ? -value : value;
+  }
+
+  /// The numbers that [_numberAt] can not make: long ones, ones with an
+  /// exponent, and `-0`.
+  @pragma('vm:never-inline')
+  num _otherNumberAt(int a) {
     int value = integerAt(a);
     if (to != 0) {
-      c = byteAt(to);
+      int c = byteAt(to);
       // not `1.5`, `1e3` and `-0`, which are doubles
       if (c != 0x2e && c != 0x65 && c != 0x45 && (value != 0 || to == a + 1)) {
         return value;
       }
     }
     here = a;
-    num? other = number();
+    num other = number()!;
     to = here;
     return other;
   }
