@@ -303,7 +303,21 @@ base class JsonReader {
     }
     // a letter
     if (c >= 0x41) return _wordAt(a);
-    return _numberAt(a);
+    // Most numbers are 1 to 7 digits, and then a comma, a space or an end. They
+    // have no branch for their length: the CPU can not guess it.
+    int d = wordAt(a) ^ _zeros8;
+    int stop = _notDigit(d);
+    if (stop != 0) {
+      int bits = stop.trailingZeroBitCount - 7;
+      int c = ((d >>> bits) & 0xff) ^ 0x30;
+      if ((c < 0x2d || c | 0x20 == 0x7d) &&
+          bits != 0 &&
+          (d & 0xff != 0 || bits == 8)) {
+        to = a + (bits >> 3);
+        return _digits(d, bits);
+      }
+    }
+    return _otherNumberAt(a);
   }
 
   /// `true`, `false` or `null` at [a].
@@ -363,21 +377,11 @@ base class JsonReader {
 
   /// The number at [start]. It takes the digits 8 at a time: the CPU can not
   /// know when a loop over single digits ends.
+  @pragma('vm:never-inline')
   @pragma('vm:unsafe:no-bounds-checks')
-  num _numberAt(int start) {
-    // one digit, like a status or a count: no word is needed
-    int first = byteAt(start);
-    int next = byteAt(start + 1);
-    if ((next < 0x30 || next > 0x39) &&
-        next != 0x2e &&
-        next | 0x20 != 0x65 &&
-        first >= 0x30 &&
-        first <= 0x39) {
-      to = start + 1;
-      return first - 0x30;
-    }
+  num _otherNumberAt(int start) {
     int a = start;
-    int minus = first == 0x2d ? 1 : 0;
+    int minus = byteAt(a) == 0x2d ? 1 : 0;
     a += minus;
     int d = wordAt(a) ^ _zeros8;
     int stop = _notDigit(d);
