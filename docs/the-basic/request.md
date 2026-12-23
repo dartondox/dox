@@ -168,9 +168,11 @@ class UploadImage {
 }
 ```
 
-Then store it. `store` comes from the [`dox_storage`](../digging-deeper/file-storage.md) package:
+Then store it. `store` comes from the [`dox_storage`](../digging-deeper/file-storage.md) package, so import it:
 
 ```dart
+import 'package:dox_storage/dox_storage.dart';
+
 Future<Map<String, String>> uploadImage(UploadImage input) async {
   String path = await input.image.store('images');
   return <String, String>{'filename': path};
@@ -213,7 +215,7 @@ file.head;      // the first bytes, to find the real file type
 Save it to storage, or move it:
 
 ```dart
-await file.store('videos');              // gives the path
+await file.store('videos');              // needs the dox_storage import
 await file.moveTo('/data/videos/1.mp4'); // gives the new File
 ```
 
