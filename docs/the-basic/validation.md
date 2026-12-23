@@ -6,7 +6,7 @@ icon: lucide/list-checks
 
 Validation checks the request input with a typed [DTO](dto.md) class, so your controller only gets good data.
 
-Put rules on the fields of a DTO, then ask for it in your controller. When the input is wrong, Dox answers 422 with the errors:
+Put rules on the fields of a DTO, then ask for it in your controller. Bad input gets 422 with the errors:
 
 ```dart title="lib/app/dtos/create_user/create_user.dto.dart"
 @Dto()
@@ -59,21 +59,21 @@ Rules on an optional field run only when it has a value. The rules do not check 
 
 ### Empty strings and spaces
 
-An empty string counts as missing, so a required string rejects "". Add `@AllowEmpty()` to keep it:
+An empty string counts as missing. Add `@AllowEmpty()` to keep it:
 
 ```dart
 @AllowEmpty()
 final String note;
 ```
 
-Spaces are kept, so "   " passes, unless the field has `@Trim()`. To trim all text fields, set it on the DTO:
+A string of only spaces passes, unless the field has `@Trim()`. To trim all text fields, set it on the DTO:
 
 ```dart
 @Dto(trim: true) // trim every text field
 class CreatePost { ... }
 ```
 
-`@Dto(emptyStringsToNull: true)` makes "" null.
+To read an empty string as null, set `@Dto(emptyStringsToNull: true)`.
 
 ### Using the default for bad values
 
@@ -138,7 +138,9 @@ void validate(DtoErrors errors) {
 }
 ```
 
-The key is the input key. Use `_root` for an error about the full body. `errors.has(key)` tells if a key already has an error. The method can be async.
+The key is the input key. Use `_root` for an error about the full body. The method can be async.
+
+To skip a check for a key that already has an error, use `errors.has(key)`.
 
 ## Database rules: `@Unique` and `@Exists`
 
@@ -174,7 +176,15 @@ Dox answers 422 with one message for each field. The key is the path to the valu
 }
 ```
 
-On a form post with a [session](session.md#validation-errors-and-old-input), Dox redirects back with the errors. The `laravelErrors` flag sends `{"message": "...", "errors": {"field": ["..."]}}`. See [Core flags](../reference/app-config.md#core-flags).
+When a field is missing or has the wrong type, Dox sends only those errors. To also run the rules of the other fields, set this flag in the `setup()` of a provider:
+
+```dart
+Validator.flags = const ValidationFlags(dtoAllErrors: true);
+```
+
+On a form post with a [session](session.md#validation-errors-and-old-input), Dox redirects back with the errors.
+
+The `laravelErrors` flag sends `{"message": "...", "errors": {"field": ["..."]}}`. See [Core flags](../reference/app-config.md#core-flags).
 
 For another shape, read `error.issues` of the `ValidationException` in your [ExceptionHandler](errors.md). Each issue has `dottedPath`, `code`, `message` and `params`.
 
@@ -232,7 +242,7 @@ class AppMessages extends MessageResolver {
 }
 ```
 
-`setMessages` adds messages to a resolver at a later time.
+To add messages to a resolver at a later time, call `setMessages`.
 
 ### Names for `{field}`
 
@@ -254,17 +264,17 @@ AppConfig appConfig = AppConfig(
 );
 ```
 
-The key in the error response stays the same. `setAttributes` adds names later, and a custom resolver can override `attributeName(path)`.
+The key in the error response stays the same. To add names later, call `setAttributes`. A custom resolver can override `attributeName(path)`.
 
 ### Short rule names in message keys
 
-With the `laravelMessageKeys` flag, a message key can use a short name. So `'name.min'` gives the message for the `min_length` error of `name`. Set it in the `setup()` of a provider, like the [other flags](../packages/validation.md#opt-in-flags):
+With the `laravelMessageKeys` flag, a message key can use a short name, like `'name.min'` for the `min_length` error of `name`. Set it in the `setup()` of a provider. See [Opt-in flags](../packages/validation.md#opt-in-flags):
 
 ```dart
 Validator.flags = const ValidationFlags(laravelMessageKeys: true);
 ```
 
-The full code wins over the short name. The error code in the response stays `min_length`:
+The error code in the response stays `min_length`. These are the short names:
 
 | Dox code | Short name |
 | --- | --- |
@@ -315,10 +325,40 @@ Then use it like any rule:
 final String slug;
 ```
 
-- Override `params` to give values to the message, like `{'min': 3}`.
-- Override `toJsonSchema` to add JSON Schema keys, like `{'format': 'slug'}`.
-- `context.lookup('other.key')` reads another input value, and `context.sibling('key')` reads a field next to this one. Both give `undefined` for a missing value.
-- `context.value`, `context.field` and `context.root` give the value, the field name and the full input.
+### Reading another field
+
+Read a field next to this one with `context.sibling`:
+
+```dart
+@override
+bool check(String value, RuleContext context) {
+  return value != context.sibling('username');
+}
+```
+
+Use the key of the input, not the name of the Dart field. A missing value gives `undefined`, not null.
+
+To read a value anywhere in the input, use `context.lookup('user.name')`. The full input is `context.root`, and the field name is `context.field`.
+
+### Values for the message
+
+Override `params` to give values to the message, like `{min}`:
+
+```dart
+@override
+Map<String, Object?> get params => <String, Object?>{'min': 3};
+```
+
+### JSON Schema of a rule
+
+Override `toJsonSchema` to add keys to the JSON Schema of the field:
+
+```dart
+@override
+Map<String, dynamic> toJsonSchema() {
+  return <String, dynamic>{'format': 'slug'};
+}
+```
 
 ### Rules that read the database
 
@@ -341,7 +381,7 @@ class FreeName extends AsyncRule<String> {
 }
 ```
 
-For a list field, override `failedItems` to check all items in one query. It gives the indexes of the bad items.
+For a list field, override `failedItems` to check all items in one query. Return the indexes of the bad items.
 
 ## Dynamic input
 
@@ -355,7 +395,7 @@ See [Fluent schemas](../packages/validation.md#fluent-schemas-for-dynamic-input)
 
 ## Testing
 
-Test the checks of a DTO with `safeValidateMap`. See [DTOs: testing](dto.md#testing).
+To test the checks of a DTO, see [DTOs: testing](dto.md#testing).
 
 ## Next steps
 

@@ -151,13 +151,15 @@ A request to `/blogs/abc` gets a 404, because the text is not an integer. See [C
 
 ### Route priority
 
-An exact route such as `/users/new` wins over `/users/{id}` for the same
-method and a matching host, even when the parameter route is registered
-first. A constrained parameter can win over a plain parameter, and a plain
-parameter wins over a catch-all. When a `where` rule captures a slash, it
-acts as a catch-all for the segments it consumed. For example, a request to
-`/files/42/download` matches `/files/{id}/download` even if `/files/{key}`
-accepts `.+`. Registration order breaks ties between equally specific routes.
+When two routes match, the more exact route wins. The order in the file does not matter:
+
+```dart
+Route.get('/users/{id}', (UserController c) => c.show);
+// wins for /users/new
+Route.get('/users/new', (UserController c) => c.create);
+```
+
+The order is: exact text, a param with a `where` rule, a plain param, a catch-all. For two equal routes, the first one wins.
 
 ### Param in a part with text
 
@@ -298,6 +300,15 @@ Route.post('/rpc', (RpcController c) => c.call)
 
 See [Error handling](errors.md#errors-of-one-route).
 
+### Remember the matched paths
+
+For a route with few different paths, keep the paths that matched, so the router finds them faster. Do not use it for a route with ids in the path:
+
+```dart
+Route.post('/{service}/{method}', (RpcController c) => c.call)
+    .rememberPaths();
+```
+
 ### Name and param rules
 
 The other options are `name` and `where`. See [Named routes](#named-routes) and [Param rules](#param-rules).
@@ -314,13 +325,13 @@ These are the routes it makes:
 
 | Method | Path | Controller method | Route name |
 | --- | --- | --- | --- |
-| `GET` | `/blogs` | `index` | `blogs.index` |
-| `GET` | `/blogs/create` | `create` | `blogs.create` |
-| `POST` | `/blogs` | `store` | `blogs.store` |
-| `GET` | `/blogs/{id}` | `show` | `blogs.show` |
-| `GET` | `/blogs/{id}/edit` | `edit` | `blogs.edit` |
-| `PUT`, `PATCH` | `/blogs/{id}` | `update` | `blogs.update` |
-| `DELETE` | `/blogs/{id}` | `destroy` | `blogs.destroy` |
+| GET | `/blogs` | `index` | `blogs.index` |
+| GET | `/blogs/create` | `create` | `blogs.create` |
+| POST | `/blogs` | `store` | `blogs.store` |
+| GET | `/blogs/{id}` | `show` | `blogs.show` |
+| GET | `/blogs/{id}/edit` | `edit` | `blogs.edit` |
+| PUT, PATCH | `/blogs/{id}` | `update` | `blogs.update` |
+| DELETE | `/blogs/{id}` | `destroy` | `blogs.destroy` |
 
 A method that the controller does not have gets no route. To make the controller, see [Resource controllers](controller.md#resource-controllers).
 
@@ -477,7 +488,7 @@ Send files that your build already compressed, with `precompressed`:
 Route.staticFiles('build', 'public/build', precompressed: true);
 ```
 
-For a request for `app.js`, Dox then looks for `app.js.br` (brotli) and `app.js.gz` (gzip) in the same folder. If the browser accepts one of these codings, Dox sends that file, and not `app.js`. The response is smaller, and the server does no compression work. Dox does not make these files. Your build tool makes them (for Vite, a compression plugin). A file with no `.br` or `.gz` file is sent as it is.
+For `app.js`, Dox then sends `app.js.br` or `app.js.gz` when the file is there and the browser accepts it. Your build tool must make these files.
 
 No middleware runs for a file, so a login check does not protect this folder.
 

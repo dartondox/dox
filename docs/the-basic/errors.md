@@ -87,7 +87,7 @@ AppConfig appConfig = AppConfig(
 );
 ```
 
-`render` can return anything a controller can return. Return the error itself for the default answer. `req` is the raw `HttpRequest`, so read headers with `req.headers.value('accept')`. See [Custom errors](../guides/custom-errors.md).
+`render` can return anything a controller can return. `req` is the raw `HttpRequest`, so read headers with `req.headers.value('accept')`. See [Custom errors](../guides/custom-errors.md).
 
 ### The request id in a report
 
@@ -96,6 +96,27 @@ Read the id from [`RequestId`](middleware.md#request-id) at the start of `report
 ```dart
 sentry.captureException(error, hint: ExceptionHandler.requestId);
 ```
+
+### Listening for errors
+
+Get every reported error in other code, like a debug tool:
+
+```dart
+void onError(Object error, StackTrace stack) {
+  print(error);
+}
+
+class DebugProvider extends DoxProvider {
+  @override
+  Future<void> setup() async {
+    ExceptionHandler.listen(onError);
+  }
+}
+```
+
+Call it in the `setup()` of a provider, so every isolate has it.
+
+To stop, call `ExceptionHandler.removeListener(onError)`.
 
 ## Errors of one route
 
@@ -110,11 +131,11 @@ Route.post('/rpc', (RpcController c) => c.call)
     .renderErrorsWith(rpcError);
 ```
 
-Return null to get the answer of your `ExceptionHandler`. The error is still reported. The function must be a top-level or static function, because Dox sends routes to every isolate.
+Return null to get the answer of your `ExceptionHandler`. The error is still reported. The function must be a top-level or static function.
 
 ## Show error text only in development
 
-Decide if the client can see the error text in an answer you send yourself. It is true when `APP_ENV` is development or local:
+In an answer you send yourself, use `showErrors()` to hide the error text in production. It gives true when `APP_ENV` is development or local:
 
 ```dart
 String message = showErrors() ? '$error' : 'Server Error';

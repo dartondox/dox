@@ -8,7 +8,7 @@ The request gives you the input, files, headers and cookies that the client sent
 
 ## Typed input
 
-Ask for a [DTO](dto.md) in your controller. Dox reads the body (or the query for GET, HEAD and DELETE), checks it, and gives you a typed object:
+Ask for a [DTO](dto.md) in your controller. Dox checks the input and gives you a typed object:
 
 ```dart
 Route.put('/users/{id}', (UserController c) => c.update);
@@ -28,11 +28,7 @@ Bad input gets 422 before your method runs. See [Validation](validation.md).
 
 ### Checking in the controller
 
-To check the input at a later point, call `validate` with the DTO type:
-
-```dart
-CreateUser data = await req.validate<CreateUser>();
-```
+To check the input at a later point, call `req.validate<T>()`. See [DTO](dto.md#validating-inside-the-method).
 
 For input you know only at runtime, use a fluent schema. See [Fluent schemas](../packages/validation.md#fluent-schemas-for-dynamic-input):
 
@@ -61,8 +57,6 @@ req.input('user.name');
 req.input('items.0.id'); // the id of the first item
 ```
 
-A key that is in the input as it is, like `'a.b'`, wins over a dot key.
-
 ### Retrieving all input
 
 Get all values of the query string and the body:
@@ -89,7 +83,7 @@ req.except(<String>['password']);
 
 ### Checking if a value exists
 
-`filled` gives true when the key is there and not empty. Only spaces, an empty list and an empty map count as empty:
+Check a key before you read it:
 
 ```dart
 if (req.filled('name')) {
@@ -97,18 +91,18 @@ if (req.filled('name')) {
 }
 ```
 
-`exists` gives true for a key with any value, also an empty string or null. `missing` is the opposite:
+These are the checks:
 
-```dart
-req.exists('name');
-req.missing('name');
-```
-
-`has` gives true when the key is there and not empty. It does not read dot keys.
+| Method | Gives true when |
+| --- | --- |
+| `req.filled('user.name')` | The key is there and not empty. An empty list or map and a string of only spaces are empty. |
+| `req.has('name')` | The key is there, and it is not null or an empty string. Spaces and an empty list or map count as a value. It does not read dot keys. |
+| `req.exists('name')` | The key is there with any value, also null or an empty string. |
+| `req.missing('name')` | The key is not there. |
 
 ### Reading booleans and numbers
 
-`boolean` gives true for true, 1, on and yes, so it works for checkboxes:
+`boolean` gives true for true, 1, on and yes. Thus it works for checkboxes:
 
 ```dart
 bool remember = req.boolean('remember');
@@ -157,9 +151,9 @@ A value from [route model binding](routing.md#route-model-binding) comes from `b
 User user = req.bound<User>('user');
 ```
 
-## Form data (File)
+## Uploaded files {#form-data-file}
 
-An uploaded file is a `RequestFile`. The request must be `multipart/form-data`. Put the file in a DTO, so Dox checks its type and size:
+An uploaded file is a `RequestFile`. The request must be multipart form data. Put the file in a DTO, so Dox checks its type and size:
 
 ```dart title="lib/app/dtos/upload_image/upload_image.dto.dart"
 @Dto()
@@ -174,9 +168,11 @@ class UploadImage {
 }
 ```
 
-Then store it. `store` comes from the [`dox_storage`](../digging-deeper/file-storage.md) package:
+Then store it. `store` comes from the [`dox_storage`](../digging-deeper/file-storage.md) package, so import it:
 
 ```dart
+import 'package:dox_storage/dox_storage.dart';
+
 Future<Map<String, String>> uploadImage(UploadImage input) async {
   String path = await input.image.store('images');
   return <String, String>{'filename': path};
@@ -219,7 +215,7 @@ file.head;      // the first bytes, to find the real file type
 Save it to storage, or move it:
 
 ```dart
-await file.store('videos');              // gives the path
+await file.store('videos');              // needs the dox_storage import
 await file.moveTo('/data/videos/1.mp4'); // gives the new File
 ```
 
@@ -230,7 +226,7 @@ file.stream();
 await file.bytes;
 ```
 
-`file.file` is the temp file on disk, or null when the upload is in memory. An upload up to 1 MB stays in memory.
+`file.file` is the temp file on disk. It is null for an upload up to 1 MB, which stays in memory.
 
 ### Size limits
 
@@ -244,9 +240,7 @@ AppConfig(
 );
 ```
 
-A form with more than `maxFormFields` fields also gets 413, and Dox closes the connection. A body of many very small fields is slow to read: 50,000 parts of one byte keep a core busy for seconds.
-
-Set the same limit in your proxy, like `client_max_body_size` in nginx.
+A form with more than `maxFormFields` fields also gets 413. Do not set this limit very high, because many small fields are slow to read. Set the same limits in your proxy, like `client_max_body_size` in nginx.
 
 ## Headers
 
@@ -310,6 +304,8 @@ See [Response](response.md#cookie) to set a cookie.
 
 ## Client IP and scheme
 
+Read the IP of the client and the scheme:
+
 ```dart
 req.ip();       // client IP
 req.scheme();   // http or https
@@ -344,7 +340,7 @@ Future<void> handle(DoxRequest req) async {
 }
 ```
 
-Your code must close the response. `req.responseTakenOver` gives true after the call.
+Your code must close the response. After the call, `req.responseTakenOver` gives true.
 
 ## Next steps
 
