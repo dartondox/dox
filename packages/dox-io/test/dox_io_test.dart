@@ -633,6 +633,114 @@ void main() {
       expect(await atClient, data);
     });
 
+    // Windows does not keep the error of a failed call for the VM. A write
+    // that only had to wait, with its error lost, looked like a reset when the
+    // other side had ended its stream: WSAPoll gives a hang-up for that end.
+    // [shutRead]: this side also shut down its read side, so a peek fails.
+    for (bool shutRead in <bool>[false, true]) {
+      String state = shutRead ? ' and our shutdown of the read side' : '';
+      test(
+        'a lost error after the end of the peer$state is no reset',
+        () async {
+          addTearDown(() => c.loseErrors = 0);
+          RawPair p = await RawPair.open(Kit.doxIo);
+          Log client = Log(p.client, closeAtEnd: false);
+          if (shutRead) p.client.shutdown(io.SocketDirection.receive);
+          p.server.shutdown(io.SocketDirection.send);
+          Stopwatch clock = Stopwatch()..start();
+          while (!client.lines.contains('readClosed')) {
+            expect(clock.elapsed, lessThan(const Duration(seconds: 10)));
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+          }
+          // After our own shutdown, no event tells that the end of the peer
+          // came. The test passes without it, but then it tests less.
+          if (shutRead) {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }
+          // nobody reads: the buffers get full
+          Uint8List part = Uint8List(1 << 16);
+          int sent = 0;
+          while (sent < 64 << 20) {
+            int count = p.client.write(part);
+            if (count == 0) break;
+            sent += count;
+          }
+          expect(sent, lessThan(64 << 20));
+          // one lost code: the second call has the error
+          c.loseErrors = 1;
+          for (int i = 0; c.loseErrors > 0 && i < 100; i++) {
+            p.client.write(part);
+          }
+          expect(c.loseErrors, 0);
+          // two lost codes of one write: the socket itself must tell
+          int probes = c.probes;
+          for (int i = 0; c.probes == probes && i < 100; i++) {
+            c.loseErrors = 2;
+            p.client.write(part);
+          }
+          c.loseErrors = 0;
+          expect(c.probes, greaterThan(probes));
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          expect(client.lines, isNot(contains('error SocketException')));
+          await p.client.close();
+          await p.server.close();
+        },
+        testOn: 'windows',
+      );
+    }
+
+    test('a lost error does not hide a write that failed', () async {
+      addTearDown(() => c.loseErrors = 0);
+      RawPair p = await RawPair.open(Kit.doxIo);
+      p.client.writeEventsEnabled = false;
+      Log client = Log(p.client);
+      p.client.shutdown(io.SocketDirection.send);
+      c.loseErrors = 1;
+      expect(p.client.write(<int>[1]), 0);
+      expect(c.loseErrors, 0);
+      await client.done;
+      await p.server.close();
+      expect(client.lines, contains('error SocketException'));
+    }, testOn: 'windows');
+
+    test('two lost errors: the poll and a peek tell the state', () {
+      const int error = 0x1;
+      const int hangUp = 0x2;
+      const int invalid = 0x4;
+      const int readable = 0x100;
+      const int wouldBlock = 10035;
+      const int shutDown = 10058;
+      const int reset = 10054;
+      int ask(int n, int revents, int peeked, int code) =>
+          c.probedError(n, revents, peeked, code);
+      // the poll failed, or it shows an error: the peek does not count
+      for (int peeked in <int>[1, 0, -1]) {
+        for (int code in <int>[0, wouldBlock, shutDown, reset, 10057]) {
+          expect(ask(-1, 0, peeked, code), reset);
+          expect(ask(1, error, peeked, code), reset);
+          expect(ask(1, invalid | hangUp, peeked, code), reset);
+        }
+      }
+      for (int poll in <int>[0, hangUp, readable, hangUp | readable]) {
+        // bytes, or the normal end of the other side: this side can write
+        expect(ask(1, poll, 1, 0), c.eAgain);
+        expect(ask(1, poll, 0, 0), c.eAgain);
+        // nothing to read now
+        expect(ask(1, poll, -1, wouldBlock), c.eAgain);
+        // we shut down our read side: the peek knows nothing
+        expect(ask(1, poll, -1, shutDown), c.eAgain);
+        // the code of the peek is the error of the socket
+        expect(ask(1, poll, -1, reset), reset);
+        expect(ask(1, poll, -1, 10053), 10053);
+        expect(ask(1, poll, -1, 10057), 10057);
+      }
+      // the code of the peek is lost too: only the hang-up is left
+      expect(ask(1, hangUp, -1, 0), reset);
+      expect(ask(1, hangUp | readable, -1, 0), reset);
+      expect(ask(1, 0, -1, 0), c.eAgain);
+      expect(ask(1, readable, -1, 0), c.eAgain);
+    });
+
     test('a paused reader stops the writer', () async {
       ({Socket client, Socket server}) p = await pair();
       StreamSubscription<Uint8List> reader = p.server.listen(null)..pause();
