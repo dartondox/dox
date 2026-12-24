@@ -29,8 +29,8 @@ import 'package:dox_io/open_fds.dart';
 /// [isWindows] and [isMac] come from `Platform`, and not from `Abi.current()`:
 /// the AOT compiler knows the value of `Platform.isWindows` for the target,
 /// so it removes the code of the other systems from the program. It does
-/// not know the value of `Abi.current()`. Each isolate group has its own
-/// copy of the program in memory, so less code is less memory for each one.
+/// not know the value of `Abi.current()`. Each isolate group loads its own
+/// program data, so less code is less memory for each one.
 final bool isWindows = Platform.isWindows;
 
 /// true on macOS (BSD sockets and kqueue)
