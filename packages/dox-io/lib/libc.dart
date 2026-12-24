@@ -438,7 +438,7 @@ int accept(int fd, Uint8List address, Uint32List len) {
     int conn = _wsAccept(fd, address.address, len.address);
     if (conn == _invalidSocket && _wsLost()) {
       conn = _wsAccept(fd, address.address, len.address);
-      if (conn == _invalidSocket) _wsFailed(fd);
+      if (conn == _invalidSocket && _wsLost()) _wsAsk(fd);
     }
     if (conn == _invalidSocket) return -1;
     OpenFds.add(conn);
@@ -528,7 +528,7 @@ bool _odd({bool again = false}) {
   return false;
 }
 
-/// WSAPOLLFD for [_wsFailed]
+/// WSAPOLLFD for [_wsAsk]
 final Uint8List _probe = Uint8List(16);
 
 /// Windows: the error of the socket call that failed last.
@@ -539,6 +539,10 @@ final Uint8List _probe = Uint8List(16);
 /// socket that had only nothing to read then looked broken
 /// (WSAEWOULDBLOCK read as 0 or 127). So only a Winsock code (10000 to
 /// 11999) is an answer, also a real WSAEMFILE. See [_wsLost].
+///
+/// The JIT compiles a function at its first call. So no function has its
+/// first call between a failed socket call and this read, except in the
+/// first failure of the process: [_wsLost] reads both codes.
 int _wsError() {
   if (loseErrors > 0) {
     loseErrors--;
@@ -551,10 +555,16 @@ int _wsError() {
 /// socket call give 0, as after VM code that changed it.
 int loseErrors = 0;
 
+/// Only for the tests, on Windows: how many times two codes in sequence were
+/// lost, and the socket itself had to tell (see [probedError]).
+int probes = 0;
+
 /// Windows: a socket call failed. True when its error is lost (see
-/// [_wsError]): do the call again, and then call [_wsFailed] if it fails
-/// again. The second call gives the same answer with its code: "not now",
-/// or the error of the socket. False: [errno] has the error.
+/// [_wsError]). False: [errno] has the error.
+///
+/// After the first true, do the call again: it gives the same answer with
+/// its code, "not now" or the error of the socket. If it fails and this is
+/// true again, call [_wsAsk].
 bool _wsLost() {
   int err = _wsError();
   if (err < 10000 || err > 11999) return true;
@@ -562,45 +572,75 @@ bool _wsLost() {
   return false;
 }
 
-/// Windows: the second call on [fd] failed too (see [_wsLost]): keeps its
-/// error for [errno]. When that one is lost again, the socket itself says
-/// if it is broken, see [probedError].
-void _wsFailed(int fd) {
-  int err = _wsError();
-  if (err < 10000 || err > 11999) {
-    ByteData p = ByteData.sublistView(_probe);
-    p.setInt64(0, fd, Endian.host);
-    p.setInt16(8, 0x100, Endian.host); // POLLRDNORM
-    p.setInt16(10, 0, Endian.host);
-    int n = wsaPoll(_probe.address, 1, 0);
-    int revents = p.getInt16(10, Endian.host);
-    // the byte of the peek goes nowhere: the poll is read
-    int peeked = n >= 0 && revents & 0x2 != 0
-        ? _wsRecv(fd, _probe.address, 1, 2)
-        : -1;
-    err = probedError(n, revents, peeked);
+/// Windows: two calls on [fd] failed, and both codes are lost (see
+/// [_wsLost]). The socket itself says if it is broken: keeps that answer
+/// for [errno], see [probedError].
+void _wsAsk(int fd) {
+  probes++;
+  ByteData p = ByteData.sublistView(_probe);
+  p.setInt64(0, fd, Endian.host);
+  p.setInt16(8, 0x100, Endian.host); // POLLRDNORM
+  p.setInt16(10, 0, Endian.host);
+  int n = wsaPoll(_probe.address, 1, 0);
+  int revents = p.getInt16(10, Endian.host);
+  // A peek, and its code. The byte goes nowhere: the poll is read. A lost
+  // code gets a second peek, and is 0 when that one is lost too.
+  int peeked = 0;
+  int code = 0;
+  for (int i = 0; i < 2; i++) {
+    peeked = _wsRecv(fd, _probe.address, 1, 2);
+    if (peeked >= 0) break;
+    code = _wsError();
+    if (code >= 10000 && code <= 11999) break;
+    code = 0;
   }
-  _saved = err;
+  _saved = probedError(n, revents, peeked, code);
 }
 
-/// Windows: the error of a socket whose call failed with a lost code. [n]
-/// and [revents] are of a WSAPoll for POLLRDNORM. [peeked] is the answer of
-/// a peek (1, 0 for the end of the stream, or -1), asked only with POLLHUP.
+/// Windows: the error of a socket whose call failed two times with a lost
+/// code. [n] and [revents] are of a WSAPoll for POLLRDNORM. [peeked] is the
+/// answer of a peek (1, 0 for the end of the stream, or -1), and [code] the
+/// error of a peek that failed (0: lost too).
 ///
 /// POLLHUP alone is no error: WSAPoll also gives it for the normal end of
-/// the other side, and this side can still write for a long time. A peek
-/// tells the two apart: it gives the bytes that are left or the end of the
-/// stream after a normal end, and it fails after a reset.
-int probedError(int n, int revents, int peeked) {
+/// the other side, and this side can still write for a long time. The peek
+/// tells the two apart. After a normal end it gives the bytes that are left
+/// or the end of the stream. After a reset it fails with the code of the
+/// reset.
+///
+/// | poll              | peek            | answer             |
+/// |-------------------|-----------------|--------------------|
+/// | failed, ERR, NVAL | any             | 10054              |
+/// | other             | bytes or end    | wait               |
+/// | other             | "not now"       | wait               |
+/// | other             | 10058           | wait               |
+/// | other             | another code    | that code          |
+/// | HUP               | failed, no code | 10054              |
+/// | no HUP            | failed, no code | wait               |
+///
+/// 10058 (WSAESHUTDOWN): this side shut down its read side, so the peek
+/// knows nothing. The other side most often ended normally then.
+///
+/// The peek asks the read side only. A write that failed for a cause of the
+/// write side alone (a write after the shutdown of the write side) gives
+/// "wait" here. It needs two lost codes in sequence.
+int probedError(int n, int revents, int peeked, int code) {
   // POLLERR, POLLNVAL
   if (n < 0 || revents & (0x1 | 0x4) != 0) return _reset;
+  if (peeked >= 0 || code == _wouldBlock || code == _shutDown) return eAgain;
+  if (code != 0) return code;
   // POLLHUP
-  if (revents & 0x2 != 0 && peeked < 0) return _reset;
-  return eAgain;
+  return revents & 0x2 != 0 ? _reset : eAgain;
 }
 
 /// WSAECONNRESET: the real code is lost
 const int _reset = 10054;
+
+/// WSAESHUTDOWN
+const int _shutDown = 10058;
+
+/// WSAEWOULDBLOCK
+const int _wouldBlock = 10035;
 
 @Native<Int32 Function(Pointer<Uint8>, Pointer<Uint8>, Int32)>(symbol: 'setenv')
 external int setenv(Pointer<Uint8> name, Pointer<Uint8> value, int overwrite);
@@ -740,7 +780,7 @@ int recv(int fd, Uint8List buf, int n) {
   int got = _wsRecv(fd, buf.address, n, 0);
   if (got < 0 && _wsLost()) {
     got = _wsRecv(fd, buf.address, n, 0);
-    if (got < 0) _wsFailed(fd);
+    if (got < 0 && _wsLost()) _wsAsk(fd);
   }
   return got;
 }
@@ -758,7 +798,7 @@ int send(int fd, Uint8List data) {
   int sent = _wsSend(fd, data.address, data.length, 0);
   if (sent < 0 && _wsLost()) {
     sent = _wsSend(fd, data.address, data.length, 0);
-    if (sent < 0) _wsFailed(fd);
+    if (sent < 0 && _wsLost()) _wsAsk(fd);
   }
   return sent;
 }
@@ -793,7 +833,7 @@ int sendNative(int fd, Pointer<Uint8> data, int n) {
   int sent = _wsSend(fd, data, n, 0);
   if (sent < 0 && _wsLost()) {
     sent = _wsSend(fd, data, n, 0);
-    if (sent < 0) _wsFailed(fd);
+    if (sent < 0 && _wsLost()) _wsAsk(fd);
   }
   return sent;
 }
@@ -1252,7 +1292,7 @@ int peek(int fd) {
     int got = _wsRecv(fd, _name.address, 1, 2);
     if (got < 0 && _wsLost()) {
       got = _wsRecv(fd, _name.address, 1, 2);
-      if (got < 0) _wsFailed(fd);
+      if (got < 0 && _wsLost()) _wsAsk(fd);
     }
     return got;
   }
