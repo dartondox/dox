@@ -2463,6 +2463,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#listening-for-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Listening for errors
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4898,6 +4909,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -4978,6 +4995,141 @@
     
   
     Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/jwt/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    JWT tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/session-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-app-window"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect x="2" y="4" width="20" height="16" rx="2" />
+  <path d="M10 4v4" />
+  <path d="M2 8h20" />
+  <path d="M6 4v4" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Session login
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/two-step-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-square"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.4 2.7a2.5 2.5 0 0 1 3.4 0l5.5 5.5a2.5 2.5 0 0 1 0 3.4l-3.7 3.7a2.5 2.5 0 0 1-3.4 0L8.7 9.8a2.5 2.5 0 0 1 0-3.4z" />
+  <path d="m14 7 3 3" />
+  <path d="m9.4 10.6-6.814 6.814A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Two-step login
   
 
     
@@ -7634,6 +7786,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#listening-for-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Listening for errors
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -7782,24 +7945,39 @@
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nl">exceptionHandler:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">AppExceptionHandler</span><span class="p">(),</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="p">);</span>
 </span></code></pre></div>
-<p><code>render</code> can return anything a controller can return. Return the error itself for the default answer. <code>req</code> is the raw <code>HttpRequest</code>, so read headers with <code>req.headers.value('accept')</code>. See <a href="../../guides/custom-errors/">Custom errors</a>.</p>
+<p><code>render</code> can return anything a controller can return. <code>req</code> is the raw <code>HttpRequest</code>, so read headers with <code>req.headers.value('accept')</code>. See <a href="../../guides/custom-errors/">Custom errors</a>.</p>
 <h3 id="the-request-id-in-a-report">The request id in a report</h3>
 <p>Read the id from <a href="../middleware/#request-id"><code>RequestId</code></a> at the start of <code>report</code>, before any await:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">sentry</span><span class="p">.</span><span class="n">captureException</span><span class="p">(</span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="nl">hint:</span><span class="w"> </span><span class="n">ExceptionHandler</span><span class="p">.</span><span class="n">requestId</span><span class="p">);</span>
 </span></code></pre></div>
-<h2 id="errors-of-one-route">Errors of one route</h2>
-<p>Send the errors of one route to your own function, for example for gRPC. It also gets the errors of the middleware and of the body:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">DoxResponse</span><span class="o">?</span><span class="w"> </span><span class="n">rpcError</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">response</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'error'</span><span class="o">:</span><span class="w"> </span><span class="s1">'failed'</span><span class="p">}).</span><span class="n">statusCode</span><span class="p">(</span><span class="m">500</span><span class="p">);</span>
+<h3 id="listening-for-errors">Listening for errors</h3>
+<p>Get every reported error in other code, like a debug tool:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">onError</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="n">StackTrace</span><span class="w"> </span><span class="n">stack</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="n">print</span><span class="p">(</span><span class="n">error</span><span class="p">);</span>
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="p">}</span>
 </span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">Route</span><span class="p">.</span><span class="n">post</span><span class="p">(</span><span class="s1">'/rpc'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">RpcController</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">.</span><span class="n">call</span><span class="p">)</span>
-</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">    </span><span class="p">.</span><span class="n">renderErrorsWith</span><span class="p">(</span><span class="n">rpcError</span><span class="p">);</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="kd">class</span><span class="w"> </span><span class="nc">DebugProvider</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">DoxProvider</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">setup</span><span class="p">()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">    </span><span class="n">ExceptionHandler</span><span class="p">.</span><span class="n">listen</span><span class="p">(</span><span class="n">onError</span><span class="p">);</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>Return null to get the answer of your <code>ExceptionHandler</code>. The error is still reported. The function must be a top-level or static function, because Dox sends routes to every isolate.</p>
+<p>Call it in the <code>setup()</code> of a provider, so every isolate has it.</p>
+<p>To stop, call <code>ExceptionHandler.removeListener(onError)</code>.</p>
+<h2 id="errors-of-one-route">Errors of one route</h2>
+<p>Send the errors of one route to your own function, for example for gRPC. It also gets the errors of the middleware and of the body:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">DoxResponse</span><span class="o">?</span><span class="w"> </span><span class="n">rpcError</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">response</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'error'</span><span class="o">:</span><span class="w"> </span><span class="s1">'failed'</span><span class="p">}).</span><span class="n">statusCode</span><span class="p">(</span><span class="m">500</span><span class="p">);</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="p">}</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="n">Route</span><span class="p">.</span><span class="n">post</span><span class="p">(</span><span class="s1">'/rpc'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">RpcController</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">.</span><span class="n">call</span><span class="p">)</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">    </span><span class="p">.</span><span class="n">renderErrorsWith</span><span class="p">(</span><span class="n">rpcError</span><span class="p">);</span>
+</span></code></pre></div>
+<p>Return null to get the answer of your <code>ExceptionHandler</code>. The error is still reported. The function must be a top-level or static function.</p>
 <h2 id="show-error-text-only-in-development">Show error text only in development</h2>
-<p>Decide if the client can see the error text in an answer you send yourself. It is true when <code>APP_ENV</code> is development or local:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kt">String</span><span class="w"> </span><span class="n">message</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">showErrors</span><span class="p">()</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="s1">'</span><span class="si">$</span><span class="n">error</span><span class="s1">'</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="s1">'Server Error'</span><span class="p">;</span>
+<p>In an answer you send yourself, use <code>showErrors()</code> to hide the error text in production. It gives true when <code>APP_ENV</code> is development or local:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kt">String</span><span class="w"> </span><span class="n">message</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">showErrors</span><span class="p">()</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="s1">'</span><span class="si">$</span><span class="n">error</span><span class="s1">'</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="s1">'Server Error'</span><span class="p">;</span>
 </span></code></pre></div>
 <h2 id="next-steps">Next steps</h2>
 <ul>

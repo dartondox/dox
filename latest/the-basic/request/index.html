@@ -2078,12 +2078,12 @@
   <a href="#form-data-file" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Form data (File)
+        Uploaded files
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Form data (File)">
+    <nav class="md-nav" aria-label="Uploaded files">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -5075,6 +5075,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -5155,6 +5161,141 @@
     
   
     Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/jwt/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    JWT tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/session-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-app-window"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect x="2" y="4" width="20" height="16" rx="2" />
+  <path d="M10 4v4" />
+  <path d="M2 8h20" />
+  <path d="M6 4v4" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Session login
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/two-step-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-square"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.4 2.7a2.5 2.5 0 0 1 3.4 0l5.5 5.5a2.5 2.5 0 0 1 0 3.4l-3.7 3.7a2.5 2.5 0 0 1-3.4 0L8.7 9.8a2.5 2.5 0 0 1 0-3.4z" />
+  <path d="m14 7 3 3" />
+  <path d="m9.4 10.6-6.814 6.814A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Two-step login
   
 
     
@@ -7886,12 +8027,12 @@
   <a href="#form-data-file" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Form data (File)
+        Uploaded files
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Form data (File)">
+    <nav class="md-nav" aria-label="Uploaded files">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -8049,7 +8190,7 @@
 <h1 id="request">Request</h1>
 <p>The request gives you the input, files, headers and cookies that the client sent.</p>
 <h2 id="typed-input">Typed input</h2>
-<p>Ask for a <a href="../dto/">DTO</a> in your controller. Dox reads the body (or the query for GET, HEAD and DELETE), checks it, and gives you a typed object:</p>
+<p>Ask for a <a href="../dto/">DTO</a> in your controller. Dox checks the input and gives you a typed object:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">Route</span><span class="p">.</span><span class="n">put</span><span class="p">(</span><span class="s1">'/users/{id}'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">UserController</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">.</span><span class="n">update</span><span class="p">);</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nd">@Inject</span><span class="p">()</span>
@@ -8064,15 +8205,21 @@
 </span></code></pre></div>
 <p>Bad input gets 422 before your method runs. See <a href="../validation/">Validation</a>.</p>
 <h3 id="checking-in-the-controller">Checking in the controller</h3>
-<p>To check the input at a later point, call <code>validate</code> with the DTO type:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">CreateUser</span><span class="w"> </span><span class="n">data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">validate</span><span class="o">&lt;</span><span class="n">CreateUser</span><span class="o">&gt;</span><span class="p">();</span>
-</span></code></pre></div>
+<p>To check the input at a later point, call <code>req.validate&lt;T&gt;()</code>. See <a href="../dto/#validating-inside-the-method">DTO</a>.</p>
 <p>For input you know only at runtime, use a fluent schema. See <a href="../../packages/validation/#fluent-schemas-for-dynamic-input">Fluent schemas</a>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">validateSchema</span><span class="p">(</span><span class="n">v</span><span class="p">.</span><span class="n">object</span><span class="p">(</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">Schema</span><span class="o">&lt;</span><span class="kt">Object</span><span class="o">?&gt;&gt;</span><span class="p">{</span><span class="s1">'email'</span><span class="o">:</span><span class="w"> </span><span class="n">v</span><span class="p">.</span><span class="n">string</span><span class="p">().</span><span class="n">email</span><span class="p">()}));</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">validateSchema</span><span class="p">(</span><span class="n">v</span><span class="p">.</span><span class="n">object</span><span class="p">(</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">Schema</span><span class="o">&lt;</span><span class="kt">Object</span><span class="o">?&gt;&gt;</span><span class="p">{</span><span class="s1">'email'</span><span class="o">:</span><span class="w"> </span><span class="n">v</span><span class="p">.</span><span class="n">string</span><span class="p">().</span><span class="n">email</span><span class="p">()}));</span>
 </span></code></pre></div>
 <h2 id="raw-input">Raw input</h2>
 <p>Add a <code>DoxRequest</code> parameter to read the raw values. Dox does not check these values.</p>
+<p>When you read the input and the body is not valid JSON or not a valid form, the client gets a 400. To answer such a body yourself, catch the error:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">all</span><span class="p">();</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="p">}</span><span class="w"> </span><span class="kd">on</span><span class="w"> </span><span class="n">BadRequestException</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">response</span><span class="p">(</span><span class="s1">'Bad input: </span><span class="si">${</span><span class="n">error</span><span class="p">.</span><span class="n">message</span><span class="si">}</span><span class="s1">'</span><span class="p">).</span><span class="n">statusCode</span><span class="p">(</span><span class="m">400</span><span class="p">);</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">}</span>
+</span></code></pre></div>
+<p>For JSON only, <code>req.requestBody.kind == BodyKind.invalidJson</code> tells the same with no error.</p>
 <h3 id="retrieving-an-input-value">Retrieving an input value</h3>
 <p>Read one value from the query string or the body. The body wins when both have the key:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">input</span><span class="p">(</span><span class="s1">'name'</span><span class="p">);</span>
@@ -8082,7 +8229,6 @@
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">req</span><span class="p">.</span><span class="n">input</span><span class="p">(</span><span class="s1">'user.name'</span><span class="p">);</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">req</span><span class="p">.</span><span class="n">input</span><span class="p">(</span><span class="s1">'items.0.id'</span><span class="p">);</span><span class="w"> </span><span class="c1">// the id of the first item</span>
 </span></code></pre></div>
-<p>A key that is in the input as it is, like <code>'a.b'</code>, wins over a dot key.</p>
 <h3 id="retrieving-all-input">Retrieving all input</h3>
 <p>Get all values of the query string and the body:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">all</span><span class="p">();</span>
@@ -8097,27 +8243,49 @@
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">req</span><span class="p">.</span><span class="n">except</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'password'</span><span class="p">]);</span>
 </span></code></pre></div>
 <h3 id="checking-if-a-value-exists">Checking if a value exists</h3>
-<p><code>filled</code> gives true when the key is there and not empty. Only spaces, an empty list and an empty map count as empty:</p>
+<p>Check a key before you read it:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="n">filled</span><span class="p">(</span><span class="s1">'name'</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="c1">// ...</span>
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="p">}</span>
 </span></code></pre></div>
-<p><code>exists</code> gives true for a key with any value, also an empty string or null. <code>missing</code> is the opposite:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">req</span><span class="p">.</span><span class="n">exists</span><span class="p">(</span><span class="s1">'name'</span><span class="p">);</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="n">req</span><span class="p">.</span><span class="n">missing</span><span class="p">(</span><span class="s1">'name'</span><span class="p">);</span>
-</span></code></pre></div>
-<p><code>has</code> gives true when the key is there and not empty. It does not read dot keys.</p>
+<p>These are the checks:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Gives true when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>req.filled('user.name')</code></td>
+<td>The key is there and not empty. An empty list or map and a string of only spaces are empty.</td>
+</tr>
+<tr>
+<td><code>req.has('name')</code></td>
+<td>The key is there, and it is not null or an empty string. Spaces and an empty list or map count as a value. It does not read dot keys.</td>
+</tr>
+<tr>
+<td><code>req.exists('name')</code></td>
+<td>The key is there with any value, also null or an empty string.</td>
+</tr>
+<tr>
+<td><code>req.missing('name')</code></td>
+<td>The key is not there.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="reading-booleans-and-numbers">Reading booleans and numbers</h3>
-<p><code>boolean</code> gives true for true, 1, on and yes, so it works for checkboxes:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kt">bool</span><span class="w"> </span><span class="n">remember</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">boolean</span><span class="p">(</span><span class="s1">'remember'</span><span class="p">);</span>
+<p><code>boolean</code> gives true for true, 1, on and yes. Thus it works for checkboxes:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kt">bool</span><span class="w"> </span><span class="n">remember</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">boolean</span><span class="p">(</span><span class="s1">'remember'</span><span class="p">);</span>
 </span></code></pre></div>
 <p><code>integer</code> gives the default when the key is missing or not a number:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">page</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">integer</span><span class="p">(</span><span class="s1">'page'</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">page</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">integer</span><span class="p">(</span><span class="s1">'page'</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">);</span>
 </span></code></pre></div>
 <h3 id="adding-input">Adding input</h3>
 <p>Add one value, or a map of values, for example in a middleware:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">req</span><span class="p">.</span><span class="n">add</span><span class="p">(</span><span class="s1">'key'</span><span class="p">,</span><span class="w"> </span><span class="n">value</span><span class="p">);</span>
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="n">req</span><span class="p">.</span><span class="n">merge</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'key'</span><span class="o">:</span><span class="w"> </span><span class="n">value</span><span class="p">});</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">req</span><span class="p">.</span><span class="n">add</span><span class="p">(</span><span class="s1">'key'</span><span class="p">,</span><span class="w"> </span><span class="n">value</span><span class="p">);</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">req</span><span class="p">.</span><span class="n">merge</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'key'</span><span class="o">:</span><span class="w"> </span><span class="n">value</span><span class="p">});</span>
 </span></code></pre></div>
 <h3 id="lists-and-maps-in-forms">Lists and maps in forms</h3>
 <p>Form and query keys with brackets give lists and maps:</p>
@@ -8150,30 +8318,32 @@
 <h2 id="route-params">Route params</h2>
 <p>Ask for a path param as a typed parameter, like <code>int id</code> above. See <a href="../controller/#parameters">Controller: parameters</a>.</p>
 <p>The URL-decoded text values are also in <code>req.param</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">param</span><span class="p">[</span><span class="s1">'id'</span><span class="p">];</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">params</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">pathParams</span><span class="p">;</span><span class="w"> </span><span class="c1">// {'id': '5'}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">param</span><span class="p">[</span><span class="s1">'id'</span><span class="p">];</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">params</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">pathParams</span><span class="p">;</span><span class="w"> </span><span class="c1">// {'id': '5'}</span>
 </span></code></pre></div>
 <p>A value from <a href="../routing/#route-model-binding">route model binding</a> comes from <code>bound</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">User</span><span class="w"> </span><span class="n">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">bound</span><span class="o">&lt;</span><span class="n">User</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'user'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">User</span><span class="w"> </span><span class="n">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">bound</span><span class="o">&lt;</span><span class="n">User</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'user'</span><span class="p">);</span>
 </span></code></pre></div>
-<h2 id="form-data-file">Form data (File)</h2>
-<p>An uploaded file is a <code>RequestFile</code>. The request must be <code>multipart/form-data</code>. Put the file in a DTO, so Dox checks its type and size:</p>
-<div class="language-dart highlight"><span class="filename">lib/app/dtos/upload_image/upload_image.dto.dart</span><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="nd">@Dto</span><span class="p">()</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="kd">class</span><span class="w"> </span><span class="nc">UploadImage</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="nd">@Image</span><span class="p">()</span>
-</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">  </span><span class="nd">@MaxSize</span><span class="p">(</span><span class="s1">'5MB'</span><span class="p">)</span>
-</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="n">RequestFile</span><span class="w"> </span><span class="n">image</span><span class="p">;</span>
-</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a>
-</span><span id="__span-15-7"><a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">UploadImage</span><span class="p">({</span><span class="kd">required</span><span class="w"> </span><span class="k">this</span><span class="p">.</span><span class="n">image</span><span class="p">});</span>
-</span><span id="__span-15-8"><a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a>
-</span><span id="__span-15-9"><a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="w">  </span><span class="kd">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">DtoSchema</span><span class="o">&lt;</span><span class="n">UploadImage</span><span class="o">&gt;</span><span class="w"> </span><span class="n">schema</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">$UploadImageDto</span><span class="p">;</span>
-</span><span id="__span-15-10"><a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="p">}</span>
+<h2 id="form-data-file">Uploaded files</h2>
+<p>An uploaded file is a <code>RequestFile</code>. The request must be multipart form data. Put the file in a DTO, so Dox checks its type and size:</p>
+<div class="language-dart highlight"><span class="filename">lib/app/dtos/upload_image/upload_image.dto.dart</span><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nd">@Dto</span><span class="p">()</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="kd">class</span><span class="w"> </span><span class="nc">UploadImage</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nd">@Image</span><span class="p">()</span>
+</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">  </span><span class="nd">@MaxSize</span><span class="p">(</span><span class="s1">'5MB'</span><span class="p">)</span>
+</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="n">RequestFile</span><span class="w"> </span><span class="n">image</span><span class="p">;</span>
+</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>
+</span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">UploadImage</span><span class="p">({</span><span class="kd">required</span><span class="w"> </span><span class="k">this</span><span class="p">.</span><span class="n">image</span><span class="p">});</span>
+</span><span id="__span-14-8"><a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a>
+</span><span id="__span-14-9"><a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="w">  </span><span class="kd">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">DtoSchema</span><span class="o">&lt;</span><span class="n">UploadImage</span><span class="o">&gt;</span><span class="w"> </span><span class="n">schema</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">$UploadImageDto</span><span class="p">;</span>
+</span><span id="__span-14-10"><a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>Then store it. <code>store</code> comes from the <a href="../../digging-deeper/file-storage/"><code>dox_storage</code></a> package:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">uploadImage</span><span class="p">(</span><span class="n">UploadImage</span><span class="w"> </span><span class="n">input</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="kt">String</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">input</span><span class="p">.</span><span class="n">image</span><span class="p">.</span><span class="n">store</span><span class="p">(</span><span class="s1">'images'</span><span class="p">);</span>
-</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'filename'</span><span class="o">:</span><span class="w"> </span><span class="n">path</span><span class="p">};</span>
-</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="p">}</span>
+<p>Then store it. <code>store</code> comes from the <a href="../../digging-deeper/file-storage/"><code>dox_storage</code></a> package, so import it:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_storage/dox_storage.dart'</span><span class="p">;</span>
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
+</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">uploadImage</span><span class="p">(</span><span class="n">UploadImage</span><span class="w"> </span><span class="n">input</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">  </span><span class="kt">String</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">input</span><span class="p">.</span><span class="n">image</span><span class="p">.</span><span class="n">store</span><span class="p">(</span><span class="s1">'images'</span><span class="p">);</span>
+</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'filename'</span><span class="o">:</span><span class="w"> </span><span class="n">path</span><span class="p">};</span>
+</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="p">}</span>
 </span></code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">Save the file before you return</p>
@@ -8182,102 +8352,102 @@ Call <code>store</code>, <code>moveTo</code> or <code>stream</code> before your 
 </div>
 <h3 id="files-without-a-dto">Files without a DTO</h3>
 <p>Get a file, or null when the field is not a file. Dox does not check it:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">RequestFile</span><span class="o">?</span><span class="w"> </span><span class="n">image</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">file</span><span class="p">(</span><span class="s1">'image'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">RequestFile</span><span class="o">?</span><span class="w"> </span><span class="n">image</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">file</span><span class="p">(</span><span class="s1">'image'</span><span class="p">);</span>
 </span></code></pre></div>
 <p><code>hasFile</code> gives true when the field holds a file or a list of files. For a field with many files, use <code>req.input('images')</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="n">hasFile</span><span class="p">(</span><span class="s1">'image'</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">  </span><span class="c1">// ...</span>
-</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="n">hasFile</span><span class="p">(</span><span class="s1">'image'</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span><span class="c1">// ...</span>
+</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="p">}</span>
 </span></code></pre></div>
 <h3 id="requestfile">Reading and saving a file</h3>
 <p>A <code>RequestFile</code> tells you about the file:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">file</span><span class="p">.</span><span class="n">filename</span><span class="p">;</span><span class="w">  </span><span class="c1">// name from the client</span>
-</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="n">file</span><span class="p">.</span><span class="n">filetype</span><span class="p">;</span><span class="w">  </span><span class="c1">// content type, like video/mp4</span>
-</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="n">file</span><span class="p">.</span><span class="n">extension</span><span class="p">;</span><span class="w"> </span><span class="c1">// mp4</span>
-</span><span id="__span-19-4"><a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="n">file</span><span class="p">.</span><span class="n">length</span><span class="p">;</span><span class="w">    </span><span class="c1">// size in bytes</span>
-</span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="kd">await</span><span class="w"> </span><span class="n">file</span><span class="p">.</span><span class="n">size</span><span class="p">;</span><span class="w"> </span><span class="c1">// size in KB</span>
-</span><span id="__span-19-6"><a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="n">file</span><span class="p">.</span><span class="n">head</span><span class="p">;</span><span class="w">      </span><span class="c1">// the first bytes, to find the real file type</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">file</span><span class="p">.</span><span class="n">filename</span><span class="p">;</span><span class="w">  </span><span class="c1">// name from the client</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="n">file</span><span class="p">.</span><span class="n">filetype</span><span class="p">;</span><span class="w">  </span><span class="c1">// content type, like video/mp4</span>
+</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="n">file</span><span class="p">.</span><span class="n">extension</span><span class="p">;</span><span class="w"> </span><span class="c1">// mp4</span>
+</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="n">file</span><span class="p">.</span><span class="n">length</span><span class="p">;</span><span class="w">    </span><span class="c1">// size in bytes</span>
+</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="kd">await</span><span class="w"> </span><span class="n">file</span><span class="p">.</span><span class="n">size</span><span class="p">;</span><span class="w"> </span><span class="c1">// size in KB</span>
+</span><span id="__span-18-6"><a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="n">file</span><span class="p">.</span><span class="n">head</span><span class="p">;</span><span class="w">      </span><span class="c1">// the first bytes, to find the real file type</span>
 </span></code></pre></div>
 <p>Save it to storage, or move it:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">file</span><span class="p">.</span><span class="n">store</span><span class="p">(</span><span class="s1">'videos'</span><span class="p">);</span><span class="w">              </span><span class="c1">// gives the path</span>
-</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">file</span><span class="p">.</span><span class="n">moveTo</span><span class="p">(</span><span class="s1">'/data/videos/1.mp4'</span><span class="p">);</span><span class="w"> </span><span class="c1">// gives the new File</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">file</span><span class="p">.</span><span class="n">store</span><span class="p">(</span><span class="s1">'videos'</span><span class="p">);</span><span class="w">              </span><span class="c1">// needs the dox_storage import</span>
+</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">file</span><span class="p">.</span><span class="n">moveTo</span><span class="p">(</span><span class="s1">'/data/videos/1.mp4'</span><span class="p">);</span><span class="w"> </span><span class="c1">// gives the new File</span>
 </span></code></pre></div>
 <p>Read it in chunks with <code>stream</code>. <code>bytes</code> loads the full file in memory, so do not use it for big files:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">file</span><span class="p">.</span><span class="n">stream</span><span class="p">();</span>
-</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">file</span><span class="p">.</span><span class="n">bytes</span><span class="p">;</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="n">file</span><span class="p">.</span><span class="n">stream</span><span class="p">();</span>
+</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">file</span><span class="p">.</span><span class="n">bytes</span><span class="p">;</span>
 </span></code></pre></div>
-<p><code>file.file</code> is the temp file on disk, or null when the upload is in memory. An upload up to 1 MB stays in memory.</p>
+<p><code>file.file</code> is the temp file on disk. It is null for an upload up to 1 MB, which stays in memory.</p>
 <h3 id="size-limits">Size limits</h3>
 <p>A body that is too big gets 413. Change the limits in <code>AppConfig</code>:</p>
-<div class="language-dart highlight"><span class="filename">lib/config/app.dart</span><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="n">AppConfig</span><span class="p">(</span>
-</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">  </span><span class="nl">maxBodySize:</span><span class="w"> </span><span class="m">10</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">1024</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">1024</span><span class="p">,</span><span class="w">       </span><span class="c1">// JSON and urlencoded, default 10 MB</span>
-</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="w">  </span><span class="nl">maxMultipartSize:</span><span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">1024</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">1024</span><span class="p">,</span><span class="w"> </span><span class="c1">// uploads, default 100 MB</span>
-</span><span id="__span-22-4"><a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="w">  </span><span class="nl">maxFormFields:</span><span class="w"> </span><span class="m">1000</span><span class="p">,</span><span class="w">                 </span><span class="c1">// fields or parts of one form</span>
-</span><span id="__span-22-5"><a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="p">);</span>
+<div class="language-dart highlight"><span class="filename">lib/config/app.dart</span><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">AppConfig</span><span class="p">(</span>
+</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">  </span><span class="nl">maxBodySize:</span><span class="w"> </span><span class="m">10</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">1024</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">1024</span><span class="p">,</span><span class="w">       </span><span class="c1">// JSON and urlencoded, default 10 MB</span>
+</span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="w">  </span><span class="nl">maxMultipartSize:</span><span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">1024</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">1024</span><span class="p">,</span><span class="w"> </span><span class="c1">// uploads, default 100 MB</span>
+</span><span id="__span-21-4"><a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="w">  </span><span class="nl">maxFormFields:</span><span class="w"> </span><span class="m">1000</span><span class="p">,</span><span class="w">                 </span><span class="c1">// fields or parts of one form</span>
+</span><span id="__span-21-5"><a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="p">);</span>
 </span></code></pre></div>
-<p>A form with more than <code>maxFormFields</code> fields also gets 413, and Dox closes the connection. A body of many very small fields is slow to read: 50,000 parts of one byte keep a core busy for seconds.</p>
-<p>Set the same limit in your proxy, like <code>client_max_body_size</code> in nginx.</p>
+<p>A form with more than <code>maxFormFields</code> fields also gets 413. Do not set this limit very high, because many small fields are slow to read. Set the same limits in your proxy, like <code>client_max_body_size</code> in nginx.</p>
 <h2 id="headers">Headers</h2>
 <p>Read one header, or all of them. A repeated header is joined with <code>', '</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">token</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">header</span><span class="p">(</span><span class="s1">'X-Token'</span><span class="p">);</span>
-</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">all</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">headers</span><span class="p">;</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">token</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">header</span><span class="p">(</span><span class="s1">'X-Token'</span><span class="p">);</span>
+</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">all</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">headers</span><span class="p">;</span>
 </span></code></pre></div>
 <p>There are short methods for common headers:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="n">req</span><span class="p">.</span><span class="n">userAgent</span><span class="p">();</span><span class="w">   </span><span class="c1">// User-Agent header</span>
-</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="n">req</span><span class="p">.</span><span class="n">host</span><span class="p">();</span><span class="w">        </span><span class="c1">// Host header</span>
-</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="n">req</span><span class="p">.</span><span class="n">origin</span><span class="p">();</span><span class="w">      </span><span class="c1">// Origin header, or null</span>
-</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="n">req</span><span class="p">.</span><span class="n">referer</span><span class="p">();</span><span class="w">     </span><span class="c1">// Referer header, or null</span>
-</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="n">req</span><span class="p">.</span><span class="n">locale</span><span class="p">;</span><span class="w">        </span><span class="c1">// first language of Accept-Language, like 'th', or null</span>
-</span><span id="__span-24-6"><a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a><span class="n">req</span><span class="p">.</span><span class="n">bearerToken</span><span class="p">();</span><span class="w"> </span><span class="c1">// the token of 'Authorization: Bearer &lt;token&gt;', or null</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="n">req</span><span class="p">.</span><span class="n">userAgent</span><span class="p">();</span><span class="w">   </span><span class="c1">// User-Agent header</span>
+</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="n">req</span><span class="p">.</span><span class="n">host</span><span class="p">();</span><span class="w">        </span><span class="c1">// Host header</span>
+</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="n">req</span><span class="p">.</span><span class="n">origin</span><span class="p">();</span><span class="w">      </span><span class="c1">// Origin header, or null</span>
+</span><span id="__span-23-4"><a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="n">req</span><span class="p">.</span><span class="n">referer</span><span class="p">();</span><span class="w">     </span><span class="c1">// Referer header, or null</span>
+</span><span id="__span-23-5"><a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="n">req</span><span class="p">.</span><span class="n">locale</span><span class="p">;</span><span class="w">        </span><span class="c1">// first language of Accept-Language, like 'th', or null</span>
+</span><span id="__span-23-6"><a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="n">req</span><span class="p">.</span><span class="n">bearerToken</span><span class="p">();</span><span class="w"> </span><span class="c1">// the token of 'Authorization: Bearer &lt;token&gt;', or null</span>
 </span></code></pre></div>
 <h3 id="body-type">Body type</h3>
 <p>Check the body type, or if the client wants a JSON answer:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="n">req</span><span class="p">.</span><span class="n">isJson</span><span class="p">();</span><span class="w">      </span><span class="c1">// true for a JSON body</span>
-</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="n">req</span><span class="p">.</span><span class="n">isFormData</span><span class="p">();</span><span class="w">  </span><span class="c1">// true for multipart/form-data</span>
-</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="n">req</span><span class="p">.</span><span class="n">expectsJson</span><span class="p">();</span><span class="w"> </span><span class="c1">// true for a JSON Accept header, JSON body or XHR</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="n">req</span><span class="p">.</span><span class="n">isJson</span><span class="p">();</span><span class="w">      </span><span class="c1">// true for a JSON body</span>
+</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="n">req</span><span class="p">.</span><span class="n">isFormData</span><span class="p">();</span><span class="w">  </span><span class="c1">// true for multipart/form-data</span>
+</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="n">req</span><span class="p">.</span><span class="n">expectsJson</span><span class="p">();</span><span class="w"> </span><span class="c1">// true for a JSON Accept header, JSON body or XHR</span>
 </span></code></pre></div>
 <h2 id="method-path-and-url">Method, path and URL</h2>
 <p>Read the method and the URL of the request:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="n">req</span><span class="p">.</span><span class="n">method</span><span class="p">;</span><span class="w">          </span><span class="c1">// 'GET'</span>
-</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="n">req</span><span class="p">.</span><span class="n">path</span><span class="p">();</span><span class="w">          </span><span class="c1">// '/admin/users/5'</span>
-</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="n">req</span><span class="p">.</span><span class="n">fullUrl</span><span class="p">();</span><span class="w">       </span><span class="c1">// 'https://example.com/admin/users/5?tab=info'</span>
-</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="n">req</span><span class="p">.</span><span class="n">uri</span><span class="p">;</span><span class="w">             </span><span class="c1">// the Uri</span>
-</span><span id="__span-26-5"><a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="n">req</span><span class="p">.</span><span class="n">protocolVersion</span><span class="p">;</span><span class="w"> </span><span class="c1">// '1.1', or '2.0' for HTTP/2</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="n">req</span><span class="p">.</span><span class="n">method</span><span class="p">;</span><span class="w">          </span><span class="c1">// 'GET'</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="n">req</span><span class="p">.</span><span class="n">path</span><span class="p">();</span><span class="w">          </span><span class="c1">// '/admin/users/5'</span>
+</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="n">req</span><span class="p">.</span><span class="n">fullUrl</span><span class="p">();</span><span class="w">       </span><span class="c1">// 'https://example.com/admin/users/5?tab=info'</span>
+</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="n">req</span><span class="p">.</span><span class="n">uri</span><span class="p">;</span><span class="w">             </span><span class="c1">// the Uri</span>
+</span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="n">req</span><span class="p">.</span><span class="n">protocolVersion</span><span class="p">;</span><span class="w"> </span><span class="c1">// '1.1', or '2.0' for HTTP/2</span>
 </span></code></pre></div>
 <p>Check where the request goes. <code>*</code> matches any text, and a route with no name never matches <code>routeIs</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="n">req</span><span class="p">.</span><span class="n">pathIs</span><span class="p">(</span><span class="s1">'admin/*'</span><span class="p">);</span><span class="w">        </span><span class="c1">// a path pattern</span>
-</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="n">req</span><span class="p">.</span><span class="n">routeIs</span><span class="p">(</span><span class="s1">'admin.users.*'</span><span class="p">);</span><span class="w"> </span><span class="c1">// a route name</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="n">req</span><span class="p">.</span><span class="n">pathIs</span><span class="p">(</span><span class="s1">'admin/*'</span><span class="p">);</span><span class="w">        </span><span class="c1">// a path pattern</span>
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="n">req</span><span class="p">.</span><span class="n">routeIs</span><span class="p">(</span><span class="s1">'admin.users.*'</span><span class="p">);</span><span class="w"> </span><span class="c1">// a route name</span>
 </span></code></pre></div>
 <h2 id="cookies">Cookies</h2>
 <p>Read a cookie. Dox encrypts cookies by default, so you get the decrypted value:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">token</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">cookie</span><span class="p">(</span><span class="s1">'token'</span><span class="p">);</span>
-</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">raw</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">cookie</span><span class="p">(</span><span class="s1">'theme'</span><span class="p">,</span><span class="w"> </span><span class="nl">decrypt:</span><span class="w"> </span><span class="kc">false</span><span class="p">);</span><span class="w"> </span><span class="c1">// value as sent</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">token</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">cookie</span><span class="p">(</span><span class="s1">'token'</span><span class="p">);</span>
+</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">raw</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">cookie</span><span class="p">(</span><span class="s1">'theme'</span><span class="p">,</span><span class="w"> </span><span class="nl">decrypt:</span><span class="w"> </span><span class="kc">false</span><span class="p">);</span><span class="w"> </span><span class="c1">// value as sent</span>
 </span></code></pre></div>
 <p>See <a href="../response/#cookie">Response</a> to set a cookie.</p>
 <h2 id="client-ip-and-scheme">Client IP and scheme</h2>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="n">req</span><span class="p">.</span><span class="n">ip</span><span class="p">();</span><span class="w">       </span><span class="c1">// client IP</span>
-</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="n">req</span><span class="p">.</span><span class="n">scheme</span><span class="p">();</span><span class="w">   </span><span class="c1">// http or https</span>
-</span><span id="__span-29-3"><a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="n">req</span><span class="p">.</span><span class="n">isSecure</span><span class="p">();</span><span class="w"> </span><span class="c1">// true for https</span>
+<p>Read the IP of the client and the scheme:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="n">req</span><span class="p">.</span><span class="n">ip</span><span class="p">();</span><span class="w">       </span><span class="c1">// client IP</span>
+</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="n">req</span><span class="p">.</span><span class="n">scheme</span><span class="p">();</span><span class="w">   </span><span class="c1">// http or https</span>
+</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="n">req</span><span class="p">.</span><span class="n">isSecure</span><span class="p">();</span><span class="w"> </span><span class="c1">// true for https</span>
 </span></code></pre></div>
 <p>Behind a proxy, set <code>trustedProxies</code> in <code>AppConfig</code>, or <code>req.ip()</code> gives the proxy. See <a href="../../digging-deeper/deployment/#https-put-a-proxy-in-front">Deployment</a>.</p>
 <h2 id="other-request-data">Other request data</h2>
 <p>These come from middleware:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="n">req</span><span class="p">.</span><span class="n">requestId</span><span class="p">;</span><span class="w"> </span><span class="c1">// from RequestId, see Middleware</span>
-</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="n">req</span><span class="p">.</span><span class="n">session</span><span class="p">;</span><span class="w">   </span><span class="c1">// from SessionMiddleware, see Session</span>
-</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="n">req</span><span class="p">.</span><span class="n">hasSession</span><span class="p">;</span><span class="w"> </span><span class="c1">// true when the route has a session</span>
-</span><span id="__span-30-4"><a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="n">req</span><span class="p">.</span><span class="n">auth</span><span class="p">;</span><span class="w">      </span><span class="c1">// the logged in user, see Authentication</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="n">req</span><span class="p">.</span><span class="n">requestId</span><span class="p">;</span><span class="w"> </span><span class="c1">// from RequestId, see Middleware</span>
+</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="n">req</span><span class="p">.</span><span class="n">session</span><span class="p">;</span><span class="w">   </span><span class="c1">// from SessionMiddleware, see Session</span>
+</span><span id="__span-29-3"><a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="n">req</span><span class="p">.</span><span class="n">hasSession</span><span class="p">;</span><span class="w"> </span><span class="c1">// true when the route has a session</span>
+</span><span id="__span-29-4"><a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="n">req</span><span class="p">.</span><span class="n">auth</span><span class="p">;</span><span class="w">      </span><span class="c1">// the logged in user, see Authentication</span>
 </span></code></pre></div>
 <p>See <a href="../middleware/#request-id">Middleware</a>, <a href="../session/">Session</a> and <a href="../../security/authentication/">Authentication</a>.</p>
 <h2 id="send-the-response-yourself">Send the response yourself</h2>
 <p>Write the response on <code>req.httpRequest.response</code>. After <code>takeOverResponse</code>, Dox sends nothing more for the request:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">handle</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-31-2"><a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="w">  </span><span class="n">req</span><span class="p">.</span><span class="n">takeOverResponse</span><span class="p">();</span>
-</span><span id="__span-31-3"><a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="w">  </span><span class="n">HttpResponse</span><span class="w"> </span><span class="n">res</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">httpRequest</span><span class="p">.</span><span class="n">response</span><span class="p">;</span>
-</span><span id="__span-31-4"><a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a><span class="w">  </span><span class="n">res</span><span class="p">.</span><span class="n">write</span><span class="p">(</span><span class="s1">'done'</span><span class="p">);</span>
-</span><span id="__span-31-5"><a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">res</span><span class="p">.</span><span class="n">close</span><span class="p">();</span>
-</span><span id="__span-31-6"><a id="__codelineno-31-6" name="__codelineno-31-6" href="#__codelineno-31-6"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">handle</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="w">  </span><span class="n">req</span><span class="p">.</span><span class="n">takeOverResponse</span><span class="p">();</span>
+</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="w">  </span><span class="n">HttpResponse</span><span class="w"> </span><span class="n">res</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">httpRequest</span><span class="p">.</span><span class="n">response</span><span class="p">;</span>
+</span><span id="__span-30-4"><a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="w">  </span><span class="n">res</span><span class="p">.</span><span class="n">write</span><span class="p">(</span><span class="s1">'done'</span><span class="p">);</span>
+</span><span id="__span-30-5"><a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">res</span><span class="p">.</span><span class="n">close</span><span class="p">();</span>
+</span><span id="__span-30-6"><a id="__codelineno-30-6" name="__codelineno-30-6" href="#__codelineno-30-6"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>Your code must close the response. <code>req.responseTakenOver</code> gives true after the call.</p>
+<p>Your code must close the response. After the call, <code>req.responseTakenOver</code> gives true.</p>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../dto/">DTO</a>: typed and checked input.</li>

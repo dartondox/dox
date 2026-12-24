@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="This page shows how fast Dox is, and how to keep your app fast in production.">
+        <meta name="description" content="This page shows the results of Dox in HttpArena, a public benchmark, and how to keep your app fast in production.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="Performance | Dox">
-  <meta property="og:description" content="This page shows how fast Dox is, and how to keep your app fast in production.">
+  <meta property="og:description" content="This page shows the results of Dox in HttpArena, a public benchmark, and how to keep your app fast in production.">
   <meta property="og:url" content="https://dartondox.dev/latest/digging-deeper/performance/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Performance | Dox">
-  <meta name="twitter:description" content="This page shows how fast Dox is, and how to keep your app fast in production.">
+  <meta name="twitter:description" content="This page shows the results of Dox in HttpArena, a public benchmark, and how to keep your app fast in production.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -3397,6 +3397,122 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#how-httparena-measures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How HttpArena measures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#baseline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Baseline
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#short-lived-connections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Short-lived connections
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#json-over-tls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JSON over TLS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#json-with-compression" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JSON with compression
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#async-delay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Async delay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixed-rate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed rate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#http2-websocket-and-grpc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTP/2, WebSocket and gRPC
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#setup" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3463,82 +3579,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#benchmark" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Benchmark
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Benchmark">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#2-cores" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2 cores
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#why-it-is-fast" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Why it is fast
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#how-it-was-run" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        How it was run
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#app-benchmark" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        App benchmark
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#database-drivers" class="md-nav__link">
     <span class="md-ellipsis">
       
         Database drivers
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#dart-vm-flags" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Dart VM flags
       
     </span>
   </a>
@@ -4957,6 +5001,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -5037,6 +5087,141 @@
     
   
     Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/jwt/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    JWT tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/session-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-app-window"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect x="2" y="4" width="20" height="16" rx="2" />
+  <path d="M10 4v4" />
+  <path d="M2 8h20" />
+  <path d="M6 4v4" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Session login
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/two-step-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-square"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.4 2.7a2.5 2.5 0 0 1 3.4 0l5.5 5.5a2.5 2.5 0 0 1 0 3.4l-3.7 3.7a2.5 2.5 0 0 1-3.4 0L8.7 9.8a2.5 2.5 0 0 1 0-3.4z" />
+  <path d="m14 7 3 3" />
+  <path d="m9.4 10.6-6.814 6.814A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Two-step login
   
 
     
@@ -7632,6 +7817,122 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#how-httparena-measures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How HttpArena measures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#baseline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Baseline
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#short-lived-connections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Short-lived connections
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#json-over-tls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JSON over TLS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#json-with-compression" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JSON with compression
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#async-delay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Async delay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixed-rate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed rate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#http2-websocket-and-grpc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTP/2, WebSocket and gRPC
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#setup" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7698,82 +7999,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#benchmark" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Benchmark
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Benchmark">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#2-cores" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2 cores
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#why-it-is-fast" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Why it is fast
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#how-it-was-run" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        How it was run
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#app-benchmark" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        App benchmark
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#database-drivers" class="md-nav__link">
     <span class="md-ellipsis">
       
         Database drivers
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#dart-vm-flags" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Dart VM flags
       
     </span>
   </a>
@@ -7812,7 +8041,988 @@
 
 
 <h1 id="performance">Performance</h1>
-<p>This page shows how fast Dox is, and how to keep your app fast in production.</p>
+<p>This page shows the results of Dox in HttpArena, a public benchmark, and how to keep your app fast in production.</p>
+<!-- Numbers: HttpArena (github.com/MDA2AV/HttpArena), files
+     site/data/results/<entry>.json at commit 9d5f33d1a (2026-12-22).
+     Entries: dox, bun, actix, axum, fiber, gin, fastify, express.
+     The dox file is from 2026-12-12. Replace all the numbers after a new
+     run of the Dox entry. -->
+
+<h2 id="how-httparena-measures">How HttpArena measures</h2>
+<p><a href="https://http-arena.com">HttpArena</a> is a public benchmark of web frameworks. It runs each entry on the same machine, with the same tests. The code of each entry and all the results are public. Read the <a href="https://github.com/MDA2AV/HttpArena/tree/main/frameworks/dox">Dox entry</a> and the <a href="https://http-arena.com/frameworks/dox/">Dox results</a>.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Machine</td>
+<td>AMD Ryzen Threadripper PRO 3995WX: 64 cores, 128 CPU threads, 251 GiB of memory. Ubuntu 24.04.</td>
+</tr>
+<tr>
+<td>Server</td>
+<td>A Docker container on 64 CPU threads (32 cores).</td>
+</tr>
+<tr>
+<td>Load tool</td>
+<td>The same machine, on the other 64 CPU threads.</td>
+</tr>
+<tr>
+<td>Database tests</td>
+<td>32 CPU threads for the server, 32 for the load tool and 64 for Postgres.</td>
+</tr>
+<tr>
+<td>Tools</td>
+<td>gcannon for HTTP/1.1 and WebSocket, wrk for JSON over TLS, zrk for the fixed-rate tests (gcannon for the test with 1,000,000 connections), h2load for HTTP/2 and gRPC.</td>
+</tr>
+<tr>
+<td>Runs</td>
+<td>3 runs for most tests, and HttpArena keeps the best one. A throughput run takes 5 or 10 seconds. The test with 1,000,000 connections is one run.</td>
+</tr>
+<tr>
+<td>Requests per second</td>
+<td>Only the answers with a 2xx status count.</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>The peak memory of the server container.</td>
+</tr>
+</tbody>
+</table>
+<p>The Dox entry is a normal Dox app with one isolate for each CPU thread. Its queries use Dox ORM models, and <code>dox_view</code> renders its HTML. HttpArena lists it in the standard mode, not the tuned mode.</p>
+<p>The tables compare Dox with the HttpArena entries of 7 other frameworks: Bun (<code>Bun.serve</code>), Actix Web and Axum (Rust), Fiber and Gin (Go), and Fastify and Express (Node.js). All of them are in the standard mode. The tables show only the tests that Dox runs.</p>
+<p>HttpArena has more than 200 entries. Many entries are faster than each framework in these tables, for example HTTP servers with no framework, and some smaller frameworks. See all the entries on <a href="https://http-arena.com">http-arena.com</a>.</p>
+<h2 id="results">Results</h2>
+<p>In these tables, p99 is the time in which 99% of the requests get an answer. A dash shows that HttpArena has no value.</p>
+<ul>
+<li>Dox is the fastest of these entries on short-lived connections and on JSON over TLS.</li>
+<li>Dox is second on the baseline test, 0.2% behind Actix Web.</li>
+<li>Dox is second on JSON with compression, 1.2% or less behind Bun.</li>
+<li>On the async delay test and the database tests, Bun and Actix Web are faster than Dox.</li>
+<li>In the fixed-rate tests, Dox holds the rate. Its p99 is higher than that of Bun, Actix Web and Fiber in all four tests, and higher than that of Axum in two of them.</li>
+<li>On HTTP/2, Dox is the fastest on the baseline tests, and Bun is the fastest on JSON and static files.</li>
+</ul>
+<h3 id="baseline">Baseline</h3>
+<p>Each request is a <code>GET</code> or a <code>POST</code> with two numbers in the query, and the answer is the sum. The load tool keeps 4,096 connections open.</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">req/s</th>
+<th>Against the fastest</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Actix Web<br>Rust</strong></td>
+<td style="text-align: right;"><strong>2,905,625</strong></td>
+<td>fastest</td>
+<td style="text-align: right;">2.46 ms</td>
+<td style="text-align: right;">384 MiB</td>
+</tr>
+<tr>
+<td>Dox<br>Dart</td>
+<td style="text-align: right;">2,899,735</td>
+<td>0.2% slower</td>
+<td style="text-align: right;">3.12 ms</td>
+<td style="text-align: right;">667 MiB</td>
+</tr>
+<tr>
+<td>Fiber<br>Go</td>
+<td style="text-align: right;">2,676,194</td>
+<td>1.09× slower</td>
+<td style="text-align: right;">3.41 ms</td>
+<td style="text-align: right;">358 MiB</td>
+</tr>
+<tr>
+<td>Bun<br>Bun.serve</td>
+<td style="text-align: right;">2,190,017</td>
+<td>1.33× slower</td>
+<td style="text-align: right;">3.44 ms</td>
+<td style="text-align: right;">1.0 GiB</td>
+</tr>
+<tr>
+<td>Axum<br>Rust</td>
+<td style="text-align: right;">1,080,638</td>
+<td>2.7× slower</td>
+<td style="text-align: right;">6.68 ms</td>
+<td style="text-align: right;">192 MiB</td>
+</tr>
+<tr>
+<td>Fastify<br>Node.js</td>
+<td style="text-align: right;">737,611</td>
+<td>3.9× slower</td>
+<td style="text-align: right;">6.32 ms</td>
+<td style="text-align: right;">3.0 GiB</td>
+</tr>
+<tr>
+<td>Express<br>Node.js</td>
+<td style="text-align: right;">525,879</td>
+<td>5.5× slower</td>
+<td style="text-align: right;">20.30 ms</td>
+<td style="text-align: right;">7.8 GiB</td>
+</tr>
+<tr>
+<td>Gin<br>Go</td>
+<td style="text-align: right;">523,679</td>
+<td>5.5× slower</td>
+<td style="text-align: right;">128.50 ms</td>
+<td style="text-align: right;">209 MiB</td>
+</tr>
+</tbody>
+</table>
+<h3 id="short-lived-connections">Short-lived connections</h3>
+<p>The requests are the same as in the baseline test, but the load tool closes each connection after 10 requests. It uses 4,096 connections.</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">req/s</th>
+<th>Against the fastest</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Dox<br>Dart</strong></td>
+<td style="text-align: right;"><strong>2,324,591</strong></td>
+<td>fastest</td>
+<td style="text-align: right;">5.53 ms</td>
+<td style="text-align: right;">850 MiB</td>
+</tr>
+<tr>
+<td>Fiber<br>Go</td>
+<td style="text-align: right;">2,106,102</td>
+<td>1.10× slower</td>
+<td style="text-align: right;">6.91 ms</td>
+<td style="text-align: right;">913 MiB</td>
+</tr>
+<tr>
+<td>Bun<br>Bun.serve</td>
+<td style="text-align: right;">1,925,489</td>
+<td>1.21× slower</td>
+<td style="text-align: right;">7.22 ms</td>
+<td style="text-align: right;">1.0 GiB</td>
+</tr>
+<tr>
+<td>Actix Web<br>Rust</td>
+<td style="text-align: right;">1,144,727</td>
+<td>2.0× slower</td>
+<td style="text-align: right;">9.27 ms</td>
+<td style="text-align: right;">298 MiB</td>
+</tr>
+<tr>
+<td>Axum<br>Rust</td>
+<td style="text-align: right;">685,038</td>
+<td>3.4× slower</td>
+<td style="text-align: right;">26.40 ms</td>
+<td style="text-align: right;">287 MiB</td>
+</tr>
+<tr>
+<td>Fastify<br>Node.js</td>
+<td style="text-align: right;">291,264</td>
+<td>8.0× slower</td>
+<td style="text-align: right;">18.80 ms</td>
+<td style="text-align: right;">5.7 GiB</td>
+</tr>
+<tr>
+<td>Express<br>Node.js</td>
+<td style="text-align: right;">273,772</td>
+<td>8.5× slower</td>
+<td style="text-align: right;">20.00 ms</td>
+<td style="text-align: right;">7.1 GiB</td>
+</tr>
+<tr>
+<td>Gin<br>Go</td>
+<td style="text-align: right;">177,478</td>
+<td>13.1× slower</td>
+<td style="text-align: right;">240.70 ms</td>
+<td style="text-align: right;">68 MiB</td>
+</tr>
+</tbody>
+</table>
+<h3 id="json-over-tls">JSON over TLS</h3>
+<p>The server makes a JSON list of up to 50 items for each request and sends it over HTTPS. The load tool keeps 4,096 connections open.</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">req/s</th>
+<th>Against the fastest</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Dox<br>Dart</strong></td>
+<td style="text-align: right;"><strong>1,384,192</strong></td>
+<td>fastest</td>
+<td style="text-align: right;">50.85 ms</td>
+<td style="text-align: right;">743 MiB</td>
+</tr>
+<tr>
+<td>Actix Web<br>Rust</td>
+<td style="text-align: right;">1,346,577</td>
+<td>1.03× slower</td>
+<td style="text-align: right;">65.46 ms</td>
+<td style="text-align: right;">434 MiB</td>
+</tr>
+<tr>
+<td>Bun<br>Bun.serve</td>
+<td style="text-align: right;">1,234,660</td>
+<td>1.12× slower</td>
+<td style="text-align: right;">7.18 ms</td>
+<td style="text-align: right;">884 MiB</td>
+</tr>
+<tr>
+<td>Axum<br>Rust</td>
+<td style="text-align: right;">967,831</td>
+<td>1.43× slower</td>
+<td style="text-align: right;">59.44 ms</td>
+<td style="text-align: right;">199 MiB</td>
+</tr>
+<tr>
+<td>Fiber<br>Go</td>
+<td style="text-align: right;">898,353</td>
+<td>1.54× slower</td>
+<td style="text-align: right;">95.18 ms</td>
+<td style="text-align: right;">726 MiB</td>
+</tr>
+<tr>
+<td>Fastify<br>Node.js</td>
+<td style="text-align: right;">571,431</td>
+<td>2.4× slower</td>
+<td style="text-align: right;">31.69 ms</td>
+<td style="text-align: right;">6.5 GiB</td>
+</tr>
+<tr>
+<td>Express<br>Node.js</td>
+<td style="text-align: right;">394,866</td>
+<td>3.5× slower</td>
+<td style="text-align: right;">38.51 ms</td>
+<td style="text-align: right;">7.7 GiB</td>
+</tr>
+<tr>
+<td>Gin<br>Go</td>
+<td style="text-align: right;">322,414</td>
+<td>4.3× slower</td>
+<td style="text-align: right;">1.93 s</td>
+<td style="text-align: right;">359 MiB</td>
+</tr>
+</tbody>
+</table>
+<h3 id="json-with-compression">JSON with compression</h3>
+<p>The same kind of JSON, with 25 to 50 items and no TLS. The server compresses each answer with gzip or brotli. The load tool keeps 4,096 connections open.</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">req/s</th>
+<th>Against the fastest</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Bun<br>Bun.serve</strong></td>
+<td style="text-align: right;"><strong>757,085</strong></td>
+<td>fastest</td>
+<td style="text-align: right;">12.80 ms</td>
+<td style="text-align: right;">1.2 GiB</td>
+</tr>
+<tr>
+<td>Dox<br>Dart</td>
+<td style="text-align: right;">756,972</td>
+<td>0.01% slower</td>
+<td style="text-align: right;">12.10 ms</td>
+<td style="text-align: right;">791 MiB</td>
+</tr>
+<tr>
+<td>Actix Web<br>Rust</td>
+<td style="text-align: right;">586,605</td>
+<td>1.29× slower</td>
+<td style="text-align: right;">27.20 ms</td>
+<td style="text-align: right;">619 MiB</td>
+</tr>
+<tr>
+<td>Fiber<br>Go</td>
+<td style="text-align: right;">292,287</td>
+<td>2.6× slower</td>
+<td style="text-align: right;">39.60 ms</td>
+<td style="text-align: right;">802 MiB</td>
+</tr>
+<tr>
+<td>Axum<br>Rust</td>
+<td style="text-align: right;">268,142</td>
+<td>2.8× slower</td>
+<td style="text-align: right;">47.70 ms</td>
+<td style="text-align: right;">299 MiB</td>
+</tr>
+<tr>
+<td>Gin<br>Go</td>
+<td style="text-align: right;">176,789</td>
+<td>4.3× slower</td>
+<td style="text-align: right;">613.00 ms</td>
+<td style="text-align: right;">1.2 GiB</td>
+</tr>
+<tr>
+<td>Express<br>Node.js</td>
+<td style="text-align: right;">51,498</td>
+<td>14.7× slower</td>
+<td style="text-align: right;">252.20 ms</td>
+<td style="text-align: right;">7.2 GiB</td>
+</tr>
+<tr>
+<td>Fastify<br>Node.js</td>
+<td style="text-align: right;">49,030</td>
+<td>15.4× slower</td>
+<td style="text-align: right;">200.40 ms</td>
+<td style="text-align: right;">11.1 GiB</td>
+</tr>
+</tbody>
+</table>
+<p>With 16,384 connections:</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">req/s</th>
+<th>Against the fastest</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Bun<br>Bun.serve</strong></td>
+<td style="text-align: right;"><strong>755,811</strong></td>
+<td>fastest</td>
+<td style="text-align: right;">40.40 ms</td>
+<td style="text-align: right;">1.2 GiB</td>
+</tr>
+<tr>
+<td>Dox<br>Dart</td>
+<td style="text-align: right;">746,985</td>
+<td>1.01× slower</td>
+<td style="text-align: right;">44.20 ms</td>
+<td style="text-align: right;">962 MiB</td>
+</tr>
+<tr>
+<td>Actix Web<br>Rust</td>
+<td style="text-align: right;">573,534</td>
+<td>1.32× slower</td>
+<td style="text-align: right;">56.50 ms</td>
+<td style="text-align: right;">1016 MiB</td>
+</tr>
+<tr>
+<td>Fiber<br>Go</td>
+<td style="text-align: right;">290,499</td>
+<td>2.6× slower</td>
+<td style="text-align: right;">93.60 ms</td>
+<td style="text-align: right;">1.6 GiB</td>
+</tr>
+<tr>
+<td>Axum<br>Rust</td>
+<td style="text-align: right;">235,317</td>
+<td>3.2× slower</td>
+<td style="text-align: right;">173.50 ms</td>
+<td style="text-align: right;">894 MiB</td>
+</tr>
+<tr>
+<td>Gin<br>Go</td>
+<td style="text-align: right;">183,161</td>
+<td>4.1× slower</td>
+<td style="text-align: right;">804.00 ms</td>
+<td style="text-align: right;">1.8 GiB</td>
+</tr>
+<tr>
+<td>Express<br>Node.js</td>
+<td style="text-align: right;">53,352</td>
+<td>14.2× slower</td>
+<td style="text-align: right;">1.52 s</td>
+<td style="text-align: right;">7.6 GiB</td>
+</tr>
+<tr>
+<td>Fastify<br>Node.js</td>
+<td style="text-align: right;">49,716</td>
+<td>15.2× slower</td>
+<td style="text-align: right;">1.14 s</td>
+<td style="text-align: right;">11.5 GiB</td>
+</tr>
+</tbody>
+</table>
+<h3 id="async-delay">Async delay</h3>
+<p>Each request waits 10 ms in the handler before the answer. The load tool keeps 32,000 connections open, so 32,000 requests wait at the same time.</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">req/s</th>
+<th>Against the fastest</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Bun<br>Bun.serve</strong></td>
+<td style="text-align: right;"><strong>2,206,858</strong></td>
+<td>fastest</td>
+<td style="text-align: right;">18.70 ms</td>
+<td style="text-align: right;">1.3 GiB</td>
+</tr>
+<tr>
+<td>Actix Web<br>Rust</td>
+<td style="text-align: right;">2,014,158</td>
+<td>1.10× slower</td>
+<td style="text-align: right;">16.70 ms</td>
+<td style="text-align: right;">1.1 GiB</td>
+</tr>
+<tr>
+<td>Dox<br>Dart</td>
+<td style="text-align: right;">1,704,278</td>
+<td>1.29× slower</td>
+<td style="text-align: right;">27.30 ms</td>
+<td style="text-align: right;">1.6 GiB</td>
+</tr>
+<tr>
+<td>Fiber<br>Go</td>
+<td style="text-align: right;">1,537,734</td>
+<td>1.44× slower</td>
+<td style="text-align: right;">30.50 ms</td>
+<td style="text-align: right;">1.0 GiB</td>
+</tr>
+<tr>
+<td>Fastify<br>Node.js</td>
+<td style="text-align: right;">862,256</td>
+<td>2.6× slower</td>
+<td style="text-align: right;">35.20 ms</td>
+<td style="text-align: right;">6.5 GiB</td>
+</tr>
+<tr>
+<td>Gin<br>Go</td>
+<td style="text-align: right;">755,744</td>
+<td>2.9× slower</td>
+<td style="text-align: right;">119.80 ms</td>
+<td style="text-align: right;">1.3 GiB</td>
+</tr>
+<tr>
+<td>Express<br>Node.js</td>
+<td style="text-align: right;">487,281</td>
+<td>4.5× slower</td>
+<td style="text-align: right;">76.60 ms</td>
+<td style="text-align: right;">7.8 GiB</td>
+</tr>
+<tr>
+<td>Axum<br>Rust</td>
+<td style="text-align: right;">248,322</td>
+<td>8.9× slower</td>
+<td style="text-align: right;">177.40 ms</td>
+<td style="text-align: right;">1.4 GiB</td>
+</tr>
+</tbody>
+</table>
+<h3 id="database">Database</h3>
+<p>Each request runs one Postgres query and returns up to 50 rows as JSON. The load tool keeps 1,024 connections open. HttpArena has no result for the other entries.</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">req/s</th>
+<th>Against the fastest</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Actix Web<br>Rust</strong></td>
+<td style="text-align: right;"><strong>324,684</strong></td>
+<td>fastest</td>
+<td style="text-align: right;">19.10 ms</td>
+<td style="text-align: right;">250 MiB</td>
+</tr>
+<tr>
+<td>Bun<br>Bun.serve</td>
+<td style="text-align: right;">280,846</td>
+<td>1.16× slower</td>
+<td style="text-align: right;">12.60 ms</td>
+<td style="text-align: right;">744 MiB</td>
+</tr>
+<tr>
+<td>Dox<br>Dart</td>
+<td style="text-align: right;">280,764</td>
+<td>1.16× slower</td>
+<td style="text-align: right;">12.10 ms</td>
+<td style="text-align: right;">906 MiB</td>
+</tr>
+<tr>
+<td>Fiber<br>Go</td>
+<td style="text-align: right;">164,052</td>
+<td>1.98× slower</td>
+<td style="text-align: right;">34.20 ms</td>
+<td style="text-align: right;">345 MiB</td>
+</tr>
+</tbody>
+</table>
+<p>The fortunes test reads 200 rows, sorts them and renders an HTML page with a template engine. HttpArena has no result for the other entries:</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">req/s</th>
+<th>Against the fastest</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Actix Web<br>Rust</strong></td>
+<td style="text-align: right;"><strong>184,341</strong></td>
+<td>fastest</td>
+<td style="text-align: right;">5.82 ms</td>
+<td style="text-align: right;">272 MiB</td>
+</tr>
+<tr>
+<td>Bun<br>Bun.serve</td>
+<td style="text-align: right;">57,408</td>
+<td>3.2× slower</td>
+<td style="text-align: right;">26.50 ms</td>
+<td style="text-align: right;">764 MiB</td>
+</tr>
+<tr>
+<td>Dox<br>Dart</td>
+<td style="text-align: right;">56,780</td>
+<td>3.2× slower</td>
+<td style="text-align: right;">35.30 ms</td>
+<td style="text-align: right;">1017 MiB</td>
+</tr>
+</tbody>
+</table>
+<h3 id="fixed-rate">Fixed rate</h3>
+<p>In these tests, the load tool sends a fixed number of requests per second. The result is the cost of that load: the p99 and the CPU time for each request. Each table has the lowest p99 first.</p>
+<p>1,000,000 baseline requests per second on 1,024 connections. Fastify, Express and Gin do not hold this rate:</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">Delivered req/s</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">CPU time per request</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Actix Web<br>Rust</td>
+<td style="text-align: right;">998,026</td>
+<td style="text-align: right;">187 µs</td>
+<td style="text-align: right;">25.7 µs</td>
+<td style="text-align: right;">302 MiB</td>
+</tr>
+<tr>
+<td>Fiber<br>Go</td>
+<td style="text-align: right;">998,200</td>
+<td style="text-align: right;">245 µs</td>
+<td style="text-align: right;">37.7 µs</td>
+<td style="text-align: right;">278 MiB</td>
+</tr>
+<tr>
+<td>Bun<br>Bun.serve</td>
+<td style="text-align: right;">998,021</td>
+<td style="text-align: right;">259 µs</td>
+<td style="text-align: right;">29.8 µs</td>
+<td style="text-align: right;">854 MiB</td>
+</tr>
+<tr>
+<td>Dox<br>Dart</td>
+<td style="text-align: right;">997,408</td>
+<td style="text-align: right;">928 µs</td>
+<td style="text-align: right;">29.6 µs</td>
+<td style="text-align: right;">619 MiB</td>
+</tr>
+<tr>
+<td>Axum<br>Rust</td>
+<td style="text-align: right;">997,935</td>
+<td style="text-align: right;">2,925 µs</td>
+<td style="text-align: right;">25.5 µs</td>
+<td style="text-align: right;">96 MiB</td>
+</tr>
+<tr>
+<td>Fastify<br>Node.js</td>
+<td style="text-align: right;">927,151</td>
+<td style="text-align: right;">4.27 s</td>
+<td style="text-align: right;">68.0 µs</td>
+<td style="text-align: right;">3.3 GiB</td>
+</tr>
+<tr>
+<td>Express<br>Node.js</td>
+<td style="text-align: right;">594,467</td>
+<td style="text-align: right;">9.75 s</td>
+<td style="text-align: right;">107.2 µs</td>
+<td style="text-align: right;">6.0 GiB</td>
+</tr>
+<tr>
+<td>Gin<br>Go</td>
+<td style="text-align: right;">465,641</td>
+<td style="text-align: right;">10.56 s</td>
+<td style="text-align: right;">63.8 µs</td>
+<td style="text-align: right;">131 MiB</td>
+</tr>
+</tbody>
+</table>
+<p>10,000 baseline requests per second on 1,024 connections:</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">CPU time per request</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Axum<br>Rust</td>
+<td style="text-align: right;">102 µs</td>
+<td style="text-align: right;">24.1 µs</td>
+<td style="text-align: right;">82 MiB</td>
+</tr>
+<tr>
+<td>Fiber<br>Go</td>
+<td style="text-align: right;">105 µs</td>
+<td style="text-align: right;">43.4 µs</td>
+<td style="text-align: right;">283 MiB</td>
+</tr>
+<tr>
+<td>Actix Web<br>Rust</td>
+<td style="text-align: right;">107 µs</td>
+<td style="text-align: right;">27.8 µs</td>
+<td style="text-align: right;">300 MiB</td>
+</tr>
+<tr>
+<td>Bun<br>Bun.serve</td>
+<td style="text-align: right;">119 µs</td>
+<td style="text-align: right;">35.3 µs</td>
+<td style="text-align: right;">532 MiB</td>
+</tr>
+<tr>
+<td>Gin<br>Go</td>
+<td style="text-align: right;">123 µs</td>
+<td style="text-align: right;">76.6 µs</td>
+<td style="text-align: right;">98 MiB</td>
+</tr>
+<tr>
+<td>Dox<br>Dart</td>
+<td style="text-align: right;">139 µs</td>
+<td style="text-align: right;">46.9 µs</td>
+<td style="text-align: right;">617 MiB</td>
+</tr>
+<tr>
+<td>Fastify<br>Node.js</td>
+<td style="text-align: right;">225 µs</td>
+<td style="text-align: right;">118.9 µs</td>
+<td style="text-align: right;">2.4 GiB</td>
+</tr>
+<tr>
+<td>Express<br>Node.js</td>
+<td style="text-align: right;">310 µs</td>
+<td style="text-align: right;">192.5 µs</td>
+<td style="text-align: right;">4.6 GiB</td>
+</tr>
+</tbody>
+</table>
+<p>50,000 requests per second over TLS on 512 connections. Each request sends 10 kB, and the server sends the same 10 kB back:</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">CPU time per request</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Actix Web<br>Rust</td>
+<td style="text-align: right;">120 µs</td>
+<td style="text-align: right;">48.9 µs</td>
+<td style="text-align: right;">340 MiB</td>
+</tr>
+<tr>
+<td>Fiber<br>Go</td>
+<td style="text-align: right;">141 µs</td>
+<td style="text-align: right;">66.3 µs</td>
+<td style="text-align: right;">361 MiB</td>
+</tr>
+<tr>
+<td>Axum<br>Rust</td>
+<td style="text-align: right;">146 µs</td>
+<td style="text-align: right;">54.9 µs</td>
+<td style="text-align: right;">89 MiB</td>
+</tr>
+<tr>
+<td>Bun<br>Bun.serve</td>
+<td style="text-align: right;">162 µs</td>
+<td style="text-align: right;">72.2 µs</td>
+<td style="text-align: right;">491 MiB</td>
+</tr>
+<tr>
+<td>Dox<br>Dart</td>
+<td style="text-align: right;">200 µs</td>
+<td style="text-align: right;">82.1 µs</td>
+<td style="text-align: right;">616 MiB</td>
+</tr>
+<tr>
+<td>Fastify<br>Node.js</td>
+<td style="text-align: right;">461 µs</td>
+<td style="text-align: right;">231.8 µs</td>
+<td style="text-align: right;">3.9 GiB</td>
+</tr>
+<tr>
+<td>Express<br>Node.js</td>
+<td style="text-align: right;">472 µs</td>
+<td style="text-align: right;">240.0 µs</td>
+<td style="text-align: right;">4.7 GiB</td>
+</tr>
+<tr>
+<td>Gin<br>Go</td>
+<td style="text-align: right;">2,307 µs</td>
+<td style="text-align: right;">219.1 µs</td>
+<td style="text-align: right;">86 MiB</td>
+</tr>
+</tbody>
+</table>
+<p>1,000,000 open connections, where each connection sends one request every 4 seconds. All four entries hold the 1,000,000 connections. HttpArena has no result for the other entries:</p>
+<table>
+<thead>
+<tr>
+<th>Framework</th>
+<th style="text-align: right;">p99</th>
+<th style="text-align: right;">CPU time per request</th>
+<th style="text-align: right;">Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Actix Web<br>Rust</td>
+<td style="text-align: right;">84 µs</td>
+<td style="text-align: right;">33.2 µs</td>
+<td style="text-align: right;">23181.9 MiB</td>
+</tr>
+<tr>
+<td>Bun<br>Bun.serve</td>
+<td style="text-align: right;">101 µs</td>
+<td style="text-align: right;">39.0 µs</td>
+<td style="text-align: right;">4559.7 MiB</td>
+</tr>
+<tr>
+<td>Fiber<br>Go</td>
+<td style="text-align: right;">117 µs</td>
+<td style="text-align: right;">50.3 µs</td>
+<td style="text-align: right;">20516.2 MiB</td>
+</tr>
+<tr>
+<td>Dox<br>Dart</td>
+<td style="text-align: right;">671 µs</td>
+<td style="text-align: right;">60.2 µs</td>
+<td style="text-align: right;">5841.3 MiB</td>
+</tr>
+</tbody>
+</table>
+<h3 id="http2-websocket-and-grpc">HTTP/2, WebSocket and gRPC</h3>
+<p>Requests, calls or messages per second. The highest number in each row is bold. The gRPC tests have a result for Dox only.</p>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th style="text-align: right;">Connections</th>
+<th style="text-align: right;">Dox</th>
+<th style="text-align: right;">Bun</th>
+<th style="text-align: right;">Actix Web</th>
+<th style="text-align: right;">Fiber</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP/2 with TLS, baseline</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;"><strong>11,402,678</strong></td>
+<td style="text-align: right;">8,965,924</td>
+<td style="text-align: right;">6,207,410</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>HTTP/2 with TLS, baseline</td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;"><strong>11,689,249</strong></td>
+<td style="text-align: right;">9,008,280</td>
+<td style="text-align: right;">4,722,351</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>HTTP/2 with no TLS, baseline</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;"><strong>11,888,787</strong></td>
+<td style="text-align: right;">9,394,811</td>
+<td style="text-align: right;">6,671,590</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>HTTP/2 with no TLS, baseline</td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;"><strong>12,218,079</strong></td>
+<td style="text-align: right;">9,492,039</td>
+<td style="text-align: right;">4,961,422</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>HTTP/2 with no TLS, baseline</td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;"><strong>11,290,846</strong></td>
+<td style="text-align: right;">9,322,882</td>
+<td style="text-align: right;">4,500,687</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>HTTP/2 with no TLS, JSON</td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">2,129,905</td>
+<td style="text-align: right;"><strong>2,649,233</strong></td>
+<td style="text-align: right;">1,764,965</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>HTTP/2 with no TLS, JSON</td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">2,059,498</td>
+<td style="text-align: right;"><strong>2,656,425</strong></td>
+<td style="text-align: right;">1,616,163</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>HTTP/2 with TLS, static files</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">600,993</td>
+<td style="text-align: right;"><strong>695,461</strong></td>
+<td style="text-align: right;">422,892</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>HTTP/2 with TLS, static files</td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">577,653</td>
+<td style="text-align: right;"><strong>691,005</strong></td>
+<td style="text-align: right;">402,279</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>gRPC, one request and one reply</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">6,447,350</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>gRPC, one request and one reply</td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">6,388,435</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>gRPC with TLS</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">6,342,047</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>gRPC with TLS</td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">6,280,514</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">-</td>
+</tr>
+<tr>
+<td>WebSocket echo</td>
+<td style="text-align: right;">512</td>
+<td style="text-align: right;">3,350,726</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;"><strong>3,646,407</strong></td>
+<td style="text-align: right;">3,063,294</td>
+</tr>
+<tr>
+<td>WebSocket echo</td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;"><strong>4,260,000</strong></td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">3,660,925</td>
+<td style="text-align: right;">3,080,574</td>
+</tr>
+<tr>
+<td>WebSocket echo</td>
+<td style="text-align: right;">16,384</td>
+<td style="text-align: right;"><strong>4,074,588</strong></td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">3,473,363</td>
+<td style="text-align: right;">2,694,857</td>
+</tr>
+<tr>
+<td>WebSocket echo, 16 messages in one write</td>
+<td style="text-align: right;">512</td>
+<td style="text-align: right;"><strong>49,252,115</strong></td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">47,190,006</td>
+<td style="text-align: right;">34,573,468</td>
+</tr>
+<tr>
+<td>WebSocket echo, 16 messages in one write</td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;"><strong>60,723,097</strong></td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">46,405,884</td>
+<td style="text-align: right;">34,717,574</td>
+</tr>
+<tr>
+<td>WebSocket echo, 16 messages in one write</td>
+<td style="text-align: right;">16,384</td>
+<td style="text-align: right;"><strong>57,001,136</strong></td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">44,938,672</td>
+<td style="text-align: right;">30,975,363</td>
+</tr>
+<tr>
+<td>WebSocket echo, 10 messages for each connection</td>
+<td style="text-align: right;">512</td>
+<td style="text-align: right;"><strong>1,834,238</strong></td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">1,170,845</td>
+<td style="text-align: right;">1,652,855</td>
+</tr>
+<tr>
+<td>WebSocket echo, 10 messages for each connection</td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;"><strong>2,550,784</strong></td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">1,145,177</td>
+<td style="text-align: right;">1,871,877</td>
+</tr>
+</tbody>
+</table>
 <h2 id="setup">Setup</h2>
 <p>Dox is fast by default. In production, follow these rules:</p>
 <ol>
@@ -7872,445 +9082,9 @@
 <li>A <a href="../../database/model/#fast-json-in-a-response">model</a>. Its generated <code>writeJson()</code> also makes no <code>Map</code>.</li>
 <li>A plain <code>Map</code>, or a class with only <code>toJson()</code>. Dox makes or reads a map for each response.</li>
 </ol>
-<p>Run <code>dart run build_runner build</code> to get the generated code. The encode time:</p>
-<table>
-<thead>
-<tr>
-<th>Response</th>
-<th style="text-align: right;">Before</th>
-<th style="text-align: right;">Now</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>A list of 40 rows (6.7 kB), with the Dox encoder only</td>
-<td style="text-align: right;">41 µs</td>
-<td style="text-align: right;">16.5 µs</td>
-</tr>
-<tr>
-<td>A list of 40 models with two dates each (6.3 kB)</td>
-<td style="text-align: right;">44 µs</td>
-<td style="text-align: right;">8 µs</td>
-</tr>
-<tr>
-<td>A list of <code>@Dto</code> objects, 1 to 50 items</td>
-<td style="text-align: right;">7.5 µs</td>
-<td style="text-align: right;">2.8 µs</td>
-</tr>
-</tbody>
-</table>
-<p>On the data of the last row and on the same machine, <code>JSON.stringify</code> of Bun takes 3.3 µs.</p>
+<p>Run <code>dart run build_runner build</code> to get the generated code.</p>
 <p><code>CoreFlags.sdkJsonEncoder</code> makes Dox use the slower encoder of the Dart SDK. It is off by default: turn it on only to find out if the Dox encoder causes a wrong response. See <a href="../../reference/app-config/#core-flags">Core flags</a>.</p>
 <p>To write the JSON of a class by hand, see <a href="../../the-basic/response/#write-the-json-yourself">Write the JSON yourself</a>.</p>
-<h2 id="benchmark">Benchmark</h2>
-<p>This benchmark uses the rules of <a href="https://github.com/the-benchmarker/web-frameworks">the-benchmarker/web-frameworks</a>. Each server answers <code>GET /</code> (empty body), <code>GET /user/:id</code> (the id) and <code>POST /user</code> (empty body). "Dox server only" is <code>dox_http_native</code> with no framework.</p>
-<p>These numbers are from 2026-11-22, on the native server (<code>dox_http_native</code>). It was the only server then. The default server is now <a href="../http-server/"><code>dox_http_server</code></a>, and these tests did not measure it.</p>
-<p>It measures only the HTTP stack. A real app spends most of its time on the database and your own code. See <a href="#app-benchmark">App benchmark</a>.</p>
-<h3 id="2-cores">2 cores</h3>
-<div class="dox-bench">
-<p class="dox-bench__title">2 cores: ahead of Rust hyper and Bun</p>
-<p class="dox-bench__sub"><code>GET /</code>, 256 connections. Every server has one worker per core: Dox and Relic one isolate, Bun and Node one process, Go and Rust one thread.</p>
-<div class="dox-bench__grid">
-  <span></span><span></span>
-  <span class="dox-bench__head">req/s</span>
-  <span class="dox-bench__head">p99</span>
-  <span class="dox-bench__head dox-bench__head--ram">RAM</span>
-
-  <div class="dox-bench__row dox-bench__row--win">
-    <span class="dox-bench__name"><strong>Dox</strong><span>full app</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 100%"></span></span>
-    <span class="dox-bench__num">652,400<span class="dox-bench__vs">fastest</span></span>
-    <span class="dox-bench__p99">0.7 ms</span>
-    <span class="dox-bench__ram">21 MB</span>
-  </div>
-<div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Rust</strong><span>hyper</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 87.7%"></span></span>
-    <span class="dox-bench__num">572,132<span class="dox-bench__vs">1.14× slower</span></span>
-    <span class="dox-bench__p99">0.8 ms</span>
-    <span class="dox-bench__ram">14 MB</span>
-  </div>
-<div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Bun</strong><span>Bun.serve</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 77.4%"></span></span>
-    <span class="dox-bench__num">504,672<span class="dox-bench__vs">1.29× slower</span></span>
-    <span class="dox-bench__p99">1.0 ms</span>
-    <span class="dox-bench__ram">40 MB</span>
-  </div>
-<div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Relic 2</strong><span>relic_native</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 72.2%"></span></span>
-    <span class="dox-bench__num">471,005<span class="dox-bench__vs">1.39× slower</span></span>
-    <span class="dox-bench__p99">0.7 ms</span>
-    <span class="dox-bench__ram">40 MB</span>
-  </div>
-<div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Node</strong><span>node:http</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 43.2%"></span></span>
-    <span class="dox-bench__num">282,130<span class="dox-bench__vs">2.3× slower</span></span>
-    <span class="dox-bench__p99">1.7 ms</span>
-    <span class="dox-bench__ram">199 MB</span>
-  </div>
-<div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Go</strong><span>net/http</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 36.3%"></span></span>
-    <span class="dox-bench__num">237,146<span class="dox-bench__vs">2.8× slower</span></span>
-    <span class="dox-bench__p99">3.3 ms</span>
-    <span class="dox-bench__ram">36 MB</span>
-  </div>
-<div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>dart:io</strong><span>HttpServer</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 19.2%"></span></span>
-    <span class="dox-bench__num">124,996<span class="dox-bench__vs">5.2× slower</span></span>
-    <span class="dox-bench__p99">4.8 ms</span>
-    <span class="dox-bench__ram">56 MB</span>
-  </div>
-</div>
-<p class="dox-bench__foot"><span>Dox · Rust 1.99 · Bun 1.4 · Relic 2.0 · Node 26 · Go 1.26 · Dart 3.13 · 2 cores · 256 connections · wrk</span></p>
-</div>
-<p>All the servers are from the same run on 2026-11-22. Each number is the median of 3 rounds. See <a href="#how-it-was-run">How it was run</a>.</p>
-<p>Requests per second on <code>GET /</code> at 64, 256 and 512 connections:</p>
-<table>
-<thead>
-<tr>
-<th>Server</th>
-<th style="text-align: right;">64</th>
-<th style="text-align: right;">256</th>
-<th style="text-align: right;">512</th>
-<th style="text-align: right;">p99 at 256</th>
-<th style="text-align: right;">peak MB</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Dox</td>
-<td style="text-align: right;">541,489</td>
-<td style="text-align: right;">652,400</td>
-<td style="text-align: right;">669,691</td>
-<td style="text-align: right;">0.74 ms</td>
-<td style="text-align: right;">21</td>
-</tr>
-<tr>
-<td>Dox server only</td>
-<td style="text-align: right;">576,078</td>
-<td style="text-align: right;">685,300</td>
-<td style="text-align: right;">701,441</td>
-<td style="text-align: right;">0.70 ms</td>
-<td style="text-align: right;">20</td>
-</tr>
-<tr>
-<td>Rust<br>hyper</td>
-<td style="text-align: right;">499,992</td>
-<td style="text-align: right;">572,132</td>
-<td style="text-align: right;">559,617</td>
-<td style="text-align: right;">0.77 ms</td>
-<td style="text-align: right;">14</td>
-</tr>
-<tr>
-<td>Bun<br><code>Bun.serve</code></td>
-<td style="text-align: right;">496,865</td>
-<td style="text-align: right;">504,672</td>
-<td style="text-align: right;">521,648</td>
-<td style="text-align: right;">1.02 ms</td>
-<td style="text-align: right;">40</td>
-</tr>
-<tr>
-<td>Relic 2<br><code>relic_native</code></td>
-<td style="text-align: right;">461,710</td>
-<td style="text-align: right;">471,005</td>
-<td style="text-align: right;">494,225</td>
-<td style="text-align: right;">0.71 ms</td>
-<td style="text-align: right;">40</td>
-</tr>
-<tr>
-<td>Node<br><code>node:http</code></td>
-<td style="text-align: right;">263,438</td>
-<td style="text-align: right;">282,130</td>
-<td style="text-align: right;">278,923</td>
-<td style="text-align: right;">1.73 ms</td>
-<td style="text-align: right;">199</td>
-</tr>
-<tr>
-<td>Go<br><code>net/http</code></td>
-<td style="text-align: right;">245,400</td>
-<td style="text-align: right;">237,146</td>
-<td style="text-align: right;">230,919</td>
-<td style="text-align: right;">3.32 ms</td>
-<td style="text-align: right;">36</td>
-</tr>
-<tr>
-<td><code>dart:io</code></td>
-<td style="text-align: right;">115,790</td>
-<td style="text-align: right;">124,996</td>
-<td style="text-align: right;">132,746</td>
-<td style="text-align: right;">4.82 ms</td>
-<td style="text-align: right;">56</td>
-</tr>
-</tbody>
-</table>
-<p>The other two routes at 256 connections:</p>
-<table>
-<thead>
-<tr>
-<th>Server</th>
-<th style="text-align: right;"><code>GET /user/:id</code></th>
-<th style="text-align: right;"><code>POST /user</code></th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Dox</td>
-<td style="text-align: right;">582,861</td>
-<td style="text-align: right;">576,435</td>
-</tr>
-<tr>
-<td>Dox server only</td>
-<td style="text-align: right;">666,149</td>
-<td style="text-align: right;">676,363</td>
-</tr>
-<tr>
-<td>Rust<br>hyper</td>
-<td style="text-align: right;">553,689</td>
-<td style="text-align: right;">563,347</td>
-</tr>
-<tr>
-<td>Bun</td>
-<td style="text-align: right;">488,315</td>
-<td style="text-align: right;">496,905</td>
-</tr>
-<tr>
-<td>Relic 2</td>
-<td style="text-align: right;">432,465</td>
-<td style="text-align: right;">376,030</td>
-</tr>
-<tr>
-<td>Node</td>
-<td style="text-align: right;">268,959</td>
-<td style="text-align: right;">291,521</td>
-</tr>
-<tr>
-<td>Go</td>
-<td style="text-align: right;">229,640</td>
-<td style="text-align: right;">232,201</td>
-</tr>
-<tr>
-<td><code>dart:io</code></td>
-<td style="text-align: right;">94,084</td>
-<td style="text-align: right;">124,623</td>
-</tr>
-</tbody>
-</table>
-<h3 id="why-it-is-fast">Why it is fast</h3>
-<p>The server runs on the thread of the isolate, so a request never waits for another thread to wake up. This is true for the two servers. See <a href="../http-server/#how-it-works">HTTP server</a>. A profile of the native server with <code>perf</code> (4 server cores, 64 connections):</p>
-<table>
-<thead>
-<tr>
-<th></th>
-<th style="text-align: right;">Dox</th>
-<th style="text-align: right;">Bun</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>CPU time per request</td>
-<td style="text-align: right;">4.85 µs</td>
-<td style="text-align: right;">5.5 µs</td>
-</tr>
-<tr>
-<td>Context switches per request</td>
-<td style="text-align: right;">0.08</td>
-<td style="text-align: right;">0.035</td>
-</tr>
-</tbody>
-</table>
-<h3 id="how-it-was-run">How it was run</h3>
-<ul>
-<li>Docker on an Apple M2 (8 CPUs in the Docker VM), <code>linux/arm64</code>.</li>
-<li>One server at a time. The server and wrk run in two containers on
-  different CPUs: the server on 2 CPUs, wrk on the other 6. Host
-  network, keep-alive.</li>
-<li>wrk 4.1, 64, 256 and 512 connections, 5 seconds warm-up, then 15 seconds
-  per route.</li>
-<li>3 rounds on 2026-11-22. In each round, every server runs one time. The
-  tables show the median of the 3 rounds.</li>
-<li>Every server has as many workers as server CPUs.</li>
-<li>Peak memory is the peak of the container (all workers).</li>
-<li>Dart 3.13.7, AOT build with <code>dart build cli</code> (this is what <code>dox build</code>
-  does). <code>dox_core</code> and <code>dox_http_native</code> are the releases of 2026-11-22. Node 26.13, Bun 1.4.5, Go 1.26, Rust 1.99 with hyper 1.</li>
-<li>Relic is <code>relic</code> 2.0.0 with <code>relic_native</code> 2.0.0, started with <code>serveNative()</code>.</li>
-</ul>
-<h2 id="app-benchmark">App benchmark</h2>
-<p>A small real app, the same in each language: <code>GET /json</code> returns a map, <code>GET /db</code> reads one row by id from Postgres, and <code>GET /queries?n=20</code> reads 20 rows one after another. The table has 10,000 rows, and each app uses its database driver with no ORM.</p>
-<div class="dox-bench">
-<p class="dox-bench__title">2 cores: one row from Postgres</p>
-<p class="dox-bench__sub"><code>GET /db</code>, 256 connections. Requests per second, higher is better.</p>
-<div class="dox-bench__grid">
-  <span></span><span></span>
-  <span class="dox-bench__head">req/s</span>
-  <span class="dox-bench__head">p99</span>
-  <span class="dox-bench__head dox-bench__head--ram">RAM</span>
-
-  <div class="dox-bench__row dox-bench__row--win">
-    <span class="dox-bench__name"><strong>Dox</strong><span>dox_postgres_native</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 100%"></span></span>
-    <span class="dox-bench__num">297,000<span class="dox-bench__vs">fastest</span></span>
-    <span class="dox-bench__p99">2.6 ms</span>
-    <span class="dox-bench__ram">93 MB</span>
-  </div>
-<div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Bun</strong><span>Bun.sql</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 66.8%"></span></span>
-    <span class="dox-bench__num">198,296<span class="dox-bench__vs">1.5× slower</span></span>
-    <span class="dox-bench__p99">2.1 ms</span>
-    <span class="dox-bench__ram">64 MB</span>
-  </div>
-<div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Rust</strong><span>tokio-postgres</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 43.1%"></span></span>
-    <span class="dox-bench__num">128,065<span class="dox-bench__vs">2.3× slower</span></span>
-    <span class="dox-bench__p99">2.6 ms</span>
-    <span class="dox-bench__ram">11 MB</span>
-  </div>
-<div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Node</strong><span>pg</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 25.4%"></span></span>
-    <span class="dox-bench__num">75,447<span class="dox-bench__vs">3.9× slower</span></span>
-    <span class="dox-bench__p99">4.1 ms</span>
-    <span class="dox-bench__ram">232 MB</span>
-  </div>
-<div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Go</strong><span>pgx</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 18.8%"></span></span>
-    <span class="dox-bench__num">55,903<span class="dox-bench__vs">5.3× slower</span></span>
-    <span class="dox-bench__p99">6.3 ms</span>
-    <span class="dox-bench__ram">31 MB</span>
-  </div>
-<div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>dart:io</strong><span>package:postgres</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 9.6%"></span></span>
-    <span class="dox-bench__num">28,598<span class="dox-bench__vs">10.4× slower</span></span>
-    <span class="dox-bench__p99">14.2 ms</span>
-    <span class="dox-bench__ram">47 MB</span>
-  </div>
-</div>
-<p class="dox-bench__foot"><span>Dox · Bun 1.4 · Rust 1.99 · Node 26 · Go 1.26 · Dart 3.13 · Postgres 18 · 2 cores · 256 connections · wrk</span></p>
-</div>
-<p>The Dox numbers are from 2026-11-16. The other servers are from the run before, on the same Mac.</p>
-<p>All three routes at 256 connections, requests per second:</p>
-<table>
-<thead>
-<tr>
-<th>Server</th>
-<th style="text-align: right;"><code>/json</code></th>
-<th style="text-align: right;"><code>/db</code></th>
-<th style="text-align: right;"><code>/queries?n=20</code></th>
-<th style="text-align: right;">peak MB</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Dox<br><code>dox_postgres_native</code></td>
-<td style="text-align: right;">592,900</td>
-<td style="text-align: right;">297,000</td>
-<td style="text-align: right;">18,015</td>
-<td style="text-align: right;">93</td>
-</tr>
-<tr>
-<td>Bun<br><code>Bun.sql</code></td>
-<td style="text-align: right;">564,362</td>
-<td style="text-align: right;">198,296</td>
-<td style="text-align: right;">18,994</td>
-<td style="text-align: right;">64</td>
-</tr>
-<tr>
-<td>Rust<br>hyper + <code>tokio-postgres</code></td>
-<td style="text-align: right;">667,718</td>
-<td style="text-align: right;">128,065</td>
-<td style="text-align: right;">9,312</td>
-<td style="text-align: right;">11</td>
-</tr>
-<tr>
-<td>Node<br><code>node:http</code> + <code>pg</code></td>
-<td style="text-align: right;">205,774</td>
-<td style="text-align: right;">75,447</td>
-<td style="text-align: right;">7,458</td>
-<td style="text-align: right;">232</td>
-</tr>
-<tr>
-<td>Go<br><code>net/http</code> + pgx</td>
-<td style="text-align: right;">206,398</td>
-<td style="text-align: right;">55,903</td>
-<td style="text-align: right;">6,635</td>
-<td style="text-align: right;">31</td>
-</tr>
-<tr>
-<td><code>dart:io</code><br><code>package:postgres</code></td>
-<td style="text-align: right;">89,480</td>
-<td style="text-align: right;">28,598</td>
-<td style="text-align: right;">2,269</td>
-<td style="text-align: right;">47</td>
-</tr>
-</tbody>
-</table>
-<ul>
-<li>On one query per request, Dox is the fastest: 1.5 times Bun.</li>
-<li>On 20 queries per request, Dox and Bun are about the same. Postgres is
-  the limit here. Both are about twice as fast as Rust.</li>
-</ul>
-<p>The same app on MySQL 8.4 (<code>dox_mysql_native</code>). The <code>dart:io</code> app has no
-MySQL version.</p>
-<table>
-<thead>
-<tr>
-<th>Server</th>
-<th style="text-align: right;"><code>/json</code></th>
-<th style="text-align: right;"><code>/db</code></th>
-<th style="text-align: right;"><code>/queries?n=20</code></th>
-<th style="text-align: right;">peak MB</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Dox<br><code>dox_mysql_native</code></td>
-<td style="text-align: right;">558,886</td>
-<td style="text-align: right;">247,242</td>
-<td style="text-align: right;">12,347</td>
-<td style="text-align: right;">70</td>
-</tr>
-<tr>
-<td>Bun<br><code>Bun.sql</code></td>
-<td style="text-align: right;">561,340</td>
-<td style="text-align: right;">201,923</td>
-<td style="text-align: right;">12,676</td>
-<td style="text-align: right;">65</td>
-</tr>
-<tr>
-<td>Rust<br>hyper + <code>mysql_async</code></td>
-<td style="text-align: right;">653,244</td>
-<td style="text-align: right;">46,795</td>
-<td style="text-align: right;">3,158</td>
-<td style="text-align: right;">10</td>
-</tr>
-<tr>
-<td>Node<br><code>node:http</code> + <code>mysql2</code></td>
-<td style="text-align: right;">205,630</td>
-<td style="text-align: right;">74,809</td>
-<td style="text-align: right;">6,001</td>
-<td style="text-align: right;">239</td>
-</tr>
-<tr>
-<td>Go<br><code>net/http</code> + <code>go-sql-driver</code></td>
-<td style="text-align: right;">211,713</td>
-<td style="text-align: right;">55,322</td>
-<td style="text-align: right;">5,520</td>
-<td style="text-align: right;">27</td>
-</tr>
-</tbody>
-</table>
-<p>How it was run: the same rig as the <a href="#how-it-was-run">benchmark</a> above.
-The server gets 2 CPUs, the database gets 2 CPUs and wrk gets the other 4.
-Each server has 4 database connections per core, 8 in total. One run of 15
-seconds per route. The Postgres Dox row was measured again on 2026-11-16 (same Mac, a new Docker VM). The other servers and the MySQL table are from the run before.</p>
 <h2 id="database-drivers">Database drivers</h2>
 <p>One find-by-id query, AOT build (<code>dart build cli</code>), database on the same machine (Apple M-series), one isolate:</p>
 <table>
@@ -8344,8 +9118,6 @@ seconds per route. The Postgres Dox row was measured again on 2026-11-16 (same M
 </tbody>
 </table>
 <p>The CPU time counts the Dart thread and the Rust thread. For MySQL, it is about 75,000 queries per second on one core. Many requests at the same time, like in a web server, get the most out of the driver.</p>
-<h2 id="dart-vm-flags">Dart VM flags</h2>
-<p>A bigger young generation (<code>DART_VM_OPTIONS=--new_gen_semi_max_size=64</code> or <code>128</code>) did not give a better p99 in 5 runs, so Dox sets no VM flags. The AOT binary of <code>dox build</code> reads <code>DART_VM_OPTIONS</code>, so you can try your own.</p>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../performance-mistakes/">Performance mistakes</a>: the code that makes an app slow.</li>

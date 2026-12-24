@@ -4733,6 +4733,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -4814,6 +4820,141 @@
     
   
     Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jwt/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    JWT tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../session-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-app-window"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect x="2" y="4" width="20" height="16" rx="2" />
+  <path d="M10 4v4" />
+  <path d="M2 8h20" />
+  <path d="M6 4v4" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Session login
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../two-step-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-square"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.4 2.7a2.5 2.5 0 0 1 3.4 0l5.5 5.5a2.5 2.5 0 0 1 0 3.4l-3.7 3.7a2.5 2.5 0 0 1-3.4 0L8.7 9.8a2.5 2.5 0 0 1 0-3.4z" />
+  <path d="m14 7 3 3" />
+  <path d="m9.4 10.6-6.814 6.814A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Two-step login
   
 
     
@@ -7688,13 +7829,12 @@
 
 <h1 id="hashing">Hashing</h1>
 <p><code>Hash</code> turns a password into a bcrypt hash that you can store, and checks a password against it later.</p>
-<p>A <strong>hash</strong> is one-way: you can not turn it back into the password. <code>Hash</code> is in <code>package:dox_core/dox_core.dart</code>. For a normal login you do not need it, because <code>Auth().attempt()</code> checks the password. See <a href="../authentication/">Authentication</a>.</p>
+<p>A <strong>hash</strong> is one-way: you can not turn it back into the password. For a normal login, <code>Auth().attempt()</code> checks the password for you. See <a href="../authentication/">Authentication</a>.</p>
 <h2 id="hashing-passwords">Hashing passwords</h2>
-<p>Hash the password before you save it. <code>makeAsync</code> runs bcrypt in another isolate, so the server does not wait:</p>
+<p>Hash the password before you save it:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">user</span><span class="p">.</span><span class="n">password</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Hash</span><span class="p">.</span><span class="n">makeAsync</span><span class="p">(</span><span class="n">body</span><span class="p">.</span><span class="n">password</span><span class="p">);</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">save</span><span class="p">();</span>
 </span></code></pre></div>
-<p>The result, like <code>$2a$10$...</code>, holds the salt, so you store only this one string.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Never send the hash to the client. Put the column in the <code>hidden</code> list of the model.</p>
@@ -7715,13 +7855,13 @@
 </span></code></pre></div>
 <p>Old hashes keep their cost, so they still verify. Also set <code>hashRounds</code> on your auth driver to the same value. See <a href="../authentication/#password-hash-cost">Authentication</a>.</p>
 <h2 id="long-passwords">Long passwords</h2>
-<p>bcrypt reads at most 72 bytes. <code>Hash.make</code> and <code>Hash.makeAsync</code> throw an <code>ArgumentError</code> for a longer password, and <code>Hash.verify</code> gives false. Limit the length in your DTO:</p>
+<p>bcrypt reads at most 72 bytes (<code>Hash.maxBytes</code>). <code>Hash.make</code> and <code>Hash.makeAsync</code> throw an <code>ArgumentError</code> for a longer password, and <code>Hash.verify</code> gives false. Limit the length in your DTO:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nd">@Length</span><span class="p">(</span><span class="nl">min:</span><span class="w"> </span><span class="m">8</span><span class="p">,</span><span class="w"> </span><span class="nl">max:</span><span class="w"> </span><span class="m">72</span><span class="p">)</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kt">String</span><span class="w"> </span><span class="n">password</span><span class="p">;</span>
 </span></code></pre></div>
 <p><code>@Length</code> counts characters, and a letter outside ASCII can use up to 4 bytes. So catch the error and answer 422, or use a smaller <code>max</code>.</p>
 <h2 id="comparing-secrets">Comparing secrets</h2>
-<p>To check an API key or a token, use <code>Hash.equals</code>, not <code>==</code>. It takes the same time for every value of the same length, so the time does not tell how much of the key was right:</p>
+<p>To check an API key or a token, use <code>Hash.equals</code>, not <code>==</code>. With <code>==</code>, the time of the check can tell how much of the key was right:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kt">bool</span><span class="w"> </span><span class="n">ok</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Hash</span><span class="p">.</span><span class="n">equals</span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="n">header</span><span class="p">(</span><span class="s1">'X-Api-Key'</span><span class="p">)</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="s1">''</span><span class="p">,</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">    </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'API_KEY'</span><span class="p">));</span>
 </span></code></pre></div>

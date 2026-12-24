@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://dartondox.dev/latest/security/authorization/">
       
       
-        <link rel="prev" href="../authentication/">
+        <link rel="prev" href="../two-step-login/">
       
       
         <link rel="next" href="../cors/">
@@ -4733,6 +4733,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -4814,6 +4820,141 @@
     
   
     Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jwt/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    JWT tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../session-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-app-window"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect x="2" y="4" width="20" height="16" rx="2" />
+  <path d="M10 4v4" />
+  <path d="M2 8h20" />
+  <path d="M6 4v4" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Session login
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../two-step-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-square"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.4 2.7a2.5 2.5 0 0 1 3.4 0l5.5 5.5a2.5 2.5 0 0 1 0 3.4l-3.7 3.7a2.5 2.5 0 0 1-3.4 0L8.7 9.8a2.5 2.5 0 0 1 0-3.4z" />
+  <path d="m14 7 3 3" />
+  <path d="m9.4 10.6-6.814 6.814A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Two-step login
   
 
     
@@ -4960,10 +5101,43 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#stopping-the-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stopping the request
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#checking-many-abilities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking many abilities
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#giving-a-reason" class="md-nav__link">
     <span class="md-ellipsis">
       
         Giving a reason
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getting-the-full-answer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Getting the full answer
       
     </span>
   </a>
@@ -4988,6 +5162,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#registering-a-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Registering a policy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#using-the-ability-constants" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5004,17 +5189,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#finding-rules" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Finding rules
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#authorizing-in-a-controller" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5022,6 +5196,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Authorizing in a controller">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#checking-without-an-error" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking without an error
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -5056,6 +5247,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Before and after hooks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#after-a-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        After a check
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#before-the-methods-of-a-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before the methods of a policy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#abilities-with-no-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Abilities with no rule
+      
+    </span>
+  </a>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5063,6 +5293,17 @@
     <span class="md-ellipsis">
       
         Auth flags
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#finding-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finding rules
       
     </span>
   </a>
@@ -7672,10 +7913,43 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#stopping-the-request" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stopping the request
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#checking-many-abilities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking many abilities
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#giving-a-reason" class="md-nav__link">
     <span class="md-ellipsis">
       
         Giving a reason
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getting-the-full-answer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Getting the full answer
       
     </span>
   </a>
@@ -7700,6 +7974,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#registering-a-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Registering a policy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#using-the-ability-constants" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7716,17 +8001,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#finding-rules" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Finding rules
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#authorizing-in-a-controller" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7734,6 +8008,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Authorizing in a controller">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#checking-without-an-error" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking without an error
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -7768,6 +8059,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Before and after hooks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#after-a-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        After a check
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#before-the-methods-of-a-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before the methods of a policy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#abilities-with-no-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Abilities with no rule
+      
+    </span>
+  </a>
+  
 </li>
       
         <li class="md-nav__item">
@@ -7775,6 +8105,17 @@
     <span class="md-ellipsis">
       
         Auth flags
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#finding-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finding rules
       
     </span>
   </a>
@@ -7825,9 +8166,9 @@
 
 <h1 id="authorization">Authorization</h1>
 <p><code>dox_auth</code> lets you decide what a logged in user may do, with gates and policies.</p>
-<p><a href="../authentication/">Authentication</a> tells you who the user is. Authorization tells you what this user may do. A <strong>gate</strong> is one rule, written as a function. A <strong>policy</strong> is a class with all the rules of one model, like <code>Post</code>.</p>
+<p>A <strong>gate</strong> is one rule, written as a function. A <strong>policy</strong> is a class with all the rules of one model, like <code>Post</code>. To find out who the user is, see <a href="../authentication/">Authentication</a>.</p>
 <h2 id="setup">Setup</h2>
-<p>Gates and policies are kept per isolate. Add them in the <code>setup()</code> of a provider, because it runs in every isolate:</p>
+<p>Add your gates and policies in the <code>setup()</code> of a provider:</p>
 <div class="language-dart highlight"><span class="filename">lib/providers/gate_provider.dart</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_auth/dox_auth.dart'</span><span class="p">;</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_core/dox_core.dart'</span><span class="p">;</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/app/models/post/post.model.dart'</span><span class="p">;</span>
@@ -7843,9 +8184,9 @@
 </span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>Run <code>dart run build_runner build</code> to add the provider to <code>lib/generated/container.g.dart</code>.</p>
+<p>Then run <code>dart run build_runner build</code>.</p>
 <h2 id="writing-gates">Writing gates</h2>
-<p>A gate gets the user and a subject, and gives true when the user may do it. A check with another user or subject type is denied:</p>
+<p>A gate gets the user and a subject. Return true when the user may do it. A check with another user or subject type is denied:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">define</span><span class="p">(</span><span class="s1">'update-post'</span><span class="p">,</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="p">(</span><span class="n">User</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="n">Post</span><span class="w"> </span><span class="n">post</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">post</span><span class="p">.</span><span class="n">userId</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">id</span><span class="p">);</span>
 </span></code></pre></div>
@@ -7867,16 +8208,18 @@
 </span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="c1">// the user may not create a post</span>
 </span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="p">}</span>
 </span></code></pre></div>
+<p>An ability with no gate and no policy is always denied.</p>
+<h3 id="stopping-the-request">Stopping the request</h3>
 <p><code>Gate.authorize</code> throws when the check fails, and the client gets 403:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">Gate</span><span class="p">.</span><span class="n">authorize</span><span class="p">(</span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="s1">'update-post'</span><span class="p">,</span><span class="w"> </span><span class="n">post</span><span class="p">);</span>
 </span></code></pre></div>
+<h3 id="checking-many-abilities">Checking many abilities</h3>
 <p><code>Gate.any</code> checks that at least one ability is allowed. <code>Gate.all</code> checks that all are allowed:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">Gate</span><span class="p">.</span><span class="n">any</span><span class="p">(</span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'update-post'</span><span class="p">,</span><span class="w"> </span><span class="s1">'delete-post'</span><span class="p">],</span><span class="w"> </span><span class="n">post</span><span class="p">);</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">Gate</span><span class="p">.</span><span class="n">all</span><span class="p">(</span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'update-post'</span><span class="p">,</span><span class="w"> </span><span class="s1">'delete-post'</span><span class="p">],</span><span class="w"> </span><span class="n">post</span><span class="p">);</span>
 </span></code></pre></div>
-<p>An ability with no gate and no policy is always denied.</p>
 <h3 id="giving-a-reason">Giving a reason</h3>
-<p>Return a <code>GateResponse</code> in place of a bool. The reason of <code>GateResponse.deny</code> becomes the message of the 403 answer:</p>
+<p>Return a <code>GateResponse</code> in place of a bool. The reason of <code>GateResponse.deny</code> becomes the message of the 403 answer. <code>GateResponse.allow()</code> allows:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">define</span><span class="p">(</span><span class="s1">'delete-post'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">User</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="n">Post</span><span class="w"> </span><span class="n">post</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">post</span><span class="p">.</span><span class="n">published</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">GateResponse</span><span class="p">.</span><span class="n">deny</span><span class="p">(</span><span class="s1">'You can not delete a published post.'</span><span class="p">);</span>
@@ -7884,14 +8227,15 @@
 </span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">post</span><span class="p">.</span><span class="n">userId</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">id</span><span class="p">;</span>
 </span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="p">});</span>
 </span></code></pre></div>
-<p><code>Gate.inspect</code> gives the full answer. <code>authorize()</code> on it throws 403 when it is denied:</p>
+<h3 id="getting-the-full-answer">Getting the full answer</h3>
+<p><code>Gate.inspect</code> gives the <code>GateResponse</code> of a check. <code>authorize()</code> on it throws 403 when it is denied:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">GateResponse</span><span class="w"> </span><span class="n">response</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Gate</span><span class="p">.</span><span class="n">inspect</span><span class="p">(</span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="s1">'delete-post'</span><span class="p">,</span><span class="w"> </span><span class="n">post</span><span class="p">);</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="n">print</span><span class="p">(</span><span class="n">response</span><span class="p">.</span><span class="n">allowed</span><span class="p">);</span><span class="w"> </span><span class="c1">// or response.denied</span>
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">print</span><span class="p">(</span><span class="n">response</span><span class="p">.</span><span class="n">message</span><span class="p">);</span>
 </span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">response</span><span class="p">.</span><span class="n">authorize</span><span class="p">();</span>
 </span></code></pre></div>
 <h2 id="writing-policies">Writing policies</h2>
-<p>Put the rules of one model in a policy. Write one method per ability, then list the methods in <code>abilities</code>. A method takes the user, and the model when the ability needs one:</p>
+<p>Put the rules of one model in a policy. Write one method for each ability, then list the methods in <code>abilities</code>. A method takes the user, and the model when the ability needs one:</p>
 <div class="language-dart highlight"><span class="filename">lib/app/policies/post_policy.dart</span><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_auth/dox_auth.dart'</span><span class="p">;</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/app/models/post/post.model.dart'</span><span class="p">;</span>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/app/models/user/user.model.dart'</span><span class="p">;</span>
@@ -7911,7 +8255,8 @@
 </span><span id="__span-9-17"><a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a><span class="w">  </span><span class="p">};</span>
 </span><span id="__span-9-18"><a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>Register the policy for its model. A method with another signature than <code>(User user)</code> or <code>(User user, Post post)</code> fails here, when the app starts:</p>
+<h3 id="registering-a-policy">Registering a policy</h3>
+<p>Register the policy for its model. A method with a wrong signature fails here, when the app starts:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">policy</span><span class="o">&lt;</span><span class="n">Post</span><span class="o">&gt;</span><span class="p">(</span><span class="n">PostPolicy</span><span class="p">());</span>
 </span></code></pre></div>
 <p>Now a check with a <code>Post</code> subject uses the policy. For an ability with no model, like <code>create</code>, give the type <code>Post</code>:</p>
@@ -7928,114 +8273,116 @@
 </span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
 </span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="kd">await</span><span class="w"> </span><span class="n">Gate</span><span class="p">.</span><span class="n">allows</span><span class="p">(</span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="n">Ability</span><span class="p">.</span><span class="n">update</span><span class="p">,</span><span class="w"> </span><span class="n">post</span><span class="p">);</span>
 </span></code></pre></div>
-<h2 id="finding-rules">Finding rules</h2>
-<p>Check if a rule exists, for example in a package that makes code for models:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">isDefined</span><span class="p">(</span><span class="s1">'update-post'</span><span class="p">);</span><span class="w">         </span><span class="c1">// a gate with this name</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="n">Gate</span><span class="p">.</span><span class="n">hasAbility</span><span class="o">&lt;</span><span class="n">Post</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'view'</span><span class="p">);</span><span class="w">         </span><span class="c1">// the Post policy has 'view'</span>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="n">Gate</span><span class="p">.</span><span class="n">policyOf</span><span class="o">&lt;</span><span class="n">Post</span><span class="o">&gt;</span><span class="p">()</span><span class="o">?</span><span class="p">.</span><span class="n">abilities</span><span class="p">.</span><span class="n">keys</span><span class="p">;</span><span class="w"> </span><span class="c1">// the Post policy, or null</span>
-</span></code></pre></div>
 <h2 id="authorizing-in-a-controller">Authorizing in a controller</h2>
-<p>In a controller, use <code>req.authorize</code>, <code>req.can</code> and <code>req.cannot</code>. They use the user of <code>req.auth</code>, so put the route after <code>AuthMiddleware</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">Post</span><span class="o">&gt;</span><span class="w"> </span><span class="n">update</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">Post</span><span class="w"> </span><span class="n">post</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">authorize</span><span class="p">(</span><span class="s1">'update'</span><span class="p">,</span><span class="w"> </span><span class="n">post</span><span class="p">);</span>
-</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="n">post</span><span class="p">.</span><span class="n">title</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">input</span><span class="p">(</span><span class="s1">'title'</span><span class="p">);</span>
-</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">post</span><span class="p">.</span><span class="n">save</span><span class="p">();</span>
-</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">post</span><span class="p">;</span>
-</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="p">}</span>
+<p><code>req.authorize</code> checks an ability for the user of <code>req.auth</code>, so put the route after <code>AuthMiddleware</code>. It answers 401 for a guest and 403 for a user who may not do it:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">Post</span><span class="o">&gt;</span><span class="w"> </span><span class="n">update</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">Post</span><span class="w"> </span><span class="n">post</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">authorize</span><span class="p">(</span><span class="s1">'update'</span><span class="p">,</span><span class="w"> </span><span class="n">post</span><span class="p">);</span>
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span><span class="n">post</span><span class="p">.</span><span class="n">title</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">input</span><span class="p">(</span><span class="s1">'title'</span><span class="p">);</span>
+</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">post</span><span class="p">.</span><span class="n">save</span><span class="p">();</span>
+</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">post</span><span class="p">;</span>
+</span><span id="__span-13-6"><a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="p">}</span>
 </span></code></pre></div>
-<p><code>req.authorize</code> answers 401 for a guest and 403 for a user who may not do it. <code>req.can</code> gives a bool, for example for the front end:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">show</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">Post</span><span class="w"> </span><span class="n">post</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span>
-</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">    </span><span class="s1">'post'</span><span class="o">:</span><span class="w"> </span><span class="n">post</span><span class="p">,</span>
-</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">    </span><span class="s1">'can_edit'</span><span class="o">:</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">can</span><span class="p">(</span><span class="s1">'update'</span><span class="p">,</span><span class="w"> </span><span class="n">post</span><span class="p">),</span>
-</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">  </span><span class="p">};</span>
-</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="p">}</span>
+<h3 id="checking-without-an-error">Checking without an error</h3>
+<p><code>req.can</code> gives a bool, for example for the front end. <code>req.cannot</code> gives the opposite:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">show</span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">Post</span><span class="w"> </span><span class="n">post</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span>
+</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">    </span><span class="s1">'post'</span><span class="o">:</span><span class="w"> </span><span class="n">post</span><span class="p">,</span>
+</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">    </span><span class="s1">'can_edit'</span><span class="o">:</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">can</span><span class="p">(</span><span class="s1">'update'</span><span class="p">,</span><span class="w"> </span><span class="n">post</span><span class="p">),</span>
+</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">  </span><span class="p">};</span>
+</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="p">}</span>
 </span></code></pre></div>
 <h2 id="authorizing-on-a-route">Authorizing on a route</h2>
 <p>The <code>Can</code> middleware checks an ability before the controller runs. Put it after <code>AuthMiddleware</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="c1">// a gate with no subject</span>
-</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/admin'</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">[</span>
-</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span><span class="n">AuthMiddleware</span><span class="p">(),</span>
-</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">  </span><span class="n">Can</span><span class="p">(</span><span class="s1">'view-admin'</span><span class="p">),</span>
-</span><span id="__span-16-5"><a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="w">  </span><span class="n">adminController</span><span class="p">.</span><span class="n">index</span><span class="p">,</span>
-</span><span id="__span-16-6"><a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="p">]);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="c1">// a gate with no subject</span>
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/admin'</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">[</span>
+</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="n">AuthMiddleware</span><span class="p">(),</span>
+</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">  </span><span class="n">Can</span><span class="p">(</span><span class="s1">'view-admin'</span><span class="p">),</span>
+</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">  </span><span class="n">adminController</span><span class="p">.</span><span class="n">index</span><span class="p">,</span>
+</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="p">]);</span>
 </span></code></pre></div>
 <p>For a policy method with no model, give the type with <code>subject</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">Route</span><span class="p">.</span><span class="n">post</span><span class="p">(</span><span class="s1">'/posts'</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">[</span>
-</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span><span class="n">AuthMiddleware</span><span class="p">(),</span>
-</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">  </span><span class="n">Can</span><span class="p">(</span><span class="s1">'create'</span><span class="p">,</span><span class="w"> </span><span class="nl">subject:</span><span class="w"> </span><span class="n">Post</span><span class="p">),</span>
-</span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">  </span><span class="n">postController</span><span class="p">.</span><span class="n">store</span><span class="p">,</span>
-</span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="p">]);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">Route</span><span class="p">.</span><span class="n">post</span><span class="p">(</span><span class="s1">'/posts'</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">[</span>
+</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="n">AuthMiddleware</span><span class="p">(),</span>
+</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span><span class="n">Can</span><span class="p">(</span><span class="s1">'create'</span><span class="p">,</span><span class="w"> </span><span class="nl">subject:</span><span class="w"> </span><span class="n">Post</span><span class="p">),</span>
+</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">  </span><span class="n">postController</span><span class="p">.</span><span class="n">store</span><span class="p">,</span>
+</span><span id="__span-16-5"><a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="p">]);</span>
 </span></code></pre></div>
 <p>For a policy method with a model, use <code>param</code>. The subject is the value that <code>Route.bind</code> gives for that route param. When <code>Route.bind</code> finds nothing, the answer is 404:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">Route</span><span class="p">.</span><span class="n">bind</span><span class="o">&lt;</span><span class="n">Post</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'post'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">String</span><span class="w"> </span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">Post</span><span class="p">().</span><span class="n">find</span><span class="p">(</span><span class="n">id</span><span class="p">));</span>
-</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="n">Route</span><span class="p">.</span><span class="n">put</span><span class="p">(</span><span class="s1">'/posts/{post}'</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">[</span>
-</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">  </span><span class="n">AuthMiddleware</span><span class="p">(),</span>
-</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="w">  </span><span class="n">Can</span><span class="p">(</span><span class="s1">'update'</span><span class="p">,</span><span class="w"> </span><span class="nl">param:</span><span class="w"> </span><span class="s1">'post'</span><span class="p">),</span>
-</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="w">  </span><span class="n">postController</span><span class="p">.</span><span class="n">update</span><span class="p">,</span>
-</span><span id="__span-18-6"><a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="p">]);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">Route</span><span class="p">.</span><span class="n">bind</span><span class="o">&lt;</span><span class="n">Post</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'post'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="kt">String</span><span class="w"> </span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">Post</span><span class="p">().</span><span class="n">find</span><span class="p">(</span><span class="n">id</span><span class="p">));</span>
+</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="n">Route</span><span class="p">.</span><span class="n">put</span><span class="p">(</span><span class="s1">'/posts/{post}'</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">[</span>
+</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">  </span><span class="n">AuthMiddleware</span><span class="p">(),</span>
+</span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">  </span><span class="n">Can</span><span class="p">(</span><span class="s1">'update'</span><span class="p">,</span><span class="w"> </span><span class="nl">param:</span><span class="w"> </span><span class="s1">'post'</span><span class="p">),</span>
+</span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="w">  </span><span class="n">postController</span><span class="p">.</span><span class="n">update</span><span class="p">,</span>
+</span><span id="__span-17-6"><a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="p">]);</span>
 </span></code></pre></div>
 <p>A guest gets 401, and a logged in user who may not do it gets 403.</p>
 <h2 id="guest-users">Guest users</h2>
 <p>A gate or policy denies a guest. For a rule that also works for guests, make the user type nullable:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">define</span><span class="p">(</span><span class="s1">'view-post'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">User</span><span class="o">?</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="n">Post</span><span class="w"> </span><span class="n">post</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">post</span><span class="p">.</span><span class="n">published</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">post</span><span class="p">.</span><span class="n">userId</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">user</span><span class="o">?</span><span class="p">.</span><span class="n">id</span><span class="p">;</span>
-</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="p">});</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">define</span><span class="p">(</span><span class="s1">'view-post'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">User</span><span class="o">?</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="n">Post</span><span class="w"> </span><span class="n">post</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">post</span><span class="p">.</span><span class="n">published</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">post</span><span class="p">.</span><span class="n">userId</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">user</span><span class="o">?</span><span class="p">.</span><span class="n">id</span><span class="p">;</span>
+</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="p">});</span>
 </span></code></pre></div>
 <p>The same works in a policy:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">CommentPolicy</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Policy</span><span class="o">&lt;</span><span class="n">User</span><span class="o">?</span><span class="p">,</span><span class="w"> </span><span class="n">Comment</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span><span class="kt">bool</span><span class="w"> </span><span class="n">view</span><span class="p">(</span><span class="n">User</span><span class="o">?</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="n">Comment</span><span class="w"> </span><span class="n">comment</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">comment</span><span class="p">.</span><span class="n">visible</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="p">;</span>
-</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>
-</span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-20-5"><a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="w">  </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Function</span><span class="o">&gt;</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">abilities</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Function</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'view'</span><span class="o">:</span><span class="w"> </span><span class="n">view</span><span class="p">};</span>
-</span><span id="__span-20-6"><a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">CommentPolicy</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Policy</span><span class="o">&lt;</span><span class="n">User</span><span class="o">?</span><span class="p">,</span><span class="w"> </span><span class="n">Comment</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="w">  </span><span class="kt">bool</span><span class="w"> </span><span class="n">view</span><span class="p">(</span><span class="n">User</span><span class="o">?</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="n">Comment</span><span class="w"> </span><span class="n">comment</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">comment</span><span class="p">.</span><span class="n">visible</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="p">;</span>
+</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>
+</span><span id="__span-19-4"><a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="w">  </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Function</span><span class="o">&gt;</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">abilities</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Function</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'view'</span><span class="o">:</span><span class="w"> </span><span class="n">view</span><span class="p">};</span>
+</span><span id="__span-19-6"><a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>On a public route, use <code>AuthMiddleware(optional: true)</code>. It loads the user when the login is good, and lets guests through. Without it, a logged in user is a guest too:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/posts/{post}'</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">[</span>
-</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">  </span><span class="n">AuthMiddleware</span><span class="p">(</span><span class="nl">optional:</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span>
-</span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="w">  </span><span class="n">Can</span><span class="p">(</span><span class="s1">'view-post'</span><span class="p">,</span><span class="w"> </span><span class="nl">param:</span><span class="w"> </span><span class="s1">'post'</span><span class="p">),</span>
-</span><span id="__span-21-4"><a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="w">  </span><span class="n">postController</span><span class="p">.</span><span class="n">show</span><span class="p">,</span>
-</span><span id="__span-21-5"><a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="p">]);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/posts/{post}'</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">[</span>
+</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span><span class="n">AuthMiddleware</span><span class="p">(</span><span class="nl">optional:</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span>
+</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="w">  </span><span class="n">Can</span><span class="p">(</span><span class="s1">'view-post'</span><span class="p">,</span><span class="w"> </span><span class="nl">param:</span><span class="w"> </span><span class="s1">'post'</span><span class="p">),</span>
+</span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="w">  </span><span class="n">postController</span><span class="p">.</span><span class="n">show</span><span class="p">,</span>
+</span><span id="__span-20-5"><a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="p">]);</span>
 </span></code></pre></div>
 <h2 id="before-and-after-hooks">Before and after hooks</h2>
 <p><code>Gate.before</code> runs before every check. Return true or false to decide at once, or null to do the normal check:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">before</span><span class="p">((</span><span class="n">User</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">ability</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span>
-</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">    </span><span class="n">user</span><span class="p">.</span><span class="n">isAdmin</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kc">null</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">before</span><span class="p">((</span><span class="n">User</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">ability</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span>
+</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">    </span><span class="n">user</span><span class="p">.</span><span class="n">isAdmin</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kc">null</span><span class="p">);</span>
 </span></code></pre></div>
 <p>A hook runs only for users of its type, so a <code>User</code> hook does not run for guests.</p>
-<p><code>Gate.after</code> sees the answer of every check, for example to log it. It can not change the answer:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">after</span><span class="p">((</span><span class="n">User</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">ability</span><span class="p">,</span><span class="w"> </span><span class="n">GateResponse</span><span class="w"> </span><span class="n">response</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">  </span><span class="n">print</span><span class="p">(</span><span class="s1">'</span><span class="si">${</span><span class="n">user</span><span class="p">.</span><span class="n">id</span><span class="si">}</span><span class="s1"> </span><span class="si">$</span><span class="n">ability</span><span class="s1"> </span><span class="si">${</span><span class="n">response</span><span class="p">.</span><span class="n">allowed</span><span class="si">}</span><span class="s1">'</span><span class="p">);</span>
-</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="p">});</span>
+<h3 id="after-a-check">After a check</h3>
+<p><code>Gate.after</code> sees the answer of every check, for example to log it. It can not change the answer. <code>Gate.removeAfter(hook)</code> removes the hook:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">after</span><span class="p">((</span><span class="n">User</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">ability</span><span class="p">,</span><span class="w"> </span><span class="n">GateResponse</span><span class="w"> </span><span class="n">response</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">  </span><span class="n">print</span><span class="p">(</span><span class="s1">'</span><span class="si">${</span><span class="n">user</span><span class="p">.</span><span class="n">id</span><span class="si">}</span><span class="s1"> </span><span class="si">$</span><span class="n">ability</span><span class="s1"> </span><span class="si">${</span><span class="n">response</span><span class="p">.</span><span class="n">allowed</span><span class="si">}</span><span class="s1">'</span><span class="p">);</span>
+</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="p">});</span>
 </span></code></pre></div>
+<h3 id="before-the-methods-of-a-policy">Before the methods of a policy</h3>
 <p>A policy can have its own <code>before</code>. It runs before the methods of that policy:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">PostPolicy</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Policy</span><span class="o">&lt;</span><span class="n">User</span><span class="p">,</span><span class="w"> </span><span class="n">Post</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="w">  </span><span class="kt">bool</span><span class="o">?</span><span class="w"> </span><span class="n">before</span><span class="p">(</span><span class="n">User</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">ability</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span>
-</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="w">      </span><span class="n">user</span><span class="p">.</span><span class="n">isAdmin</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kc">null</span><span class="p">;</span>
-</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a>
-</span><span id="__span-24-6"><a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a><span class="w">  </span><span class="c1">// ...</span>
-</span><span id="__span-24-7"><a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">PostPolicy</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Policy</span><span class="o">&lt;</span><span class="n">User</span><span class="p">,</span><span class="w"> </span><span class="n">Post</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="w">  </span><span class="kt">bool</span><span class="o">?</span><span class="w"> </span><span class="n">before</span><span class="p">(</span><span class="n">User</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">ability</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span>
+</span><span id="__span-23-4"><a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="w">      </span><span class="n">user</span><span class="p">.</span><span class="n">isAdmin</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kc">null</span><span class="p">;</span>
+</span><span id="__span-23-5"><a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a>
+</span><span id="__span-23-6"><a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="w">  </span><span class="c1">// ...</span>
+</span><span id="__span-23-7"><a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="p">}</span>
+</span></code></pre></div>
+<h2 id="abilities-with-no-rule">Abilities with no rule</h2>
+<p><code>Gate.fallback</code> decides an ability that no gate and no policy has. Return true to allow it. It does not run for a guest. The <a href="../../packages/permission/">Permission</a> package uses it:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">fallback</span><span class="p">((</span><span class="n">User</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">ability</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span>
+</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="w">    </span><span class="n">user</span><span class="p">.</span><span class="n">abilities</span><span class="p">.</span><span class="n">contains</span><span class="p">(</span><span class="n">ability</span><span class="p">));</span>
 </span></code></pre></div>
 <h2 id="auth-flags">Auth flags</h2>
-<p>Turn on opt-in behavior with <code>flags</code> in <code>AuthConfig</code>. All flags are off by default:</p>
+<p>By default <code>req.authorize</code> and <code>Can</code> give a guest 401. With the <code>forbidGuest</code> flag, a guest gets 403 with the gate message. <code>AuthMiddleware</code> still gives a guest 401:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="n">AuthConfig</span><span class="w"> </span><span class="n">authConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AuthConfig</span><span class="p">(</span>
 </span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="w">  </span><span class="nl">defaultGuard:</span><span class="w"> </span><span class="s1">'web'</span><span class="p">,</span>
 </span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="w">  </span><span class="nl">guards:</span><span class="w"> </span><span class="n">guards</span><span class="p">,</span>
-</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="w">  </span><span class="nl">flags:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">AuthFlags</span><span class="p">(</span><span class="nl">forbidGuest:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nl">jsonNoRedirect:</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span>
+</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="w">  </span><span class="nl">flags:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">AuthFlags</span><span class="p">(</span><span class="nl">forbidGuest:</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span>
 </span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="p">);</span>
 </span></code></pre></div>
-<ul>
-<li><code>forbidGuest</code>: <code>req.authorize</code> and <code>Can</code> give a guest 403 with the gate message, not 401. <code>AuthMiddleware</code> still gives a guest 401.</li>
-<li><code>jsonNoRedirect</code>: <code>AuthMiddleware(redirectTo: '/login')</code> gives a JSON client 401, not a redirect. A JSON client sends a JSON <code>Accept</code> header, a JSON body, or <code>X-Requested-With: XMLHttpRequest</code>. An Inertia request still gets the redirect.</li>
-<li><code>endSessionsOnPasswordChange</code>: a session login ends when the password of the user changes. It also turns on <code>logoutOtherDevices</code>. See <a href="../authentication/#end-other-sessions-when-the-password-changes">Ending sessions when the password changes</a>.</li>
-</ul>
-<p><code>AuthFlags.all()</code> turns on every flag:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="n">AuthConfig</span><span class="p">(</span><span class="nl">defaultGuard:</span><span class="w"> </span><span class="s1">'web'</span><span class="p">,</span><span class="w"> </span><span class="nl">guards:</span><span class="w"> </span><span class="n">guards</span><span class="p">,</span>
-</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="w">    </span><span class="nl">flags:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">AuthFlags</span><span class="p">.</span><span class="n">all</span><span class="p">());</span>
+<p>For the other flags, see <a href="../authentication/#flags">Authentication</a>.</p>
+<h2 id="finding-rules">Finding rules</h2>
+<p>Check if a rule exists, for example in a package that makes code for models:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="n">Gate</span><span class="p">.</span><span class="n">isDefined</span><span class="p">(</span><span class="s1">'update-post'</span><span class="p">);</span><span class="w">         </span><span class="c1">// a gate with this name</span>
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="n">Gate</span><span class="p">.</span><span class="n">hasAbility</span><span class="o">&lt;</span><span class="n">Post</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'view'</span><span class="p">);</span><span class="w">         </span><span class="c1">// the Post policy has 'view'</span>
+</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="n">Gate</span><span class="p">.</span><span class="n">policyOf</span><span class="o">&lt;</span><span class="n">Post</span><span class="o">&gt;</span><span class="p">()</span><span class="o">?</span><span class="p">.</span><span class="n">abilities</span><span class="p">.</span><span class="n">keys</span><span class="p">;</span><span class="w"> </span><span class="c1">// the Post policy, or null</span>
 </span></code></pre></div>
 <h2 id="testing">Testing</h2>
-<p><code>Gate.flush()</code> removes all gates, policies and hooks. Call it in <code>setUp</code> when each test adds its own rules. Policy methods are normal Dart methods, so a test can also call them directly.</p>
+<p>When each test adds its own rules, remove all gates, policies and hooks before each test. In a test of the full app, this also removes the rules of your providers and of <code>dox_permission</code>, and their checks are then denied:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="n">setUp</span><span class="p">(</span><span class="n">Gate</span><span class="p">.</span><span class="n">flush</span><span class="p">);</span>
+</span></code></pre></div>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../../packages/permission/">Permission</a>: roles and permissions in the database.</li>
@@ -8084,7 +8431,7 @@
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../authentication/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Authentication">
+          <a href="../two-step-login/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Two-step login">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -8094,7 +8441,7 @@
                 Previous
               </span>
               <div class="md-ellipsis">
-                Authentication
+                Two-step login
               </div>
             </div>
           </a>

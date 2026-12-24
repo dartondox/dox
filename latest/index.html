@@ -4747,6 +4747,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -4827,6 +4833,141 @@
     
   
     Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="security/jwt/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    JWT tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="security/session-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-app-window"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect x="2" y="4" width="20" height="16" rx="2" />
+  <path d="M10 4v4" />
+  <path d="M2 8h20" />
+  <path d="M6 4v4" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Session login
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="security/two-step-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-square"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.4 2.7a2.5 2.5 0 0 1 3.4 0l5.5 5.5a2.5 2.5 0 0 1 0 3.4l-3.7 3.7a2.5 2.5 0 0 1-3.4 0L8.7 9.8a2.5 2.5 0 0 1 0-3.4z" />
+  <path d="m14 7 3 3" />
+  <path d="m9.4 10.6-6.814 6.814A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Two-step login
   
 
     
@@ -7536,63 +7677,71 @@ Your app uses every CPU core and ships as one small native binary.
   <span class="dox-bench__head dox-bench__head--ram">RAM</span>
 
   <div class="dox-bench__row dox-bench__row--win">
-    <span class="dox-bench__name"><strong>Dox</strong><span>native server</span></span>
+    <span class="dox-bench__name"><strong>Dox</strong><span>Dart</span></span>
     <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 100%"></span></span>
-    <span class="dox-bench__num">652,400<span class="dox-bench__vs">fastest</span></span>
-    <span class="dox-bench__p99">0.7 ms</span>
-    <span class="dox-bench__ram">21 MB</span>
+    <span class="dox-bench__num">1,384,192<span class="dox-bench__vs">fastest</span></span>
+    <span class="dox-bench__p99">50.85 ms</span>
+    <span class="dox-bench__ram">743 MiB</span>
   </div>
 <div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Rust</strong><span>hyper</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 87.7%"></span></span>
-    <span class="dox-bench__num">572,132<span class="dox-bench__vs">1.14× slower</span></span>
-    <span class="dox-bench__p99">0.8 ms</span>
-    <span class="dox-bench__ram">14 MB</span>
+    <span class="dox-bench__name"><strong>Actix Web</strong><span>Rust</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 97.3%"></span></span>
+    <span class="dox-bench__num">1,346,577<span class="dox-bench__vs">1.03× slower</span></span>
+    <span class="dox-bench__p99">65.46 ms</span>
+    <span class="dox-bench__ram">434 MiB</span>
   </div>
 <div class="dox-bench__row">
     <span class="dox-bench__name"><strong>Bun</strong><span>Bun.serve</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 77.4%"></span></span>
-    <span class="dox-bench__num">504,672<span class="dox-bench__vs">1.29× slower</span></span>
-    <span class="dox-bench__p99">1.0 ms</span>
-    <span class="dox-bench__ram">40 MB</span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 89.2%"></span></span>
+    <span class="dox-bench__num">1,234,660<span class="dox-bench__vs">1.12× slower</span></span>
+    <span class="dox-bench__p99">7.18 ms</span>
+    <span class="dox-bench__ram">884 MiB</span>
   </div>
 <div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Relic 2</strong><span>relic_native</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 72.2%"></span></span>
-    <span class="dox-bench__num">471,005<span class="dox-bench__vs">1.39× slower</span></span>
-    <span class="dox-bench__p99">0.7 ms</span>
-    <span class="dox-bench__ram">40 MB</span>
+    <span class="dox-bench__name"><strong>Axum</strong><span>Rust</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 69.9%"></span></span>
+    <span class="dox-bench__num">967,831<span class="dox-bench__vs">1.43× slower</span></span>
+    <span class="dox-bench__p99">59.44 ms</span>
+    <span class="dox-bench__ram">199 MiB</span>
   </div>
 <div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Node</strong><span>node:http</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 43.2%"></span></span>
-    <span class="dox-bench__num">282,130<span class="dox-bench__vs">2.3× slower</span></span>
-    <span class="dox-bench__p99">1.7 ms</span>
-    <span class="dox-bench__ram">199 MB</span>
+    <span class="dox-bench__name"><strong>Fiber</strong><span>Go</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 64.9%"></span></span>
+    <span class="dox-bench__num">898,353<span class="dox-bench__vs">1.54× slower</span></span>
+    <span class="dox-bench__p99">95.18 ms</span>
+    <span class="dox-bench__ram">726 MiB</span>
   </div>
 <div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>Go</strong><span>net/http</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 36.3%"></span></span>
-    <span class="dox-bench__num">237,146<span class="dox-bench__vs">2.8× slower</span></span>
-    <span class="dox-bench__p99">3.3 ms</span>
-    <span class="dox-bench__ram">36 MB</span>
+    <span class="dox-bench__name"><strong>Fastify</strong><span>Node.js</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 41.3%"></span></span>
+    <span class="dox-bench__num">571,431<span class="dox-bench__vs">2.4× slower</span></span>
+    <span class="dox-bench__p99">31.69 ms</span>
+    <span class="dox-bench__ram">6.5 GiB</span>
   </div>
 <div class="dox-bench__row">
-    <span class="dox-bench__name"><strong>dart:io</strong><span>HttpServer</span></span>
-    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 19.2%"></span></span>
-    <span class="dox-bench__num">124,996<span class="dox-bench__vs">5.2× slower</span></span>
-    <span class="dox-bench__p99">4.8 ms</span>
-    <span class="dox-bench__ram">56 MB</span>
+    <span class="dox-bench__name"><strong>Express</strong><span>Node.js</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 28.5%"></span></span>
+    <span class="dox-bench__num">394,866<span class="dox-bench__vs">3.5× slower</span></span>
+    <span class="dox-bench__p99">38.51 ms</span>
+    <span class="dox-bench__ram">7.7 GiB</span>
+  </div>
+<div class="dox-bench__row">
+    <span class="dox-bench__name"><strong>Gin</strong><span>Go</span></span>
+    <span class="dox-bench__track"><span class="dox-bench__bar" style="--w: 23.3%"></span></span>
+    <span class="dox-bench__num">322,414<span class="dox-bench__vs">4.3× slower</span></span>
+    <span class="dox-bench__p99">1.93 s</span>
+    <span class="dox-bench__ram">359 MiB</span>
   </div>
 </div>
-<p class="dox-bench__foot"><a href="digging-deeper/performance/#benchmark">All results</a></p>
+<!-- Numbers: HttpArena, site/data/results/<entry>.json, test json-tls-4096,
+     commit 9d5f33d1a (2026-12-22). Keep them equal to performance.md. -->
+<p class="dox-bench__foot">JSON over TLS on <a href="https://http-arena.com">HttpArena</a> · 64 CPU threads · 4,096 connections · <a href="digging-deeper/performance/#results">All results</a></p>
 </div>
 </div>
 </div>
 <p>The speed comes from the HTTP server. It runs on the isolate's own thread,
-so a request never waits for another thread. These numbers are from the native
-server (<code>DOX_SERVER=native</code>). See
-<a href="digging-deeper/performance/">Performance</a> for every route and how it was run.</p>
+so a request never waits for another thread. See
+<a href="digging-deeper/performance/#results">Performance</a> for all the tests.</p>
 <h2 id="what-you-get">What you get</h2>
 <div class="dox-feat">
 <ul>

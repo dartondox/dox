@@ -4847,6 +4847,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -4927,6 +4933,141 @@
     
   
     Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/jwt/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    JWT tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/session-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-app-window"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect x="2" y="4" width="20" height="16" rx="2" />
+  <path d="M10 4v4" />
+  <path d="M2 8h20" />
+  <path d="M6 4v4" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Session login
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/two-step-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-square"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.4 2.7a2.5 2.5 0 0 1 3.4 0l5.5 5.5a2.5 2.5 0 0 1 0 3.4l-3.7 3.7a2.5 2.5 0 0 1-3.4 0L8.7 9.8a2.5 2.5 0 0 1 0-3.4z" />
+  <path d="m14 7 3 3" />
+  <path d="m9.4 10.6-6.814 6.814A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Two-step login
   
 
     
@@ -7602,15 +7743,15 @@
 <p>Give the short name of the package. The full name, like <code>dox_orm</code>, also works:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dox<span class="w"> </span>add<span class="w"> </span>orm
 </span></code></pre></div>
-<p>It runs <code>dart pub add dox_orm</code>, then <code>dart pub get</code>, then the setup command of the package (here <code>dox orm:install</code>). The setup command writes the config files, adds the keys to <code>.env</code> and <code>.env.example</code>, and runs build_runner if necessary. At the end it shows what it did and the next steps.</p>
-<p>A package with no setup command is only added.</p>
+<p>The command adds the package, writes its config files and adds its keys to <code>.env</code>. At the end it shows the next steps.</p>
+<p>A package with no setup command is only added to <code>pubspec.yaml</code>.</p>
 <h2 id="options">Options</h2>
 <p>Words after the name go to the setup command, for example to pick a driver:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>dox<span class="w"> </span>add<span class="w"> </span>orm<span class="w"> </span>--driver<span class="o">=</span>postgres
 </span></code></pre></div>
 <p>Add <code>--dev</code> to add the package as a dev dependency.</p>
 <h2 id="running-it-again">Running it again</h2>
-<p>The setup command never overwrites a file or a <code>.env</code> key. So you can run <code>dox add</code> again, and it adds only what is missing.</p>
+<p>You can run <code>dox add</code> again. It adds only what is missing, and it never overwrites a file or a <code>.env</code> key.</p>
 <h2 id="packages-with-a-setup-command">Packages with a setup command</h2>
 <table>
 <thead>
@@ -7626,19 +7767,19 @@
 </tr>
 <tr>
 <td><code>dox add queue [--driver=database\|redis\|sync]</code></td>
-<td>Queued jobs and <code>bin/queue.dart</code>. <code>database</code> is the default and needs <code>dox add orm</code> first. See <a href="../../digging-deeper/queue/">Queue</a>.</td>
+<td>Queued jobs and <code>bin/queue.dart</code>. The default is database, and it needs <code>dox add orm</code> first. See <a href="../../digging-deeper/queue/">Queue</a>.</td>
 </tr>
 <tr>
 <td><code>dox add scheduler</code></td>
 <td>Scheduled tasks and <code>bin/schedule.dart</code>. See <a href="../../digging-deeper/scheduler/">Scheduler</a>.</td>
 </tr>
 <tr>
-<td><code>dox add mailer [--transport=log\|smtp\|resend\|mailgun\|postmark\|ses]</code></td>
-<td>Mail. <code>log</code> is the default. See <a href="../../digging-deeper/mail/">Mail</a>.</td>
+<td><code>dox add mailer [--transport=log\|smtp\|resend\|mailgun\|postmark\|cloudflare\|ses]</code></td>
+<td>Mail. The default is log. See <a href="../../digging-deeper/mail/">Mail</a>.</td>
 </tr>
 <tr>
 <td><code>dox add cache [--store=file\|redis\|memory\|database]</code></td>
-<td>Cache stores. <code>database</code> needs <code>dox add orm</code> first. See <a href="../../digging-deeper/cache/">Cache</a>.</td>
+<td>Cache stores. The database store needs <code>dox add orm</code> first. See <a href="../../digging-deeper/cache/">Cache</a>.</td>
 </tr>
 <tr>
 <td><code>dox add auth</code></td>
@@ -7668,9 +7809,25 @@
 <td><code>dox add grpc</code></td>
 <td>gRPC: a sample <code>.proto</code> file, a router with the health service and <code>APP_HTTP2</code> in <code>.env</code>. See <a href="../../digging-deeper/grpc/">gRPC</a>.</td>
 </tr>
+<tr>
+<td><code>dox add graphql [--no-orm]</code></td>
+<td>A GraphQL API. See <a href="../../packages/graphql/">GraphQL</a>.</td>
+</tr>
+<tr>
+<td><code>dox add telescope</code></td>
+<td>The debug dashboard. Needs <code>dox add orm</code> first. See <a href="../../packages/telescope/">Telescope</a>.</td>
+</tr>
+<tr>
+<td><code>dox add pulse</code></td>
+<td>The queue dashboard. Needs <code>dox add orm</code> and <code>dox add queue</code> first. See <a href="../../packages/pulse/">Pulse</a>.</td>
+</tr>
+<tr>
+<td><code>dox add audit</code></td>
+<td>The security audit of your code. See <a href="../../packages/audit/">Audit</a>.</td>
+</tr>
 </tbody>
 </table>
-<p>The first <code>dox add orm</code> can download or build the Postgres and MySQL drivers one time. After that, <code>pubspec.yaml</code> skips the drivers that you do not use.</p>
+<p>The first <code>dox add orm</code> can take longer, because it gets the database drivers.</p>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../../digging-deeper/package-commands/#ship-an-install-command">Package commands</a>: add a setup command to your own package.</li>

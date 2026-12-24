@@ -2241,17 +2241,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#routes-to-controller-methods" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Routes to controller methods
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#handler-parameters" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4967,6 +4956,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -5047,6 +5042,141 @@
     
   
     Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/jwt/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    JWT tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/session-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-app-window"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect x="2" y="4" width="20" height="16" rx="2" />
+  <path d="M10 4v4" />
+  <path d="M2 8h20" />
+  <path d="M6 4v4" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Session login
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/two-step-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-square"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.4 2.7a2.5 2.5 0 0 1 3.4 0l5.5 5.5a2.5 2.5 0 0 1 0 3.4l-3.7 3.7a2.5 2.5 0 0 1-3.4 0L8.7 9.8a2.5 2.5 0 0 1 0-3.4z" />
+  <path d="m14 7 3 3" />
+  <path d="m9.4 10.6-6.814 6.814A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Two-step login
   
 
     
@@ -7703,17 +7833,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#routes-to-controller-methods" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Routes to controller methods
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#handler-parameters" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7829,19 +7948,19 @@
 
 <h1 id="dependency-injection">Dependency injection</h1>
 <p>The Dox container makes your classes and gives each constructor what it needs, so you never wire classes by hand.</p>
-<p>Put <code>@Inject()</code> above a class, and <code>dox_builder</code> adds it to the <strong>container</strong>. Then any class can ask for it in its constructor.</p>
+<p>Put <code>@Inject()</code> above a class to add it to the <strong>container</strong>. Then any class can ask for it in its constructor.</p>
 <h2 id="setup">Setup</h2>
-<p>The builder writes <code>lib/generated/container.g.dart</code>. Give it to the app one time:</p>
+<p>Give the generated container in <code>lib/generated/container.g.dart</code> to the app config. A new app already has this line:</p>
 <div class="language-dart highlight"><span class="filename">lib/config/app.dart</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/generated/container.g.dart'</span><span class="p">;</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">AppConfig</span><span class="w"> </span><span class="n">appConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppConfig</span><span class="p">(</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nl">container:</span><span class="w"> </span><span class="n">registerContainer</span><span class="p">,</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="p">);</span>
 </span></code></pre></div>
-<p>Run the builder again after you add a class:</p>
+<p>Run the generator after you add a class:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>dart<span class="w"> </span>run<span class="w"> </span>build_runner<span class="w"> </span>build
 </span></code></pre></div>
-<p>Do not edit the generated file. Dox finds classes in <code>lib/</code> only.</p>
+<p>Dox finds classes in <code>lib/</code> only.</p>
 <h2 id="a-full-example">A full example</h2>
 <p>A repository reads the database, a service holds the business logic, and a controller answers the route. Each one asks for the one below it:</p>
 <div class="language-dart highlight"><span class="filename">lib/app/repositories/user.repository.dart</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nd">@Inject</span><span class="p">()</span>
@@ -7881,7 +8000,7 @@
 </span></code></pre></div>
 <p>Isolates do not share objects. Keep state that all isolates must see in the cache or the database.</p>
 <h2 id="constructor-parameters">Constructor parameters</h2>
-<p>Dox finds each constructor parameter by its type. Positional and named parameters both work. If the type is not in the container, an optional parameter keeps its default, and a nullable parameter gets null.</p>
+<p>Dox fills each constructor parameter by its type. An optional or nullable parameter that is not in the container keeps its default or gets null.</p>
 <h3 id="abstract-types">Abstract types</h3>
 <p>A parameter of an abstract type gets the one container class that implements it:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kd">abstract</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">Mailer</span><span class="w"> </span><span class="p">{}</span>
@@ -7897,64 +8016,57 @@
 </span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>This works for constructor parameters only. <code>get&lt;Mailer&gt;()</code> and handler parameters need the class itself.</p>
-<h2 id="routes-to-controller-methods">Routes to controller methods</h2>
-<p>Pass a function that picks the method. Dox finds the controller by the parameter type, one time for each isolate at start:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/posts'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">PostController</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">.</span><span class="n">index</span><span class="p">);</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="n">Route</span><span class="p">.</span><span class="n">resource</span><span class="p">(</span><span class="s1">'posts'</span><span class="p">,</span><span class="w"> </span><span class="n">PostController</span><span class="p">);</span>
-</span></code></pre></div>
-<p>See <a href="../controller/#parameters">Controller: parameters</a>.</p>
 <h2 id="handler-parameters">Handler parameters</h2>
 <p>A controller method or a route function can ask for any class of the container:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/stats'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">StatsService</span><span class="w"> </span><span class="n">stats</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">stats</span><span class="p">.</span><span class="n">today</span><span class="p">());</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/stats'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">StatsService</span><span class="w"> </span><span class="n">stats</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">stats</span><span class="p">.</span><span class="n">today</span><span class="p">());</span>
 </span></code></pre></div>
-<p>Dox reads a singleton one time, at start, and makes a <code>singleton: false</code> class on each request.</p>
 <h2 id="route-model-binding">Route model binding</h2>
-<p>Every <code>@DoxModel</code> class gets a binder. A handler parameter of a model type gets the model, loaded by its primary key:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/posts/{post}'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">PostController</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">.</span><span class="n">show</span><span class="p">);</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="nd">@Inject</span><span class="p">()</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="kd">class</span><span class="w"> </span><span class="nc">PostController</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">  </span><span class="n">Post</span><span class="w"> </span><span class="n">show</span><span class="p">(</span><span class="n">Post</span><span class="w"> </span><span class="n">post</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">post</span><span class="p">;</span>
-</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="p">}</span>
+<p>A handler parameter of a <code>@DoxModel</code> type gets the model, loaded by its primary key:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/posts/{post}'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">PostController</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">.</span><span class="n">show</span><span class="p">);</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="nd">@Inject</span><span class="p">()</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="kd">class</span><span class="w"> </span><span class="nc">PostController</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">  </span><span class="n">Post</span><span class="w"> </span><span class="n">show</span><span class="p">(</span><span class="n">Post</span><span class="w"> </span><span class="n">post</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">post</span><span class="p">;</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>Dox uses the route param with the name of the model, like <code>{post}</code> for <code>Post</code> or <code>{blogPost}</code> for <code>BlogPost</code>. Else it uses the next route param, like <code>{id}</code>. A missing row gives 404.</p>
+<p>Dox uses the route param with the name of the model, like <code>{post}</code> for <code>Post</code>. With no such param, it uses the next one, like <code>{id}</code>. A missing row gets 404.</p>
 <p>A binder from <code>Route.bind</code> wins. See <a href="../routing/#route-model-binding">Routing: route model binding</a>.</p>
 <h2 id="routers-and-providers">Routers and providers</h2>
-<p>Dox finds every class that extends <code>Router</code> or <code>DoxProvider</code>, with no <code>@Inject()</code>. It registers the routes and runs <code>setup()</code> of each provider at start, in every isolate. Their constructors also get parameters from the container.</p>
-<p>They run in the order of their file path. To pick the order, list them in <code>AppConfig</code>. The others follow:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">AppConfig</span><span class="w"> </span><span class="n">appConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppConfig</span><span class="p">(</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nl">container:</span><span class="w"> </span><span class="n">registerContainer</span><span class="p">,</span>
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">  </span><span class="nl">providers:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">DoxProvider</span><span class="o">&gt;</span><span class="p">[</span><span class="n">ORMProvider</span><span class="p">()],</span><span class="w"> </span><span class="c1">// runs first</span>
-</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">  </span><span class="nl">routers:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">Router</span><span class="o">&gt;</span><span class="p">[</span><span class="n">ApiRouter</span><span class="p">()],</span><span class="w">          </span><span class="c1">// registered first</span>
-</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="p">);</span>
+<p>A class that extends <code>Router</code> or <code>DoxProvider</code> needs no <code>@Inject()</code>. Dox runs <code>setup()</code> of each provider when the app starts. Their constructors also get parameters from the container.</p>
+<p>They run in the order of their file path. To set the order, list them in <code>AppConfig</code>. The others come after them:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">AppConfig</span><span class="w"> </span><span class="n">appConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppConfig</span><span class="p">(</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nl">container:</span><span class="w"> </span><span class="n">registerContainer</span><span class="p">,</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nl">providers:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">DoxProvider</span><span class="o">&gt;</span><span class="p">[</span><span class="n">ORMProvider</span><span class="p">()],</span><span class="w"> </span><span class="c1">// runs first</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">  </span><span class="nl">routers:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">Router</span><span class="o">&gt;</span><span class="p">[</span><span class="n">ApiRouter</span><span class="p">()],</span><span class="w">          </span><span class="c1">// registered first</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="p">);</span>
 </span></code></pre></div>
 <p>A provider can add global middleware. See <a href="../middleware/#global-middleware">Middleware</a>.</p>
 <h2 id="using-the-container-in-code">Using the container in code</h2>
 <p><code>Dox().ioc</code> is the container of the current isolate. Get a class:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">UserService</span><span class="w"> </span><span class="n">users</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="kd">get</span><span class="o">&lt;</span><span class="n">UserService</span><span class="o">&gt;</span><span class="p">();</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">UserService</span><span class="w"> </span><span class="n">users</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="kd">get</span><span class="o">&lt;</span><span class="n">UserService</span><span class="o">&gt;</span><span class="p">();</span>
 </span></code></pre></div>
 <p><code>get</code> throws when the class is not in the container. Check first with <code>has</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="n">has</span><span class="o">&lt;</span><span class="n">UserService</span><span class="o">&gt;</span><span class="p">())</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="c1">// ...</span>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="n">has</span><span class="o">&lt;</span><span class="n">UserService</span><span class="o">&gt;</span><span class="p">())</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="c1">// ...</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="p">}</span>
 </span></code></pre></div>
 <h3 id="adding-classes-by-hand">Adding classes by hand</h3>
-<p><code>singleton</code> makes one instance on first use, <code>factory</code> makes a new one on each <code>get</code>, and <code>instance</code> uses the value you give:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="n">singleton</span><span class="o">&lt;</span><span class="n">Clock</span><span class="o">&gt;</span><span class="p">((</span><span class="n">IocContainer</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">Clock</span><span class="p">());</span>
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="kd">factory</span><span class="o">&lt;</span><span class="n">Report</span><span class="o">&gt;</span><span class="p">((</span><span class="n">IocContainer</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">Report</span><span class="p">());</span>
-</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="n">instance</span><span class="o">&lt;</span><span class="n">MailConfig</span><span class="o">&gt;</span><span class="p">(</span><span class="n">mailConfig</span><span class="p">);</span>
+<p>Add a class that has no <code>@Inject()</code>. <code>singleton</code> makes one instance on first use, <code>factory</code> makes a new one on each <code>get</code>, and <code>instance</code> uses the value you give:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="n">singleton</span><span class="o">&lt;</span><span class="n">Clock</span><span class="o">&gt;</span><span class="p">((</span><span class="n">IocContainer</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">Clock</span><span class="p">());</span>
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="kd">factory</span><span class="o">&lt;</span><span class="n">Report</span><span class="o">&gt;</span><span class="p">((</span><span class="n">IocContainer</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">Report</span><span class="p">());</span>
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="n">instance</span><span class="o">&lt;</span><span class="n">MailConfig</span><span class="o">&gt;</span><span class="p">(</span><span class="n">mailConfig</span><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="testing">Testing</h2>
 <p>Put a fake in place of a real class with <code>override</code>, before the app starts. Remove it with <code>clearOverrides</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">setUpAll</span><span class="p">(()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="n">override</span><span class="o">&lt;</span><span class="n">UserRepository</span><span class="o">&gt;</span><span class="p">(</span><span class="n">FakeUserRepository</span><span class="p">());</span>
-</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="n">client</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">DoxTestClient</span><span class="p">.</span><span class="n">start</span><span class="p">(</span><span class="n">appConfig</span><span class="p">);</span>
-</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="p">});</span>
-</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>
-</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="n">tearDownAll</span><span class="p">(()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-15-7"><a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">client</span><span class="p">.</span><span class="n">close</span><span class="p">();</span>
-</span><span id="__span-15-8"><a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="w">  </span><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="n">clearOverrides</span><span class="p">();</span>
-</span><span id="__span-15-9"><a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="p">});</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">setUpAll</span><span class="p">(()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="n">override</span><span class="o">&lt;</span><span class="n">UserRepository</span><span class="o">&gt;</span><span class="p">(</span><span class="n">FakeUserRepository</span><span class="p">());</span>
+</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="n">client</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">DoxTestClient</span><span class="p">.</span><span class="n">start</span><span class="p">(</span><span class="n">appConfig</span><span class="p">);</span>
+</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="p">});</span>
+</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>
+</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="n">tearDownAll</span><span class="p">(()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">client</span><span class="p">.</span><span class="n">close</span><span class="p">();</span>
+</span><span id="__span-14-8"><a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="w">  </span><span class="n">Dox</span><span class="p">().</span><span class="n">ioc</span><span class="p">.</span><span class="n">clearOverrides</span><span class="p">();</span>
+</span><span id="__span-14-9"><a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="p">});</span>
 </span></code></pre></div>
 <h2 id="build-errors">Build errors</h2>
 <p>The build stops with the file and line when:</p>
@@ -7965,7 +8077,11 @@
 <li><code>@Inject()</code> is on an abstract class or a generic class,</li>
 <li>a class has no unnamed constructor.</li>
 </ul>
-<p>A private class (like <code>_AdminRouter</code>) is not put in the container, and the build shows a warning. Two classes with the same name can not be handler parameters.</p>
+<p>The build shows a warning when:</p>
+<ul>
+<li>a class is private, like <code>_AdminRouter</code>. It is not put in the container.</li>
+<li>two container classes have the same name. Do not use them as handler parameters.</li>
+</ul>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../controller/">Controller</a>: get services in a controller.</li>

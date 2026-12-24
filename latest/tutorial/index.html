@@ -4743,6 +4743,12 @@
       
         
       
+        
+      
+        
+      
+        
+      
     
     
     
@@ -4823,6 +4829,141 @@
     
   
     Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/jwt/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-round"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+  <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    JWT tokens
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/session-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-app-window"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect x="2" y="4" width="20" height="16" rx="2" />
+  <path d="M10 4v4" />
+  <path d="M2 8h20" />
+  <path d="M6 4v4" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Session login
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/two-step-login/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-key-square"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.4 2.7a2.5 2.5 0 0 1 3.4 0l5.5 5.5a2.5 2.5 0 0 1 0 3.4l-3.7 3.7a2.5 2.5 0 0 1-3.4 0L8.7 9.8a2.5 2.5 0 0 1 0-3.4z" />
+  <path d="m14 7 3 3" />
+  <path d="m9.4 10.6-6.814 6.814A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Two-step login
   
 
     
@@ -7494,7 +7635,7 @@
 
 <h1 id="build-a-blog-api">Build a blog API</h1>
 <p>This tutorial takes you from an empty folder to a small blog API that runs as one native binary.</p>
-<p>Each step has the full code and a <code>curl</code> command to check your work. The finished project is on GitHub: <a href="https://github.com/dartondox/dox/tree/main/examples/blog-api">examples/blog-api</a>. CI builds it and runs its tests on each push.</p>
+<p>Each step has the full code and a <code>curl</code> command to check your work. The finished project is on GitHub: <a href="https://github.com/dartondox/dox/tree/main/examples/blog-api">examples/blog-api</a>.</p>
 <h2 id="what-you-will-build">What you will build</h2>
 <p>A JSON API for blog posts. Anyone can read posts. Only a logged in user can write them:</p>
 <table>
@@ -7508,43 +7649,43 @@
 </thead>
 <tbody>
 <tr>
-<td><code>GET</code></td>
+<td>GET</td>
 <td><code>/api/posts</code></td>
 <td>anyone</td>
 <td>list all posts</td>
 </tr>
 <tr>
-<td><code>GET</code></td>
+<td>GET</td>
 <td><code>/api/posts/{id}</code></td>
 <td>anyone</td>
 <td>one post, or 404</td>
 </tr>
 <tr>
-<td><code>POST</code></td>
+<td>POST</td>
 <td><code>/api/posts</code></td>
 <td>logged in user</td>
 <td>make a post (201, or 422 on bad input)</td>
 </tr>
 <tr>
-<td><code>PUT</code></td>
+<td>PUT</td>
 <td><code>/api/posts/{id}</code></td>
 <td>logged in user</td>
 <td>change a post</td>
 </tr>
 <tr>
-<td><code>POST</code></td>
+<td>POST</td>
 <td><code>/api/auth/register</code></td>
 <td>anyone</td>
 <td>make an account, get a token</td>
 </tr>
 <tr>
-<td><code>POST</code></td>
+<td>POST</td>
 <td><code>/api/auth/login</code></td>
 <td>anyone</td>
 <td>log in, get a token</td>
 </tr>
 <tr>
-<td><code>GET</code></td>
+<td>GET</td>
 <td><code>/api/auth/user</code></td>
 <td>logged in user</td>
 <td>the user of the token</td>
@@ -7554,6 +7695,7 @@
 <h2 id="what-you-need">What you need</h2>
 <ul>
 <li>Dart 3.13 or newer. Check it with <code>dart --version</code>.</li>
+<li>git, because <code>dox create</code> uses it.</li>
 <li>curl, to call the API.</li>
 <li>Approximately 15 minutes.</li>
 </ul>
@@ -7591,7 +7733,7 @@
 </span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>│   │   ├── post/post.model.dart  *
 </span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   │   └── user/user.model.dart
 </span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│   ├── config/
-</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│   │   ├── app.dart              * adds the DTO list
+</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│   │   ├── app.dart
 </span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   │   ├── database.dart
 </span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│   │   └── env.dart              the .env keys, typed
 </span><span id="__span-0-25"><a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   ├── routes/api.dart           *
