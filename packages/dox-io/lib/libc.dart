@@ -19,18 +19,22 @@ library;
 
 import 'dart:convert';
 import 'dart:ffi';
-import 'dart:io' show OSError, SocketException;
+import 'dart:io' show OSError, Platform, SocketException;
 import 'dart:typed_data';
 
 import 'package:dox_io/open_fds.dart';
 
 /// true on Windows (Winsock, WSAPoll, Win32 files)
-final bool isWindows =
-    Abi.current() == Abi.windowsX64 || Abi.current() == Abi.windowsArm64;
+///
+/// [isWindows] and [isMac] come from `Platform`, and not from `Abi.current()`:
+/// the AOT compiler knows the value of `Platform.isWindows` for the target,
+/// so it removes the code of the other systems from the program. It does
+/// not know the value of `Abi.current()`. Each isolate group has its own
+/// copy of the program in memory, so less code is less memory for each one.
+final bool isWindows = Platform.isWindows;
 
 /// true on macOS (BSD sockets and kqueue)
-final bool isMac =
-    Abi.current() == Abi.macosArm64 || Abi.current() == Abi.macosX64;
+final bool isMac = Platform.isMacOS;
 
 const int afInet = 2;
 final int afInet6 = isWindows ? 23 : (isMac ? 30 : 10);
@@ -111,9 +115,10 @@ final int eventDataAt = _packed ? 4 : 8;
 
 /// true on Linux
 bool get isLinux =>
-    Abi.current() == Abi.linuxX64 ||
-    Abi.current() == Abi.linuxArm64 ||
-    Abi.current() == Abi.linuxRiscv64;
+    Platform.isLinux &&
+    (Abi.current() == Abi.linuxX64 ||
+        Abi.current() == Abi.linuxArm64 ||
+        Abi.current() == Abi.linuxRiscv64);
 
 /// true where a `Poller` runs: Linux (epoll), macOS (kqueue), Windows
 /// (WSAPoll)
@@ -337,7 +342,7 @@ external int _fstat64(int fd, Pointer<Uint8> stat);
 )
 external int _stat64(Pointer<Uint8> path, Pointer<Uint8> stat);
 
-final bool _macX64 = Abi.current() == Abi.macosX64;
+final bool _macX64 = isMac && Abi.current() == Abi.macosX64;
 
 /// fstat of [fd] into [_stat]
 int _fstat(int fd) =>
