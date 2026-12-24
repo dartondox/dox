@@ -633,6 +633,69 @@ void main() {
       expect(await atClient, data);
     });
 
+    // Windows does not keep the error of a failed call for the VM. A write
+    // that only had to wait, with its error lost, looked like a reset when the
+    // other side had ended its stream: WSAPoll gives a hang-up for that end.
+    test('a lost error after the end of the peer is no reset', () async {
+      addTearDown(() => c.loseErrors = 0);
+      RawPair p = await RawPair.open(Kit.doxIo);
+      Log client = Log(p.client, closeAtEnd: false);
+      p.server.shutdown(io.SocketDirection.send);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(client.lines, contains('readClosed'));
+      // nobody reads: the buffers get full
+      Uint8List part = Uint8List(1 << 16);
+      int sent = 0;
+      while (sent < 64 << 20) {
+        int count = p.client.write(part);
+        if (count == 0) break;
+        sent += count;
+      }
+      expect(sent, lessThan(64 << 20));
+      // 1: the second call has the error. 2: the socket itself must tell.
+      for (int lost in <int>[1, 2]) {
+        c.loseErrors = lost;
+        for (int i = 0; c.loseErrors > 0 && i < 100; i++) {
+          p.client.write(part);
+        }
+        expect(c.loseErrors, 0);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(client.lines, isNot(contains('error SocketException')));
+      }
+      await p.client.close();
+      await p.server.close();
+    }, testOn: 'windows');
+
+    test('a lost error does not hide a write that failed', () async {
+      addTearDown(() => c.loseErrors = 0);
+      RawPair p = await RawPair.open(Kit.doxIo);
+      p.client.writeEventsEnabled = false;
+      Log client = Log(p.client);
+      p.client.shutdown(io.SocketDirection.send);
+      c.loseErrors = 1;
+      expect(p.client.write(<int>[1]), 0);
+      expect(c.loseErrors, 0);
+      await client.done;
+      await p.server.close();
+      expect(client.lines, contains('error SocketException'));
+    }, testOn: 'windows');
+
+    test('a hang-up alone, with a lost error, is no broken socket', () {
+      const int hangUp = 0x2;
+      const int readable = 0x100;
+      // the other side ended its stream: this side can still write
+      expect(c.probedError(1, hangUp, 0), c.eAgain);
+      expect(c.probedError(1, hangUp | readable, 1), c.eAgain);
+      expect(c.probedError(0, 0, -1), c.eAgain);
+      expect(c.probedError(1, readable, -1), c.eAgain);
+      // a reset: nothing to read any more
+      expect(c.probedError(1, hangUp, -1), 10054);
+      // POLLERR, POLLNVAL, and a poll that failed
+      expect(c.probedError(1, 0x1, -1), 10054);
+      expect(c.probedError(1, 0x4, -1), 10054);
+      expect(c.probedError(-1, 0, -1), 10054);
+    });
+
     test('a paused reader stops the writer', () async {
       ({Socket client, Socket server}) p = await pair();
       StreamSubscription<Uint8List> reader = p.server.listen(null)..pause();
