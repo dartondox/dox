@@ -89,7 +89,7 @@ String path3 =
     await Storage().put('images', bytes, extension: 'png'); // like putFile
 ```
 
-For a `RequestFile`, the type that Dox finds in the bytes wins over the file name. So a png sent as `a.html` is saved as `.png`.
+For a `RequestFile`, the type that Dox finds in the bytes wins over the file name. So Dox saves a png sent as `a.html` as `.png`.
 
 ### Storing with your own name
 

@@ -416,7 +416,7 @@ dox queue:work
 dox queue:work --queue=emails,default --concurrency=4
 ```
 
-For CPU heavy jobs, run more worker processes. The `dox queue:` commands of this page run `bin/queue.dart`. For the full list, see the [CLI reference](../reference/cli.md#queue).
+For CPU heavy jobs, run more worker processes. The `dox queue:` commands of this page run `bin/queue.dart`, except `queue:table`. For the full list, see the [CLI reference](../reference/cli.md#queue).
 
 ### Worker flags
 
@@ -898,7 +898,7 @@ dox queue:work
 dox queue:work --connection=database
 ```
 
-Each command of `bin/queue.dart` takes `--connection`. With `dox`, use it only on `queue:work`:
+Each command of `bin/queue.dart` takes `--connection`. It has no effect on `restart` and `prune-batches`. With `dox`, use it only on `queue:work`:
 
 ```bash
 dart run bin/queue.dart failed --connection=database
