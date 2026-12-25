@@ -9,7 +9,7 @@ Every `dox` command, with its options and the files it writes.
 Run `dox help` to list the commands, and `dox help <command>` to see one. These rules apply to all commands:
 
 - A name becomes snake_case for the file and PascalCase for the class. So `BlogPost` and `blog_post` give the same result.
-- A type word at the end of the name, like `Controller`, is removed. So `BlogController` and `Blog` give the same result.
+- Most `make:*` commands remove a type word at the end of the name, like `Controller`. So `BlogController` and `Blog` give the same result. `make:model` keeps the whole name.
 - A `make:*` command does not replace a file. If the file exists, it shows `<name> already exists` and stops.
 - Many `make:*` commands also have a `create:*` name, like `create:model`.
 - Packages and your app can add commands. See [Package commands](#package-commands).
