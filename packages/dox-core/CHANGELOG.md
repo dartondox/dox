@@ -38,6 +38,7 @@
 - New: `req.requestBody.isUnselectedFile(part)` tells if a part of a multipart body is a file input with no file (`filename=""`). Before, you could not tell such a part from an empty text field. The value of the part does not change. It is a text, and usually it is empty.
 - New: `BuiltInServer.doxHttpServer`.
 - New: with a dox CLI later than 3.2.5, `dox serve` shows a saved change with no restart of the server. The new code starts next to the old code, on the same port. Then the old code completes its open requests and stops. Windows continues to use a restart.
+  - A request that comes during the change waits, and the new code answers it. It waits for a maximum of 5 seconds, then the old code answers it. A WebSocket and a gRPC call do not wait. In the new code, `req.ip()` of such a request is `127.0.0.1`. Production does not change.
 - Changed: with `dox serve`, an app that does not set its number of isolates uses one isolate. To use more, set `totalIsolate` in `AppConfig`. In the starter app, set `APP_TOTAL_ISOLATE`. Production does not change.
 - Fixed: with `dox_http_server`, `req.ip()` gave `unknown` when the first call came after the connection closed, for example in `terminate`.
 - Fixed: a multipart request waited for ever when the end mark of the body came immediately after the headers of a part. It now gets `400`.

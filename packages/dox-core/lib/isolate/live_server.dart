@@ -8,6 +8,7 @@ import 'package:dox_core/app.dart';
 import 'package:dox_core/isolate/dox_isolate_groups.dart';
 import 'package:dox_core/isolate/group_identity.dart';
 import 'package:dox_core/isolate/isolate_spawner.dart';
+import 'package:dox_core/isolate/live_hold.dart';
 
 /// Runs the app of `dox serve`, so a saved file goes live with no restart
 /// of the process.
@@ -44,6 +45,10 @@ class LiveServer {
   /// because newer code is there. The call of [startMethod] then gives an
   /// error.
   static const String cancelMethod = 'ext.dox.live.cancel';
+
+  /// The service extensions for [hold] and [release].
+  static const String holdMethod = 'ext.dox.live.hold';
+  static const String releaseMethod = 'ext.dox.live.release';
 
   /// The most time for the open requests ([drainLimit]) and for
   /// `shutdown()` of the providers together. Then the app is killed.
@@ -102,9 +107,10 @@ class LiveServer {
     registerExtension(startMethod, live._onStart);
     registerExtension(stopMethod, live._onStop);
     registerExtension(cancelMethod, live._onCancel);
+    registerExtension(holdMethod, live._onHold);
+    registerExtension(releaseMethod, live._onHold);
     live._watchSignals();
-    live._first = live.start();
-    String? error = await live._first;
+    String? error = await live.startFirst();
     if (error != null) _LiveApp.crash(error);
   }
 
@@ -133,7 +139,9 @@ class LiveServer {
   /// that serves now goes on. There is no time limit: an app can need
   /// minutes to start, and only the developer knows if it hangs.
   Future<String?> start([Uri? kernel]) async {
+    int cancels = _cancels;
     await stopOld();
+    if (_cancels != cancels) return _LiveApp.replaced;
     _LiveApp app = _starting = _LiveApp();
     String? error = await app.start(this, kernel);
     _starting = null;
@@ -151,13 +159,54 @@ class LiveServer {
   /// killed.
   Future<void> stopOld() async {
     _LiveApp? old = _old;
-    await old?.stop(stopTimeout);
+    await old?.stop(stopTimeout, moved: true);
     // only now: a Ctrl+C during the stop must wait for it too
     if (identical(_old, old)) _old = null;
   }
 
+  /// New requests wait for the next [start], see [LiveHold].
+  void hold() => _tell('hold');
+
+  /// No newer code comes: the requests that wait get an answer.
+  void release() => _tell('release');
+
+  void _tell(String command) {
+    _app?.tell(command);
+    // the app that starts now holds too: a newer save replaces it soon
+    _starting?.tell(command);
+  }
+
   /// Stops the app that starts now, so [start] gives an error.
-  void cancel() => _starting?.cancel();
+  void cancel() {
+    // also while start() waits for the old app
+    _cancels++;
+    _starting?.cancel();
+  }
+
+  int _cancels = 0;
+
+  /// The [start] of the process itself.
+  Future<String?> startFirst() => _first = start();
+
+  /// A [start] for newer code. It waits for the first one. Null in the
+  /// result: there is no error. It throws when nothing serves yet.
+  Future<String?> startNext([Uri? kernel]) async {
+    int cancels = _cancels;
+    // Its error does not matter here: it ends the process
+    await _first?.timeout(_firstLimit, onTimeout: _nothing);
+    if (_cancels != cancels) return _LiveApp.replaced;
+    // Nothing serves yet, so nothing is lost when `dox serve` restarts the
+    // process. This one may hold a lock, eg. for a migration.
+    if (_app == null) throw StateError('the app did not serve yet');
+    return start(kernel);
+  }
+
+  /// Ends a [startNext]. The first start goes on: without it nothing serves,
+  /// and it may run a migration now.
+  void cancelNext() {
+    if (_app != null) return cancel();
+    _cancels++;
+  }
 
   /// Stops every app, also one that just starts.
   Future<void> stop() async {
@@ -195,12 +244,11 @@ class LiveServer {
     String method,
     Map<String, String> parameters,
   ) async {
-    // Its error does not matter here: it ends the process
-    await _first?.timeout(_firstLimit, onTimeout: _nothing);
-    // Nothing serves yet, so nothing is lost when `dox serve` restarts the
-    // process. This one may hold a lock, eg. for a migration.
-    if (_app == null) return _failed('the app did not serve yet');
-    return _answer(await start(Uri.file(parameters['kernel']!)));
+    try {
+      return _answer(await startNext(Uri.file(parameters['kernel']!)));
+    } on StateError catch (error) {
+      return _failed(error.message);
+    }
   }
 
   static String? _nothing() => null;
@@ -213,11 +261,19 @@ class LiveServer {
     );
   }
 
+  Future<ServiceExtensionResponse> _onHold(
+    String method,
+    Map<String, String> parameters,
+  ) async {
+    method == holdMethod ? hold() : release();
+    return _answer(null);
+  }
+
   Future<ServiceExtensionResponse> _onCancel(
     String method,
     Map<String, String> parameters,
   ) async {
-    cancel();
+    cancelNext();
     return _answer(null);
   }
 
@@ -245,7 +301,9 @@ class LiveServer {
     await _callMain(app.$1, app.$2);
   }
 
-  static Future<void> _stopApp(SendPort reply) async {
+  static Future<void> _stopApp(Object message) async {
+    if (message is String) return LiveHold.tell(message);
+    SendPort reply = message as SendPort;
     IsolateSpawner.ended = true;
     try {
       await Dox().stop();
@@ -293,7 +351,9 @@ class _LiveApp {
     return served.future;
   }
 
-  void cancel() => _failed('newer code replaced it');
+  static const String replaced = 'newer code replaced it';
+
+  void cancel() => _failed(replaced);
 
   /// An error does not end the isolate: it still has to stop the isolates
   /// and providers that it started.
@@ -352,7 +412,15 @@ class _LiveApp {
   Future<void>? _stopped;
 
   /// A second call waits for the first one.
-  Future<void> stop(Duration timeout) => _stopped ??= _end(timeout);
+  Future<void> stop(Duration timeout, {bool moved = false}) {
+    if (_stopped == null && moved) tell('moved');
+    return _stopped ??= _end(timeout);
+  }
+
+  /// Sends a command of [LiveHold] to the app.
+  void tell(String command) {
+    unawaited(_stop.future.then((SendPort port) => port.send(command)));
+  }
 
   Future<void> _end(Duration timeout) async {
     _stopping = true;

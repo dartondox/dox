@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/isolate/live_hold.dart';
 import 'package:dox_core/isolate/live_server.dart';
 import 'package:test/test.dart';
 
@@ -47,10 +49,22 @@ class LiveRouter extends Router {
       return version;
     });
     Route.get('/events', (DoxRequest req) {
-      return Stream<String>.periodic(
+      req.httpRequest.response.bufferOutput = false;
+      return Stream<List<int>>.periodic(
         const Duration(milliseconds: 100),
-        (int i) => 'data: $i\n\n',
+        (int i) => utf8.encode('data: $i\n\n'),
       );
+    });
+    Route.get('/headers', (DoxRequest req) {
+      return '$version ${req.header('transfer-encoding')}';
+    });
+    Route.get('/body', (DoxRequest req) async {
+      return '$version ${await utf8.decodeStream(req.httpRequest)}';
+    });
+    Route.post('/echo', (DoxRequest req) {
+      return DoxResponse('$version ${req.input('text')} ${req.input('q')}')
+          .statusCode(201)
+          .header('x-in', '${req.header('x-in')}');
     });
     Route.websocket('ws', (WebSocket socket, DoxRequest req) {
       socket.listen(socket.add);
@@ -66,7 +80,13 @@ Future<void> appMain(List<String> args) async {
   String version = File(args[1]).readAsStringSync();
   if (version == 'no server') return;
   if (version == 'hangs') await Future<void>.delayed(const Duration(days: 1));
+  if (version == 'one, slow') {
+    await Future<void>.delayed(const Duration(seconds: 1));
+  }
   LiveServer.drainLimit = const Duration(seconds: 1);
+  // like `dox serve`. Only with `groups`, all isolates run this function
+  LiveHold.enabled = args[3] == 'groups';
+  LiveHold.limit = Duration(seconds: version == 'one, short' ? 2 : 20);
   Dox().initialize(
     AppConfig(
       appKey: 'live-server-test-key-32-chars-00',
@@ -206,7 +226,8 @@ void main() {
     Completer<void> first = Completer<void>();
     Completer<void> end = Completer<void>();
     client.listen(
-      (List<int> _) {
+      (List<int> bytes) {
+        if (!utf8.decode(bytes).contains('data: ')) return;
         if (!first.isCompleted) first.complete();
       },
       onDone: end.complete,
@@ -225,6 +246,116 @@ void main() {
     expect(_count('shutdown'), 2);
     await end.future.timeout(const Duration(seconds: 1));
     client.destroy();
+  });
+
+  test('a request after hold() waits for the new code', () async {
+    LiveServer live = server('groups');
+    addTearDown(live.stop);
+    expect(await live.start(), isNull);
+    await _started(2);
+    live.hold();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    int answered = 0;
+    // more than one connection, so both isolates get some
+    List<Future<String>> open = <Future<String>>[
+      for (int i = 0; i < 20; i++)
+        _get('/version').whenComplete(() => answered++),
+    ];
+    HttpClient client = HttpClient();
+    addTearDown(client.close);
+    HttpClientRequest post = await client.post('127.0.0.1', _port, '/echo?q=é');
+    post.headers
+      ..contentType = ContentType.json
+      ..set('x-in', 'kept');
+    post.write(jsonEncode(<String, Object?>{'text': 'x' * 100000}));
+    Future<HttpClientResponse> posted = post.close();
+    Future<String> headers = _get('/headers');
+    // rare, but valid: a GET with a body, and no length
+    HttpClientRequest get = await client.get('127.0.0.1', _port, '/body');
+    get
+      ..contentLength = -1
+      ..write('text');
+    Future<HttpClientResponse> got = get.close();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(answered, 0);
+
+    _version.writeAsStringSync('two');
+    expect(await live.start(), isNull);
+    await live.stopOld();
+    for (String answer in await Future.wait(open)) {
+      expect(answer, startsWith('two '));
+    }
+    expect(await headers, 'two null');
+    expect(await (await got).transform(utf8.decoder).join(), 'two text');
+    HttpClientResponse answer = await posted;
+    expect(answer.statusCode, 201);
+    expect(answer.headers.value('x-in'), 'kept');
+    expect(
+      await answer.transform(utf8.decoder).join(),
+      'two ${'x' * 100000} é',
+    );
+  });
+
+  test('the old code answers after release(), or after the limit', () async {
+    _version.writeAsStringSync('one, short');
+    LiveServer live = server('groups');
+    addTearDown(live.stop);
+    expect(await live.start(), isNull);
+    await _started(2);
+    for (bool release in <bool>[true, false]) {
+      live.hold();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      Stopwatch watch = Stopwatch()..start();
+      bool answered = false;
+      Future<String> open = _get('/version').whenComplete(() {
+        answered = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(answered, isFalse);
+      // a second save does not make the limit of this request longer
+      if (!release) live.hold();
+      if (release) live.release();
+      expect(await open, startsWith('one, short '));
+      // the limit is 2 seconds
+      expect(
+        watch.elapsedMilliseconds,
+        release ? lessThan(1000) : greaterThan(1000),
+      );
+    }
+  });
+
+  test('cancel() also counts while a start waits for the old run', () async {
+    LiveServer live = server('one');
+    addTearDown(live.stop);
+    expect(await live.start(), isNull);
+    await _started(2);
+    Future<String> open = _get('/slow');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    _version.writeAsStringSync('two');
+    expect(await live.start(), isNull);
+    _version.writeAsStringSync('three');
+    Future<String?> next = live.start();
+    live.cancel();
+    expect(await next, contains('newer code'));
+    expect(await _versions(), <String>{'two'});
+    expect(await open, 'one');
+  });
+
+  test('cancelNext() leaves the first start alone', () async {
+    _version.writeAsStringSync('one, slow');
+    LiveServer live = server('one');
+    addTearDown(live.stop);
+    Future<String?> first = live.startFirst();
+    Future<String?> next = live.startNext();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    live.cancelNext();
+    expect(await first, isNull);
+    expect(await next, contains('newer code'));
+    expect(await _versions(), <String>{'one,'});
+    _version.writeAsStringSync('two');
+    expect(await live.startNext(), isNull);
+    await live.stopOld();
+    expect(await _versions(), <String>{'two'});
   });
 
   test('a stop waits for the old run that still ends its requests', () async {
