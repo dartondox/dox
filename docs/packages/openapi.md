@@ -24,6 +24,8 @@ A new app already serves `/docs` in development, but each route shows only its p
     );
     ```
 
+    The import shows an error until the builder runs.
+
 2. Add it to `AppConfig`:
 
     ```dart title="lib/config/app.dart"
@@ -235,7 +237,7 @@ class HeaderKeyMiddleware implements IDoxMiddleware { ... }
 
 Run the builder after you add the annotation. The name of the scheme comes from the class name: `ApiKeyAuthMiddleware` gives `apiKeyAuth`. Give `scheme: 'myName'` for another name.
 
-A middleware with a class name that ends with `AuthMiddleware` gets a bearer scheme by itself.
+A middleware with no `@Security` and a class name that ends with `AuthMiddleware` gets the scheme `bearerAuth`.
 
 ### Setting schemes in the config
 

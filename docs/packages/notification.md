@@ -263,7 +263,6 @@ The route is a webhook URL. A message can have text, a sender name and embeds:
 DiscordMessage(
   content: 'Invoice 42 is paid',
   username: 'Billing',
-  allowMentions: true,
 )
 ```
 

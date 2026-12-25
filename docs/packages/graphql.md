@@ -108,6 +108,8 @@ The method name is the query name, and the parameters are the values that a clie
 
 For more, see [Your own resolvers](#your-own-resolvers).
 
+## Before production {#protect-the-api}
+
 By default, all clients can use all operations. To change this, see [Authentication](#authentication) and [Authorization](#authorization).
 
 In production, GraphiQL and introspection are off, and error details stay on the server. For the settings and the limits, see [Configuration](#configuration).

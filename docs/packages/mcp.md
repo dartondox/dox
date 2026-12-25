@@ -8,6 +8,8 @@ icon: lucide/bot
 
 A **tool** is an action that the AI can call, like "add an expense". You write the tool in Dart and serve it from a normal Dox route. The server has tools only. It has no MCP resources, prompts or streams.
 
+The server follows MCP `2026-07-28`. Older clients work on the same route. Any isolate or server can answer any request.
+
 ## Setup
 
 Add the package:

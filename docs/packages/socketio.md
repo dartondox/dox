@@ -345,6 +345,8 @@ class RedisSocketAdapterFactory extends SocketAdapterFactory {
 }
 ```
 
+The subscriber needs its own connection.
+
 The adapter uses the format of `@socket.io/redis-adapter`, so Node.js servers with that adapter can share one Redis with Dox. If your Node.js servers use a JSON parser, set `format: RedisFormat.json`. Long-polling with this adapter also needs sticky sessions.
 
 ### Acting on all servers

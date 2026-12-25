@@ -8,6 +8,8 @@ Make PDF files from [pdfme](https://pdfme.com) templates in Dart with `dox_pdf_m
 
 You design the template in the pdfme designer, then fill it with data on the server. The package reads the same template JSON as pdfme, and the PDF looks the same. It is built on [PDF Library](pdf-lib.md).
 
+This page shows the main options of each schema. For all options, see the [API docs](https://pub.dev/documentation/dox_pdf_me/latest/).
+
 ## Setup
 
 Add the package:
@@ -190,7 +192,7 @@ Every schema has these options:
 | `rotate` | Degrees, clockwise. |
 | `opacity` | 0 (clear) to 1 (solid). |
 | `readOnly` | Shows `content` and takes no input. |
-| `required` | `generate` throws when the input has no value. |
+| `required` | `generate` throws when none of the `inputs` has a value for the schema. |
 | `content` | The value of a read-only schema. |
 
 Colors are hex strings, like `#ff0000`, `#f00` or `#ff000080` with alpha. An empty string means no color. `Sides(top: 1, right: 2, bottom: 1, left: 2)` and `Sides.all(1)` give a size for each side of a box.
@@ -483,7 +485,7 @@ One font has `fallback: true`, and schemas with no `fontName` use it. `subset` i
 FontSource(noto, fallback: true, subset: false);
 ```
 
-In the options JSON, the font data can also be a base64 string or a data URI. A font URL does not work.
+In the options JSON, the font data can also be a base64 string or a data URI. A font URL makes `GenerateOptions.fromJson` throw an `ArgumentError`.
 
 ## Plugins
 
@@ -624,12 +626,18 @@ Point corner = rotatePoint(
 
 | Error | When |
 | --- | --- |
-| `ArgumentError` | A schema with `required: true` has no input value. |
+| `ArgumentError` | A schema with `required: true` has no value in any of the `inputs`. |
+| `ArgumentError` | A schema type has no plugin. With no `plugins`, only `text` has one. |
 | `ArgumentError` | A color is not a valid hex value. |
 | `ArgumentError` | A table value is not valid JSON, or a row has fewer cells than the head. |
 | `ArgumentError` | The list of `inputs` is empty. |
-| `ArgumentError` | A font name is not in `font`, or the font data is a URL. |
+| `ArgumentError` | A font name is not in `font`. |
+| `ArgumentError` | `font` has no font, or more than one font, with `fallback: true`. |
+| `RangeError` | A date or time value is not valid. |
+| `FormatException` | The input of a `multiVariableText` schema is not JSON. |
 | `BarcodeInputException` | A barcode value passes the check, but the package can not encode it. It has a `message`. |
+
+When many `inputs` make a batch, one missing value of a required schema gives no error. A color of a circle mark that is not valid also gives no error, and the package draws nothing.
 
 ## Without Dox
 

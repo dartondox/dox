@@ -129,7 +129,7 @@ PulseConfig(enabled: false)
 
 ## Who can open the dashboard
 
-When `APP_ENV` is development, local, test or testing, everyone can open the dashboard. In all other environments the dashboard answers 403 until you set `authorize`.
+Everyone can open the dashboard only when `APP_ENV` is development, local, test or testing. In every other environment, the dashboard answers 403 until you set `authorize`.
 
 !!! warning
     The dashboard shows the data and the errors of your jobs. A user of the dashboard can also delete jobs and stop the workers. Set `authorize` and let only trusted users in.
@@ -391,7 +391,7 @@ PulseConfig(
 
 ### Send the alerts
 
-`alerts` says where the alerts go. Pulse sends them through [Notifications](notification.md):
+`alerts` says where the alerts go. Pulse sends them through [Notification channels](notification.md):
 
 ```dart
 PulseConfig(
@@ -519,6 +519,8 @@ Restart=always
 WantedBy=multi-user.target
 ```
 
+`dox build` does not build `bin/pulse.dart` yet, so this process needs the Dart SDK and the source of the app.
+
 ### Restart after a deploy
 
 Pulse keeps your code in memory, so stop it after each deploy:
@@ -587,6 +589,6 @@ dart run bin/migrate_pulse.dart
 ## Next steps
 
 - [Queue](../digging-deeper/queue.md): write and dispatch the jobs that Pulse runs.
-- [Notifications](notification.md): set up the channels of the alerts.
+- [Notification channels](notification.md): set up the channels of the alerts.
 - [Scheduler](../digging-deeper/scheduler.md): define the tasks of the Schedule page.
 - [Authentication](../security/authentication.md): log the user in before `authorize`.

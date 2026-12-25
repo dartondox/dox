@@ -58,7 +58,7 @@ Open `http://localhost:3000/docs`. It is a [Scalar](https://github.com/scalar/sc
 | `GET /openapi.json` | the OpenAPI 3.1 document as JSON |
 | `GET /openapi.yaml` | the same document as YAML |
 
-Each route already has its request body, its 401 and its 422. You wrote no docs code for them. For the full list, see [What Dox fills in for you](../packages/openapi.md#what-dox-fills-in-for-you).
+`POST /api/posts` already has its request body, its 401 and its 422. You wrote no docs code for them. For the full list, see [What Dox fills in for you](../packages/openapi.md#what-dox-fills-in-for-you).
 
 ### How a DTO becomes a schema {#5-see-how-a-dto-becomes-a-schema}
 

@@ -20,6 +20,8 @@ dart pub add dox_pdf_lib
 
 The package runs on macOS, Linux and Windows. It does not run on the web, iOS or Android.
 
+The build downloads a ready-built library from the GitHub releases of the package. On a machine with no access to GitHub, build the library yourself and set `lib_path`, as shown below.
+
 On Linux, the package needs glibc 2.34 or newer, like Ubuntu 22.04, Debian 12 or RHEL 9. On older Linux or on Alpine, build the library with cargo and set its path in your `pubspec.yaml`:
 
 ```yaml title="pubspec.yaml"

@@ -292,7 +292,7 @@ With no tag, `dox telescope:monitor` prints the monitored tags as JSON:
 `dox telescope:list` and `dox telescope:show` print the entries as JSON, so a coding agent or a script can read what the app recorded. The app does not have to run, but the database must run. These two commands only read, and they use the same database as the [commands that remove entries](#removing-entries-with-a-command).
 
 !!! warning
-    These commands print SQL values and log messages, and an agent can send them to its AI provider. Use them only on a database with no data of real users.
+    These commands print SQL values, log messages and exception messages. Telescope does not hide them, and an agent can send them to its AI provider. Use them only on a database with no data of real users.
 
 The two commands and [`dox replay`](#sending-a-recorded-request-again) run only in a development environment. The other Telescope commands run in all environments.
 
