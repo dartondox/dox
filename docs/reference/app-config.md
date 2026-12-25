@@ -58,7 +58,7 @@ AppConfig appConfig = AppConfig(
 | `minBodyRate` | `int` | 240 | The minimum average speed of a request body, in bytes in each second. A slower body gets 408. `0` stops the check. The native server ignores it. |
 | `minBodyRateGrace` | `Duration` | 10 seconds | The time at the start of a body that `minBodyRate` does not check. |
 | `idleTimeout` | `Duration` | 30 seconds | Dox closes a keep-alive connection with no new request for this time. The default server also closes a connection when the client does not read its answer for this time. See [Behind a load balancer](../digging-deeper/deployment.md#behind-a-load-balancer). |
-| `maxConnections` | `int?` | no limit | The most open connections for each isolate and each port. See [Security notes](../digging-deeper/native-server.md#security-notes). |
+| `maxConnections` | `int?` | no limit | The most open connections for each isolate and each port. Set it when the app port is open to the internet. See [Production checklist](production-checklist.md#http-and-network). |
 | `shutdownTimeout` | `Duration` | 8 seconds | The time that open requests get to finish when the server stops. See [Graceful shutdown](../digging-deeper/deployment.md#graceful-shutdown). |
 
 ## HTTPS and HTTP/2
@@ -144,7 +144,7 @@ AppConfig appConfig = AppConfig(
 | `cacheCopies` | `Cache().store()`, `.tag()` and `.tags()` give a new `Cache` object. |
 | `envExpand` | A `.env` value can use `${OTHER}`. See [Use one value in another](../digging-deeper/env.md#use-one-value-in-another). |
 | `rateLimitIpv6Prefix` | `RateLimit` counts an IPv6 client by its /64 prefix. See [IPv6 clients](../security/rate-limiting.md#ipv6-clients). |
-| `isolateGroups` | Each server isolate has its own memory. See [Give each isolate its own memory](../digging-deeper/deployment.md#give-each-isolate-its-own-memory). |
+| `isolateGroups` | Each server isolate has its own memory. See [Servers with more than 8 cores](../digging-deeper/deployment.md#give-each-isolate-its-own-memory). |
 | `sdkJsonEncoder` | Dox encodes JSON with the slower encoder of the Dart SDK. See [JSON](../digging-deeper/performance.md#json). |
 
 ## CORS

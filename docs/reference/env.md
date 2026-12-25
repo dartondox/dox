@@ -31,7 +31,6 @@ This page lists every env var that Dox and its packages read.
 | `DB_DATABASE` | `dox_migration` | falls back to `DB_NAME`, then `dox` | Database name. For sqlite: the file path. | `DB_DATABASE=dox` |
 | `DB_NAME` | `dox_migration` | `dox` | Same as `DB_DATABASE`. `DB_DATABASE` wins when both are set. | `DB_NAME=dox` |
 | `HOME` / `USERPROFILE` | build hooks of `dox_http_native`, `dox_postgres_native`, `dox_mysql_native` | empty | Used to find `cargo` when a native library must be built from source. | set by the OS |
-| `DART_VM_OPTIONS` | the Dart VM | not set | Flags for the Dart VM. The binary from `dox build` reads it. Dox never sets VM flags for you. | `DART_VM_OPTIONS=--new_gen_semi_max_size=64` |
 
 ## Read by a new project
 

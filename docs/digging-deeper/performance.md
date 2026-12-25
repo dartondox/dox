@@ -4,7 +4,7 @@ icon: lucide/gauge
 
 # Performance
 
-This page shows the results of Dox in HttpArena, a public benchmark, and how to keep your app fast in production.
+The results of Dox in HttpArena, a public benchmark, and the settings that keep your app fast in production.
 
 <!-- Numbers: HttpArena (github.com/MDA2AV/HttpArena), files
      site/data/results/<entry>.json at commit 9d5f33d1a (2026-12-22).
@@ -233,11 +233,11 @@ Requests, calls or messages per second. The highest number in each row is bold. 
 
 ## Setup
 
-Dox is fast by default. In production, follow these rules:
+Dox is fast with its default settings. In production, obey these rules:
 
-1. Build with `dox build` and run the AOT binary. See [Deployment](deployment.md#build).
+1. Build with `dox build` and run the binary. See [Deployment](deployment.md#build).
 2. Put Caddy or nginx in front, for HTTPS and gzip.
-3. Keep the default isolates, one per CPU core.
+3. Keep the default number of isolates, one for each CPU core.
 4. Keep the body limits on.
 
 For the code mistakes that slow an app down, see [Performance mistakes](performance-mistakes.md).
@@ -246,21 +246,23 @@ For the code mistakes that slow an app down, see [Performance mistakes](performa
 
 Dox keeps big requests and responses out of the memory by default:
 
-- A body over `maxBodySize` or `maxMultipartSize` gets 413 before Dart reads it. Set the same limit in the proxy. See [Size limits](../the-basic/request.md#size-limits).
+- A body over `maxBodySize` or `maxMultipartSize` gets 413 before your code reads it. Set the same limit in the proxy. See [Size limits](../the-basic/request.md#size-limits).
 - An upload over 1 MB streams to a temp file. See [Request](../the-basic/request.md#requestfile).
 - A `File` or `Stream` response streams. See [Files and big responses](../the-basic/response.md#files-and-big-responses).
 
 ## gzip
 
-A proxy does gzip better than Dart, so gzip in Dart is off by default. With no proxy, turn it on:
+Let the proxy do gzip. Thus gzip in Dox is off by default. With no proxy, turn it on:
 
 ```dart
 AppConfig(compress: true);
 ```
 
-Dox gzips only a body over 256 bytes, for a client that accepts gzip. A streamed response is not compressed.
+Dox does not compress a body of 256 bytes or less, or a streamed response.
 
-`compressLevel` sets how hard gzip works, from 1 to 12. The default is 1: it is fast, and the body is a little bigger. A higher level takes more CPU for a smaller body:
+### Changing the gzip level
+
+`compressLevel` is the gzip level, from 1 to 12. The default is 1. A higher level takes more CPU time and makes a smaller body:
 
 ```dart
 AppConfig(compress: true, compressLevel: 6);
@@ -273,35 +275,33 @@ For a 6.7 kB JSON body:
 | 1 (default) | 13.5 µs | 1,421 bytes |
 | 6 | 32.6 µs | 1,270 bytes |
 
-Use a low level when the server CPU is the limit, as for most APIs. Use a higher level when the network is slow and the bodies are big. The client reads every level the same way. Levels 10 to 12 are slow and use 9 MB of memory each. The default server does gzip on the thread of the isolate, so a slow level makes the other answers of that isolate wait.
+Keep level 1 for an API. Use a higher level only for big bodies on a slow network.
 
 ## Logging
 
-`LogMiddleware` logs one line per request. A new project turns it off when `APP_ENV` is `production` or not set, because the proxy writes access logs.
+`LogMiddleware` writes one line for each request. A new project turns it off when `APP_ENV` is `production` or not set, because the proxy writes access logs.
 
-`Logger` writes its lines every 20 ms in one write. If the process is killed hard, the last 20 ms of logs can be lost.
+`Logger` writes its lines every 20 ms. If the system kills the process, the last 20 ms of logs can be lost.
 
 ## Response handler
 
-Leave `responseHandler` unset if you do not need it. With no handler, Dox sends a plain value (text, map, list) with no `DoxResponse`.
+Do not set `responseHandler` if you do not need it. It makes each response slower.
 
 ## JSON
 
 The type that a controller returns sets how fast Dox writes the JSON. From the fastest to the slowest:
 
-1. A [`@Dto`](../the-basic/dto.md#returning-a-dto) or a [`@Serialize()`](../the-basic/serializer.md#fast-json-with-serialize) class. The generated code writes the fields directly into the bytes of the response.
-2. A [model](../database/model/index.md#fast-json-in-a-response). Its generated `writeJson()` also makes no `Map`.
-3. A plain `Map`, or a class with only `toJson()`. Dox makes or reads a map for each response.
+1. A [`@Dto`](../the-basic/dto.md#returning-a-dto) or a [`@Serialize()`](../the-basic/serializer.md#fast-json-with-serialize) class.
+2. A [model](../database/model/index.md#converting-to-a-map-or-json).
+3. A plain `Map`, or a class with only `toJson()`.
 
-Run `dart run build_runner build` to get the generated code.
-
-`CoreFlags.sdkJsonEncoder` makes Dox use the slower encoder of the Dart SDK. It is off by default: turn it on only to find out if the Dox encoder causes a wrong response. See [Core flags](../reference/app-config.md#core-flags).
+`CoreFlags.sdkJsonEncoder` makes Dox use the slower JSON encoder of the Dart SDK. It is off by default. Turn it on only to find if the Dox encoder is the cause of an incorrect response. See [Core flags](../reference/app-config.md#core-flags).
 
 To write the JSON of a class by hand, see [Write the JSON yourself](../the-basic/response.md#write-the-json-yourself).
 
 ## Database drivers
 
-One find-by-id query, AOT build (`dart build cli`), database on the same machine (Apple M-series), one isolate:
+These are the times of one find-by-id query with the native database drivers. The test used an AOT build, one isolate and a database on the same machine (Apple M-series):
 
 | Database | One query at a time | Many queries in flight | App CPU time per query |
 | --- | --- | --- | --- |
@@ -309,7 +309,7 @@ One find-by-id query, AOT build (`dart build cli`), database on the same machine
 | MySQL 8.4<br>10 connections | 67 µs | 11 µs each<br>32 in flight | 13.5 µs |
 | MariaDB 11<br>10 connections | 63 µs | 9.7 µs each<br>32 in flight | 12.4 µs |
 
-The CPU time counts the Dart thread and the Rust thread. For MySQL, it is about 75,000 queries per second on one core. Many requests at the same time, like in a web server, get the most out of the driver.
+The CPU time is the time of the app and the driver together. For MySQL, it is approximately 75,000 queries per second on one core. The drivers are fastest with many queries at the same time, as in a web server.
 
 ## Next steps
 

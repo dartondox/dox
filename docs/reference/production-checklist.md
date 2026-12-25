@@ -39,6 +39,9 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | No `credentials: true` with `origin: '*'` | The browser refuses this pair. The new project's `cors.dart` has `credentials: true` and a `localhost` origin. When you turn CORS on, put your real origins in the list. | [CORS](../security/cors.md) |
 | Rate limiting | Add `RateLimit(...)` to login and other busy routes. Use a Redis cache store, so all servers share the counts. You can also [limit at the proxy](#rate-limit-at-the-proxy). | [Rate limiting](../security/rate-limiting.md) |
 | Security headers | Add `const SecurityHeaders()` to `globalMiddleware`. | [Security headers](../security/security-headers.md) |
+| `maxConnections` is set on a public port | Set `AppConfig(maxConnections: ...)` when the app port is open to the internet with no proxy. | [App config](app-config.md) |
+| No file path from the request path | Do not make a file path from the path of the request. Use the storage helpers. | [File storage](../digging-deeper/file-storage.md) |
+| No untrusted code as the app user | Another process of the same OS user can bind the same port. Do not run untrusted code as the user of the app. | [Deployment](../digging-deeper/deployment.md) |
 | gzip at the proxy | Keep `compress: false`. Turn on gzip in Caddy (`encode gzip`) or nginx (`gzip on;`). | [Performance](../digging-deeper/performance.md) |
 | OpenAPI docs | They are off in production. Do not set `enabled: true` for a private API. | [OpenAPI](../packages/openapi.md) |
 
