@@ -219,55 +219,12 @@ void main() {
   // Linux: epoll goes on with a closed socket while a process that just forked
   // has a copy of it
   test('a reset of a closed client does not close the next one', () async {
-    DoxHttpServer server = await DoxHttpServer.bind(
-      0,
-      address: InternetAddress.loopbackIPv4,
-      idleTimeout: const Duration(seconds: 1),
-    );
-    server.listen((HttpRequest req) {
-      req.response.write('ok');
-      req.response.close();
-    });
-    Future<(Socket, int)> open() async {
-      Socket s = await Socket.connect(
-        InternetAddress.loopbackIPv4,
-        server.port,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      for (int fd = 0; fd < 200; fd++) {
-        Uint8List? peer = c.peerName(fd);
-        // a Unix socket has a shorter name
-        if (peer == null || peer.length < 16) continue;
-        if (peer[2] << 8 | peer[3] == s.port) return (s, fd);
-      }
-      throw StateError('no server side');
+    // The next connection must get the file number of the closed one. Other
+    // test files run in this process and can take it: then try again.
+    int tries = 0;
+    while (!await _resetOfClosedClient()) {
+      expect(++tries, lessThan(10), reason: 'the number was always taken');
     }
-
-    // for the client side of the second connection
-    int low = c.fcntl(0, 0, 0); // F_DUPFD
-    var (Socket old, int fd) = await open();
-    int copy = c.fcntl(fd, 0, 200);
-    // the idle timeout closes it
-    while (c.peerName(fd) != null) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    c.close(low);
-    var (Socket next, int nextFd) = await open();
-    expect(nextFd, fd);
-    // SO_LINGER: the close sends a reset
-    old.setRawOption(
-      RawSocketOption(
-        RawSocketOption.levelSocket,
-        13,
-        Uint8List.sublistView(Int32List.fromList(<int>[1, 0])),
-      ),
-    );
-    old.destroy();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(await _keepAlive(next), 'ok');
-    c.close(copy);
-    next.destroy();
-    await server.close(force: true);
   }, testOn: 'linux');
 
   test('a plain shared socket does not take the clients of a server', () async {
@@ -474,4 +431,74 @@ Future<String> _keepAlive(Socket s) async {
   });
   s.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n');
   return done.future.timeout(const Duration(seconds: 20));
+}
+
+/// False when the second connection got another file number.
+Future<bool> _resetOfClosedClient() async {
+  DoxHttpServer server = await DoxHttpServer.bind(
+    0,
+    address: InternetAddress.loopbackIPv4,
+    idleTimeout: const Duration(seconds: 1),
+  );
+  server.listen((HttpRequest req) {
+    req.response.write('ok');
+    req.response.close();
+  });
+  Future<(Socket, int)> open() async {
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    for (int fd = 0; fd < 200; fd++) {
+      Uint8List? peer = c.peerName(fd);
+      // a Unix socket has a shorter name
+      if (peer == null || peer.length < 16) continue;
+      if (peer[2] << 8 | peer[3] == s.port) return (s, fd);
+    }
+    throw StateError('no server side');
+  }
+
+  // for the client side of the second connection
+  int low = c.fcntl(0, 0, 0); // F_DUPFD
+  var (Socket old, int fd) = await open();
+  int copy = c.fcntl(fd, 0, 200);
+  // the idle timeout closes it
+  while (c.peerName(fd) != null) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  bool numberHeld = false;
+  // no other free number below: each one gets a copy
+  List<int> filled = <int>[];
+  for (int n = c.fcntl(0, 0, 0); n >= 0; n = c.fcntl(0, 0, 0)) {
+    if (n > fd) {
+      c.close(n);
+      break;
+    }
+    if (n != fd) filled.add(n);
+    if (n == fd) numberHeld = true;
+  }
+  if (numberHeld) c.close(fd);
+  c.close(low);
+  var (Socket next, int nextFd) = await open();
+  filled.forEach(c.close);
+  if (nextFd != fd) {
+    c.close(copy);
+    old.destroy();
+    next.destroy();
+    await server.close(force: true);
+    return false;
+  }
+  // SO_LINGER: the close sends a reset
+  old.setRawOption(
+    RawSocketOption(
+      RawSocketOption.levelSocket,
+      13,
+      Uint8List.sublistView(Int32List.fromList(<int>[1, 0])),
+    ),
+  );
+  old.destroy();
+  await Future<void>.delayed(const Duration(milliseconds: 50));
+  expect(await _keepAlive(next), 'ok');
+  c.close(copy);
+  next.destroy();
+  await server.close(force: true);
+  return true;
 }

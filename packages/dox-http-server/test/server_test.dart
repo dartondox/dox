@@ -981,6 +981,8 @@ void main() {
 
   test('a slow head (slowloris) is cut', () async {
     Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    // the timer can write once more after the server cut the client
+    s.done.ignore();
     Future<void> done = s.drain<void>();
     Timer t = Timer.periodic(const Duration(milliseconds: 300), (_) {
       s.write('X-A: b\r\n');

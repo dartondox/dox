@@ -862,6 +862,12 @@ class DoxHttpServer extends Stream<HttpRequest>
 
   /// the waker: a socket is ready while the isolate was idle
   void _wake() {
+    // a short sleep: the next one is probably short too
+    _napNext =
+        c.isLinux &&
+        _lastWoken == _poller.fd &&
+        _clock.elapsedMicroseconds - _armedAt < 2 * _napUs;
+    _lastWoken = _poller.fd;
     if (!_tickPending) _tick();
   }
 
@@ -951,10 +957,41 @@ class DoxHttpServer extends Stream<HttpRequest>
     // empty poll arms the waker: no isolate hop per event under load.
     if (n > 0 || waiting.isNotEmpty || ready.isNotEmpty) {
       _scheduleTick();
+    } else if (_napNext && working == 0 && poller.nap(_napUs)) {
+      // the next tick comes after a turn of the event loop
+      _scheduleTick();
     } else {
+      _napNext = false;
+      _armedAt = _clock.elapsedMicroseconds;
       _waker.arm();
     }
   }
+
+  // A wake through the waker costs two thread wakes: its helper, then this
+  // isolate. When the last sleep was short, this isolate first sleeps on the
+  // poller itself for a moment ([Poller.nap]): one wake. Nothing spins, and a
+  // server with few requests never naps.
+  //
+  // A message or a timer of this isolate waits for the end of the nap. So
+  // there is no nap while a handler works (it may wait for a database), or
+  // while another server of this isolate has traffic.
+
+  /// the longest nap, in microseconds: the gap between two requests at
+  /// 4000 requests a second for each isolate
+  static const int _napUs = 250;
+
+  /// the last sleep through the waker was short, so nap before the next one
+  bool _napNext = false;
+
+  /// when the waker was armed, in microseconds of [_clock]
+  int _armedAt = 0;
+
+  /// the poller of the server of this isolate that the waker woke last
+  static int _lastWoken = -1;
+
+  /// The connections of this isolate, on all its servers, that do not allow a
+  /// nap: a handler did not answer yet, or it speaks HTTP/2 or WebSocket.
+  static int working = 0;
 
   /// Hands the events to [conn], or parks it when it is a handshake and
   /// this tick has no budget left.

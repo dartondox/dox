@@ -477,6 +477,18 @@ external int epollCtl(int epfd, int op, int fd, Pointer<Uint8> event);
 )
 external int epollWaitNow(int epfd, Pointer<Uint8> events, int max, int ms);
 
+/// Waits in nanoseconds until [fds] (native: a pollfd) is ready. Not a leaf
+/// call: the VM runs GC while it waits. Linux only.
+@Native<Int32 Function(Pointer<Int64>, Uint64, Pointer<Int64>, Pointer<Void>)>(
+  symbol: 'ppoll',
+)
+external int ppoll(
+  Pointer<Int64> fds,
+  int count,
+  Pointer<Int64> time,
+  Pointer<Void> mask,
+);
+
 /// The wait of the helper of a `Waker`. Not a leaf call: the VM runs GC
 /// (and the other isolates) while it waits. [events] is native memory.
 @Native<Int32 Function(Int32, Pointer<Uint8>, Int32, Int32)>(

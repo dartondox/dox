@@ -14,6 +14,7 @@ mixin BodyReader {
   set _closeAfter(bool value);
   DoxDetachedSocket? get detached;
   void _dispatch(DoxHttpRequest req);
+  void _working(bool on);
   void _fail(int status);
 
   /// ms of the last body byte while a body is read

@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/open_fds.dart';
+import 'package:ffi/ffi.dart' show malloc;
 
 /// The readiness API of the OS, level triggered: epoll on Linux, kqueue on
 /// macOS, WSAPoll on Windows. Interest and events are epoll bits
@@ -172,6 +173,28 @@ final class Poller implements Finalizable {
     if (!c.isMac) return c.epollWaitNow(fd, _events.address, max, 0);
     int n = _kevent(fd, nullptr, 0, _events.address, max, _zero.address);
     return n < 0 ? 0 : n;
+  }
+
+  /// a pollfd and a timespec for [nap], freed with the poller
+  late final Pointer<Int64> _nap = _newNap();
+
+  Pointer<Int64> _newNap() {
+    Pointer<Int64> nap = malloc<Int64>(3);
+    _napFree.attach(this, nap.cast(), detach: this);
+    // int fd, short events = POLLIN, short revents (little endian, as all
+    // systems of [c.isLinux])
+    nap[0] = (fd & 0xffffffff) | 1 << 32;
+    nap[1] = 0;
+    return nap;
+  }
+
+  static final NativeFinalizer _napFree = NativeFinalizer(malloc.nativeFree);
+
+  /// Sleeps in this isolate until a file is ready, at most [us] microseconds
+  /// (below a second). True when one is ready. Linux only.
+  bool nap(int us) {
+    _nap[2] = us * 1000;
+    return c.ppoll(_nap, 1, _nap + 1, nullptr) > 0;
   }
 
   /// The file of event [i]. Windows: -1 for a file that [remove] took in this

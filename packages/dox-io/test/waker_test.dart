@@ -189,6 +189,28 @@ void main() {
     testOn: '!windows',
   );
 
+  test('nap: ends at an event, or after its time', () async {
+    ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+    Future<Socket> accepted = server.first;
+    Poller poller = Poller();
+    int fd = await _dial(poller, server.port);
+    Socket peer = await accepted;
+
+    Stopwatch clock = Stopwatch()..start();
+    expect(poller.nap(20000), isFalse);
+    expect(clock.elapsedMilliseconds, greaterThanOrEqualTo(19));
+
+    peer.add(<int>[1]);
+    await peer.flush();
+    clock.reset();
+    expect(poller.nap(900000), isTrue);
+    expect(clock.elapsedMilliseconds, lessThan(800));
+
+    c.closeSocket(fd);
+    poller.close();
+    peer.destroy();
+  }, testOn: 'linux');
+
   test('due: a near time, then an earlier one', () async {
     Poller poller = Poller();
     Completer<int> came = Completer<int>();

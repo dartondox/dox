@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Faster: on Linux, answers when the requests come with short gaps. Before, each request woke 2 threads: a helper, and then the server isolate. Now, after a short gap, the server isolate waits for the next request itself, for a maximum of 0.25 milliseconds. With 31,000 requests each second on 2 cores, the median time of an answer decreased from approximately 60 to 43 microseconds. The CPU time for each request decreased by approximately 13%. The server does not do this while an HTTP/1.1 handler works, or while an HTTP/2 or WebSocket connection is open.
 - Fixed: with many isolates, the server used more memory for each open connection than version 0.0.8. Each isolate kept a table with one entry for each open file of the process. With 64 isolates and 65,536 idle connections, this was approximately 55 MB (almost 1 KB for each connection). Now each connection keeps one number, and there is no table. Only the version 0.1.0-alpha.1 has this error.
 - Changed: this is now the default server of Dox. An app with `dox_core` 3.3.0 or later does not have to add this package.
 - Fixed: when a server isolate stopped with an error, its sockets stayed open until the process stopped. On Linux, some of the new clients then got no answer, also after Dox started the isolate again. Now the server closes these sockets in approximately one second.

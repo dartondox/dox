@@ -205,6 +205,7 @@ mixin AnswerWriter on OutBuffer, BodyReader {
 
   /// the answer of [_req] is all in the out buffer
   void _answered() {
+    _working(false);
     DoxHttpRequest req = _req!;
     _req = null;
     if (_held != 0) _releaseBody();

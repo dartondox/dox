@@ -190,6 +190,16 @@ class Connection
     server.modify(fd, 0, pollUse);
   }
 
+  bool _isWorking = false;
+
+  /// Counts this connection in [DoxHttpServer.working], or not.
+  @override
+  void _working(bool on) {
+    if (on == _isWorking) return;
+    _isWorking = on;
+    DoxHttpServer.working += on ? 1 : -1;
+  }
+
   /// true when nothing is in flight and nothing waits: a graceful close
   /// can close it now
   bool get isIdle =>
@@ -289,6 +299,7 @@ class Connection
 
   @override
   void _dispatch(DoxHttpRequest req) {
+    _working(true);
     _req = req;
     server.dispatch(req);
   }
@@ -758,6 +769,7 @@ class Connection
 
   @override
   void destroy() {
+    _working(false);
     if (destroyed) return;
     destroyed = true;
     if (_lingering) server.lingering--;

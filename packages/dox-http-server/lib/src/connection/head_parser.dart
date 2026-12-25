@@ -96,6 +96,7 @@ mixin HeadParser on OutBuffer, BodyReader, AnswerWriter {
         if (n < _preface.length) return at;
         _fresh = false;
         h2 = H2Session(_self);
+        _working(true); // until it closes
         at += _preface.length;
       }
     }
