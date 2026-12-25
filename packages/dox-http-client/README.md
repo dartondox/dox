@@ -602,9 +602,10 @@ tool/build_native.sh
 dart test
 ```
 
-The HTTPS tests make their certificates with `openssl`. OpenSSL 3 or a later version must be on the `PATH`. The tests fail with OpenSSL 1.1.1 and with LibreSSL. On macOS, `/usr/bin/openssl` is LibreSSL. Install OpenSSL with Homebrew, and put its `bin` folder first in the `PATH`:
+The HTTPS tests make their certificates with `openssl`. OpenSSL 3 or a later version must be on the `PATH`. The tests fail with OpenSSL 1.1.1 and with LibreSSL. On macOS, `/usr/bin/openssl` is LibreSSL. Install OpenSSL 3 with Homebrew, and put its `bin` folder first in the `PATH`:
 
 ```sh
+brew install openssl@3
 export PATH="$(brew --prefix openssl@3)/bin:$PATH"
 ```
 

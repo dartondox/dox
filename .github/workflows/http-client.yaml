@@ -54,11 +54,16 @@ jobs:
   test:
     name: http_client (${{ matrix.os }})
     needs: check
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.tested != 'true' }}
+    # A push to v3.3 always runs: it is the only run with Apple Silicon (see
+    # the matrix), and the run of the pull request did not have it.
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.check.outputs.tested != 'true' || github.ref == 'refs/heads/v3.3') }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, windows-latest]
+        # Intel macOS on each run. Apple Silicon only on a push to v3.3 and on a
+        # manual run: GitHub often has no arm64 macOS machine, and a job that
+        # waits for one stops each pull request.
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/v3.3') && '["macos-15-intel","macos-latest","windows-latest"]' || '["macos-15-intel","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     # a BoringSSL build with no cache takes a few minutes
     timeout-minutes: 40
