@@ -10,14 +10,12 @@ Use it in development to see what one request did: its queries, its logs, its er
 
 ## Setup
 
-Telescope keeps its entries in the database, so it needs the [ORM](../database/index.md). Add Telescope with one command:
+Telescope keeps its entries in the database, so it needs the [ORM](../database/index.md). The tables work on Postgres, MySQL and SQLite. Add Telescope and make its tables:
 
 ```bash
 dox add telescope
 dox migrate
 ```
-
-`dox add telescope` writes the config, the provider and a [migration](../database/migration.md) for the Telescope tables. It never overwrites a file. `dox migrate` makes the tables. They work on Postgres, MySQL and SQLite.
 
 ### Setting up by hand
 
@@ -62,7 +60,7 @@ Telescope: http://127.0.0.1:3000/telescope
 
 ### Turning Telescope on and off
 
-Telescope is on when `APP_ENV` is `development`, `local`, `test` or `testing`. In all other environments it is off, and adds nothing to the app. Set `enabled` to decide yourself, for example from a getter of your [env class](../digging-deeper/env.md):
+Telescope is on when `APP_ENV` is development, local, test or testing. This page names these four the development environments. In all other environments Telescope is off, and adds nothing to the app. Set `enabled` to decide yourself, for example from a getter of your [env class](../digging-deeper/env.md):
 
 ```dart
 TelescopeConfig(enabled: env.telescopeEnabled)
@@ -96,25 +94,25 @@ TelescopeConfig(ignorePaths: <String>['/health'])
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `enabled` | on in `development`, `local`, `test` and `testing` | Telescope records only when it is true. |
+| `enabled` | on in a development environment | Telescope records only when it is true. |
 | `connection` | the default connection | The database connection of the tables. |
 | `path` | `/telescope` | The path of the dashboard. |
 | `watchers` | `defaultWatchers()` | [What Telescope records](#what-telescope-records). |
 | `ignorePaths` | none | Paths that are not recorded. |
 | `authorize`, `middleware` | none | [Who can open the dashboard](#who-can-open-the-dashboard). |
 | `hiddenHeaders`, `hiddenFields`, `hiddenKeyPrefixes` | see [Hiding secrets](#hiding-secrets) | The values to hide. |
-| `pruneHours` | `24` | [Removes older entries](#removing-old-entries). `0` keeps them. |
-| `maxEntries` | `100000` | Keeps only this many entries. `0` keeps all. |
-| `filter`, `filterBatch` | see [Details](#details) | Decide which entries are stored. |
+| `pruneHours` | 24 | [Removes older entries](#removing-old-entries). 0 keeps them. |
+| `maxEntries` | 100000 | Keeps only this many entries. 0 keeps all. |
+| `filter`, `filterBatch` | see [Choosing what is stored](#details) | Decide which entries are stored. |
 | `tag` | none | Gives more tags to an entry. |
-| `maxContentBytes` | `16384` | A longer text value is cut. |
-| `maxEntryBytes` | `65536` | The maximum size of one entry. |
+| `maxContentBytes` | 16384 | A longer text value is cut. |
+| `maxEntryBytes` | 65536 | The maximum size of one entry. |
 | `maxBufferBytes` | 16 MB | The maximum memory for entries that wait in each isolate. |
 | `flushInterval` | 1 second | How long entries wait in memory before Telescope writes them. |
 
 ## Who can open the dashboard
 
-In `development`, `local`, `test` and `testing`, everyone can open the dashboard. In all other environments the dashboard answers 403 until you set `authorize`.
+In a development environment, everyone can open the dashboard. In all other environments the dashboard answers 403 until you set `authorize`.
 
 !!! warning
     The dashboard shows request data, SQL, emails and session data. Before you turn on Telescope outside your own machine, set `authorize` and let only trusted users in.
@@ -188,10 +186,10 @@ TelescopeConfig(
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `RequestWatcher(slowMs:)` | `1000` | The time in milliseconds after which a request is slow. |
-| `QueryWatcher(slowMs:)` | `100` | The time in milliseconds after which a query is slow. |
+| `RequestWatcher(slowMs:)` | 1000 | The time in milliseconds after which a request is slow. |
+| `QueryWatcher(slowMs:)` | 100 | The time in milliseconds after which a query is slow. |
 | `LogWatcher(level:)` | `debug` | The lowest log level that is recorded. |
-| `ScheduleWatcher(recordSkipped:)` | `false` | Also records a run that a filter or a lock skipped. |
+| `ScheduleWatcher(recordSkipped:)` | false | Also records a run that a filter or a lock skipped. |
 
 ### Dumping a value
 
@@ -230,7 +228,7 @@ Telescope.record(PaymentEntry(order.id, 1200));
 
 ## Using the dashboard
 
-The menu has one list page for each type of entry. Click an entry to see its page. **Go live** refreshes a list every 5 seconds, and **Live** stops the refresh.
+The menu has one list page for each type of entry. Click an entry to see its page. "Go live" refreshes a list every 5 seconds, and "Live" stops the refresh.
 
 ### Searching
 
@@ -249,7 +247,7 @@ method:get path:/users status:500
 | `headers.accept:json` | A field inside a field. |
 | `-status:200` | The entries that do not match the term. |
 
-On an entry page, click a tag, a method, a status or a route to search for it. The **?** button next to the search box shows more examples.
+On an entry page, click a tag, a method, a status or a route to search for it. The "?" button next to the search box shows more examples.
 
 ### Reading the trace of a request
 
@@ -262,7 +260,7 @@ The page of a request, a job or a scheduled task shows a **trace**: one row for 
 
 ### Pausing and clearing
 
-**Pause recording** stops the recording in every isolate and process, and **Resume recording** starts it again. **Clear** removes all entries.
+"Pause recording" stops the recording in every isolate and process, and "Resume recording" starts it again. "Clear" removes all entries.
 
 To do the same from the command line:
 
@@ -274,7 +272,7 @@ dox telescope:clear
 
 ### Monitoring a tag
 
-Telescope gives tags to entries, like `status:500`, `slow`, `failed` and `Auth:12` for the user id. Add a tag on the **Monitored tags** page to always store the entries with that tag.
+Telescope gives tags to entries, like `status:500`, `slow`, `failed` and `Auth:12` for the user id. Add a tag on the "Monitored tags" page to always store the entries with that tag.
 
 To add or remove a tag from the command line:
 
@@ -289,16 +287,14 @@ With no tag, `dox telescope:monitor` prints the monitored tags as JSON:
 {"tags":["Auth:12","slow"]}
 ```
 
-### Changing the theme
-
-The switch at the bottom of the menu sets the theme: **System**, **Light** or **Dark**.
-
 ## Reading entries from the command line
 
 `dox telescope:list` and `dox telescope:show` print the entries as JSON, so a coding agent or a script can read what the app recorded. The app does not have to run, but the database must run. These two commands only read, and they use the same database as the [commands that remove entries](#removing-entries-with-a-command).
 
 !!! warning
-    Telescope does not hide the values of SQL queries, the messages of log lines and the messages of exceptions. An agent can send them to its AI provider. Use the two commands only on a database that has no data of real users. They run only when `APP_ENV` is `development`, `local`, `test` or `testing`. `dox replay` has the same limit. The other Telescope commands run in all environments.
+    These commands print SQL values and log messages, and an agent can send them to its AI provider. Use them only on a database with no data of real users.
+
+The two commands and [`dox replay`](#sending-a-recorded-request-again) run only in a development environment. The other Telescope commands run in all environments.
 
 ### Listing entries
 
@@ -414,9 +410,9 @@ Then ask the agent about the problem, for example "Why does GET /posts give a 50
 After you correct a bug, send the request that showed the bug again to see the result. `dox replay` makes that request from its record, so you do not make it by hand. It prints the recorded status and the new status, so you can see if the correction works.
 
 !!! warning
-    A replay is a real request. A `POST`, `PUT`, `PATCH` or `DELETE` changes the data again. It can also send an email again or take a payment again.
+    A replay is a real request. A POST, PUT, PATCH or DELETE changes the data again. It can also send an email again or take a payment again.
 
-The command runs only when `APP_ENV` is `development`, `local`, `test` or `testing`. When it fails, the message goes to stderr and the exit code is 1. An answer with an error status, for example 500, is not a failure of the command: the exit code is 0. In a script, read `replay.status`.
+The command runs only in a development environment. When it fails, the message goes to stderr and the exit code is 1. An answer with an error status, for example 500, is not a failure of the command: the exit code is 0. In a script, read `replay.status`.
 
 ### Replaying a request
 
@@ -441,7 +437,7 @@ dox replay a3d7...
 | `request` | The method, the address (`base`) and the recorded `uri`. |
 | `recorded` | The status and the time of the recorded request. |
 | `replay` | The status, the time and the body of the new answer. The body is JSON, or text when the answer is not JSON. |
-| `same_status` | `true` when the two statuses are the same. |
+| `same_status` | True when the two statuses are the same. |
 
 The command does not follow a redirect. `replay` then has the `location` of the redirect.
 
@@ -484,8 +480,7 @@ The name of a field is its path, with dots: `user.password` for the query key `u
 
 When only a part of a URL in a field is hidden, give the full URL of that field: `--set="callback_url=https://x.com/cb?token=<token>"`. When the hidden JSON value was not a text, give a JSON value: `--set="token=1234"` then sends a number. `--set` gives only hidden values. The command stops when the request has no hidden value with that path. `--header` can also replace a header that is not hidden, or add a header.
 
-!!! warning
-    A value on the command line can stay in the history of your shell. The command does not print the values that you give, but the answer of the app can have them.
+A value on the command line can stay in the history of your shell. The command does not print the values that you give, but the answer of the app can have them.
 
 ### Leaving out the hidden values
 
@@ -503,7 +498,7 @@ The command waits 30 seconds for the full answer. `--timeout` changes the number
 dox replay a3d7... --timeout=120
 ```
 
-After a timeout, the app can still complete the request. Before you replay a `POST`, `PUT`, `PATCH` or `DELETE` again, look at the data.
+After a timeout, the app can still complete the request. Before you replay a POST, PUT, PATCH or DELETE again, look at the data.
 
 ### Reading the entry from another database
 
@@ -521,7 +516,6 @@ The record is not always the full request. The command refuses these requests, b
 - a request with a body that is not a JSON object or a form, for example a JSON list or plain text
 - a request with a value that Telescope cut because it was too long, and an entry that was too large to record in full
 - a form that has the same field more than one time without brackets, for example `tags=a&tags=b`
-- a request that an older version of `dox_telescope` recorded. Send it one time to record it again.
 - a request with a user name, a password or a `#` part in a URL, when Telescope removed that part. This applies to a body field (for example `url`) and to a header (for example `Referer`). If the same URL also has a hidden query field, the command asks for the full URL.
 
 For a URL in the query, the command can ask for the full value or send the recorded value.
@@ -593,11 +587,9 @@ The commands use the database of the migrations. When the tables are on another 
 dox telescope:prune --url=postgres://user:pass@host:5432/telescope
 ```
 
-## Details
+## Choosing what is stored {#details}
 
-### Which entries are stored
-
-In `development`, `local`, `test` and `testing`, Telescope stores every entry. In all other environments it stores only problems: exceptions, failed jobs, failed tasks, slow queries and requests with a 5xx status. Set `filter` to decide yourself:
+In a development environment, Telescope stores every entry. In all other environments it stores only problems: exceptions, failed jobs, failed tasks, slow queries and requests with a 5xx status. Set `filter` to decide yourself:
 
 ```dart
 TelescopeConfig(

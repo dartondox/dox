@@ -6,17 +6,21 @@ icon: lucide/file-text
 
 Create, load and edit PDF files in Dart with `dox_pdf_lib`, and send them from a Dox controller.
 
-The package draws text, shapes, SVG paths and images, and it does forms, attachments, metadata, custom fonts, and PDF/A and PDF/X. It has the API of the pdf-lib JavaScript library. To fill pdfme templates, see [pdfme](pdfme.md).
+The package draws text, shapes, SVG paths and images. It also does forms, attachments, metadata, custom fonts, PDF/A and PDF/X. It has the API of the pdf-lib JavaScript library. To fill pdfme templates, see [pdfme](pdfme.md).
+
+This page shows the main options of each method. For all options, see the [API docs](https://pub.dev/documentation/dox_pdf_lib/latest/).
 
 ## Setup
+
+Add the package:
 
 ```bash
 dart pub add dox_pdf_lib
 ```
 
-The package uses `dart:ffi` and a small native library. It runs in Dart programs on macOS, Linux and Windows, not on the web, iOS or Android. The package downloads a ready-built library, so you do not need Rust.
+The package runs on macOS, Linux and Windows. It does not run on the web, iOS or Android.
 
-On Linux, the ready-built library needs glibc 2.35 or newer, like Ubuntu 22.04 or Debian 12. On older Linux or on Alpine, build the library with cargo and set its path in your `pubspec.yaml`:
+On Linux, the package needs glibc 2.34 or newer, like Ubuntu 22.04, Debian 12 or RHEL 9. On older Linux or on Alpine, build the library with cargo and set its path in your `pubspec.yaml`:
 
 ```yaml title="pubspec.yaml"
 hooks:
@@ -55,6 +59,8 @@ class ReportController {
 }
 ```
 
+Add the route:
+
 ```dart title="lib/routes/api.dart"
 Route.get('/report.pdf', (ReportController c) => c.show);
 ```
@@ -69,8 +75,6 @@ PDFDocument doc = await PDFDocument.create();
 PDFDocument old = await PDFDocument.load(
     File('in.pdf').readAsBytesSync());
 ```
-
-A broken file throws `PDFParsingError`. An encrypted file throws `EncryptedPDFError`.
 
 ### Loading an encrypted file
 
@@ -134,9 +138,9 @@ doc.insertPage(0, PageSizes.A5);
 doc.removePage(1);
 ```
 
-`removePage` on a document with no pages throws `RemovePageFromEmptyDocumentError`.
-
 ### Reading pages
+
+Get all pages, or one page by its index:
 
 ```dart
 List<PDFPage> pages = doc.getPages();
@@ -159,6 +163,8 @@ List<int> indices = doc.getPageIndices(); // [0, 1, 2]
 
 ### Changing the page size
 
+Read or set the size of a page:
+
 ```dart
 print(page.getSize()); // (height: 841.89, width: 595.28)
 page.setSize(420, 600);
@@ -177,7 +183,7 @@ page.setCropBox(10, 10, 400, 580);
 PDFBox trim = page.getTrimBox();
 ```
 
-The page methods are `getMediaBox`, `getCropBox`, `getBleedBox`, `getTrimBox` and `getArtBox`, and the same names with `set`. A missing crop box reads as the media box. A missing bleed, trim or art box reads as the crop box.
+A missing crop box reads as the media box. A missing bleed, trim or art box reads as the crop box.
 
 ### Rotating a page
 
@@ -195,6 +201,8 @@ Degrees angle = page.getRotation();
 | `degreesToRadians(90)`, `radiansToDegrees(1.57)` | A number converted. |
 
 ### Moving and scaling the content
+
+Move or scale what is on the page:
 
 ```dart
 page.translateContent(10, 20); // moves what is on the page
@@ -219,8 +227,6 @@ for (PDFDocument source in <PDFDocument>[a, b]) {
 }
 ```
 
-A page of another document that you did not copy throws `ForeignPageError`.
-
 ## Placing pages of another PDF
 
 Use a page of another PDF as a background or a template. `embedPdf` takes bytes, a base64 string or a `PDFDocument`, and embeds the first page by default:
@@ -235,8 +241,6 @@ page.drawPage(template);
 page.drawText('Filled in on top', x: 50, y: 50);
 ```
 
-`drawPage` takes `x`, `y`, `xScale`, `yScale`, `width`, `height`, `rotate`, `xSkew`, `ySkew`, `opacity` and `blendMode`. An embedded page has `width`, `height`, `size()` and `scale(factor)`.
-
 ### Embedding loaded pages
 
 `embedPage` embeds one page. Give a bounding box to clip a part of it, and a matrix `[a, b, c, d, e, f]` to transform it:
@@ -249,7 +253,7 @@ PDFEmbeddedPage part = await out.embedPage(
 List<PDFEmbeddedPage> all = await out.embedPages(source.getPages());
 ```
 
-All pages of `embedPages` must come from one document, or it throws `PageEmbeddingMismatchedContextError`.
+All pages of `embedPages` must come from one document.
 
 ## Adding text
 
@@ -268,7 +272,7 @@ page.drawText(
 );
 ```
 
-The options are `color`, `opacity`, `blendMode`, `font`, `size`, `rotate`, `xSkew`, `ySkew`, `x`, `y`, `lineHeight`, `maxWidth` and `wordBreaks`. With no font, the page uses Helvetica.
+With no font, the page uses Helvetica.
 
 ### Setting the text state
 
@@ -284,8 +288,6 @@ page.drawText('First line');
 page.moveDown(16);
 page.drawText('Second line');
 ```
-
-Also: `moveUp`, `moveLeft`, `moveRight`, `getPosition`, `getX` and `getY`. A font of another document throws an `ArgumentError`.
 
 ### Word breaks
 
@@ -354,6 +356,8 @@ PDFFont font = await doc.embedFont(
 
 ### Measuring text
 
+Get the width of a text and the height of a font:
+
 ```dart
 double width = font.widthOfTextAtSize('Hello', 12);
 double height = font.heightAtSize(12);
@@ -361,7 +365,7 @@ double above = font.heightAtSize(12, descender: false);
 double size = font.sizeAtHeight(20);
 ```
 
-`getCharacterSet` gives the code points the font has. `encodeText` gives the text as a `PDFHexString` for raw operators. `name` is the PostScript name of the font.
+`getCharacterSet` gives the code points that the font has.
 
 ## Colors
 
@@ -373,11 +377,11 @@ Color gray = grayscale(0.5);
 Color black = cmyk(0, 0, 0, 1);
 ```
 
-The functions give an `RGB`, `Grayscale` or `CMYK` object. A part out of range throws a `RangeError`.
-
 ## Drawing shapes
 
 ### Lines
+
+Draw a line between two points:
 
 ```dart
 page.drawLine(
@@ -388,8 +392,6 @@ page.drawLine(
   dashArray: <double>[4, 2],
 );
 ```
-
-A line also takes `opacity`, `lineCap`, `dashPhase` and `blendMode`.
 
 ### Rectangles and squares
 
@@ -427,9 +429,7 @@ page.drawCircle(x: 350, y: 550, size: 40, color: cmyk(0.5, 0, 0, 0));
 | `borderDashArray`, `borderDashPhase` | A dashed border. |
 | `borderLineCap` | `LineCapStyle.butt`, `round` or `projecting`. |
 | `rotate`, `xSkew`, `ySkew` | An angle, like `degrees(30)`. Ellipses and circles take only `rotate`, and circles take none. |
-| `blendMode` | One of `BlendMode`, see below. |
-
-`BlendMode` has `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `colorDodge`, `colorBurn`, `hardLight`, `softLight`, `difference` and `exclusion`.
+| `blendMode` | A value of `BlendMode`, like `BlendMode.multiply`. |
 
 ## Drawing SVG paths
 
@@ -458,9 +458,11 @@ PDFImage jpg = await doc.embedJpg(File('photo.jpg').readAsBytesSync());
 page.drawImage(png, x: 50, y: 700, width: 100, height: 50);
 ```
 
-`drawImage` also takes `rotate`, `xSkew`, `ySkew`, `opacity` and `blendMode`. The embed methods also take a base64 string or a data URI.
+The embed methods also take a base64 string or a data URI.
 
 ### Image sizes
+
+Scale an image to fit a box, or by a factor:
 
 ```dart
 ({double width, double height}) fit = jpg.scaleToFit(200, 200);
@@ -494,7 +496,7 @@ page.pushOperators(<PDFOperator>[
 | Color | `setFillingColor`, `setStrokingColor`, and the gray, RGB and CMYK forms, like `setFillingGrayscaleColor` and `setStrokingCmykColor` |
 | Other | `drawObject`, `beginMarkedContent`, `endMarkedContent` |
 
-`LineJoinStyle` has `miter`, `round` and `bevel`. `TextRenderingMode` has `fill`, `outline`, `fillAndOutline`, `invisible`, `fillAndClip`, `outlineAndClip`, `fillAndOutlineAndClip` and `clip`. To make your own operator, use `PDFOperator(name, args)`.
+To make your own operator, use `PDFOperator(name, args)`.
 
 ## Filling a form
 
@@ -515,13 +517,15 @@ File('filled.pdf').writeAsBytesSync(await doc.save());
 
 ### Finding fields
 
+Get all fields, or one field by its name:
+
 ```dart
 List<PDFField> fields = form.getFields();
 PDFField field = form.getField('person.name');
 PDFField? maybe = form.getFieldMaybe('person.age');
 ```
 
-The typed getters are `getTextField`, `getCheckBox`, `getRadioGroup`, `getDropdown`, `getOptionList`, `getButton` and `getSignature`. A missing name throws `NoSuchFieldError`, and a field of another type throws `UnexpectedFieldTypeError`.
+Each field type also has a typed getter, like `getTextField`, `getOptionList`, `getButton` and `getSignature`.
 
 ### Field flags
 
@@ -538,6 +542,8 @@ Every field has these methods:
 
 ### Text fields
 
+Set the text and the look of a text field:
+
 ```dart
 PDFTextField name = form.getTextField('name');
 name.setText('Jane');
@@ -550,7 +556,7 @@ name.setFontSize(12);
 | --- | --- |
 | `getText()`, `setText(text)` | The text. Null or an empty string removes it. |
 | `getAlignment()`, `setAlignment(a)` | `TextAlignment.left`, `center` or `right`. |
-| `getMaxLength()`, `setMaxLength(n)`, `removeMaxLength()` | A longer text throws `ExceededMaxLengthError`. |
+| `getMaxLength()`, `setMaxLength(n)`, `removeMaxLength()` | The most letters of the text. |
 | `setImage(image)` | Shows a `PDFImage` in the field. |
 | `setFontSize(size)` | The font size. |
 | `updateAppearances(font)` | Draws the field again with a font. |
@@ -564,6 +570,8 @@ name.setFontSize(12);
 
 ### Check boxes
 
+Check a box, uncheck it, or read its state:
+
 ```dart
 PDFCheckBox agree = form.getCheckBox('agree');
 agree.check();
@@ -573,6 +581,8 @@ bool on = agree.isChecked();
 
 ### Radio groups
 
+Read the options of a radio group and select one:
+
 ```dart
 PDFRadioGroup color = form.getRadioGroup('color');
 List<String> options = color.getOptions();
@@ -580,8 +590,6 @@ color.select('green');
 String? picked = color.getSelected();
 color.clear();
 ```
-
-Also: `isOffToggleable`, `enableOffToggling`, `disableOffToggling`, `isMutuallyExclusive`, `enableMutualExclusion` and `disableMutualExclusion`.
 
 ### Dropdowns and option lists
 
@@ -596,8 +604,6 @@ country.select(<String>['Myanmar', 'Laos'], true);
 List<String> picked = country.getSelected();
 ```
 
-A list of many options on a field with no multiselect throws `MultiSelectValueError`.
-
 | Method | What it does |
 | --- | --- |
 | `getOptions()`, `setOptions(list)`, `addOptions(o)` | The options. |
@@ -606,8 +612,6 @@ A list of many options on a field with no multiselect throws `MultiSelectValueEr
 | `isSorted()`, `enableSorting()`, `disableSorting()` | Sorted options. |
 | `isMultiselect()`, `enableMultiselect()`, `disableMultiselect()` | Many selected options. |
 | `isSelectOnClick()`, `enableSelectOnClick()`, `disableSelectOnClick()` | Save the value on click. |
-
-A dropdown also has `isEditable`, `enableEditing`, `disableEditing`, `isSpellChecked`, `enableSpellChecking` and `disableSpellChecking`.
 
 ### Buttons and signatures
 
@@ -630,6 +634,8 @@ form.flatten();
 ```
 
 ### Removing a field
+
+Remove a field from the form and from its page:
 
 ```dart
 form.removeField(form.getField('notes'));
@@ -655,6 +661,8 @@ bool dirty = form.fieldIsDirty(field.ref);
 
 ### XFA data
 
+Check if the form has XFA data, and delete it:
+
 ```dart
 if (form.hasXFA()) {
   form.deleteXFA();
@@ -672,8 +680,6 @@ for (PDFWidgetAnnotation w in field.acroField.getWidgets()) {
 }
 ```
 
-A widget also has `P()` (the page ref), `getFlags()`, `getOnValue()` and `getAppearanceState()`. `acroField.getFullyQualifiedName()` gives the full name.
-
 ## Creating a form
 
 Create a field by name, then add it to a page. A name can have parents, like `a.b.name`:
@@ -688,11 +694,11 @@ PDFCheckBox agree = form.createCheckBox('agree');
 agree.addToPage(page, x: 50, y: 650, width: 16, height: 16);
 ```
 
-The create methods are `createTextField`, `createCheckBox`, `createRadioGroup`, `createDropdown`, `createOptionList` and `createButton`. A name that is already used throws `FieldAlreadyExistsError`.
+Each field type has a create method, like `createDropdown` and `createOptionList`.
 
 ### Adding widgets to a page
 
-`addToPage` takes `x`, `y`, `width`, `height`, `textColor`, `backgroundColor`, `borderColor`, `borderWidth`, `rotate` and `hidden`. Text fields, dropdowns, option lists and buttons also take `font`. A radio group adds one button for each option, and a button takes its caption first:
+`addToPage` puts the widget of a field on a page. A radio group adds one button for each option, and a button takes its caption first:
 
 ```dart
 PDFRadioGroup size = form.createRadioGroup('size');
@@ -722,9 +728,9 @@ await doc.attach(
 );
 ```
 
-It also takes `creationDate`, `modificationDate` and `afRelationship`.
-
 ### Reading attachments
+
+Read the name and the bytes of each attached file:
 
 ```dart
 for (PDFAttachment file in doc.getAttachments()) {
@@ -732,9 +738,9 @@ for (PDFAttachment file in doc.getAttachments()) {
 }
 ```
 
-An attachment also has `mimeType`, `description`, `creationDate`, `modificationDate` and `afRelationship`.
-
 ## Metadata
+
+Set and read the document info, like the title and the author:
 
 ```dart
 doc.setTitle('Invoice 42', showInWindowTitleBar: true);
@@ -762,7 +768,7 @@ print(doc.getTitle());
 
 ### Custom metadata
 
-Add your own keys to the document info. A standard key, like `Title`, throws an `ArgumentError`:
+Add your own keys to the document info. A standard key, like `Title`, is not permitted:
 
 ```dart
 doc.setCustomMetadata('Client', 'Acme');
@@ -794,7 +800,7 @@ PDFFont font = await doc.embedFont(
 doc.addPage().drawText('Kept for a long time', x: 50, y: 750, font: font);
 ```
 
-`setConformance` also takes `outputCondition`, `registryName` and `info`. A bad profile, or one that does not fit the standard, throws a `PDFLibError`. After `load`, call `setConformance` again before you save.
+After `load`, call `setConformance` again before you save.
 
 | Standard | For | Transparency | Colors | Attachments |
 | --- | --- | --- | --- | --- |
@@ -838,8 +844,6 @@ await doc.attach(
 );
 ```
 
-`AFRelationship` has `source`, `data`, `alternative`, `supplement`, `encryptedPayload`, `formData`, `schema` and `unspecified`.
-
 ### Checking a document
 
 `checkConformance` lists what is still wrong, with the page and a message. It is not a full validator:
@@ -850,7 +854,7 @@ for (ConformanceIssue issue in doc.checkConformance(PDFStandard.pdfA2b)) {
 }
 ```
 
-An issue has `kind`, `pageIndex` (null for the whole document) and `message`. The kinds of `ConformanceIssueKind` are `fontNotEmbedded`, `fontNoUnicode`, `transparency`, `color`, `pageBox`, `encryption`, `embeddedFile`, `action`, `fileId`, `metadata`, `version`, `outputIntent`, `info`, `annotation` and `other`.
+An issue has `kind`, `pageIndex` (null for the whole document) and `message`.
 
 ### Your own XMP metadata
 
@@ -876,12 +880,15 @@ doc.addOutputIntent(
 
 ## Errors
 
-All errors of the package extend `PDFLibError`, which has a `message`. Wrong arguments throw an `ArgumentError` or a `RangeError`.
+All errors of the package extend `PDFLibError`, which has a `message`.
+
+Wrong arguments throw an `ArgumentError` or a `RangeError`. Examples are a font of another document, a standard key in `setCustomMetadata`, and a color part that is not from 0 to 1.
 
 | Error | When |
 | --- | --- |
-| `PDFParsingError` | The file is not a PDF that can be read. |
-| `EncryptedPDFError` | `load` got an encrypted file. |
+| `PDFLibError` | `setConformance` got a profile that is bad or does not fit the standard. |
+| `PDFParsingError` | The file is not a PDF that can be read, or it has a user password. |
+| `EncryptedPDFError` | `load` got an encrypted file with no `ignoreEncryption`. |
 | `RemovePageFromEmptyDocumentError` | `removePage` on a document with no pages. |
 | `ForeignPageError` | `addPage` or `insertPage` got a page of another document. |
 | `InvalidPDFDateStringError` | A date in the file is not valid. |
@@ -889,10 +896,11 @@ All errors of the package extend `PDFLibError`, which has a `message`. Wrong arg
 | `PageEmbeddingMismatchedContextError` | `embedPages` got pages of two documents. |
 | `NoSuchFieldError`, `UnexpectedFieldTypeError` | A field name is missing, or the field is of another type. |
 | `FieldAlreadyExistsError`, `InvalidFieldNamePartError` | A new field name is used or not valid. |
-| `ExceededMaxLengthError`, `InvalidMaxLengthError` | A text or max length does not fit. |
+| `ExceededMaxLengthError`, `InvalidMaxLengthError` | A text is longer than the max length of its field, or a max length is not valid. |
 | `RichTextFieldReadError`, `CombedTextLayoutError` | A rich text or combed field can not be read or drawn. |
 | `MissingDAEntryError`, `MissingTfOperatorError` | A field has no font setting. |
-| `InvalidAcroFieldValueError`, `MultiSelectValueError` | A field value is not valid. |
+| `InvalidAcroFieldValueError` | A field value is not valid. |
+| `MultiSelectValueError` | `select` got many options on a field with no multiselect. |
 
 ## Without Dox
 
