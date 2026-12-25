@@ -71,10 +71,11 @@ void main() {
       expect(warning(4, 8), isEmpty);
     });
 
-    test('warns with the flag to set when isolates wait', () {
+    test('warns with the flag to turn on when isolates wait', () {
       String text = warning(16, 8);
       expect(text, contains('16 isolates'));
-      expect(text, contains('DART_VM_OPTIONS=--new_gen_semi_max_size=32'));
+      expect(text, contains('CoreFlags(isolateGroups: true)'));
+      expect(text, isNot(contains('DART_VM_OPTIONS')));
     });
   });
 }

@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Changed: the warning for more isolates than the Dart VM runs at the same time does not tell you to set `DART_VM_OPTIONS`. It tells you to turn on `CoreFlags(isolateGroups: true)` and to run the bundle of `dox build` on Linux.
 - Changed: when your code reads a body that is not valid JSON or not a valid form, the client gets `400`. The message is `The body is not valid JSON` or `The form body is not valid`, as with a `@Dto`. Before, `req.all()`, `req.input()` and `req.body` gave no values from such a body, and the route continued.
   - JSON with only white space, or with only a BOM, is not valid. A form is not valid when it has an incorrect `%` code, or a character that is not encoded, for example `é`.
   - An empty body, and a route that does not read the body, do not change.
