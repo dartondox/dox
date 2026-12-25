@@ -76,13 +76,7 @@ await QueryBuilder.transaction(() async {
 
 Other errors throw at once. The function runs again from the start, so put a mail or a call to another service in [`afterCommit()`](#run-code-after-the-commit).
 
-`DatabaseTransaction.isConcurrencyError(error)` tells you if an error counts:
-
-| Database | Errors |
-| --- | --- |
-| Postgres | SQLSTATE 40001 (serialization failure), 40P01 (deadlock) |
-| MySQL, MariaDB | error 1213 (deadlock), 1205 (lock wait timeout), 1020 (record changed), SQLSTATE 40001 |
-| SQLite | SQLITE_BUSY and SQLITE_LOCKED |
+`DatabaseTransaction.isConcurrencyError(error)` tells you if an error is a deadlock or a lock failure.
 
 ## Begin and commit by hand
 
@@ -103,10 +97,7 @@ try {
 }
 ```
 
-- Await each `run()` before `commit()`.
-- `commit()` saves the work, then runs the `afterCommit()` functions.
-- `rollBack()` undoes the work. It does nothing on a closed transaction.
-- `tx.isOpen` is true until `commit()`, `rollBack()` or the timeout.
+Await each `run()` before `commit()`.
 
 ### Timeout
 

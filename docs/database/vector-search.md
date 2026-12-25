@@ -6,8 +6,6 @@ icon: lucide/ruler
 
 Vector search lets the users of your app find things by meaning, not only by the exact words they type.
 
-## What it does
-
 A help center has an article with the title "Reset your password". A user searches for "I can't log in". The two texts share no words, so a normal search finds nothing. Vector search finds the article:
 
 | Article | Distance |
@@ -20,9 +18,9 @@ The distance tells how far the meaning of an article is from the search text. A 
 
 This works because an AI model can change a text into a list of numbers, called an **embedding** or a vector. Texts with a similar meaning get similar numbers.
 
-## How it works
+## Set it up
 
-Your app saves the embedding of each article. For a search, it gets the embedding of the search text, and Postgres finds the articles with the closest numbers:
+Your app saves an embedding for each article. For a search, it gets the embedding of the search text, and Postgres finds the closest articles:
 
 ```mermaid
 flowchart TB
@@ -42,8 +40,6 @@ flowchart TB
 ```
 
 Dox does the Postgres part. The embedding API is a service that you call, like the one of OpenAI.
-
-## Set it up
 
 ### 1. Use Postgres with pgvector
 
@@ -68,25 +64,9 @@ docker run -d --name my_app_db -p 5432:5432 \
   pgvector/pgvector:pg18
 ```
 
-A new Dox app uses SQLite. To use Postgres, set these values:
+If your app uses SQLite, change it to Postgres first. Set the `DB_*` keys of [Environment values](index.md#environment-values), and remove the skip lines of `dox_postgres_native` from `pubspec.yaml`. See [Skip unused drivers](index.md#skip-unused-drivers).
 
-```bash title=".env"
-DB_CONNECTION=postgres
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=dox
-DB_USERNAME=postgres
-DB_PASSWORD=postgres
-```
-
-Then remove these two lines from `pubspec.yaml`, if they are there. They turn off the Postgres driver:
-
-```yaml title="pubspec.yaml"
-    dox_postgres_native:
-      skip: true
-```
-
-If your app already uses Postgres, only the database needs a change. On a hosted database, turn on the pgvector extension in the settings of your provider.
+On a hosted database, turn on the pgvector extension in the settings of your provider.
 
 ### 2. Get an embedding
 
@@ -361,7 +341,19 @@ Article().orderByVectorDistance('embedding', query,
 | `vector column cannot have more than 2000 dimensions for hnsw index` | An index takes a maximum of 2000 numbers. Use an embedding model with fewer numbers. |
 | `chunk() and lazy() can not be used with orderByVectorDistance()` | Use `limit()` and `get()`. |
 | The search is slow | Add `limit()`, and use the same distance in the index and in the query. |
-| You get fewer articles than `limit()` | `whereVectorDistance()` removes the articles that are too far. With other `where` conditions on a big table, the index can also stop too soon. In Postgres, run `ALTER DATABASE dox SET hnsw.max_scan_tuples = 100000;` and `ALTER DATABASE dox SET hnsw.scan_mem_multiplier = 4;` with the name of your database, then restart the app. Some searches become slower. If Postgres answers `permission denied to set parameter`, run `SELECT '[1]'::vector;` first in the same session. With pgvector older than 1.0, also set `hnsw.iterative_scan` to `strict_order`. |
+
+### You get fewer articles than the limit
+
+`whereVectorDistance()` removes the articles that are too far. With other `where` conditions on a big table, the index can also stop too soon. Then run these commands in Postgres, with the name of your database, and restart the app:
+
+```sql
+ALTER DATABASE dox SET hnsw.max_scan_tuples = 100000;
+ALTER DATABASE dox SET hnsw.scan_mem_multiplier = 4;
+-- pgvector 0.8 also needs this line
+ALTER DATABASE dox SET hnsw.iterative_scan = strict_order;
+```
+
+Some searches become slower. If Postgres answers `permission denied to set parameter`, run `SELECT '[1]'::vector;` first in the same session.
 
 ## Next steps
 

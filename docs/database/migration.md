@@ -10,29 +10,11 @@ You write migrations in Dart with the [schema builder](schema.md), so one migrat
 
 ## Setup
 
-The migration commands read the database from `.env` and the environment variables. An environment variable wins over `.env`:
+The migration commands use the database of your `.env`. See [Environment values](index.md#environment-values).
 
-```bash title=".env"
-DB_CONNECTION=postgres # or mysql (also MariaDB), or sqlite
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=postgres
-DB_USERNAME=admin
-DB_PASSWORD=password
-```
+### ORM flags in migrations {#database-settings}
 
-For SQLite, you need only two keys:
-
-```bash title=".env"
-DB_CONNECTION=sqlite
-DB_NAME=db/dox.sqlite # file path, made if missing
-```
-
-### Database settings
-
-Without `DB_CONNECTION`, the migrations use SQLite. `DB_DATABASE` works in place of `DB_NAME`. `DATABASE_URL` wins over all `DB_*` keys, see [`DATABASE_URL`](index.md#database_url). Migrations use TLS only with a `DATABASE_URL` that has sslmode (Postgres) or ssl (MySQL).
-
-`bin/migrate.dart` does not start the ORM. To give the [ORM flags](index.md#orm-flags) to the schema of each migration, pass them to the migrator:
+The migrator does not start the ORM, so it does not know your [ORM flags](index.md#orm-flags). Pass them to each `Migrator` that you make, in `bin/migrate.dart` and in `bin/server.dart`. If only one of them has the flags, the two can make different column types:
 
 ```dart title="bin/migrate.dart"
 Future<void> main(List<String> args) async {
@@ -51,7 +33,9 @@ Future<void> main(List<String> args) async {
 dox make:migration create_users_table
 ```
 
-This makes `db/migration/2026_10_21_120000_create_users_table.dart`. The numbers are the date and time, so the migrations run in the right order. The name decides what the file has:
+This makes `db/migration/<date>_create_users_table.dart`. Dox also writes the list of migrations in `db/migration/migrations.dart`. Do not edit it.
+
+The name decides what the file has:
 
 | Name | The file has |
 |---|---|
@@ -116,6 +100,8 @@ If a migration fails, the command shows its name and exits with code 1. The late
 dox migration:status
 ```
 
+Dox keeps the migrations that ran in the `dox_db_migration` table.
+
 ### Rolling back migrations
 
 `migration:rollback` undoes the last batch: the migrations of one run. `--step` undoes a number of migrations, and `--batch` undoes one batch:
@@ -171,12 +157,13 @@ void main() async {
   await Migrator(
     migrations: migrations,
     config: databaseConfig.getConnectionConfig(),
+    flags: databaseConfig.flags,
   ).migrate();
   await Dox().startServer();
 }
 ```
 
-It uses the config of the app, so it works without `.env`. If you have `.sql` migrations, keep the `db/migration` folder next to the binary.
+It uses the config of the app, so it works without `.env`. The `flags` line gives it your [ORM flags](#database-settings). If you have `.sql` migrations, keep the `db/migration` folder next to the binary.
 
 ## Transactions
 
@@ -207,7 +194,7 @@ class AddSearchIndex extends Migration {
 }
 ```
 
-On SQLite, foreign key checks are off while a migration runs. At the end, the migration fails if a foreign key is broken.
+On SQLite, foreign key checks are off while a migration runs, so a delete in a migration does not cascade. The migration fails at its end if it leaves a broken foreign key.
 
 ## SQL migrations
 
@@ -232,55 +219,13 @@ DROP TABLE IF EXISTS blog
 
 Dart and `.sql` migrations run together in file name order. A Dart and a `.sql` migration with the same name is an error.
 
-!!! warning "SQLite ids"
-    On SQLite, `id serial PRIMARY KEY` does not make an auto increment id. Use `id INTEGER PRIMARY KEY AUTOINCREMENT`. `table.id()` in Dart does this for you.
+On SQLite, `id serial PRIMARY KEY` does not make an auto increment id. Use `id INTEGER PRIMARY KEY AUTOINCREMENT`.
 
-## The migration list
+<a id="the-migrator-class"></a>
 
-An AOT build can not load a file at run time, so Dox keeps a list of the Dart migrations in `db/migration/migrations.dart`. `dox make:migration` and every `dox migration:*` command write it again, so do not edit it:
+## Running migrations from code {#running-from-code}
 
-```dart
-import 'package:dox_migration/dox_migration.dart';
-
-import '2026_10_21_120000_create_users_table.dart' as m1;
-
-final List<MigrationEntry> migrations = <MigrationEntry>[
-  MigrationEntry(
-    '2026_10_21_120000_create_users_table',
-    m1.CreateUsersTable(),
-  ),
-];
-```
-
-The migrations that ran are in the `dox_db_migration` table.
-
-## The Migrator class
-
-The `dox migration:*` commands run `bin/migrate.dart`, which calls `Migrator.run`:
-
-```dart title="bin/migrate.dart"
-Future<void> main(List<String> args) async {
-  exitCode = await Migrator(migrations: migrations).run(args);
-}
-```
-
-`run` takes `run`, `rollback --step=2`, `reset`, `refresh`, `fresh` or `status`, so `dart run bin/migrate.dart status` works too.
-
-### Where it runs
-
-With `config`, the migrator opens that database and closes it at the end. With `connection`, it uses a driver that is open, and does not close it:
-
-```dart
-Migrator(migrations: migrations,
-    config: databaseConfig.getConnectionConfig());
-Migrator(migrations: migrations, connection: SqlQueryBuilder().dbDriver);
-```
-
-With neither, it reads `.env`. `directory` sets the folder of the `.sql` migrations, `db/migration` by default.
-
-### Running from code
-
-Each command is also a method:
+Each command is also a method of `Migrator`:
 
 ```dart
 Migrator migrator = Migrator(migrations: migrations);
@@ -294,7 +239,17 @@ List<MigrationStatus> list = await migrator.status();
 Migrator.printStatus(list);
 ```
 
-A `MigrationStatus` has `name`, `batch` (null when it did not run), `ran` and `exists` (false when its file is gone). A failed migration throws a `MigrationException` with the `migration` name and the `error`.
+A failed migration throws a `MigrationException` with the `migration` name and the `error`.
+
+The migrator reads `.env`. To use another database, pass `config`, or pass `connection` with a driver that is open:
+
+```dart
+Migrator(migrations: migrations,
+    config: databaseConfig.getConnectionConfig());
+Migrator(migrations: migrations, connection: SqlQueryBuilder().dbDriver);
+```
+
+`directory` sets the folder of the `.sql` migrations. The default is `db/migration`.
 
 ## Next steps
 

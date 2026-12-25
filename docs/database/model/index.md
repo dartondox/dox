@@ -43,14 +43,14 @@ A model is a class with `@DoxModel()`. Each `@Column()` field is one column of t
 ```dart title="lib/app/models/blog/blog.model.dart"
 import 'package:dox_orm/dox_orm.dart';
 
-part 'blog.model.g.dart'; // (1)!
+part 'blog.model.g.dart';
 
-@DoxModel() // (2)!
-class Blog extends BlogGenerator { // (3)!
-  @Column() // (4)!
+@DoxModel()
+class Blog extends BlogGenerator {
+  @Column()
   String? title;
 
-  @Column(name: 'body') // (5)!
+  @Column(name: 'body')
   String? description;
 
   @Column(name: 'user_id')
@@ -58,11 +58,7 @@ class Blog extends BlogGenerator { // (3)!
 }
 ```
 
-1.  `build_runner` writes this file. It holds the generated `BlogGenerator` class.
-2.  Marks the class as a model. See [Model options](#model-options).
-3.  The generated class gives the model `id`, `createdAt` and `updatedAt`, and the query builder methods.
-4.  The column name is the field name in snake_case.
-5.  Use `name` when the column name is not the snake_case of the field.
+The model already has `id`, `createdAt` and `updatedAt`. The column name is the field name in snake_case. Set `name` for another column name.
 
 Make every column field nullable, because a new model has no values yet.
 
@@ -249,7 +245,7 @@ await blog.update(<String, dynamic>{'status': 'live'});
 
 ### Mass assignment
 
-`create()`, `insert()`, `update()`, `upsert()` and the find or create methods take their keys from a map. So a model is guarded by default. List the keys that may come from a map:
+List the keys that `create()`, `update()` and the other map methods can take from a map. This stops a user who sends extra keys, like `is_admin`:
 
 ```dart
 @DoxModel()
@@ -264,7 +260,7 @@ class User extends UserGenerator {
 }
 ```
 
-With `fillable`, other keys are dropped. A model with no `fillable` and the default `guarded` throws a `MassAssignmentException` for a map with keys. Fields you set in code are always saved.
+With `fillable`, other keys are dropped. A model that sets no `fillable` and no `guarded` throws a `MassAssignmentException`. Fields you set in code are always saved.
 
 To take every key, set `guarded` to an empty list. This is not safe with user input:
 
@@ -331,7 +327,7 @@ await blog.increment('views', 1, <String, dynamic>{'status': 'hot'});
 
 The third argument sets other columns. They fire no model events and do not set `updated_at`, unless the [`incrementFiresEvents` flag](../index.md#orm-flags) is on.
 
-### Touch and replicate
+### Touching a model {#touch-and-replicate}
 
 `touch()` sets `updated_at`, or the column you give, to now. It fires the save events. `touchQuietly()` fires none:
 
@@ -339,6 +335,8 @@ The third argument sets other columns. They fire no model events and do not set 
 await blog.touch();               // updated_at = now
 await blog.touch('published_at'); // published_at = now
 ```
+
+### Copying a model
 
 `replicate()` makes an unsaved copy with no primary key and no timestamps. List the columns to leave out:
 
@@ -428,17 +426,7 @@ Map<String, dynamic> row = blog.toMap(original: true); // the raw row
 
 `jsonEncode(blog)` uses `toJson()`, so a controller can return a model or a list of models.
 
-### Fast JSON in a response
-
-The generator also gives each model a `writeJson()` method. Run it after you change a model:
-
-```bash
-dart run build_runner build
-```
-
-When a controller returns the model, Dox calls `writeJson()`. It writes the columns, the relations and the computed values directly into the bytes of the response, with no `Map`. For a list of 40 rows with two dates each, the encode time goes from 44 µs to 8 µs.
-
-The JSON is the same, and `toJson()` and `toMap()` do not change. See [the cases that use the map](#fast-json-cases-that-use-the-map).
+Dox writes the JSON of a model in a response without a map, which is fast. It uses the slower map of `toJson()` for a model with its own `toJson()` or `toMap()`, a `beforeSave` column or `visibleFields`. It does the same for a row with `makeHidden()`, `makeVisible()`, a `with...()` aggregate or a `pivot` key.
 
 ### Hide fields
 
@@ -465,7 +453,7 @@ return users.makeHidden(<String>['phone']);
 
 ### Computed values
 
-A **computed value** is a getter in the JSON that is not a column. Add `@Computed()`, then run the generator:
+A **computed value** is a getter in the JSON that is not a column. Add `@Computed()`:
 
 ```dart
 @Computed() // json key: full_name
@@ -547,24 +535,6 @@ await blog.save();
 | `associate()`, `dissociate()` | [BelongsTo](relationship/belongs-to.md) |
 | `attach()`, `detach()`, `sync()`, `syncWithoutDetaching()`, `toggle()`, `updateExistingPivot()`, `pivot` | [ManyToMany](relationship/many-to-many.md) |
 | `Model.morphMap()`, `Model.morphTypeOf()`, `Model.morphModel()` | [Polymorphic](relationship/polymorphic.md) |
-
-## Details
-
-### Fast JSON: cases that use the map
-
-For some rows, `writeJson()` writes the map of `toJson()`. The JSON is correct, but it is not faster. These are the rows:
-
-- a row with `makeHidden()` or `makeVisible()`
-- a model with `visibleFields`
-- a row with a `with...()` aggregate, like `withCount()`
-- a row with a `pivot` key
-- an object of a class that extends the model
-
-The generator makes no `writeJson()` for these models. Dox then uses `toJson()`:
-
-- a model with its own `toJson()`, `toMap()`, `columnsToMap()`, `convertToMap()` or `setComputedValues()`
-- a model that has a column with `beforeSave`
-- a model that has the same JSON key two times
 
 ## Next steps
 
