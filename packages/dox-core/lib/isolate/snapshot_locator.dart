@@ -8,7 +8,9 @@ import 'package:path/path.dart' as p;
 /// It tries, in this order:
 /// 1. Linux: the library of a `dart build cli` bundle,
 ///    `<dir of the executable>/../lib/libdartaot<name of the executable>.so`
-/// 2. `<executable>.aot`, a file made with `dart compile aot-snapshot`
+/// 2. `<executable>.aot`, an AOT snapshot next to the executable. No
+///    supported command makes it for an app with build hooks:
+///    `dart compile aot-snapshot` refuses such an app.
 /// 3. the script that runs now, when it is a file (`dart run`, JIT)
 ///
 /// The executable itself is never a candidate. On macOS `spawnUri` on it

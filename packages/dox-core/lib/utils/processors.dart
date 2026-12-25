@@ -230,9 +230,4 @@ class IsolateSlots {
     int slots = megabytes ~/ 2;
     return slots < 1 ? 1 : slots;
   }
-
-  /// The young space size in MB that gives [isolates] slots.
-  static int megabytesFor(int isolates) {
-    return isolates * 2;
-  }
 }
