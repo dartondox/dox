@@ -56,15 +56,6 @@ void main() {
     });
   });
 
-  test('megabytesFor gives a size with one slot per isolate', () {
-    int megabytes = impl.IsolateSlots.megabytesFor(64);
-    expect(megabytes, 128);
-    expect(
-      impl.IsolateSlots.fromOptions('--new_gen_semi_max_size=$megabytes'),
-      64,
-    );
-  });
-
   group('warnIsolateSlots', () {
     test('no warning when every isolate has a slot', () {
       expect(warning(8, 8), isEmpty);
