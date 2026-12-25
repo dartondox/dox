@@ -35,6 +35,7 @@
 - New: `Dox().writeOpenApi()` has a `registry` argument. Dox uses it when the config of the app has no registry.
 - Fixed: when a provider gave an error in `writeOpenApi()`, a second call wrote a document with no routes.
 - Changed: the OpenAPI document shows the content of a file answer as binary data.
+- New: `req.requestBody.isUnselectedFile(part)` tells if a part of a multipart body is a file input with no file (`filename=""`). Before, you could not tell such a part from an empty text field. The value of the part does not change. It is a text, and usually it is empty.
 - New: `BuiltInServer.doxHttpServer`.
 - New: with a dox CLI later than 3.2.5, `dox serve` shows a saved change with no restart of the server. The new code starts next to the old code, on the same port. Then the old code completes its open requests and stops. Windows continues to use a restart.
 - Changed: with `dox serve`, an app that does not set its number of isolates uses one isolate. To use more, set `totalIsolate` in `AppConfig`. In the starter app, set `APP_TOTAL_ISOLATE`. Production does not change.

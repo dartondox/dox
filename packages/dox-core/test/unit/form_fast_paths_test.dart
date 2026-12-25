@@ -55,6 +55,17 @@ Future<String> _show(List<MapEntry<String, Object>> parts) async {
   return out.toString();
 }
 
+/// the places in [parts] of the file inputs with no file
+List<int> _unselected(
+  List<MapEntry<String, Object>> parts,
+  Set<MapEntry<String, Object>>? unselected,
+) {
+  return <int>[
+    for (int i = 0; i < parts.length; i++)
+      if (unselected?.contains(parts[i]) ?? false) i,
+  ];
+}
+
 /// true when the fast reader took [body]
 Future<bool> _checkMultipart(Uint8List body, String boundary) async {
   SmallMultipart? got = SmallMultipart.parse(body, boundary, maxParts: 5);
@@ -76,6 +87,10 @@ Future<bool> _checkMultipart(Uint8List body, String boundary) async {
   }
   expect(await _show(got.parts), await _show(want.parts));
   expect(got.inputs.keys.toList(), want.inputs.keys.toList());
+  expect(
+    _unselected(got.parts, got.unselectedFiles),
+    _unselected(want.parts, want.unselectedFiles),
+  );
   return true;
 }
 
@@ -169,6 +184,8 @@ void main() {
         field('n', 'v'), '\r\n${field('m', '')}',
         '\r\n--B\r\nContent-Disposition: form-data; name="f"; '
             'filename="x"\r\nContent-Type: a/b\r\n\r\n',
+        '\r\n--B\r\nContent-Disposition: form-data; name="f"; '
+            'filename=""\r\n\r\n',
       ];
       int taken = 0;
       for (int i = 0; i < 6000; i++) {

@@ -59,6 +59,7 @@ class RequestBody {
     this._json,
     this.text,
     this.parts,
+    this._unselectedFiles,
   }) : _map = map,
        _error = _kind == BodyKind.invalidJson ? BodyErrors.json : null;
 
@@ -172,6 +173,18 @@ class RequestBody {
 
   /// The parts of a multipart body, in order, with repeated keys.
   final List<MapEntry<String, Object>>? parts;
+
+  Set<MapEntry<String, Object>>? _unselectedFiles;
+
+  /// True when [part], one of [parts], is a file input with no file: the
+  /// client sent `filename=""`. Its value is a text, usually `''`, the same as
+  /// for an empty text field, and this tells the two apart.
+  ///
+  /// Only the filename counts. A client that is not a browser form can send
+  /// content with an empty filename: then this is true, and the value is that
+  /// content as text.
+  bool isUnselectedFile(MapEntry<String, Object> part) =>
+      _unselectedFiles?.contains(part) ?? false;
 }
 
 /// The bytes of a JSON body that is not parsed yet.
@@ -290,6 +303,7 @@ class HttpBody {
         const FormInput().nested(visitor.inputs, () => visitor.parts),
         kind: BodyKind.multipart,
         parts: visitor.parts,
+        unselectedFiles: visitor.unselectedFiles,
       );
     }
 
@@ -348,6 +362,7 @@ class HttpBody {
       const FormInput().nested(form.inputs, () => form.parts),
       kind: BodyKind.multipart,
       parts: form.parts,
+      unselectedFiles: form.unselectedFiles,
     );
   }
 

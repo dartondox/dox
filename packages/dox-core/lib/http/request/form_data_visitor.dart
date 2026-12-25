@@ -40,6 +40,10 @@ class FormDataVisitor {
   /// every part in order, also repeated keys (a DTO reads these)
   final List<MapEntry<String, Object>> parts = <MapEntry<String, Object>>[];
 
+  /// the parts with an empty filename (`filename=""`): a file input with no
+  /// file. null when there are none, so most forms make no set.
+  Set<MapEntry<String, Object>>? unselectedFiles;
+
   /// fails when the body stream fails (eg. 413). the mime parser only
   /// reports body errors on the outer stream, never on the open part,
   /// so a part reader must also watch this or it waits forever.
@@ -147,17 +151,23 @@ class FormDataVisitor {
       String? inputName = data['name'];
       if (inputName != null) {
         Object value;
-        if (data['filename'] == null || data['filename']!.isEmpty) {
+        String? filename = data['filename'];
+        if (filename == null || filename.isEmpty) {
           value = await _readText(formItem);
         } else {
-          value = await _readFile(
-            formItem,
-            data['filename'].toString(),
-            contentType.toString(),
-          );
+          value = await _readFile(formItem, filename, contentType.toString());
         }
         inputs[inputName] = value;
-        parts.add(MapEntry<String, Object>(inputName, value));
+        MapEntry<String, Object> part = MapEntry<String, Object>(
+          inputName,
+          value,
+        );
+        parts.add(part);
+        if (filename != null && filename.isEmpty) {
+          (unselectedFiles ??= Set<MapEntry<String, Object>>.identity()).add(
+            part,
+          );
+        }
       } else {
         await _guard(formItem).drain<void>();
       }

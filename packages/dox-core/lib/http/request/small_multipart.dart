@@ -24,6 +24,10 @@ final class SmallMultipart {
   /// every part in order, also repeated keys
   final List<MapEntry<String, Object>> parts = <MapEntry<String, Object>>[];
 
+  /// the parts with an empty filename (`filename=""`): a file input with no
+  /// file. null when there are none, so most forms make no set.
+  Set<MapEntry<String, Object>>? unselectedFiles;
+
   /// the last value of each key
   final Map<String, dynamic> inputs = <String, dynamic>{};
 
@@ -62,7 +66,7 @@ final class SmallMultipart {
       if (end < 0) return false;
       String name = String.fromCharCodes(_body, at, end);
       at = end + 1;
-      String filename = '';
+      String? filename;
       if (_has(at, _filename)) {
         at += _filename.length;
         end = _quoted(at);
@@ -85,7 +89,7 @@ final class SmallMultipart {
       end = _nextMark(at);
       if (end < 0) return false;
       Object value;
-      if (filename.isEmpty) {
+      if (filename == null || filename.isEmpty) {
         value = DoxUtf8.decode(
           Uint8List.sublistView(_body, at, end),
           allowMalformed: true,
@@ -100,7 +104,13 @@ final class SmallMultipart {
         );
       }
       inputs[name] = value;
-      parts.add(MapEntry<String, Object>(name, value));
+      MapEntry<String, Object> part = MapEntry<String, Object>(name, value);
+      parts.add(part);
+      if (filename != null && filename.isEmpty) {
+        (unselectedFiles ??= Set<MapEntry<String, Object>>.identity()).add(
+          part,
+        );
+      }
       at = end + n;
       if (_lineEnd(at)) {
         at += 2;
