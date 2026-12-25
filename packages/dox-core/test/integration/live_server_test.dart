@@ -58,6 +58,9 @@ class LiveRouter extends Router {
     Route.get('/headers', (DoxRequest req) {
       return '$version ${req.header('transfer-encoding')}';
     });
+    Route.get('/body', (DoxRequest req) async {
+      return '$version ${await utf8.decodeStream(req.httpRequest)}';
+    });
     Route.post('/echo', (DoxRequest req) {
       return DoxResponse('$version ${req.input('text')} ${req.input('q')}')
           .statusCode(201)
@@ -77,6 +80,9 @@ Future<void> appMain(List<String> args) async {
   String version = File(args[1]).readAsStringSync();
   if (version == 'no server') return;
   if (version == 'hangs') await Future<void>.delayed(const Duration(days: 1));
+  if (version == 'one, slow') {
+    await Future<void>.delayed(const Duration(seconds: 1));
+  }
   LiveServer.drainLimit = const Duration(seconds: 1);
   // like `dox serve`. Only with `groups`, all isolates run this function
   LiveHold.enabled = args[3] == 'groups';
@@ -264,6 +270,12 @@ void main() {
     post.write(jsonEncode(<String, Object?>{'text': 'x' * 100000}));
     Future<HttpClientResponse> posted = post.close();
     Future<String> headers = _get('/headers');
+    // rare, but valid: a GET with a body, and no length
+    HttpClientRequest get = await client.get('127.0.0.1', _port, '/body');
+    get
+      ..contentLength = -1
+      ..write('text');
+    Future<HttpClientResponse> got = get.close();
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(answered, 0);
 
@@ -274,6 +286,7 @@ void main() {
       expect(answer, startsWith('two '));
     }
     expect(await headers, 'two null');
+    expect(await (await got).transform(utf8.decoder).join(), 'two text');
     HttpClientResponse answer = await posted;
     expect(answer.statusCode, 201);
     expect(answer.headers.value('x-in'), 'kept');
@@ -329,15 +342,16 @@ void main() {
   });
 
   test('cancelNext() leaves the first start alone', () async {
+    _version.writeAsStringSync('one, slow');
     LiveServer live = server('one');
     addTearDown(live.stop);
     Future<String?> first = live.startFirst();
     Future<String?> next = live.startNext();
-    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
     live.cancelNext();
     expect(await first, isNull);
     expect(await next, contains('newer code'));
-    expect(await _versions(), <String>{'one'});
+    expect(await _versions(), <String>{'one,'});
     _version.writeAsStringSync('two');
     expect(await live.startNext(), isNull);
     await live.stopOld();

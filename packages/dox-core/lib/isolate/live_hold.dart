@@ -162,7 +162,8 @@ class LiveHold {
           ),
         );
       } on IOException {
-        // the new code has another port, host or TLS setting
+        // the new code has another port or host, or no TLS any more. When it
+        // has TLS now, this connects, and the client gets the 502 below
         handler(request);
         return;
       }
@@ -211,8 +212,7 @@ class LiveHold {
   /// request that has no body.
   static bool _hasNoBody(HttpRequest request) {
     if (request.contentLength >= 0) return false;
-    if (request.method == 'GET' || request.method == 'HEAD') return true;
-    // an HTTP/2 request can have a body with no header for it
+    // an HTTP/2 request can have a body with no header for it, also a GET
     return request.protocolVersion.startsWith('1') &&
         request.headers.value('transfer-encoding') == null;
   }
