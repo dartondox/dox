@@ -214,29 +214,10 @@ for all the tests and how HttpArena measures.
 
 - `dox create`, `dox s`, `dox build`, `dox migrate`, `dox route:list`, and commands to make controllers, models and migrations.
 
-## Repos
+## Packages
 
-This repo holds `dox_core`, `dox_annotation`, `dox_builder` and `dox_cache`.
-Some packages live in their own repos:
-
-| Package | Repo |
-| --- | --- |
-| `dox` (the CLI) | [dartondox/dox-cli](https://github.com/dartondox/dox-cli) |
-| `dox_orm`, `dox_migration`, `dox_cache_database` | [dartondox/dox-orm](https://github.com/dartondox/dox-orm) |
-| `dox_auth` | [dartondox/dox-auth](https://github.com/dartondox/dox-auth) |
-| `dox_openapi` | [dartondox/dox-openapi](https://github.com/dartondox/dox-openapi) |
-| `dox_validation` | [dartondox/dox-validation](https://github.com/dartondox/dox-validation) |
-| `dox_socketio` | [dartondox/dox-socketio](https://github.com/dartondox/dox-socketio) |
-| `dox_storage` | [dartondox/dox-storage](https://github.com/dartondox/dox-storage) |
-| `dox_queue` | [dartondox/dox-queue](https://github.com/dartondox/dox-queue) |
-| `dox_scheduler` | [dartondox/dox-scheduler](https://github.com/dartondox/dox-scheduler) |
-| `dox_mcp` | [dartondox/dox-mcp](https://github.com/dartondox/dox-mcp) |
-| `dox_inertia` | [dartondox/dox-inertia](https://github.com/dartondox/dox-inertia) |
-| `dox_view` | [dartondox/dox-view](https://github.com/dartondox/dox-view) |
-| `dox_mailer` | [dartondox/dox-mailer](https://github.com/dartondox/dox-mailer) |
-| `dox_http_native` | [dartondox/dox-http-native](https://github.com/dartondox/dox-http-native) |
-| `dox_postgres_native` | [dartondox/dox-postgres-native](https://github.com/dartondox/dox-postgres-native) |
-| `dox_mysql_native` | [dartondox/dox-mysql-native](https://github.com/dartondox/dox-mysql-native) |
+Dox has about 40 packages. Some are in this repo and some have their own repo.
+See [Packages and repos](https://dartondox.dev/reference/packages/) for the full list.
 
 ## Documentation
 

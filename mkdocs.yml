@@ -263,6 +263,7 @@ nav:
     - reference/cheat-sheet.md
     - reference/app-config.md
     - reference/cli.md
+    - reference/packages.md
     - reference/env.md
     - reference/request-and-response.md
     - reference/http-exceptions.md
