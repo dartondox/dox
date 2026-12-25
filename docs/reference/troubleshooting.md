@@ -96,7 +96,7 @@ Cause: The default server uses the library `libdox_tls` for TLS. The build hook 
 Fix: Do one of these:
 
 1. Build with `dox build` on a computer that has access to GitHub.
-2. Set `lib_path` in the root `pubspec.yaml`. See [Set the path of the library](../digging-deeper/http-server.md#set-the-path-of-the-library).
+2. Set `lib_path` in the root `pubspec.yaml`. See [Building with no access to GitHub](../digging-deeper/http-server.md#set-the-path-of-the-library).
 
 ## A health check gets 400
 

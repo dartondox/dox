@@ -19,6 +19,8 @@ AppConfig appConfig = AppConfig(
 );
 ```
 
+Dox has protection against the known HTTP/2 attacks. You do not set it up.
+
 ## Read the protocol of a request
 
 `req.protocolVersion` is `2.0` for an HTTP/2 request, and `1.0` or `1.1` for HTTP/1.x:
@@ -37,7 +39,7 @@ curl --http2-prior-knowledge http://localhost:3000/protocol
 
 ## Limit the open requests on one connection
 
-`maxConcurrentStreams` is the most open requests on one connection. The default is 250:
+`maxConcurrentStreams` is the largest number of open requests on one connection. The default is 250:
 
 ```dart title="lib/config/app.dart"
 AppConfig appConfig = AppConfig(
@@ -63,7 +65,7 @@ AppConfig appConfig = AppConfig(
 browser  --HTTP/2 + TLS-->  Dox
 ```
 
-The client selects HTTP/2 or HTTP/1.1 in the TLS handshake (ALPN `h2` or `http/1.1`). See [Deployment: HTTPS without a proxy](deployment.md#https-without-a-proxy).
+For the certificate files, see [Deployment: HTTPS without a proxy](deployment.md#https-without-a-proxy).
 
 ## Use a proxy
 
@@ -74,15 +76,6 @@ browser  --HTTP/2 + TLS-->  proxy  --h2c or HTTP/1.1-->  Dox
 ```
 
 For the Caddy and nginx config, see [Deployment: HTTP/2 and gRPC](deployment.md#http2-and-grpc).
-
-## Protection
-
-Dox has protection against the known HTTP/2 attacks by default:
-
-- A cancelled request stays in the `maxConcurrentStreams` count until your handler stops. This stops the Rapid Reset attack.
-- Too many resets, `SETTINGS` frames, `PING` frames or empty frames close the connection with `GOAWAY ENHANCE_YOUR_CALM`.
-- A request body has the same limits as on HTTP/1.1. See [Size limits](../the-basic/request.md#size-limits).
-- A connection with no open request closes after `idleTimeout`.
 
 ## Benchmark
 
@@ -125,13 +118,6 @@ On one isolate, HTTP/2 does approximately 1.6 times the requests of HTTP/1.1, wh
 
 The two HTTP/1.1 rows are almost the same, so `http2: true` does not make HTTP/1.1 clients slower.
 
-| Load                                       | Requests a second |
-| ------------------------------------------ | ----------------: |
-| HTTP/1.1, 256 connections, `http2` off     | 364,000           |
-| HTTP/1.1, 256 connections, `http2` on      | 373,000           |
-| HTTP/2, 16 connections × 16 requests each  | 587,000           |
-| HTTP/2, 4 connections × 64 requests each   | 465,000           |
-
 With 4 isolates, HTTP/1.1 and HTTP/2 both do approximately 630,000 requests a second. This number is the limit of the load tool on 4 cores, not the limit of Dox. HTTP/2 gives the largest increase when the app has few isolates.
 
 ### Test setup
@@ -140,7 +126,6 @@ With 4 isolates, HTTP/1.1 and HTTP/2 both do approximately 630,000 requests a se
 - The app is an AOT build. The build command is `dart build cli`.
 - All tests ran in Linux containers on one machine with 8 cores. The server used 4 cores. The load tool, [oha](https://github.com/hatoo/oha), used the other 4 cores.
 - Each number is the median of 3 runs. Each run took 10 seconds, after a warm up of 3 seconds.
-
 
 ## Without Dox
 
@@ -163,3 +148,4 @@ NativeHttpServer server = await NativeHttpServer.bind(
 - [gRPC](grpc.md): gRPC services on the same server.
 - [HTTP server](http-server.md): the server below Dox.
 - [Deployment](deployment.md): HTTPS with or without a proxy.
+- [Performance](performance.md#http2-websocket-and-grpc): the HTTP/2 results in HttpArena.

@@ -153,6 +153,6 @@ class AppAuthProvider extends DoxProvider {
 
 ## Next steps
 
-- [Isolate](isolate.md#what-each-isolate-does-at-start): what each isolate does at start.
+- [Isolate](isolate.md): how Dox uses the CPU cores.
 - [Dependency injection](../the-basic/dependency-injection.md): the container.
 - [Package commands](package-commands.md): add CLI commands from a package.

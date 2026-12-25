@@ -181,6 +181,15 @@ To work on a native package and Dox together:
 
 3. Run `dart pub get`.
 
+The Rust code of a native package is in its `native` folder. Build and test it there. The build hook then uses your build:
+
+```bash
+cd dox-http-native/native
+cargo build --release
+cargo test
+cd .. && dart test --concurrency=1
+```
+
 Each native package is released from its own repo, with its own version. Push a `v<version>` tag in that repo. Its CI builds the libraries, uploads them, fills the hashes and publishes the package to pub.dev. Then raise the version constraint in the Dox packages that use it.
 
 ## Docs

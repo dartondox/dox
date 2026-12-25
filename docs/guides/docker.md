@@ -28,7 +28,7 @@ Route.health(
 
 ## 2. Add the health check binary
 
-The final image has no shell and no `curl`, so the health check is a small Dart binary:
+The final image has no shell and no `curl`, so the health check is a small Dart binary. Import only `dart:io` in this file, because the Dockerfile compiles it outside the app:
 
 ```dart title="bin/health.dart"
 import 'dart:io';
@@ -74,8 +74,11 @@ RUN dart pub get --offline
 RUN dart pub global activate dox \
   && /root/.pub-cache/bin/dox build
 
-# The health check binary. Plain dart:io, so `dart compile exe` is fine.
-RUN dart compile exe bin/health.dart -o build/bundle/bin/health
+# The health check binary. It uses only dart:io. `dart compile exe` does
+# not compile a file in an app that has build hooks. Thus compile a copy
+# of the file from a folder outside the app.
+RUN cp bin/health.dart /tmp/health.dart \
+  && dart compile exe /tmp/health.dart -o build/bundle/bin/health
 
 # Lay out the final file tree. /tmp must be writable: uploads bigger
 # than 1 MB are streamed to a temp file.
@@ -99,16 +102,8 @@ CMD ["/app/bin/server"]
 
 Delete the `public` lines if your app has no `public` folder.
 
-The image has no copy of `libgcc_s.so.1`. The native libraries do not need it from `dox_http_native` 3.2.4, `dox_postgres_native` 3.2.2 and `dox_mysql_native` 3.2.2. With an older version, the error `dox_http_native did not load` shows. Run `dart pub upgrade` to get the new versions.
-
-When the container starts, the start log must end with the name of the server:
-
-```text
-[server] Server started at http://[::]:3000 with 8 isolate (DoxHttpServer)
-```
-
 !!! warning "`dox build`, not `dart compile exe`"
-    `dox_orm` bundles SQLite with a build hook. `dart compile exe` does not run build hooks and stops with an error. Build the server with `dox build`.
+    Build the server with `dox build`. See [Deployment](../digging-deeper/deployment.md#build).
 
 Keep the build context small with a `.dockerignore`:
 
@@ -202,7 +197,17 @@ docker compose up -d --build
 
 ## Check it
 
-Both services are healthy:
+The start log of the app ends with the name of the server:
+
+```bash
+docker compose logs app
+```
+
+```text
+[server] Server started at http://[::]:3000 with 8 isolate (DoxHttpServer)
+```
+
+The two services are healthy:
 
 ```bash
 docker compose ps

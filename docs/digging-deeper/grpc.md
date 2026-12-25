@@ -16,7 +16,7 @@ Run the setup command in your app:
 dox add grpc
 ```
 
-It adds the `dox_grpc` package, a sample `protos/greeter.proto` file, `lib/routes/grpc.dart` and `APP_HTTP2=true` in `.env`. It also adds `protos/**` to the sources of `build.yaml`. To add the package yourself, run `dart pub add dox_grpc`.
+It writes a sample `protos/greeter.proto` and `lib/routes/grpc.dart`, and sets `APP_HTTP2=true` in `.env`.
 
 gRPC works only over [HTTP/2](http2.md). A new app turns it on from the `APP_HTTP2` key:
 
@@ -27,20 +27,7 @@ AppConfig appConfig = AppConfig(
 );
 ```
 
-If your `AppEnv` has no `appHttp2` getter, add `bool? get appHttp2;` and run `dart run build_runner build`. Or set `http2: true`.
-
-### Options
-
-Give a `GrpcOptions` to `Grpc.register` to change the limits of one service:
-
-| Option | Default | What it does |
-| --- | --- | --- |
-| `maxReceiveMessageSize` | 4 MiB | The largest request message, also after unzip. |
-| `maxSendMessageSize` | 4 MiB | The largest reply message. |
-| `gzipResponses` | false | Gzip the replies for clients that accept gzip. |
-| `idleTimeout` | 5 minutes | Stop a call with no message in or out for this time. null means no limit. |
-
-A bigger message stops the call with `RESOURCE_EXHAUSTED`. An idle call stops with `DEADLINE_EXCEEDED`. See [Changing the options](#changing-the-options).
+If your app config has no such line, set `http2: true`.
 
 ## Write the .proto file
 
@@ -79,7 +66,7 @@ message HelloReply {
 
 ## Generate the Dart code
 
-The builder of `dox_grpc` reads the `.proto` files in `protos`. The setup command added `protos/**` to the sources of `build.yaml`. If you added the package yourself, add the line:
+The builder of `dox_grpc` reads the `.proto` files in `protos`. The setup command added `protos/**` to the sources of `build.yaml`:
 
 ```yaml title="build.yaml"
 targets:
@@ -99,9 +86,9 @@ Generate the code:
 dart run build_runner build
 ```
 
-It writes `greeter.pb.dart`, `greeter.pbenum.dart` and `greeter.pbgrpc.dart` to `lib/generated`. They have the message classes and a `GreeterServiceBase` class.
+It writes the message classes and a `GreeterServiceBase` class to `lib/generated`.
 
-Run the command again after each change to a `.proto` file. Or run `dart run build_runner watch`, which does it for you.
+Run the command again after each change to a `.proto` file. `dox serve` does this for you.
 
 ## Write the service
 
@@ -119,8 +106,6 @@ class GreeterService extends GreeterServiceBase {
   }
 }
 ```
-
-A method with no `await` returns the reply directly. This is the fastest call.
 
 ## Register the service
 
@@ -143,7 +128,7 @@ class GrpcRouter extends Router {
 
 Run `dart run build_runner build` and start the app again.
 
-The router must have no prefix, because a gRPC client always calls `/<package.Service>/<Method>`. So do not use the `api` router or a `Route.group`. A changed path throws a `StateError` at start.
+The router must have no prefix, because a gRPC client always calls `/<package.Service>/<Method>`. Do not use the `api` router or a `Route.group`.
 
 ## Call the service
 
@@ -207,7 +192,7 @@ class GrpcRouter extends Router {
 }
 ```
 
-Then register the health check in a router with no middleware, and put it first in `routers` of the app config. See [Routers and providers](../the-basic/dependency-injection.md#routers-and-providers). The first `Grpc.register` of the app in `Route.middleware` throws a `StateError` at start.
+Then register the health check in a router with no middleware, and put it first in `routers` of the app config. See [Routers and providers](../the-basic/dependency-injection.md#routers-and-providers). If the first `Grpc.register` of the app is in `Route.middleware`, it throws a `StateError` and the app stops.
 
 ## Call types
 
@@ -224,7 +209,7 @@ service Greeter {
 
 ### Unary calls
 
-One request and one reply. A method with no `await` returns the reply directly, because this is the fastest call:
+One request and one reply:
 
 ```dart
 @override
@@ -346,8 +331,6 @@ HelloReply sayHello(ServiceCall call, HelloRequest request) {
 }
 ```
 
-The maps are nullable in the `ServiceCall` type, so use `!`.
-
 ### Binary metadata
 
 A value with a name that ends in `-bin` is base64 text. `GrpcWire.decodeBinary` gives its bytes, and `GrpcWire.encodeBinary` makes a value from bytes:
@@ -374,9 +357,9 @@ Stream<HelloReply> sayHelloMany(
 
 `call.deadline` is the time of the deadline, or null. gRPC routes skip the `RequestTimeout` middleware, so a long stream does not stop.
 
-## Changing the options
+## Changing the limits {#changing-the-options}
 
-Give a `GrpcOptions` to `Grpc.register`. All options are in [Options](#options):
+Give a `GrpcOptions` to `Grpc.register` to change the limits of one service:
 
 ```dart
 Grpc.register(
@@ -390,7 +373,14 @@ Grpc.register(
 );
 ```
 
-Set `idleTimeout` longer than your slowest method, because the time also counts while your method sends no message. A quiet `Watch` stream also stops, so send a message from time to time. Dox always reads gzip requests.
+| Option | Default | What it does |
+| --- | --- | --- |
+| `maxReceiveMessageSize` | 4 MiB | The largest request message, also after unzip. A bigger message stops the call with `RESOURCE_EXHAUSTED`. |
+| `maxSendMessageSize` | 4 MiB | The largest reply message. A bigger message stops the call with `RESOURCE_EXHAUSTED`. |
+| `gzipResponses` | false | Gzip the replies for clients that accept gzip. |
+| `idleTimeout` | 5 minutes | Stop a call with no message in or out for this time, with `DEADLINE_EXCEEDED`. null means no limit. |
+
+Set `idleTimeout` longer than your slowest method, because the time also counts while your method sends no message. A quiet stream also stops, so send a message from time to time.
 
 ## Health check
 
@@ -410,9 +400,9 @@ health.setStatus('greeter.Greeter', ServingStatus.NOT_SERVING);
 
 `statusOf(name)` gives the status, or null. `clearStatus(name)` removes it, and a `Check` for that name then gets `NOT_FOUND`.
 
-## Services and isolates
+## Opening connections in a service {#services-and-isolates}
 
-Each [isolate](isolate.md) gets its own copy of your service. A database connection or a socket can not be copied, so make it on the first call:
+Each [isolate](isolate.md) gets its own copy of your service. A database connection or a socket can not be copied, so open it on the first call:
 
 ```dart
 class GreeterService extends GreeterServiceBase {
@@ -531,3 +521,4 @@ For small calls, both servers stop at approximately 57,000 calls a second. This 
 
 - [HTTP/2](http2.md): gRPC runs on HTTP/2.
 - [Deployment](deployment.md): HTTPS with or without a proxy.
+- [Performance](performance.md#http2-websocket-and-grpc): the gRPC results in HttpArena.
