@@ -75,7 +75,7 @@ RUN dart pub global activate dox \
   && /root/.pub-cache/bin/dox build
 
 # The health check binary. It uses only dart:io. `dart compile exe` does
-# not compile a file in an app that has build hooks, so compile a copy
+# not compile a file in an app that has build hooks. Thus compile a copy
 # of the file from a folder outside the app.
 RUN cp bin/health.dart /tmp/health.dart \
   && dart compile exe /tmp/health.dart -o build/bundle/bin/health

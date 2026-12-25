@@ -80,7 +80,7 @@ IsolateBus.instance.on('users').listen(onMessage);
 IsolateBus.instance.publish('users', <Object>['changed', 42]);
 ```
 
-An isolate does not get its own message. `publish` throws an `ArgumentError` for a value that can not go to a different isolate. For many servers, use Redis.
+An isolate does not get its own message. `publish` can throw an `ArgumentError` for a value that can not go to a different isolate. For many servers, use Redis.
 
 ## Opening connections {#what-each-isolate-does-at-start}
 

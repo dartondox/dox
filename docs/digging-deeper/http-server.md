@@ -75,7 +75,13 @@ A health check must send a `Host` header.
 
 ## Building with no access to GitHub {#set-the-path-of-the-library}
 
-When you build an app with the released Dox packages, the build downloads two ready-built libraries from GitHub. `dox_io` has the library for TLS and gzip. `dox_http_native` has the library that encrypts cookies, and it is also the native server.
+When you build an app with the released Dox packages, the build downloads three ready-built libraries from GitHub:
+
+- `dox_io` has the library for TLS and gzip.
+- `dox_convert` has the library for fast UTF-8. Without it, Dart code does the same work.
+- `dox_http_native` has the library that encrypts cookies. It is also the native server.
+
+An app that uses `dox_http_client` gets one more library, `libdox_client`, with the same setting.
 
 If your build computer has no access to GitHub, give the path of each library in the root `pubspec.yaml` of your app:
 
@@ -84,11 +90,13 @@ hooks:
   user_defines:
     dox_io:
       lib_path: /path/to/libdox_tls.so
+    dox_convert:
+      lib_path: /path/to/libdox_convert.so
     dox_http_native:
       lib_path: /path/to/libdox_http_native.so
 ```
 
-The database drivers have the same setting. See [Postgres driver](../database/postgres-native.md#when-the-library-does-not-load) and [MySQL driver](../database/mysql-native.md#when-the-library-does-not-load).
+The database drivers have the same setting, under `dox_postgres_native` and `dox_mysql_native`. See [Postgres driver](../database/postgres-native.md#when-the-library-does-not-load) and [MySQL driver](../database/mysql-native.md#when-the-library-does-not-load).
 
 ## Without Dox
 
