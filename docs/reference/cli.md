@@ -46,7 +46,7 @@ dox s
 dox server
 ```
 
-Starts the dev server and `build_runner watch`. A saved change in `lib/` goes live with no restart. To change the port, set `APP_PORT`, like `APP_PORT=9000 dox serve`.
+Starts the dev server and `build_runner watch`. A saved change in `lib/` goes live with no restart. A request that comes during the change waits for the new code, for a maximum of 5 seconds. To change the port, set `APP_PORT`, like `APP_PORT=9000 dox serve`.
 
 | Option | Meaning |
 | --- | --- |

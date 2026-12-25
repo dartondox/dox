@@ -5,6 +5,7 @@ import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_request_handler.dart';
 import 'package:dox_core/http/request/trusted_proxy.dart';
+import 'package:dox_core/isolate/live_hold.dart';
 import 'package:dox_core/utils/log_buffer.dart';
 import 'package:dox_core/server/adapter/io_server_adapter.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
@@ -264,8 +265,15 @@ class DoxServer {
     /// fails) is logged here, instead of killing the whole isolate.
     runZonedGuarded(
       () {
+        if (LiveHold.enabled) LiveHold.listen();
         server.listen(
-          httpRequestHandler,
+          LiveHold.enabled
+              ? LiveHold.wrap(
+                  server,
+                  httpRequestHandler,
+                  adapter.isWebSocketUpgrade,
+                )
+              : httpRequestHandler,
           onError:
               onError ?? (dynamic error) => stderr.writeln('[server] $error'),
         );
@@ -298,9 +306,11 @@ class DoxServer {
     _open = <HttpServer>[];
     try {
       // completes when the open requests are done. WebSockets get 1001.
-      await Future.wait(<Future<void>>[
+      List<Future<void>> closing = <Future<void>>[
         for (HttpServer s in all) adapter.closeGracefully(s),
-      ]).timeout(timeout, onTimeout: _nothingList);
+      ];
+      LiveHold.portsClosed();
+      await Future.wait(closing).timeout(timeout, onTimeout: _nothingList);
       for (HttpServer s in all) {
         await s.close(force: true);
       }

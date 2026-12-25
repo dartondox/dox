@@ -1,0 +1,188 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dox_core/http/request/trusted_proxy.dart';
+import 'package:dox_core/isolate/isolate_bus.dart';
+
+/// Lets new requests wait while `dox serve` puts a change live, so the new
+/// code answers them.
+///
+/// Internal, and only for `dox serve`. Production never uses it.
+class LiveHold {
+  /// True under `dox serve`. A test can change it.
+  static bool enabled = Platform.environment['DOX_SERVE'] == '1';
+
+  /// The old code answers after this time, for example when the new code
+  /// needs long to start.
+  static Duration limit = const Duration(seconds: 5);
+
+  static const String _channel = 'dox:live:hold';
+
+  /// A request from the old code has this header. The new code answers it at
+  /// once, also when a newer save made it wait: the old code can not stop
+  /// before it has the answer, and the newer code starts only after that.
+  static const String _forwarded = 'x-dox-serve-forwarded';
+
+  static Completer<bool>? _waiting;
+  static Timer? _timer;
+  static bool _moved = false;
+  static bool _listens = false;
+
+  /// In each server isolate, before it serves.
+  static void listen() {
+    if (!enabled || _listens) return;
+    _listens = true;
+    IsolateBus.instance.on(_channel).listen((Object? m) => _apply('$m'));
+  }
+
+  /// In the main isolate of the app: tells all its isolates.
+  static void tell(String command) {
+    _apply(command);
+    IsolateBus.instance.publish(_channel, command);
+  }
+
+  static void _apply(String command) {
+    if (_moved) return;
+    if (command == 'hold') {
+      _waiting ??= Completer<bool>();
+      _timer?.cancel();
+      _timer = Timer(limit, () => _end(false));
+    } else if (command == 'release') {
+      _end(false);
+    } else if (command == 'moved') {
+      _moved = true;
+      // the requests wait until the ports of this isolate are closed
+      _waiting ??= Completer<bool>();
+      _timer?.cancel();
+    }
+  }
+
+  /// The ports of this isolate are closed: only the new code gets new
+  /// connections.
+  static void portsClosed() => _end(_moved);
+
+  static void _end(bool moved) {
+    _timer?.cancel();
+    Completer<bool>? waiting = _waiting;
+    _waiting = null;
+    waiting?.complete(moved);
+  }
+
+  /// The [handler] of the [server], with the wait in front of it.
+  ///
+  /// A WebSocket and a gRPC call do not wait. The old code closes them when
+  /// it stops, and their clients connect again.
+  static void Function(HttpRequest) wrap(
+    HttpServer server,
+    Function handler,
+    bool Function(HttpRequest) isUpgrade,
+  ) {
+    InternetAddress address = server.address;
+    bool any =
+        address == InternetAddress.anyIPv4 ||
+        address == InternetAddress.anyIPv6;
+    String host = any ? '127.0.0.1' : address.address;
+    return (HttpRequest request) {
+      Completer<bool>? waiting = _waiting;
+      if ((waiting == null && !_moved) ||
+          isUpgrade(request) ||
+          _isGrpc(request) ||
+          (!_moved && request.headers.value(_forwarded) != null)) {
+        handler(request);
+        return;
+      }
+      _wait(waiting, request, handler, host);
+    };
+  }
+
+  static Future<void> _wait(
+    Completer<bool>? waiting,
+    HttpRequest request,
+    Function handler,
+    String host,
+  ) async {
+    bool moved = waiting == null ? true : await waiting.future;
+    if (!moved) {
+      handler(request);
+      return;
+    }
+    await _forward(request, host);
+  }
+
+  static const Set<String> _hop = <String>{
+    'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding',
+    'upgrade', 'te', 'trailer', //
+  };
+
+  /// Sends [request] to the new code, on the same port.
+  static Future<void> _forward(HttpRequest request, String host) async {
+    HttpClient client = HttpClient()
+      ..autoUncompress = false
+      ..badCertificateCallback = _anyCertificate;
+    try {
+      HttpClientRequest next = await client.openUrl(
+        request.method,
+        Uri(
+          scheme: TrustedProxy.directSchemeOf(request),
+          host: host,
+          port: request.connectionInfo!.localPort,
+          path: request.uri.path,
+          query: request.uri.hasQuery ? request.uri.query : null,
+        ),
+      );
+      next
+        ..followRedirects = false
+        ..persistentConnection = false;
+      next.headers.removeAll('user-agent');
+      next.headers.removeAll('accept-encoding');
+      _copy(request.headers, next.headers);
+      next.headers.set(_forwarded, '1');
+      next.contentLength = request.contentLength;
+      await next.addStream(request);
+      HttpClientResponse answer = await next.close();
+      HttpResponse response = request.response
+        // each part of an event stream goes out at once
+        ..bufferOutput = false
+        ..statusCode = answer.statusCode
+        ..reasonPhrase = answer.reasonPhrase
+        ..contentLength = answer.contentLength;
+      response.headers.clear();
+      _copy(answer.headers, response.headers);
+      response.contentLength = answer.contentLength;
+      await response.addStream(answer);
+      await response.close();
+    } on Object catch (error) {
+      stderr.writeln(
+        '[dox serve] a request that waited for the new code failed: $error',
+      );
+      try {
+        request.response.statusCode = 502;
+        await request.response.close();
+      } on Object {
+        // the client is gone, or it has a part of the answer
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  /// The certificate is the one of this app, for another name than [host].
+  static bool _anyCertificate(X509Certificate cert, String host, int port) {
+    return true;
+  }
+
+  static bool _isGrpc(HttpRequest request) {
+    String? type = request.headers.value('content-type');
+    return type != null && type.startsWith('application/grpc');
+  }
+
+  static void _copy(HttpHeaders from, HttpHeaders to) {
+    from.forEach((String name, List<String> values) {
+      if (_hop.contains(name) || name == 'content-length') return;
+      to.removeAll(name);
+      for (String value in values) {
+        to.add(name, value);
+      }
+    });
+  }
+}
