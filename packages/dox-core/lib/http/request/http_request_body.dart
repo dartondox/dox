@@ -177,8 +177,12 @@ class RequestBody {
   Set<MapEntry<String, Object>>? _unselectedFiles;
 
   /// True when [part], one of [parts], is a file input with no file: the
-  /// client sent `filename=""`. Its value is a text (`''`), the same as for an
-  /// empty text field, and this tells the two apart.
+  /// client sent `filename=""`. Its value is a text, usually `''`, the same as
+  /// for an empty text field, and this tells the two apart.
+  ///
+  /// Only the filename counts. A client that is not a browser form can send
+  /// content with an empty filename: then this is true, and the value is that
+  /// content as text.
   bool isUnselectedFile(MapEntry<String, Object> part) =>
       _unselectedFiles?.contains(part) ?? false;
 }

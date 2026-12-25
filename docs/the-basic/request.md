@@ -224,6 +224,8 @@ for (MapEntry<String, Object> part in req.requestBody.parts!) {
 
 `parts` is null when the body is not multipart form data.
 
+`isUnselectedFile` looks only at the filename. A client can send content with an empty filename. Then `part.value` has that content as a `String`.
+
 ### Reading and saving a file {#requestfile}
 
 A `RequestFile` tells you about the file:

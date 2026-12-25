@@ -62,6 +62,18 @@ void main() {
   String unselected = part('; filename=""');
   String empty = part('; filename="a.bin"');
 
+  for (bool chunked in <bool>[false, true]) {
+    test('content with an empty filename, chunked $chunked', () async {
+      expect(
+        await send(<String>[
+          part('; filename=""', 'hello'),
+          part('', 'hello'),
+        ], chunked: chunked),
+        <String>['unselected "hello"', 'text "hello"'],
+      );
+    });
+  }
+
   // 2 MB is more than a server holds: the usual reader streams it
   for (int size in <int>[5, 2 * 1024 * 1024]) {
     String file = part('; filename="b.bin"', 'x' * size);
