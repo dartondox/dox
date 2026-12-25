@@ -211,6 +211,19 @@ if (req.hasFile('image')) {
 }
 ```
 
+### File inputs with no file
+
+When a user selects no file, the browser sends the file input with an empty filename. Its value is `''`, the same as for an empty text field. Usually you do not need to tell them apart. If you do, read the parts of the body and use `isUnselectedFile`:
+
+```dart
+for (MapEntry<String, Object> part in req.requestBody.parts!) {
+  if (req.requestBody.isUnselectedFile(part)) continue; // no file selected
+  // part.key is the field name, part.value is a String or a RequestFile
+}
+```
+
+`parts` is null when the body is not multipart form data.
+
 ### Reading and saving a file {#requestfile}
 
 A `RequestFile` tells you about the file:
