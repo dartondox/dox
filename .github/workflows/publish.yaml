@@ -71,7 +71,7 @@ jobs:
         env:
           PACKAGE: ${{ inputs.package }}
         run: ci/publish-order.sh
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
       # Pub workspace: one `dart pub get` at the root links all local packages,
@@ -146,7 +146,7 @@ jobs:
       # The tagged package only. Sets PACKAGES for the next steps.
       - name: Package to release
         run: ci/publish-order.sh
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
       - name: Resolve and analyze against pub.dev
@@ -225,7 +225,7 @@ jobs:
       - name: Package to release
         run: ci/publish-order.sh
       # Sets up the OIDC token for pub.dev. No PUB_CREDENTIALS secret needed.
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
       # Check the package before it is uploaded. The workspace links
@@ -274,7 +274,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
       # `dart run` runs the hook of dox_http_server first. Its hashes are

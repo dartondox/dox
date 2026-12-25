@@ -90,7 +90,7 @@ jobs:
             ../dox-http-native/packages/dox-http-native/native -> target
       # dox_core loads the native library of dox_http_native
       - run: ci/use-siblings.sh build
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
