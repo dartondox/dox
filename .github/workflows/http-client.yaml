@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     # a BoringSSL build with no cache takes a few minutes
     timeout-minutes: 40
@@ -82,7 +82,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/dox-io/build/tls
-          key: dox-tls-${{ runner.os }}-${{ hashFiles(runner.os == 'Windows' && 'packages/dox-io/tool/build_tls.ps1' || 'packages/dox-io/tool/build_tls.sh', 'packages/dox-io/tool/native/**', 'packages/dox-io/lib/tls.dart', 'packages/dox-http-server/lib/src/gzip.dart') }}
+          key: dox-tls-${{ runner.os }}${{ runner.os == 'macOS' && format('-{0}', runner.arch) || '' }}-${{ hashFiles(runner.os == 'Windows' && 'packages/dox-io/tool/build_tls.ps1' || 'packages/dox-io/tool/build_tls.sh', 'packages/dox-io/tool/native/**', 'packages/dox-io/lib/tls.dart', 'packages/dox-http-server/lib/src/gzip.dart') }}
       - name: Build the TLS library
         if: steps.tls.outputs.cache-hit != 'true'
         working-directory: packages/dox-io
@@ -99,7 +99,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/dox-http-client/build/native
-          key: dox-client-${{ runner.os }}-${{ hashFiles('packages/dox-http-client/tool/build_native.*', 'packages/dox-http-client/tool/native/**', 'packages/dox-http-client/lib/src/native.dart') }}
+          key: dox-client-${{ runner.os }}${{ runner.os == 'macOS' && format('-{0}', runner.arch) || '' }}-${{ hashFiles('packages/dox-http-client/tool/build_native.*', 'packages/dox-http-client/tool/native/**', 'packages/dox-http-client/lib/src/native.dart') }}
       - name: Build the library
         if: steps.library.outputs.cache-hit != 'true'
         run: |
