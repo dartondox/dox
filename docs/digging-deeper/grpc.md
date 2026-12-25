@@ -192,7 +192,7 @@ class GrpcRouter extends Router {
 }
 ```
 
-Then register the health check in a router with no middleware, and put it first in `routers` of the app config. See [Routers and providers](../the-basic/dependency-injection.md#routers-and-providers).
+Then register the health check in a router with no middleware, and put it first in `routers` of the app config. See [Routers and providers](../the-basic/dependency-injection.md#routers-and-providers). If the first `Grpc.register` of the app is in `Route.middleware`, it throws a `StateError` and the app stops.
 
 ## Call types
 

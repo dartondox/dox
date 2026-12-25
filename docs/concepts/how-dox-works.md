@@ -4,7 +4,7 @@ icon: lucide/cog
 
 # How Dox works
 
-The path of a request, the isolates and the folders of a Dox app.
+This page shows the path of a request, the isolates and the folders of a Dox app.
 
 ## The life of a request
 

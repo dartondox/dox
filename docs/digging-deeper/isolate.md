@@ -80,7 +80,7 @@ IsolateBus.instance.on('users').listen(onMessage);
 IsolateBus.instance.publish('users', <Object>['changed', 42]);
 ```
 
-An isolate does not get its own message. For many servers, use Redis.
+An isolate does not get its own message. `publish` throws an `ArgumentError` for a value that can not go to a different isolate. For many servers, use Redis.
 
 ## Opening connections {#what-each-isolate-does-at-start}
 
@@ -96,7 +96,7 @@ Future<List<int>> renderPdf(Map<String, dynamic> data) {
 }
 ```
 
-The task can not use the container, a database connection or a cache store. Read the data first and pass it in.
+The task can use only values that can go between isolates, and a closure also takes the variables around it. So make the task in a small top-level or static function. The task can not use the container, a database connection or a cache store. Read the data first and pass it in.
 
 ### Changing the number of workers
 

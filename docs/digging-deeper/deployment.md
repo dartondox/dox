@@ -6,7 +6,7 @@ icon: lucide/cloud-upload
 
 Build a Dox app for production and run it on a server.
 
-You build the app into a native binary, copy it to a server or a Docker image, and put a proxy in front of it for HTTPS.
+You build the app into a native binary and copy it to a server or a Docker image. For HTTPS, you put a proxy in front of it.
 
 !!! danger "Do not use `dart run` in production"
     `dart run` and `dox serve` are for development. They use approximately 25 times more memory. Build a binary with `dox build`.
@@ -144,6 +144,13 @@ The certificate file has the certificate first, then the intermediate certificat
 Set `APP_URL` to the `https://` address. With no proxy there is no gzip, so set `compress: true` if you want it.
 
 For HTTP/2 and gRPC on the TLS port, also set `http2: true`. See [HTTP/2](http2.md#use-tls).
+
+These limits apply:
+
+- A port has one certificate, and Dox does not ask the client for a certificate.
+- The server uses only TLS 1.2 and TLS 1.3.
+- A port with `tls` gives no answer to a plain HTTP client.
+- A bad certificate file or key file stops the start of the server.
 
 On Linux, a port below 1024 needs a permission. With systemd, add `AmbientCapabilities=CAP_NET_BIND_SERVICE` to the `[Service]` part of the unit file.
 
@@ -443,7 +450,7 @@ await Dox().stop();
 
 ## Servers with more than 8 cores {#give-each-isolate-its-own-memory}
 
-By default, the Dart VM runs only 8 isolates at the same time. On a server with more than 8 cores, turn on `isolateGroups`. Each isolate then has its own memory, and the app uses all the cores:
+By default, the Dart VM runs only 8 isolates at the same time. On a Linux server with more than 8 cores, turn on `isolateGroups`. Each isolate then has its own memory, and the app uses all the cores:
 
 ```dart
 AppConfig(
@@ -464,15 +471,9 @@ if (Dox().isPrimary) {
 
 Command line arguments do not go to the other isolates, so read your settings from the env.
 
-### The snapshot file
+### Linux only
 
-On Linux, the bundle of `dox build` works with no change. On other systems, also make a snapshot file with the name of the executable and `.aot`:
-
-```bash
-dart compile aot-snapshot bin/server.dart -o build/bundle/bin/server.aot
-```
-
-If Dox finds no file to start, it prints a warning and the isolates share memory.
+`isolateGroups` works with the bundle of `dox build` on Linux. On macOS and Windows, Dox prints a warning at start, and the isolates share memory as without the flag.
 
 ## Many processes or machines
 

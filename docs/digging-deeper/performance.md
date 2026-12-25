@@ -4,7 +4,7 @@ icon: lucide/gauge
 
 # Performance
 
-The results of Dox in HttpArena, a public benchmark, and the settings that keep your app fast in production.
+This page shows the results of Dox in HttpArena, a public benchmark, and the settings that keep your app fast in production.
 
 <!-- Numbers: HttpArena (github.com/MDA2AV/HttpArena), files
      site/data/results/<entry>.json at commit 9d5f33d1a (2026-12-22).
@@ -41,7 +41,7 @@ In these tables, p99 is the time in which 99% of the requests get an answer. A d
 - Dox is second on the baseline test, 0.2% behind Actix Web.
 - Dox is second on JSON with compression, 1.2% or less behind Bun.
 - On the async delay test and the database tests, Bun and Actix Web are faster than Dox.
-- In the fixed-rate tests, Dox holds the rate. Its p99 is higher than that of Bun, Actix Web and Fiber in all four tests, and higher than that of Axum in two of them.
+- In the fixed-rate tests, Dox holds the rate. Its p99 is higher than that of Bun, Actix Web and Fiber in all four tests. It is higher than that of Axum in two of them.
 - On HTTP/2, Dox is the fastest on the baseline tests, and Bun is the fastest on JSON and static files.
 
 ### Baseline
@@ -275,7 +275,7 @@ For a 6.7 kB JSON body:
 | 1 (default) | 13.5 µs | 1,421 bytes |
 | 6 | 32.6 µs | 1,270 bytes |
 
-Keep level 1 for an API. Use a higher level only for big bodies on a slow network.
+Keep level 1 for an API. Use a higher level only for big bodies on a slow network. Levels 10 to 12 are slow and use 9 MB of memory each. On the default server, the other answers of the isolate wait during the gzip work.
 
 ## Logging
 

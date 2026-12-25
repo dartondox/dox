@@ -28,7 +28,7 @@ Route.health(
 
 ## 2. Add the health check binary
 
-The final image has no shell and no `curl`, so the health check is a small Dart binary:
+The final image has no shell and no `curl`, so the health check is a small Dart binary. Import only `dart:io` in this file, because the Dockerfile compiles it outside the app:
 
 ```dart title="bin/health.dart"
 import 'dart:io';
@@ -74,8 +74,11 @@ RUN dart pub get --offline
 RUN dart pub global activate dox \
   && /root/.pub-cache/bin/dox build
 
-# The health check binary. It uses only dart:io.
-RUN dart compile exe bin/health.dart -o build/bundle/bin/health
+# The health check binary. It uses only dart:io. `dart compile exe` does
+# not compile a file in an app that has build hooks, so compile a copy
+# of the file from a folder outside the app.
+RUN cp bin/health.dart /tmp/health.dart \
+  && dart compile exe /tmp/health.dart -o build/bundle/bin/health
 
 # Lay out the final file tree. /tmp must be writable: uploads bigger
 # than 1 MB are streamed to a temp file.

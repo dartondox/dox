@@ -58,7 +58,7 @@ AppConfig appConfig = AppConfig(
 | `minBodyRate` | `int` | 240 | The minimum average speed of a request body, in bytes in each second. A slower body gets 408. `0` stops the check. The native server ignores it. |
 | `minBodyRateGrace` | `Duration` | 10 seconds | The time at the start of a body that `minBodyRate` does not check. |
 | `idleTimeout` | `Duration` | 30 seconds | Dox closes a keep-alive connection with no new request for this time. The default server also closes a connection when the client does not read its answer for this time. See [Behind a load balancer](../digging-deeper/deployment.md#behind-a-load-balancer). |
-| `maxConnections` | `int?` | no limit | The most open connections for each isolate and each port. Set it when the app port is open to the internet. See [Production checklist](production-checklist.md#http-and-network). |
+| `maxConnections` | `int?` | no limit | The most open connections for each isolate and each port. At the limit, the server accepts no new connection until one closes. Set it when the app port is open to the internet. See [Production checklist](production-checklist.md#http-and-network). |
 | `shutdownTimeout` | `Duration` | 8 seconds | The time that open requests get to finish when the server stops. See [Graceful shutdown](../digging-deeper/deployment.md#graceful-shutdown). |
 
 ## HTTPS and HTTP/2

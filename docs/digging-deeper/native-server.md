@@ -22,7 +22,7 @@ The start log then ends with `(NativeHttpServer)`. To select the server in code,
 
 ## Differences from the default server {#limits}
 
-Your routes, middleware and controllers are the same on the two servers. The [limits](http-server.md#limits) are also the same, but for the items in this table:
+Your routes, middleware and controllers are the same on the two servers. The [limits](http-server.md#limits) are also the same, except for the items in this table:
 
 | Item | `dox_http_server` (default) | `dox_http_native` |
 | --- | --- | --- |
@@ -31,6 +31,8 @@ Your routes, middleware and controllers are the same on the two servers. The [li
 | `AppConfig.tlsHandshakesPerTick` | has an effect | no effect |
 | `AppConfig.fileThreads` | no effect | has an effect |
 | Request with no `Host`, a bad `Host`, a `\` in the path, or `CONNECT` | 400 | accepted |
+| Request line that is too long | 414 | 431 |
+| Transfer encoding other than chunked | 400 | 501 |
 | Client that does not read its answer | closed after `idleTimeout` | not closed |
 | More than 256 MB of request bodies in one isolate | 503 | no limit |
 | `NativeResponse` | does not work | works |
@@ -86,14 +88,7 @@ await Future.any(<Future<void>>[res.gone, res.done]);
 
 ## Building with no access to GitHub {#where-the-library-comes-from}
 
-The build downloads the ready-built library of the server from GitHub. If your build computer has no access to GitHub, give the path of the library in the root `pubspec.yaml` of your app:
-
-```yaml
-hooks:
-  user_defines:
-    dox_http_native:
-      lib_path: /path/to/libdox_http_native.so
-```
+The build downloads the ready-built library of the server from GitHub. If your build computer has no access to GitHub, set `lib_path`. See [HTTP server](http-server.md#set-the-path-of-the-library).
 
 ## Without Dox
 

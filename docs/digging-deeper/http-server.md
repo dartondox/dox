@@ -57,7 +57,7 @@ These limits stop a bad client before your code runs:
 
 | Limit | Value | Answer |
 | --- | --- | --- |
-| Request line and headers | 16 KB | 431 |
+| Request line and headers | 16 KB | 431, or 414 when the request line is too long |
 | Body | `maxBodySize` (10 MB) | 413 |
 | Multipart form | `maxMultipartSize` (100 MB) | 413 |
 | No body bytes for | `bodyTimeout` (120 seconds) | 408 |
@@ -75,14 +75,20 @@ A health check must send a `Host` header.
 
 ## Building with no access to GitHub {#set-the-path-of-the-library}
 
-The build downloads a small library for TLS and gzip from GitHub. If your build computer has no access to GitHub, give the path of the library in the root `pubspec.yaml` of your app:
+When you build an app with the released Dox packages, the build downloads two ready-built libraries from GitHub. `dox_io` has the library for TLS and gzip. `dox_http_native` has the library that encrypts cookies, and it is also the native server.
+
+If your build computer has no access to GitHub, give the path of each library in the root `pubspec.yaml` of your app:
 
 ```yaml
 hooks:
   user_defines:
     dox_io:
       lib_path: /path/to/libdox_tls.so
+    dox_http_native:
+      lib_path: /path/to/libdox_http_native.so
 ```
+
+The database drivers have the same setting. See [Postgres driver](../database/postgres-native.md#when-the-library-does-not-load) and [MySQL driver](../database/mysql-native.md#when-the-library-does-not-load).
 
 ## Without Dox
 
