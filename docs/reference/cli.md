@@ -467,7 +467,12 @@ dox describe --model=Post --pretty
       "file": "lib/app/models/post/post.model.dart",
       "fields": [
         { "name": "id", "column": "id", "type": "int", "nullable": false },
-        { "name": "title", "column": "title", "type": "String", "nullable": true }
+        {
+          "name": "title",
+          "column": "title",
+          "type": "String",
+          "nullable": true
+        }
       ],
       "relations": [
         {

@@ -114,7 +114,7 @@ class DebugProvider extends DoxProvider {
 }
 ```
 
-Call it in the `setup()` of a provider, so every isolate has it.
+Call it in the `setup()` of a provider.
 
 To stop, call `ExceptionHandler.removeListener(onError)`.
 

@@ -30,7 +30,7 @@ await schema.create('comment', (Table table) {
 
 ### The morph map
 
-The **morph map** gives each model the type name that goes in the type column. Set it in the `setup()` of a [provider](../../../digging-deeper/providers.md), so it runs in every isolate:
+The **morph map** gives each model the type name that goes in the type column. Set it in the `setup()` of a [provider](../../../digging-deeper/providers.md):
 
 ```dart
 class MorphMapProvider extends DoxProvider {

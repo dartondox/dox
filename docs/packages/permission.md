@@ -45,7 +45,7 @@ dox permission:table --users-table=users
 
 ### Adding the provider
 
-Add a provider that extends `PermissionProvider`, so that every isolate checks the permissions:
+Add a provider that extends `PermissionProvider`:
 
 ```dart title="lib/providers/permission_provider.dart"
 import 'package:dox_permission/dox_permission.dart';

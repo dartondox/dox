@@ -4,7 +4,7 @@ icon: lucide/clipboard-check
 
 # Production checklist
 
-This page lists what to check before you deploy a Dox app.
+What to check before you deploy a Dox app.
 
 Go through each table one time before your first deploy. An item marked "Dox limit" is a task that you do outside Dox.
 
@@ -51,7 +51,7 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | --- | --- | --- |
 | AOT binary, not `dart run` | Run `dox build`, then `build/bundle/bin/server`. Keep `bin/` and `lib/` together. Do not use `dart compile exe`. | [Deployment](../digging-deeper/deployment.md) |
 | The server starts | The start line ends with `(DoxHttpServer)`. With `DOX_SERVER=native`, it ends with `(NativeHttpServer)`. | [HTTP server](../digging-deeper/http-server.md) |
-| Health check sends `Host` | The server gives `400` to an HTTP/1.1 request with no `Host` header. | [HTTP server](../digging-deeper/http-server.md#limits) |
+| Health check sends `Host` | The server gives 400 to an HTTP/1.1 request with no `Host` header. | [HTTP server](../digging-deeper/http-server.md#limits) |
 | Native database driver loads | The database works. If the library does not load, the app stops and prints the fix. | [Postgres native](../database/postgres-native.md) |
 | Isolates = cores | Keep the default `totalIsolate`. It uses the CPUs the container allows (cpuset and CPU quota). Use fewer when the database runs on the same machine. With SQLite, 1-2 isolates are enough. | [Isolate](../digging-deeper/isolate.md) |
 | More than 8 cores | Turn on `CoreFlags(isolateGroups: true)`. Each isolate then has its own heap and garbage collector. If not, the Dart VM runs only 8 isolates at the same time. | [Deployment](../digging-deeper/deployment.md#give-each-isolate-its-own-memory) |

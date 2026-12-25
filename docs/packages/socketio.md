@@ -64,7 +64,9 @@ Use `transports: ['websocket']`, because long-polling does not work with many is
 ```js
 import { io } from 'socket.io-client';
 
-const socket = io('http://localhost:3000/chat', { transports: ['websocket'] });
+const socket = io('http://localhost:3000/chat', {
+  transports: ['websocket'],
+});
 socket.on('welcome', (data) => console.log(data.id));
 socket.emit('message', 'hi', (answer) => console.log(answer)); // 'sent'
 ```
@@ -164,7 +166,8 @@ Use `emitArgs` for an event with many values, and `ackArgs` for an answer with m
 
 ```dart
 socket.emitArgs('moved', <Object?>[x, y]);
-if (event.hasAck) event.ackArgs(<Object?>[x, y]); // hasAck: the client waits
+// hasAck: the client waits for an answer
+if (event.hasAck) event.ackArgs(<Object?>[x, y]);
 ```
 
 ### The state of a socket
@@ -229,7 +232,8 @@ const socket = io('http://localhost:3000/chat', {
   transports: ['websocket'],
   auth: { token: 'the-user-token' },
 });
-socket.on('connect_error', (err) => console.log(err.message)); // 'Unauthorized'
+// logs 'Unauthorized'
+socket.on('connect_error', (err) => console.log(err.message));
 ```
 
 A returned user is kept in `socket.user`, on this server only. When the function returns null, the client gets `connect_error` with the message `Unauthorized`, and `onConnection` does not run. `SocketAuth(findUser, message: '...')` changes the message.
@@ -523,7 +527,7 @@ dart pub add dox_socketio
 
 ### Add the provider {#2-the-provider}
 
-The provider starts Socket.IO in every isolate. Put it in `lib/providers/`, so the generated container finds it:
+The provider starts Socket.IO. Put it in `lib/providers/`, so the generated container finds it:
 
 ```dart title="lib/providers/socketio_provider.dart"
 import 'package:dox_socketio/dox_socketio.dart';

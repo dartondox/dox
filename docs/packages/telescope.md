@@ -425,7 +425,11 @@ dox replay a3d7...
 
 ```json
 {
-  "request": {"method": "POST", "base": "http://localhost:3000", "uri": "/posts"},
+  "request": {
+    "method": "POST",
+    "base": "http://localhost:3000",
+    "uri": "/posts"
+  },
   "recorded": {"status": 500, "duration_ms": 41.2},
   "replay": {"status": 201, "duration_ms": 12.8, "body": {"id": 7}},
   "same_status": false
@@ -473,7 +477,9 @@ or send the request without them: --without-hidden
 `--header` gives a header. `--set` gives a hidden field of the query or the body:
 
 ```bash
-dox replay a3d7... --header="authorization: Bearer <token>" --set="user.password=<password>"
+dox replay a3d7... \
+  --header="authorization: Bearer <token>" \
+  --set="user.password=<password>"
 ```
 
 The name of a field is its path, with dots: `user.password` for the query key `user[password]`, or for the JSON field `password` in `user`. An item of a list has its index in the path: `items.0.token`. The query and the body can have the same hidden field. Then `token` is the field of the body, and `query.token` is the field of the query.

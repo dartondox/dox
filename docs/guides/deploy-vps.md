@@ -37,7 +37,7 @@ The result is in `build/bundle/`:
 build/bundle/
   bin/server                         the AOT binary
   lib/dox_io-linux-*.so              TLS and gzip for the HTTP server
-  lib/dox_http_native-linux-*.so     the native HTTP server (DOX_SERVER=native)
+  lib/dox_http_native-linux-*.so     the server of DOX_SERVER=native
   lib/dox_postgres_native-linux-*.so the native Postgres driver
   lib/dox_mysql_native-linux-*.so    the native MySQL driver
   lib/libsqlite3.so                  SQLite
@@ -255,7 +255,8 @@ curl -m 5 http://api.example.com:3000/api/ping   # must time out
     rsync -a --delete --exclude storage/ \
         build/bundle/ you@server:/tmp/blog-bundle/
     ssh you@server \
-        'sudo rsync -a --delete --exclude storage/ /tmp/blog-bundle/ /opt/blog/'
+        'sudo rsync -a --delete --exclude storage/ \
+            /tmp/blog-bundle/ /opt/blog/'
     ```
 
 3. Restart the app. It runs new migrations at start.
