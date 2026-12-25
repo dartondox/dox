@@ -6,21 +6,11 @@ icon: lucide/square-terminal
 
 The `dox` CLI creates projects and files, runs the dev server, builds for production and runs migrations.
 
-Run `dox help` to see all commands, or `dox help <command>` for one command. The [CLI reference](../reference/cli.md) has every command and option.
+This page is a short tour. Run `dox help` to see all commands, or `dox help <command>` for one command. The [CLI reference](../reference/cli.md) has each command and option.
 
 ## Setup
 
-Install the CLI with `dart pub`:
-
-```bash
-dart pub global activate dox
-```
-
-If your shell can not find `dox`, add the pub bin folder to your `PATH` in `~/.bashrc` or `~/.zshrc`:
-
-```bash
-export PATH="$PATH":"$HOME/.pub-cache/bin"
-```
+To install the CLI, see [Installation](../getting-started/installation.md#install-the-cli).
 
 ### Updating the CLI
 
@@ -36,7 +26,7 @@ To move an app to the newest Dox packages, see [`dox project:upgrade`](../refere
 
 ## Creating a project
 
-`dox create` copies the [dox-sample](https://github.com/dartondox/dox-sample) template and makes `.env` with a new `APP_KEY`:
+`dox create` makes a project from the [dox-sample](https://github.com/dartondox/dox-sample) template, with a `.env` and a new `APP_KEY`:
 
 ```bash
 dox create new_blog
@@ -44,8 +34,6 @@ cd new_blog
 dart pub get
 dox serve
 ```
-
-To pick a template release, pass `--version <release tag>`.
 
 ## Running the dev server
 
@@ -55,22 +43,15 @@ To pick a template release, pass `--version <release tag>`.
 dox serve
 ```
 
-A saved change in `lib/` goes live with no restart, in approximately 0.3 to 0.5 seconds. This is also true for routes, providers, config and generated files. The old code answers its open requests, then stops. If the new code does not compile or does not start, the old code goes on and `dox serve` shows the error.
+A saved change in `lib/` goes live with no restart. If the new code does not compile, the old code goes on and `dox serve` shows the error.
 
 Data in memory, like a memory cache or a static value, starts empty after each change.
 
-A change in `bin/` or `db/` and a new package restart the server.
+For the options and the changes that restart the server, see [`dox serve`](../reference/cli.md#dox-serve).
+
+### Debugging
 
 The server prints the VM service link. Open it in a browser to get DevTools, the debugger and the profiler.
-
-Turn off the reload or `build_runner watch` with these options:
-
-```bash
-dox s --no-reload             # restart on every change
-dox s --ignore-build-runner   # do not run build_runner watch
-```
-
-See [`dox serve`](../reference/cli.md#dox-serve).
 
 ## Building for production
 
@@ -86,19 +67,19 @@ See [Deployment](deployment.md#build).
 
 ## Creating files
 
-The `make:*` commands write new files with the right names and folders. So `BlogPost` makes `blog_post.controller.dart` with the class `BlogPostController`.
+The `make:*` commands write new files with the right names and folders. So `BlogPost` makes `blog_post.controller.dart` with the class `BlogPostController`. For the options of each command, see [Create files](../reference/cli.md#create-files).
 
 After `make:controller` or `make:dto`, run `dox build_runner:build`, or keep `dox serve` running.
 
 ### Controllers
 
-`make:controller` writes a controller in `lib/app/http/controllers`. Add `-r` for all resource methods, `--api` for the resource methods with no `create` and `edit`, and `--model` to use a model:
+`make:controller` writes a controller in `lib/app/http/controllers`:
 
 ```bash
 dox make:controller Blog
-dox make:controller Blog -r
-dox make:controller Blog --api
-dox make:controller Blog --model=Post
+dox make:controller Blog -r             # all resource methods
+dox make:controller Blog --api          # no create and edit methods
+dox make:controller Blog --model=Post   # the methods use the Post model
 ```
 
 ### Models
@@ -108,10 +89,8 @@ dox make:controller Blog --model=Post
 ```bash
 dox make:model Blog -m      # model and a create_blogs_table migration
 dox make:model Blog -mcr    # model, migration, resource controller
-dox make:model Blog -a      # all of the files
+dox make:model Blog -a      # model, migration, factory, seeder, controller
 ```
-
-The options are `-m` migration, `-c` controller, `-r` resource controller, `--api` API controller, `-f` factory, `-s` seeder and `-a` all. You can join them, like `-mfs`. The table is the name in plural snake case, so `BlogPost` gets `blog_posts`.
 
 ### Migrations
 
@@ -124,11 +103,11 @@ dox make:migration create_blogs_table --sql
 
 ### Mail and views
 
-`make:mail` writes a mailable in `lib/app/mail` and its view. Add `--no-view` for a plain text body. `make:view` writes a `.dox.html` view:
+`make:mail` writes a mailable in `lib/app/mail` and its view. `make:view` writes a `.dox.html` view:
 
 ```bash
 dox make:mail Welcome
-dox make:mail Invoice --no-view
+dox make:mail Invoice --no-view # a plain text body
 dox make:view pages/about       # resources/views/pages/about.dox.html
 ```
 
@@ -142,6 +121,8 @@ dox make:test Math --unit       # test/math_test.dart
 ```
 
 ### Other files
+
+Make a middleware, a DTO and other files:
 
 ```bash
 dox make:middleware Auth     # lib/app/http/middleware/auth.middleware.dart
@@ -169,8 +150,6 @@ See [Generate a feature](make-feature.md).
 dox route:list
 ```
 
-See [`dox route:list`](../reference/cli.md#dox-routelist).
-
 ## Describing the app
 
 `dox describe` prints your app as JSON: the routes, the models, the Dox packages and the migrations. An AI agent can run it to learn your app before it changes the code:
@@ -179,24 +158,9 @@ See [`dox route:list`](../reference/cli.md#dox-routelist).
 dox describe
 ```
 
-See [`dox describe`](../reference/cli.md#dox-describe).
-
 ## Running migrations
 
-The migration commands read the database settings from `.env` and the real environment. A real environment variable wins:
-
-```ini title=".env"
-# postgres, mysql or sqlite
-DB_CONNECTION=postgres
-DB_HOST=localhost
-DB_PORT=5432
-# for sqlite: the file path
-DB_NAME=postgres
-DB_USERNAME=admin
-DB_PASSWORD=password
-```
-
-`DB_CONNECTION` is `sqlite` by default. A `DATABASE_URL` wins over all the `DB_*` keys. See the [Env reference](../reference/env.md#read-by-the-framework).
+The migration commands read the database settings of `.env`. See [Database](../database/index.md#configuration).
 
 Run new migrations with `migration:run` (or `migrate`). `migration:status` shows which ones ran:
 
@@ -204,8 +168,6 @@ Run new migrations with `migration:run` (or `migrate`). `migration:status` shows
 dox migration:run
 dox migration:status
 ```
-
-A failed migration stops the run with exit code 1. On MySQL, a `CREATE`, `ALTER` or `DROP` statement saves at once, so a migration that fails half way keeps these changes.
 
 ### Rolling back migrations
 
@@ -227,7 +189,18 @@ dox migration:refresh
 dox migration:fresh
 ```
 
-Add `--seed` to `migration:run`, `migration:refresh` or `migration:fresh` to also run the seeders. The `migrate:*` names also work, like `migrate:fresh`.
+Add `--seed` to `migration:run`, `migration:refresh` or `migration:fresh` to also run the seeders. See [Migration](../database/migration.md).
+
+## Running the queue and the scheduler
+
+The `queue:` and `schedule:` commands run the worker file and the scheduler file of your app:
+
+```bash
+dox queue:work
+dox schedule:work
+```
+
+See [Queue](queue.md#running-the-worker) and [Scheduler](scheduler.md).
 
 ## Next steps
 

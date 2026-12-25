@@ -10,7 +10,7 @@ You write the full schedule in Dart, in one file, and each task is a plain funct
 
 ## Setup
 
-A new app already has the scheduler. In an older app, run this command:
+In an app that has no scheduler, run this command:
 
 ```bash
 dox add scheduler
@@ -73,7 +73,7 @@ s.exec('sh', args: <String>['-c', 'pg_dump mydb | gzip > backup.sql.gz'])
 Use `command` to run `dox <command> <args>`:
 
 ```dart
-s.command('queue:prune', args: <String>['--hours=48']).hourly();
+s.command('queue:prune-failed', args: <String>['--hours=48']).hourly();
 ```
 
 The task name is the command line, and the logs show it. If `args` has a secret, give your own name:
@@ -245,7 +245,7 @@ s.exec('pg_dump', args: <String>['mydb']).daily()
     .timeout(Duration(minutes: 5));
 ```
 
-An `exec()` or `command()` process gets SIGTERM, then SIGKILL after `Schedule.processGrace` (5 seconds). A Dart function cannot be stopped, so its work can continue.
+On a timeout, an `exec()` or `command()` process gets SIGTERM, then SIGKILL after `Schedule.processGrace` (5 seconds). A Dart function is not stopped, so its work can continue.
 
 ## Running the scheduler
 
@@ -489,5 +489,5 @@ With no `app`, the locks use a memory store. For many servers, give a shared `Ca
 ## Next steps
 
 - [Queue](queue.md): jobs that must not get lost.
-- [Background work](../guides/background-work.md): pick the right tool for work after the response.
+- [Background work](../guides/background-work.md): select the right tool for work after the response.
 - [CLI](../reference/cli.md): the `schedule:*` commands.

@@ -34,7 +34,7 @@ For a single page app, add a [fallback route](../the-basic/routing.md#fallback-r
 StorageConfig storageConfig = StorageConfig(
   defaultDisk: env.storageDisk,
   disks: <String, Map<String, dynamic>>{
-    'local': <String, dynamic>{'driver': 'local', 'root': 'storage'},
+    'local': <String, dynamic>{'driver': 'local', 'root': 'storage/app'},
 
     /// the front-end files
     'public': <String, dynamic>{'driver': 'local', 'root': 'public'},

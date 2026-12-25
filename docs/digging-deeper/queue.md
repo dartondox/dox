@@ -6,23 +6,21 @@ icon: lucide/list-ordered
 
 A queue runs slow work in the background, so the request can answer at once.
 
-You put a slow task, like an email or a report, on a queue as a **job**. A **worker** process then takes each job and runs it. The `dox_queue` package has a `redis` driver and a `sync` driver. The `database` driver is in the `dox_queue_database` package.
+You put a slow task, like an email or a report, on a queue as a **job**. A **worker** process then takes each job and runs it. The `dox_queue` package has a redis driver and a sync driver. The database driver is in the `dox_queue_database` package.
 
 ## Setup
 
-A new app already has the queue. In an older app, run this command:
+In an app that has no queue, run this command:
 
 ```bash
 dox add queue
 ```
 
-The default driver is `database`. Add `--driver=redis` or `--driver=sync` to pick another one. The command writes the config, the provider, `bin/queue.dart` and a sample job. It never overwrites a file.
-
-With `database`, it also adds `dox_queue_database` and the migration of the jobs tables, so run `dox add orm` first. With `redis`, it adds the `REDIS_*` keys.
+The default driver is database, and it needs `dox add orm` first. Add `--driver=redis` or `--driver=sync` to select another one.
 
 ### Configuration
 
-The queue config picks the driver and lists your jobs:
+The queue config sets the driver and lists your jobs:
 
 ```dart title="lib/config/queue.dart"
 import 'package:dox_queue/dox_queue.dart';
@@ -40,9 +38,9 @@ QueueConfig queueConfig = QueueConfig(
 
 `dart run build_runner build` writes `jobRegistry`. `Queue.config` gives this config in your code.
 
-- `sync`: `dispatch()` runs the job at once. There is no worker, no retry and no delay. Use it for tests and local work.
-- `database`: jobs are rows in the `jobs` table. It needs `dox_queue_database`, and Postgres, MySQL 8+, MariaDB 10.6+ or SQLite.
-- `redis`: jobs are in Redis.
+- sync: `dispatch()` runs the job at once. There is no worker, no retry and no delay. Use it for tests and local work.
+- database: jobs are rows in the `jobs` table. It needs `dox_queue_database`, and Postgres, MySQL 8+, MariaDB 10.6+ or SQLite.
+- redis: jobs are in Redis.
 
 !!! warning "Keep `retryAfter` bigger than your longest job"
     A job that runs longer than `retryAfter` (default 90 seconds) looks crashed, so a second worker runs it again.
@@ -53,22 +51,22 @@ QueueConfig queueConfig = QueueConfig(
 | --- | --- | --- |
 | `driver` | `sync` | `sync`, `database` (needs `dox_queue_database`) or `redis` |
 | `jobs` | empty | `jobRegistry` from `lib/generated/jobs.g.dart` |
-| `redis` | 127.0.0.1:6379 | `RedisOptions` for the `redis` driver. See [Redis driver](#redis) |
+| `redis` | 127.0.0.1:6379 | `RedisOptions` for the redis driver. See [Redis driver](#redis) |
 | `prefix` | `dox_queue:` | the start of every Redis key |
 | `connection` | default | the dox_orm connection name, for `dox_queue_database` |
 | `retryAfter` | 90 seconds | when a worker does not finish a job in this time, another worker can take it |
 | `inProcess` | false | run a worker in the web server. See [Running jobs in the web server](#running-jobs-in-the-web-server) |
 | `workerQueues` | `['default']` | the queues of the in-process worker |
 | `workerConcurrency` | 1 | jobs at once in the in-process worker |
-| `workerTimeoutGrace` | none | the `--timeout-grace` wait of the in-process worker |
-| `serializeSync` | false | the `sync` driver saves the job and reads it back before it runs |
+| `workerTimeoutGrace` | none | the `--timeout-grace` time of the in-process worker |
+| `serializeSync` | false | the sync driver saves the job and reads it back before it runs |
 | `connections` | none | more queue connections by name. See [Queue connections](#queue-connections) |
 | `afterCommit` | false | push jobs from a transaction only after the commit. See [Dispatching after the commit](#dispatching-after-the-commit) |
 | `failedAtTimestamp` | false | the `failed_at` column is a timestamp. See [The failed_at column](#the-failed_at-column) |
 
 ### The provider
 
-The provider sets up the queue in every isolate. Put it in `lib/providers/`:
+Put the provider in `lib/providers/`:
 
 ```dart title="lib/providers/queue_provider.dart"
 import 'package:dox_queue/dox_queue.dart';
@@ -90,7 +88,7 @@ import 'dart:io';
 import 'package:dox_queue/dox_queue.dart';
 import 'package:my_app/config/app.dart';
 
-/// run queued jobs: `dart run bin/queue.dart [work] [flags]`.
+/// run queued jobs: `dox queue:work [flags]`.
 Future<void> main(List<String> args) async {
   exitCode = await QueueWorker(app: appConfig).run(args);
 }
@@ -98,7 +96,7 @@ Future<void> main(List<String> args) async {
 
 ### Database driver
 
-The `database` driver, [job batches](#job-batching) and [dispatching after the commit](#dispatching-after-the-commit) need the `dox_queue_database` package:
+The database driver, [job batches](#job-batching) and [dispatching after the commit](#dispatching-after-the-commit) need the `dox_queue_database` package:
 
 ```bash
 dart pub add dox_queue_database
@@ -145,43 +143,11 @@ class CreateQueueTables extends Migration {
 }
 ```
 
-An older queue migration can have no `job_batches` table. Run `dox queue:table` again. It writes a `create_job_batches_table` migration for that table only. Then run `dox migrate`.
-
 To keep the jobs in another database connection, use `QueueConfig(connection: 'postgres')`.
-
-#### Adding the pop indexes to an old table
-
-A `jobs` table from an earlier migration can be slow to poll. Add the missing indexes with a new migration:
-
-```dart title="db/migration/2026_11_20_000000_add_queue_pop_index.dart"
-// ignore_for_file: file_names
-import 'package:dox_migration/dox_migration.dart';
-import 'package:dox_queue_database/dox_queue_database.dart';
-
-class AddQueuePopIndex extends Migration {
-  @override
-  Future<void> up(Schema schema) async {
-    await QueueTables.popIndex(schema);
-  }
-
-  @override
-  Future<void> down(Schema schema) async {}
-}
-```
-
-#### The connection column
-
-`failed_jobs.connection` keeps the name of the [queue connection](#queue-connections). An older table without it still works, but `failed --connection=X` then lists all failed jobs. Add the column, then restart the workers:
-
-```dart
-await schema.table('failed_jobs', (Table table) {
-  table.string('connection').nullable();
-});
-```
 
 #### The failed_at column
 
-`failed_jobs.failed_at` is an integer with unix time in milliseconds. For a UTC timestamp, set `failedAtTimestamp: true` in the migration and in the queue config:
+`failed_jobs.failed_at` is an integer with unix time in milliseconds. For a UTC timestamp column, set `failedAtTimestamp: true` in the migration and in the queue config:
 
 ```dart
 await QueueTables.up(schema, failedAtTimestamp: true);
@@ -196,39 +162,13 @@ QueueConfig queueConfig = QueueConfig(
 ```
 
 !!! warning "The setting and the column must match"
-    If they do not match, the failed job commands throw a StateError, and a job that fails all its tries stays in `jobs` and runs again after `retryAfter`.
+    If they do not match, the failed job commands throw a StateError. A job that fails all its tries then stays in `jobs` and runs again after `retryAfter`.
 
-On MySQL and MariaDB, a `TIMESTAMP` cannot hold a time after 2038-01-19. To change an existing integer column, stop all workers, run the SQL for your database, set `failedAtTimestamp: true`, then start the workers.
-
-SQLite (3.35 or newer):
-
-```sql
-ALTER TABLE failed_jobs ADD COLUMN failed_at_utc TIMESTAMP;
-UPDATE failed_jobs SET failed_at_utc =
-  strftime('%Y-%m-%dT%H:%M:%fZ', failed_at / 1000.0, 'unixepoch');
-ALTER TABLE failed_jobs DROP COLUMN failed_at;
-ALTER TABLE failed_jobs RENAME COLUMN failed_at_utc TO failed_at;
-```
-
-Postgres:
-
-```sql
-ALTER TABLE failed_jobs ALTER COLUMN failed_at TYPE TIMESTAMP
-  USING to_timestamp(failed_at / 1000.0) AT TIME ZONE 'UTC';
-```
-
-MySQL and MariaDB:
-
-```sql
-ALTER TABLE failed_jobs ADD COLUMN failed_at_utc TIMESTAMP NULL;
-UPDATE failed_jobs SET failed_at_utc = FROM_UNIXTIME(failed_at DIV 1000);
-ALTER TABLE failed_jobs DROP COLUMN failed_at;
-ALTER TABLE failed_jobs CHANGE failed_at_utc failed_at TIMESTAMP NOT NULL;
-```
+On MySQL and MariaDB, a `TIMESTAMP` cannot hold a time after 2038-01-19.
 
 ### Redis driver {#redis}
 
-Set the driver to `redis` and give the Redis server:
+Set the driver to redis and give the Redis server:
 
 ```dart
 QueueConfig queueConfig = QueueConfig(
@@ -293,7 +233,7 @@ Run `dart run build_runner build` after you add or change a job.
 
 ### Job data
 
-The parameters of the unnamed constructor are saved with the job. Each parameter needs a field or getter with the same name. These types work:
+The queue saves the parameters of the unnamed constructor with the job. Each parameter needs a field or getter with the same name. These types work:
 
 - `int`, `double`, `num`, `String`, `bool`
 - `DateTime`
@@ -396,7 +336,7 @@ await Queue.dispatch(SendWelcomeEmail(userId: user.id));
 
 ### Delayed dispatching
 
-Use `delay` to wait before the job runs. You can also pick another queue:
+Use `delay` to wait before the job runs. You can also give another queue:
 
 ```dart
 await SendWelcomeEmail(userId: 1).dispatch(
@@ -467,16 +407,16 @@ await Mail.later(Duration(minutes: 10), message, queue: 'emails');
 Start a worker to run the jobs:
 
 ```bash
-dart run bin/queue.dart
+dox queue:work
 ```
 
-`--queue` picks the queues, and the first one goes first. `--concurrency` runs more jobs at once on one thread:
+`--queue` sets the queues, and the first one goes first. `--concurrency` runs more jobs at once on one thread:
 
 ```bash
-dart run bin/queue.dart work --queue=emails,default --concurrency=4
+dox queue:work --queue=emails,default --concurrency=4
 ```
 
-For CPU heavy jobs, run more worker processes. The `dox` CLI runs the same file: `dox queue:work`, `dox queue:failed`, `dox queue:retry <id|all>`, `dox queue:forget <id>`, `dox queue:flush`, `dox queue:clear [queue]`, `dox queue:restart` and `dox queue:prune-failed`.
+For CPU heavy jobs, run more worker processes. The `dox queue:` commands of this page run `bin/queue.dart`, except `queue:table`. For the full list, see the [CLI reference](../reference/cli.md#queue).
 
 ### Worker flags
 
@@ -490,7 +430,7 @@ For CPU heavy jobs, run more worker processes. The `dox` CLI runs the same file:
 | `--sleep=3` | 3 | seconds to wait when the queues are empty |
 | `--max-sleep=30` | off | double the sleep on each empty poll, up to this many seconds |
 | `--stop-when-empty` | off | stop when the queues are empty |
-| `--timeout-grace=10` | none | after a timeout, wait up to this many seconds for the old run to end |
+| `--timeout-grace=10` | none | after a timeout, wait up to this many seconds for the old run to end. Keep `timeout` plus this time below `retryAfter` |
 | `--backoff=1,5,10` | none | seconds to wait before each retry of a job that does not set `backoff` |
 | `--max-jobs=1000` | off | stop after this many jobs |
 | `--max-time=3600` | off | stop after this many seconds |
@@ -508,7 +448,7 @@ Press Ctrl+C, or send SIGTERM. The worker waits for the running jobs, then stops
 The worker keeps your code in memory, so restart it after each deploy:
 
 ```bash
-dart run bin/queue.dart restart
+dox queue:restart
 ```
 
 Each worker stops after its current jobs, and your process manager starts it again. The workers and the command must share a cache store, like `file` on one machine, or `redis`.
@@ -554,29 +494,27 @@ The jobs share the isolate with web requests, so heavy jobs make those requests 
 
 When `handle()` throws or times out, the worker waits the `backoff` time and tries again, up to `tries` times. After the last try, the job goes to the failed jobs, and `failed()` runs.
 
-!!! info "A timeout does not stop the code"
-    Dart cannot stop a running `Future`, so `handle()` continues after a timeout. Write jobs that are safe to run two times.
-
-To wait for the old run, start the worker with `--timeout-grace=SECONDS`. Keep `timeout` plus the grace time below `retryAfter`.
+!!! warning
+    A timeout does not stop `handle()`. Write jobs that are safe to run two times.
 
 ### Retrying failed jobs
 
 List the failed jobs, and put one or all of them back on their queue:
 
 ```bash
-dart run bin/queue.dart failed
-dart run bin/queue.dart retry 6f1c0e...
-dart run bin/queue.dart retry all
+dox queue:failed
+dox queue:retry 6f1c0e...
+dox queue:retry all
 ```
 
 ### Deleting failed jobs
 
-`forget` deletes one failed job, and `flush` deletes all of them. `prune-failed` deletes failed jobs older than `--hours=N` (default 24):
+`queue:forget` deletes one failed job, and `queue:flush` deletes all of them. `queue:prune-failed` deletes failed jobs older than `--hours=N` (default 24):
 
 ```bash
-dart run bin/queue.dart forget 6f1c0e...
-dart run bin/queue.dart flush
-dart run bin/queue.dart prune-failed --hours=48
+dox queue:forget 6f1c0e...
+dox queue:flush
+dox queue:prune-failed --hours=48
 ```
 
 ### Controlling the job from handle()
@@ -623,7 +561,7 @@ class SendReport extends DoxJob with InteractsWithQueue {
 Delete all jobs of a queue, also the running ones. The default queue is `default`:
 
 ```bash
-dart run bin/queue.dart clear emails
+dox queue:clear emails
 ```
 
 ## Job middleware
@@ -649,7 +587,7 @@ class SendReport extends DoxJob with HasMiddleware {
 }
 ```
 
-The built-in middleware keeps its counts and locks in the default cache store. All workers must share it, so do not use the `memory` store. A middleware that puts the job back counts as a try.
+The built-in middleware keeps its counts and locks in the default cache store. All workers must share it, so do not use the memory store. A middleware that puts the job back counts as a try.
 
 ### Rate limiting
 
@@ -738,7 +676,7 @@ await Queue.chain(<DoxJob>[
 ]).catchError(TellAdmin(imageId: 1)).dispatch(queue: 'images');
 ```
 
-`dispatch()` gives the id of the first job. `delay` counts for the first job only. Each job carries the data of the jobs after it, so keep chains short.
+Keep chains short. Each job carries the data of the jobs after it. `delay` is for the first job only.
 
 ### Handling chain failures
 
@@ -824,19 +762,16 @@ class ImportRows extends DoxJob with Batchable {
 
 ### Inspecting batches
 
-`Queue.findBatch(id)` reads a batch, or gives null. A `Batch` has these fields:
+`Queue.findBatch(id)` reads a batch, or gives null. These are the fields of a `Batch` that you use most:
 
 | Field | What it holds |
 | --- | --- |
-| `id`, `name` | the id and the name |
 | `totalJobs` | how many jobs the batch has |
 | `pendingJobs` | how many jobs are not done. Failed jobs are counted, because you can retry them |
 | `failedJobs` | how many jobs failed |
-| `processedJobs` | how many jobs are done |
 | `progress` | the percent of done jobs, from 0 to 100 |
 | `finished` | true when every job ran, or the batch was cancelled |
 | `cancelled` | true after `cancel()`, or after a first failure |
-| `createdAt`, `cancelledAt`, `finishedAt` | the times of these steps |
 
 ```dart
 Batch? batch = await Queue.findBatch(id);
@@ -870,7 +805,7 @@ await Queue.batch(<DoxJob>[ImportUsers()])
 
 ### Pruning batches
 
-Delete batches that finished or were cancelled more than `--hours` ago (default 24). `--unfinished` also deletes old batches that never finished:
+Delete batches that finished or were cancelled more than `--hours` ago (default 24). `--unfinished` also deletes old batches that never finished. This command has no `dox` form, so run the worker file:
 
 ```bash
 dart run bin/queue.dart prune-batches --hours=48
@@ -901,21 +836,19 @@ Queue.failing((QueueEvent event) => alert(event.name, event.error));
 | `Queue.looping` | a worker is about to take the next job |
 | `Queue.stopping` | a worker stops |
 
-Each isolate has its own listeners, so register them in a provider. `Queue.forgetListeners()` removes all listeners. A listener gets a `QueueEvent`:
+Register the listeners in a provider. `Queue.forgetListeners()` removes all listeners. A listener gets a `QueueEvent`:
 
 | Field | What it holds |
 | --- | --- |
-| `type` | the kind of event |
-| `job` | the job. Null for `looping` and `stopping` |
-| `name` | the job name of the registry |
+| `job` | the job. Null for `looping`, `stopping` and the batch events |
+| `name` | the job name |
 | `id` | the job id |
 | `queue` | the queue name |
 | `attempts` | the try number. 0 for `queued`, `looping` and `stopping` |
 | `error`, `stack` | the error and its stack trace, for `exceptionOccurred` and `failing` |
-| `delay` | the wait, for `queued` and `released` |
 | `batch` | the `Batch`, for the [batch events](#batch-events) |
 
-The `sync` driver, `dispatchSync()` and `dispatchAfterResponse()` fire no job events.
+The sync driver, `dispatchSync()` and `dispatchAfterResponse()` fire no job events.
 
 ### Batch events
 
@@ -938,8 +871,6 @@ Queue.batchFailed(
 | `Queue.batchCancelled` | the batch was cancelled |
 | `Queue.batchFinished` | every job ran, done or failed |
 
-Each event fires one time for each step, also with many workers.
-
 ## Queue connections
 
 The config is the main connection. Add more queue stores in `connections`:
@@ -954,17 +885,22 @@ QueueConfig queueConfig = QueueConfig(
 );
 ```
 
-Pick a connection when you dispatch:
+Give the connection when you dispatch:
 
 ```dart
 await SendReport(reportId: 1).dispatch(connection: 'database');
 ```
 
-Run a worker for each connection. Every command of `bin/queue.dart` takes `--connection`:
+Run a worker for each connection:
 
 ```bash
-dart run bin/queue.dart work
-dart run bin/queue.dart work --connection=database
+dox queue:work
+dox queue:work --connection=database
+```
+
+Each command of `bin/queue.dart` takes `--connection`. It has no effect on `restart` and `prune-batches`. With `dox`, use it only on `queue:work`:
+
+```bash
 dart run bin/queue.dart failed --connection=database
 ```
 
@@ -991,7 +927,7 @@ Call it in `setup()` of your queue provider, before `super.setup()`.
 
 ### Running jobs in tests
 
-Use the `sync` driver. `dispatch()` then runs the job at once:
+Use the sync driver. `dispatch()` then runs the job at once:
 
 ```dart
 import 'package:dox_queue/dox_queue.dart';
@@ -1067,7 +1003,7 @@ The fake does not encode the job. So a job that is not in `QueueConfig.jobs` pas
 
 ### Testing the queue itself
 
-Use the `database` driver with SQLite `:memory:`, and run a worker that stops when the queue is empty:
+Use the database driver with SQLite `:memory:`, and run a worker that stops when the queue is empty:
 
 ```dart
 await Worker(
@@ -1124,10 +1060,10 @@ Future<void> main() async {
 }
 ```
 
-`WorkerOptions` takes the settings of the `work` flags, like `queues`, `concurrency`, `once`, `tries`, `timeout`, `sleep` and `stopWhenEmpty`. For the `database` driver, call `QueueDatabase.register()` before `Queue.configure()`, after you set up the default dox_orm connection.
+`WorkerOptions` takes the settings of the `work` flags, like `queues`, `concurrency`, `once`, `tries`, `timeout`, `sleep` and `stopWhenEmpty`. For the database driver, call `QueueDatabase.register()` before `Queue.configure()`, after you set up the default dox_orm connection.
 
 ## Next steps
 
-- [Background work](../guides/background-work.md): pick the right tool for work after the response.
+- [Background work](../guides/background-work.md): select the right tool for work after the response.
 - [Scheduler](scheduler.md): run work on a timer.
 - [Mail](mail.md): queue an email.
