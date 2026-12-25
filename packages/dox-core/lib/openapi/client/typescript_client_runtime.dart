@@ -76,7 +76,8 @@ export interface ApiOptions {
 }
 
 interface ApiCall {
-  query?: object;
+  // `| undefined`, for a project with `exactOptionalPropertyTypes`
+  query?: object | undefined;
   body?: unknown;
   form?: object;
   blob?: boolean;

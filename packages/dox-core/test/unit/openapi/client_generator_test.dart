@@ -281,6 +281,13 @@ Set<String> _capitals(String code) {
 }
 
 void _regressions() {
+  test('TypeScript: a query that is not given may be undefined', () {
+    // else the file does not compile with `exactOptionalPropertyTypes`
+    String code = ClientGenerator(_document)
+        .generate(ClientLanguage.typescript);
+    expect(code, contains('query?: object | undefined;'));
+  });
+
   Map<String, dynamic> text200 = _json(_text, 'application/json');
 
   test('every public member of the runtime is a reserved name', () {
