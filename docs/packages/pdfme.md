@@ -633,11 +633,11 @@ Point corner = rotatePoint(
 | `ArgumentError` | The list of `inputs` is empty. |
 | `ArgumentError` | A font name is not in `font`. |
 | `ArgumentError` | `font` has no font, or more than one font, with `fallback: true`. |
-| `RangeError` | A date or time value is not valid. |
+| `RangeError` | The package can not read a date or time value, like `hello`. A day such as `2026-02-31` moves to the next month with no error. |
 | `FormatException` | The input of a `multiVariableText` schema is not JSON. |
 | `BarcodeInputException` | A barcode value passes the check, but the package can not encode it. It has a `message`. |
 
-When many `inputs` make a batch, one missing value of a required schema gives no error. A color of a circle mark that is not valid also gives no error, and the package draws nothing.
+When many `inputs` make a batch, one missing value of a required schema gives no error. A required `multiVariableText` schema is different: each input must have all its variables, or `generate` throws an `ArgumentError`. A color of a circle mark that is not valid also gives no error, and the package draws nothing.
 
 ## Without Dox
 
