@@ -36,7 +36,7 @@ A cancelled query then fails in Dart at once, but it runs to its end on the serv
 
 ## When the library does not load
 
-If the native library does not load, the app stops at start with an `UnsupportedError`:
+If the native library does not load, the app stops at start with an `UnsupportedError`. A connection that is not the default one throws the error at its first query:
 
 ```text
 dox_mysql_native did not load: <reason>.
@@ -44,6 +44,7 @@ dox_mysql_native did not load: <reason>.
 
 To fix it:
 
+- Remove the `skip: true` lines of `dox_mysql_native` from `pubspec.yaml`, then run `dart pub get`. A new app has these lines. See [Skip unused drivers](index.md#skip-unused-drivers).
 - Run the app with `dox serve`, `dart run` or `dart test`, and build it with `dox build`. `dart compile exe` does not get the library.
 - If the build machine can not reach GitHub, install [Rust](https://rustup.rs). The build then makes the library from source.
 - Or give the build your own copy of the library, in the root `pubspec.yaml`:
@@ -188,7 +189,7 @@ Stop the loop with `break` to stop the query. Do not pause a stream for longer t
 
 ### Sharing and closing a pool
 
-`pool.handle` works in every isolate of the process. Open the same pool there with `MysqlNativePool.fromHandle(handle)`. Call `close()` one time for each `open`:
+`pool.handle` works in every isolate of the process. Open the same pool there with `MysqlNativePool.fromHandle(handle)`. Call `close()` one time for each `open`. Do not close a pool from `fromHandle`:
 
 ```dart
 MysqlNativePool other = MysqlNativePool.fromHandle(pool.handle);

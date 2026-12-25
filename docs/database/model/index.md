@@ -426,6 +426,8 @@ Map<String, dynamic> row = blog.toMap(original: true); // the raw row
 
 `jsonEncode(blog)` uses `toJson()`, so a controller can return a model or a list of models.
 
+Dox writes the JSON of a model in a response without a map, which is fast. It uses the slower map of `toJson()` for a model with its own `toJson()` or `toMap()`, a `beforeSave` column or `visibleFields`. It does the same for a row with `makeHidden()`, `makeVisible()`, a `with...()` aggregate or a `pivot` key.
+
 ### Hide fields
 
 Put fields like a password in `hidden`, and `toJson()` leaves them out. Use the column names:

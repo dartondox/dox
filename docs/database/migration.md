@@ -14,7 +14,7 @@ The migration commands use the database of your `.env`. See [Environment values]
 
 ### ORM flags in migrations {#database-settings}
 
-`bin/migrate.dart` does not start the ORM. To use your [ORM flags](index.md#orm-flags) in the schema of each migration, pass them to the migrator:
+The migrator does not start the ORM, so it does not know your [ORM flags](index.md#orm-flags). Pass them to each `Migrator` that you make, in `bin/migrate.dart` and in `bin/server.dart`. If only one of them has the flags, the two can make different column types:
 
 ```dart title="bin/migrate.dart"
 Future<void> main(List<String> args) async {
@@ -157,12 +157,13 @@ void main() async {
   await Migrator(
     migrations: migrations,
     config: databaseConfig.getConnectionConfig(),
+    flags: databaseConfig.flags,
   ).migrate();
   await Dox().startServer();
 }
 ```
 
-It uses the config of the app, so it works without `.env`. If you have `.sql` migrations, keep the `db/migration` folder next to the binary.
+It uses the config of the app, so it works without `.env`. The `flags` line gives it your [ORM flags](#database-settings). If you have `.sql` migrations, keep the `db/migration` folder next to the binary.
 
 ## Transactions
 
@@ -193,7 +194,7 @@ class AddSearchIndex extends Migration {
 }
 ```
 
-On SQLite, a migration fails at its end if it leaves a broken foreign key.
+On SQLite, foreign key checks are off while a migration runs, so a delete in a migration does not cascade. The migration fails at its end if it leaves a broken foreign key.
 
 ## SQL migrations
 
@@ -220,7 +221,9 @@ Dart and `.sql` migrations run together in file name order. A Dart and a `.sql` 
 
 On SQLite, `id serial PRIMARY KEY` does not make an auto increment id. Use `id INTEGER PRIMARY KEY AUTOINCREMENT`.
 
-## Running migrations from code
+<a id="the-migrator-class"></a>
+
+## Running migrations from code {#running-from-code}
 
 Each command is also a method of `Migrator`:
 

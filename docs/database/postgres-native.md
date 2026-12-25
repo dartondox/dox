@@ -24,7 +24,7 @@ Set the driver options in `extra` of the `ConnectionConfig`. See [All extra opti
 
 ## When the library does not load
 
-If the native library does not load, the app stops at start with an `UnsupportedError`:
+If the native library does not load, the app stops at start with an `UnsupportedError`. A connection that is not the default one throws the error at its first query:
 
 ```text
 dox_postgres_native did not load: <reason>.
@@ -32,6 +32,7 @@ dox_postgres_native did not load: <reason>.
 
 To fix it:
 
+- Remove the `skip: true` lines of `dox_postgres_native` from `pubspec.yaml`, then run `dart pub get`. A new app has these lines. See [Skip unused drivers](index.md#skip-unused-drivers).
 - Run the app with `dox serve`, `dart run` or `dart test`, and build it with `dox build`. `dart compile exe` does not get the library.
 - If the build machine can not reach GitHub, install [Rust](https://rustup.rs). The build then makes the library from source.
 - Or give the build your own copy of the library, in the root `pubspec.yaml`:
@@ -109,7 +110,7 @@ Rows come back with these Dart types. Send the same types as values. If Postgres
 | arrays of most types above | `List` |
 | NULL | null |
 
-Other types come back as a `Uint8List`. With the pool alone, a `List` goes to Postgres as an array, so send `jsonEncode(list)` for a json column.
+Other types come back as a `Uint8List`. On insert and update, the ORM sends a `List` as JSON text. A raw query and the pool alone send it as an array. So use a raw query for a `text[]` column, and send `jsonEncode(list)` to the pool for a json column.
 
 ## Handling errors
 
@@ -227,7 +228,7 @@ Stop the loop with `break` to stop the query. In the ORM, use [`cursor()`](query
 
 ### Sharing and closing a pool
 
-`pool.handle` is an `int` that works in every isolate of the process. Open the same pool there with `PgNativePool.fromHandle(handle)`. Call `close()` one time for each `open`:
+`pool.handle` is an `int` that works in every isolate of the process. Open the same pool there with `PgNativePool.fromHandle(handle)`. Call `close()` one time for each `open`. Do not close a pool from `fromHandle`:
 
 ```dart
 PgNativePool other = PgNativePool.fromHandle(pool.handle);

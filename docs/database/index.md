@@ -142,7 +142,7 @@ Many hosts give you one database url. Put it in `DATABASE_URL`, in `.env` or in 
 DATABASE_URL=postgres://app:s%40cret@db.example.com:5432/blog?sslmode=verify-full
 ```
 
-Then pass it to the config. The url replaces the host, user, password and database of the default connection:
+Then pass it to the config. The url replaces the default connection, with its driver, host, port and `useSSL`:
 
 ```dart title="lib/config/database.dart"
 DatabaseConfig databaseConfig = DatabaseConfig(
@@ -158,6 +158,7 @@ DatabaseConfig databaseConfig = DatabaseConfig(
 | `mysql://user:pass@host:3306/db` or `mariadb://...` | MySQL, MariaDB |
 | `sqlite:///abs/path.db`, `sqlite://db/dox.sqlite`, `sqlite::memory:`, `file:db/dox.sqlite` | SQLite |
 
+- Only `debug`, `printer`, `logRedact`, `slowQueryMs`, `extra` and the read hosts of the config stay. `useSSL: true` in the config does not apply, so put `sslmode` or `ssl` in the url. Without it, the connection has no TLS.
 - Write `@` in a password as `%40`.
 - For Postgres, `sslmode=require` does not check the certificate, so use `verify-full` when you can. See [Postgres TLS](postgres-native.md#tls).
 - For MySQL, `ssl=true` turns on TLS and checks the certificate. `verifyCertificate=false` skips the check, for development only.
@@ -200,7 +201,6 @@ extra: <String, dynamic>{
 | Key | Database | Default | What it does |
 |---|---|---|---|
 | `maxConnectionCount` | Postgres, MySQL | 10 | Most connections in the pool. |
-| `threads` | Postgres, MySQL | 1 | Threads of the native driver. |
 | `requestTimeout` | Postgres, MySQL | 300 s | The longest time for one request: the wait for a connection, the connect and the query. A transaction with no request for this time is rolled back. |
 | `maxConnectionAge` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection older than this, when it has no query. |
 | `idleTimeout` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection not used for this long. |
