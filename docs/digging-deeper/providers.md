@@ -4,7 +4,7 @@ icon: lucide/blocks
 
 # Providers
 
-A provider is a class that sets up one part of your app in every isolate when it starts, like the database, auth or a Redis connection.
+A provider is a class that sets up one part of your app, like the database, auth or a Redis connection. It runs in every isolate at the start.
 
 Dox runs your app on many [isolates](isolate.md), and they do not share memory. So code in `bin/server.dart` sets up only the first isolate. Each isolate runs every provider itself.
 

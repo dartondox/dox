@@ -534,7 +534,7 @@ These commands run `bin/queue.dart` of your app. Ctrl+C and SIGTERM go to the wo
 | `dox queue:restart` | `bin/queue.dart restart` | Make the running workers stop after their current jobs. The workers must share the cache store. |
 | `dox queue:prune-failed [--hours=N]` | `bin/queue.dart prune-failed [--hours=N]` | Delete failed jobs older than N hours. The default is 24. |
 
-Each queue command takes `--connection=NAME` for a connection of `QueueConfig.connections`. Flags of `queue:work`:
+`dox queue:work` takes `--connection=NAME` for a connection of `QueueConfig.connections`. For the other commands, give the flag to `dart run bin/queue.dart`. Flags of `queue:work`:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |

@@ -73,7 +73,7 @@ s.exec('sh', args: <String>['-c', 'pg_dump mydb | gzip > backup.sql.gz'])
 Use `command` to run `dox <command> <args>`:
 
 ```dart
-s.command('queue:prune', args: <String>['--hours=48']).hourly();
+s.command('queue:prune-failed', args: <String>['--hours=48']).hourly();
 ```
 
 The task name is the command line, and the logs show it. If `args` has a secret, give your own name:
@@ -245,7 +245,7 @@ s.exec('pg_dump', args: <String>['mydb']).daily()
     .timeout(Duration(minutes: 5));
 ```
 
-The timeout stops an `exec()` or `command()` process. A Dart function is not stopped, so its work can continue.
+On a timeout, an `exec()` or `command()` process gets SIGTERM, then SIGKILL after `Schedule.processGrace` (5 seconds). A Dart function is not stopped, so its work can continue.
 
 ## Running the scheduler
 

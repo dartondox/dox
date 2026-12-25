@@ -26,7 +26,9 @@ In a project that has no storage config, run this command:
 dox add storage
 ```
 
-Add `--disk=s3` or `--disk=azure` to also add that disk and its `.env` keys. Fill in the keys, then set `STORAGE_DISK` to the name of the disk.
+Add `--disk=s3` or `--disk=azure` to also add the `.env` keys of that disk and their getters. Fill in the keys, then set `STORAGE_DISK` to the name of the disk.
+
+The command does not change a `lib/config/storage.dart` that is already there, as in a new project. Then add the disk to the file yourself. See [S3](#s3) or [Azure Blob Storage](#azure-blob-storage).
 
 ### Configuration
 
@@ -86,6 +88,8 @@ String path2 =
 String path3 =
     await Storage().put('images', bytes, extension: 'png'); // like putFile
 ```
+
+For a `RequestFile`, the type that Dox finds in the bytes wins over the file name. So a png sent as `a.html` is saved as `.png`.
 
 ### Storing with your own name
 
@@ -265,7 +269,7 @@ List<String> folders = await Storage().directories('images');
 
 ### Checking a folder
 
-`directoryExists` checks for a folder. On S3, Azure and memory disks, a folder exists when a file is in it:
+`directoryExists` checks for a folder. On S3, Azure and memory disks, a folder exists when a file is in it. On S3 and Azure, a folder marker, like `images/`, also counts:
 
 ```dart
 bool folder = await Storage().directoryExists('images');
@@ -308,7 +312,7 @@ For more control, get a `Disk` with `use`. With no name, you get the default dis
 Disk disk = Storage().use('s3');
 ```
 
-A `Disk` has the methods of `Storage()` that read, change and list files, and the methods of this section. There are two differences. A `Disk` key has no `/` at the start: a key like `/a.txt` throws `InvalidKeyException`. `get` throws `FileNotFoundException` when the file is missing.
+A `Disk` has the methods of `Storage()` that read, change and list files, and the methods of this section. There are two differences. A `Disk` key has no `/` at the start: a key like `/a.txt` throws `InvalidKeyException`. `get` throws `FileNotFoundException` when the file is missing. The URL method of a `Disk` is `getUrl(key)`.
 
 ### Write options
 
@@ -464,7 +468,7 @@ A mode that you do not give keeps its default.
 
 ### S3
 
-`dox add storage --disk=s3` adds this disk and the `AWS_*` keys. The disk is added only when `AWS_BUCKET` is set:
+`dox add storage --disk=s3` adds the `AWS_*` keys and their getters. If `lib/config/storage.dart` is already there, add this disk to it yourself. The disk is active only when `AWS_BUCKET` is set:
 
 ```dart title="lib/config/storage.dart"
     /// only when AWS_BUCKET is set
@@ -568,7 +572,7 @@ GCS does not take ACL headers or the S3 batch delete call:
 
 ### Azure Blob Storage
 
-The azure disk saves each file as a block blob in one container. `dox add storage --disk=azure` adds this disk and the `AZURE_STORAGE_*` keys. The disk is added only when `AZURE_STORAGE_CONTAINER` is set:
+The azure disk saves each file as a block blob in one container. `dox add storage --disk=azure` adds the `AZURE_STORAGE_*` keys and their getters. If `lib/config/storage.dart` is already there, add this disk to it yourself. The disk is active only when `AZURE_STORAGE_CONTAINER` is set:
 
 ```dart title="lib/config/storage.dart"
     /// only when AZURE_STORAGE_CONTAINER is set

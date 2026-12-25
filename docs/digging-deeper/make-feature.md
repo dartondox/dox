@@ -207,7 +207,7 @@ Read these rules before you use the API in production.
 
 A delete answers 409 while a child in the spec still needs the row. Delete the children first, or use `cascade` for the parent.
 
-The command knows only the models of the spec and their parents. For a parent that is only in your app, the command prints the check. Add it to the controller of the parent before each delete. Without it, the delete of a parent with rows answers 500.
+The command knows only the models of the spec and their parents. For a parent that is only in your app, the command prints the check. Add it to the controller of the parent before each delete. Without it, the delete of a parent with rows answers 500. If other models of your app need the row, add a check for them in the controller too.
 
 ### An update replaces all fields
 

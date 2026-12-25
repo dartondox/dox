@@ -162,7 +162,7 @@ QueueConfig queueConfig = QueueConfig(
 ```
 
 !!! warning "The setting and the column must match"
-    If they do not match, the failed job commands throw a StateError, and a job that fails all its tries stays in `jobs` and runs again after `retryAfter`.
+    If they do not match, the failed job commands throw a StateError. A job that fails all its tries then stays in `jobs` and runs again after `retryAfter`.
 
 On MySQL and MariaDB, a `TIMESTAMP` cannot hold a time after 2038-01-19.
 
@@ -416,7 +416,7 @@ dox queue:work
 dox queue:work --queue=emails,default --concurrency=4
 ```
 
-For CPU heavy jobs, run more worker processes. Each `dox queue:` command runs `bin/queue.dart`. For the full list, see the [CLI reference](../reference/cli.md#queue).
+For CPU heavy jobs, run more worker processes. The `dox queue:` commands of this page run `bin/queue.dart`. For the full list, see the [CLI reference](../reference/cli.md#queue).
 
 ### Worker flags
 
@@ -840,7 +840,7 @@ Register the listeners in a provider. `Queue.forgetListeners()` removes all list
 
 | Field | What it holds |
 | --- | --- |
-| `job` | the job. Null for `looping` and `stopping` |
+| `job` | the job. Null for `looping`, `stopping` and the batch events |
 | `name` | the job name |
 | `id` | the job id |
 | `queue` | the queue name |
@@ -891,12 +891,17 @@ Give the connection when you dispatch:
 await SendReport(reportId: 1).dispatch(connection: 'database');
 ```
 
-Run a worker for each connection. Each queue command takes `--connection`:
+Run a worker for each connection:
 
 ```bash
 dox queue:work
 dox queue:work --connection=database
-dox queue:failed --connection=database
+```
+
+Each command of `bin/queue.dart` takes `--connection`. With `dox`, use it only on `queue:work`:
+
+```bash
+dart run bin/queue.dart failed --connection=database
 ```
 
 An entry uses only `driver`, `redis`, `prefix`, `connection`, `retryAfter`, `serializeSync` and `failedAtTimestamp`. The in-process worker runs only the main connection. `Queue.driverOf(name)` gives the job store of a connection.

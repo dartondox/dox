@@ -19,7 +19,7 @@ SocketIoConfig socketIoConfig = SocketIoConfig(
 );
 ```
 
-Broadcasting works on the `/` namespace. To use another namespace, call `Broadcast.listen(nsp)`.
+Broadcasting works on the `/` namespace. To use another namespace, call `Broadcast.listen(nsp)`. `Broadcast.event` sends only through the last namespace that `listen` got. So use one namespace: with two, the clients of the first one get no events.
 
 ### Channel rules
 
@@ -357,7 +357,7 @@ Only a subscribed socket can whisper. The sender does not get its own whisper. A
 
 ## Using the Echo client
 
-The event names of this page are the names of the Laravel Echo Socket.IO connector, so Echo works as the client. Echo sends `auth` as headers, so log its socket in with [`SocketAuth`](../packages/socketio.md#log-in-a-socket) for private channels.
+The event names and the presence names follow the Laravel Echo Socket.IO connector. The auth does not: Echo sends `auth` as headers, and this server wants a token text. So log the socket of Echo in with [`SocketAuth`](../packages/socketio.md#log-in-a-socket) for private channels.
 
 ## Limits
 

@@ -103,7 +103,7 @@ await Mail.send(
 );
 ```
 
-A message needs a from address, a recipient, and a text or HTML body. When the send fails, `send()` throws a `MailException` with the `statusCode` and the `body` of the server answer.
+A message needs a from address, a recipient, and a text or HTML body. `send()` returns a `SentMessage` with the `messageId`. When the send fails, it throws a `MailException` with the `statusCode` and the `body` of the server answer.
 
 ### Using another mailer
 
