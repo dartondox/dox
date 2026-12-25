@@ -4,9 +4,7 @@ icon: lucide/file-code
 
 # API docs with OpenAPI
 
-Turn on OpenAPI docs for the blog API, open the docs page, and make the docs better with annotations.
-
-Dox makes the docs from your code, so they stay up to date.
+Turn on OpenAPI docs for the blog API, open the docs page, and make the docs better with annotations. Dox makes the docs from your code, so they stay up to date.
 
 ## What you need
 
@@ -60,106 +58,11 @@ Open `http://localhost:3000/docs`. It is a [Scalar](https://github.com/scalar/sc
 | `GET /openapi.json` | the OpenAPI 3.1 document as JSON |
 | `GET /openapi.yaml` | the same document as YAML |
 
-## 4. Read the JSON
+Each route already has its request body, its 401 and its 422. You wrote no docs code for them. For the full list, see [What Dox fills in for you](../packages/openapi.md#what-dox-fills-in-for-you).
 
-Get the document:
+### How a DTO becomes a schema {#5-see-how-a-dto-becomes-a-schema}
 
-```bash
-curl http://localhost:3000/openapi.json
-```
-
-This is the top level for the blog API, made shorter:
-
-```json
-{
-  "openapi": "3.1.0",
-  "info": {"title": "Blog API", "version": "1.0.0"},
-  "paths": {
-    "/api/ping": {},
-    "/api/posts": {},
-    "/api/posts/{id}": {},
-    "/api/auth/register": {},
-    "/api/auth/login": {},
-    "/api/auth/user": {},
-    "/ping": {}
-  },
-  "components": {
-    "schemas": {
-      "Post": {},
-      "SavePost": {},
-      "RegisterUser": {},
-      "LoginUser": {},
-      "User": {},
-      "ValidationError": {}
-    },
-    "securitySchemes": {
-      "bearerAuth": {"type": "http", "scheme": "bearer"}
-    }
-  }
-}
-```
-
-This is `POST /api/posts`. You wrote no docs code for it:
-
-```json
-{
-  "tags": ["Post"],
-  "summary": "POST /api/posts",
-  "operationId": "PostController.store",
-  "requestBody": {
-    "required": true,
-    "content": {
-      "application/json": {
-        "schema": {"$ref": "#/components/schemas/SavePost"}
-      }
-    }
-  },
-  "responses": {
-    "200": {"description": "Successful response"},
-    "401": {
-      "description": "Not logged in",
-      "content": {
-        "application/json": {
-          "schema": {
-            "type": "object",
-            "properties": {
-              "code": {"type": "string"},
-              "message": {"type": "string"}
-            }
-          }
-        }
-      }
-    },
-    "422": {
-      "description": "Validation failed",
-      "content": {
-        "application/json": {
-          "schema": {"$ref": "#/components/schemas/ValidationError"}
-        }
-      }
-    },
-    "500": {"description": "Server error"}
-  },
-  "security": [{"bearerAuth": []}]
-}
-```
-
-Each part comes from your code:
-
-| Part | Comes from |
-| --- | --- |
-| `tags: ["Post"]` | the class name `PostController`, without `Controller` |
-| `summary` | no `@Summary` here, so the first line of the `///` comment: `/// POST /api/posts` |
-| `requestBody` | the argument `SavePost body` of `store` |
-| 401 and `bearerAuth` | `AuthMiddleware` on the route |
-| 422 | the route has a request class |
-| 200 with no body | `store` returns `DoxResponse`, so the builder can not see the body. Step 6 fixes this |
-
-The `Can` middleware or a `req.authorize(...)` call gives 401 and 403. `GuestMiddleware` and `ValidateSignature` give 403. A `req.validateSchema(...)` call gives 422.
-
-## 5. See how a DTO becomes a schema
-
-Dox turns each [DTO](../the-basic/dto.md) into a schema with the rules of every field. This is the `SavePost` DTO of the tutorial:
+Dox changes each [DTO](../the-basic/dto.md) into a schema with the rules of each field. This is the `SavePost` DTO of the tutorial:
 
 ```dart title="lib/app/dtos/save_post/save_post.dto.dart"
 @Dto()
@@ -178,7 +81,7 @@ class SavePost {
 }
 ```
 
-And this is its schema in `/openapi.json`:
+This is its schema in `/openapi.json`:
 
 ```json
 "SavePost": {
@@ -192,22 +95,11 @@ And this is its schema in `/openapi.json`:
 }
 ```
 
-Each rule becomes a schema key:
+When you change a rule, run `build_runner` again.
 
-| In the DTO | In the schema |
-| --- | --- |
-| `String title` (not nullable) | `"type": "string"` and `title` in `required` |
-| `@Length(min: 3, max: 100)` | `"minLength": 3, "maxLength": 100` |
-| `@MinLength(10)` | `"minLength": 10` |
-| `@Email()` (in `RegisterUser`) | `"format": "email"` |
-| `@Describe('...')` or `/// A comment` | `"description"`. `@Describe` wins over the comment |
-| `@Trim()`, `@Lowercase()`, `@Unique(...)` | nothing. They change or check the value on the server only |
+## 4. Make the docs better {#6-make-the-docs-better}
 
-A model becomes a schema too. Keys in `hidden` are left out, so `User` has no `password`. When you change a rule, run `build_runner` again.
-
-## 6. Make the docs better
-
-Add `@Summary`, `@Description`, `@Tags` and `@Response` to a controller method. They fill the gaps that the builder can not see, like the body of a `DoxResponse`:
+Add `@Summary`, `@Description`, `@Tags` and `@Response` to a controller method. `store` returns a `DoxResponse`, so the builder can not see its body. `@Response` gives it:
 
 ```dart title="lib/app/http/controllers/post.controller.dart"
 @Inject()
@@ -278,12 +170,11 @@ Run `dart run build_runner build` again and restart the app. The result:
 
 - `@Response(201, Post)` replaces the empty 200.
 - `@Tags(['Posts'])` moves the route to the group "Posts" in the docs page.
-- `@Summary('...')` and `@Description('...')` set the text. A `///` comment gives the same result, but the annotation wins.
-- `@ApiIgnore()` leaves a method, or a whole controller, out of the docs.
+- `@Summary('...')` and `@Description('...')` set the text.
 
-See [OpenAPI: describe a route](../packages/openapi.md#describe-a-route) for all annotations.
+For all annotations, see [OpenAPI: describing a route](../packages/openapi.md#describe-a-route).
 
-## 7. Turn it off in production
+## 5. Turn it off in production {#7-turn-it-off-in-production}
 
 The docs routes are on only when `APP_ENV` is development or local. With `APP_ENV=production` all three routes give 404:
 
@@ -293,8 +184,6 @@ curl -o /dev/null -w '%{http_code}\n' http://localhost:3000/docs
 # 404
 curl -o /dev/null -w '%{http_code}\n' http://localhost:3000/openapi.json
 ```
-
-To turn the docs on in production, set `enabled: true`. See [OpenAPI: turn the docs on in production](../packages/openapi.md#turn-the-docs-on-in-production). To serve files made at build time, see [OpenAPI: production setup](../packages/openapi.md#production-setup).
 
 To show the docs on staging, but never in production, set `enabled` yourself:
 
@@ -311,7 +200,7 @@ OpenApiConfig openApi = OpenApiConfig(
 !!! warning
     `enabled: true` in production shows every route of your API to anyone. Do it only for a public API.
 
-To write the document to files, run `dox openapi:generate`. See [OpenAPI: write the files](../packages/openapi.md#write-the-files).
+To serve files made at build time, see [OpenAPI: production setup](../packages/openapi.md#production-setup).
 
 ## Check it
 

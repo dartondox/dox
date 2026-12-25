@@ -4,67 +4,21 @@ icon: lucide/radio-tower
 
 # Socket.IO
 
-`dox_socketio` is a Socket.IO v4 server for Dart, and it is the way to do realtime in Dox.
+`dox_socketio` is a Socket.IO v4 server for realtime events, with acks, rooms, namespaces and binary data.
 
-The official clients connect to it with no changes: `socket.io-client` (JavaScript v4) and the Dart `socket_io_client` package. It has acks, rooms, namespaces, binary data and long-polling. In a Dox app, it runs on the same port as your HTTP routes, at `/socket.io/`. For a plain WebSocket with no Socket.IO protocol, use `Route.websocket` of [routing](../the-basic/routing.md#websocket-routes).
+The official clients connect to it with no changes: `socket.io-client` (JavaScript v4) and the Dart `socket_io_client` package. In a Dox app, it runs on the same port as your HTTP routes, at `/socket.io/`. For a plain WebSocket with no Socket.IO protocol, use [`Route.websocket`](../the-basic/routing.md#websocket-routes).
 
 ## Setup
 
-### Install
-
-The quick way is the CLI. It adds the package, the provider, the config and the env key (steps 1, 2, 3 and 5 below). It never overwrites a file:
+Add Socket.IO with the CLI. It adds the package, the provider, the config and the `SOCKETIO_ENABLED` key:
 
 ```bash
 dox add socketio
 ```
 
-Then write a namespace (step 4) and connect a client (step 6). Add `--broadcasting` to also turn on [broadcasting](../digging-deeper/broadcasting.md). Without the CLI, do all the steps.
+Add `--broadcasting` to also turn on [broadcasting](../digging-deeper/broadcasting.md). To do these steps with no CLI, see [Set it up by hand](#set-it-up-by-hand).
 
-### 1. Add the package
-
-```bash
-dart pub add dox_socketio
-```
-
-### 2. The provider
-
-The provider starts Socket.IO in every isolate. Put it in `lib/providers/`, so the generated container finds it:
-
-```dart title="lib/providers/socketio_provider.dart"
-import 'package:dox_socketio/dox_socketio.dart';
-import 'package:my_app/config/socketio.dart';
-
-class AppSocketIoProvider extends SocketIoProvider {
-  AppSocketIoProvider() : super(socketIoConfig);
-}
-```
-
-### 3. The config
-
-The config lists the namespaces to serve:
-
-```dart title="lib/config/socketio.dart"
-import 'package:dox_socketio/dox_socketio.dart';
-import 'package:my_app/app/socket/chat.namespace.dart';
-import 'package:my_app/config/env.dart';
-
-SocketIoConfig socketIoConfig = SocketIoConfig(
-  enabled: env.socketioEnabled,
-  namespaces: <NamespaceHandler>[ChatNamespace()],
-);
-```
-
-| `SocketIoConfig` option | Default | What it does |
-| --- | --- | --- |
-| `enabled` | true | serve Socket.IO at `options.path` |
-| `options` | `ServerOptions()` | see [Options](#options) |
-| `namespaces` | `[]` | `NamespaceHandler` classes to register |
-| `adapter` | none | makes one adapter in each isolate, see [Many isolates](#many-isolates) |
-| `broadcasting` | false | turns on channels, see [Broadcasting](../digging-deeper/broadcasting.md) |
-| `whisper` | false | lets clients send events to a channel, see [Broadcasting](../digging-deeper/broadcasting.md) |
-
-
-### 4. A namespace
+### 1. Write a namespace {#4-a-namespace}
 
 A **namespace** handles the events of one path, like `/chat`:
 
@@ -90,22 +44,20 @@ class ChatNamespace extends NamespaceHandler {
 }
 ```
 
-### 5. Turn it on
+Add the namespace to the config, then start the app with `dox serve`:
 
-Add a getter for the `SOCKETIO_ENABLED` key to `lib/config/env.dart`:
+```dart title="lib/config/socketio.dart"
+import 'package:dox_socketio/dox_socketio.dart';
+import 'package:my_app/app/socket/chat.namespace.dart';
+import 'package:my_app/config/env.dart';
 
-```dart title="lib/config/env.dart"
-  /// serve Socket.IO on the app port
-  bool get socketioEnabled => false;
+SocketIoConfig socketIoConfig = SocketIoConfig(
+  enabled: env.socketioEnabled,
+  namespaces: <NamespaceHandler>[ChatNamespace()],
+);
 ```
 
-```bash title=".env"
-SOCKETIO_ENABLED=true
-```
-
-Then run `dart run build_runner build` and `dox serve`.
-
-### 6. Connect a client
+### 2. Connect a client {#6-connect-a-client}
 
 Use `transports: ['websocket']`, because long-polling does not work with many isolates. See [Many isolates](#many-isolates):
 
@@ -117,60 +69,7 @@ socket.on('welcome', (data) => console.log(data.id));
 socket.emit('message', 'hi', (answer) => console.log(answer)); // 'sent'
 ```
 
-Requests to `/socket.io/` go to Socket.IO before the router, so route middleware does not run for them. To log users in, see [Log in a socket](#log-in-a-socket).
-
-### Options
-
-Give `ServerOptions` as `options` to `SocketIoConfig`, or to `SocketIoServer` without Dox:
-
-```dart
-SocketIoServer(
-  options: ServerOptions(
-    path: '/socket.io/',
-    pingInterval: Duration(seconds: 25),
-    pingTimeout: Duration(seconds: 20),
-    maxHttpBufferSize: 1000000,
-    transports: <String>['polling', 'websocket'],
-    cors: CorsOptions(
-        origins: <String>['https://my.app'], credentials: true),
-  ),
-);
-```
-
-| Option | Default | What it does |
-| --- | --- | --- |
-| `path` | `/socket.io/` | the URL path |
-| `pingInterval` | 25 s | how often the server sends a ping |
-| `pingTimeout` | 20 s | how long to wait for the pong before the client is gone |
-| `upgradeTimeout` | 10 s | how long an upgrade from polling to websocket can take |
-| `connectTimeout` | 45 s | how long the client has to join a namespace |
-| `maxHttpBufferSize` | 1,000,000 bytes | the biggest message. A bigger websocket message closes the connection with code 1009 |
-| `maxAttachments` | `10` | the most binary parts in one packet. More closes the client |
-| `maxDepth` | 32 | the deepest nesting of lists and maps in one packet. Deeper data closes the client |
-| `transports` | `['polling', 'websocket']` | allowed transports |
-| `allowUpgrades` | true | let polling clients move to websocket |
-| `cors` | none | CORS headers for polling requests, see [CORS options](#cors-options). With a list of origins, it also checks the origin of websockets |
-| `allowedOrigins` | none | the sites that can connect, see [Allowed origins](#allowed-origins) |
-| `allowRequest` | none | accepts or refuses each request, see [Allow requests and limit sessions](#allow-requests-and-limit-sessions) |
-| `maxSessions` | none | the most open sessions per isolate. Set it in production |
-| `maxAttachmentBytes` | none | the most bytes of all binary parts of one packet. A bigger packet closes the client |
-| `maxAuthSize` | none | the most bytes of the `auth` payload. A bigger one gets `connect_error` (`auth payload too large`) |
-| `maxWriteBufferSize` | none | the most bytes kept for a client that does not read. Above it, the session closes |
-| `ackTimeout` | none | the default timeout of `emitWithAck`. With none, it waits until the client answers or leaves |
-
-On a plain `dart:io` server, the full message is read before the size check, so also set a size limit in your proxy.
-
-### CORS options
-
-`CorsOptions` sets the CORS headers of the polling requests:
-
-| Option | Default | What it does |
-| --- | --- | --- |
-| `origins` | `['*']` | the allowed origins |
-| `credentials` | false | sends `Access-Control-Allow-Credentials: true` |
-| `methods` | `['GET', 'POST']` | the allowed methods of a preflight request |
-| `allowedHeaders` | the requested headers | the allowed request headers |
-| `maxAge` | none | how long a browser keeps the preflight answer |
+Route middleware does not run for Socket.IO. To log users in, see [Log in a socket](#log-in-a-socket).
 
 ## Namespaces
 
@@ -251,9 +150,26 @@ The API follows the Node.js server. This table shows where Dart is different:
 | `io.serverSideEmit('e', a)` | `await io.serverSideEmit('e', [a])` |
 | `io.on('e', (a, cb) => ...)` (from other servers) | `io.onServerSideEmit('e', (ServerSideEvent e) => ...)`, then `e.data`, `e.ack(x)` |
 
-To send binary data, send a `Uint8List`. It can be anywhere in lists and maps. An event with many values uses `emitArgs`, `emitArgsWithAck` and `e.ackArgs([a, b])`. `e.hasAck` is true when the client waits for an answer.
+### Sending binary data
+
+To send binary data, send a `Uint8List`. It can be anywhere in lists and maps:
+
+```dart
+socket.emit('file', <String, dynamic>{'name': 'a.png', 'bytes': bytes});
+```
+
+### Sending many values
+
+Use `emitArgs` for an event with many values, and `ackArgs` for an answer with many values. A broadcast that waits for answers uses `emitArgsWithAck`:
+
+```dart
+socket.emitArgs('moved', <Object?>[x, y]);
+if (event.hasAck) event.ackArgs(<Object?>[x, y]); // hasAck: the client waits
+```
 
 ### The state of a socket
+
+Read the state of a socket:
 
 ```dart
 socket.connected;   // true while connected
@@ -262,7 +178,13 @@ socket.rooms;       // the rooms of the socket
 socket.waitingAcks; // acks it still waits for
 ```
 
-To stop a handler, call `socket.off('message', onMessage)`. With no handler, all handlers of the event go. `nsp.offServerSideEmit` does the same for server events.
+### Removing a handler
+
+To remove a handler, call `off`. With no handler, `off` removes all handlers of the event. `nsp.offServerSideEmit` does the same for server events:
+
+```dart
+socket.off('message', onMessage);
+```
 
 ### Leaving
 
@@ -423,8 +345,6 @@ class RedisSocketAdapterFactory extends SocketAdapterFactory {
 }
 ```
 
-The subscriber needs its own connection, because a connection in subscribe mode can not run other commands.
-
 The adapter uses the format of `@socket.io/redis-adapter`, so Node.js servers with that adapter can share one Redis with Dox. If your Node.js servers use a JSON parser, set `format: RedisFormat.json`. Long-polling with this adapter also needs sticky sessions.
 
 ### Acting on all servers
@@ -520,6 +440,126 @@ emitter.of('/chat').emit('notice', 'for everyone in /chat');
 ## Broadcasting
 
 To send events to public, private and presence channels, see [Broadcasting](../digging-deeper/broadcasting.md).
+
+## Configuration {#3-the-config}
+
+`SocketIoConfig` has these options:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `enabled` | true | serve Socket.IO at `options.path` |
+| `options` | `ServerOptions()` | see [Server options](#options) |
+| `namespaces` | `[]` | `NamespaceHandler` classes to register |
+| `adapter` | none | makes one adapter in each isolate, see [Many isolates](#many-isolates) |
+| `broadcasting` | false | turns on channels, see [Broadcasting](../digging-deeper/broadcasting.md) |
+| `whisper` | false | lets clients send events to a channel, see [Broadcasting](../digging-deeper/broadcasting.md) |
+
+### Server options {#options}
+
+Give `ServerOptions` as `options` to `SocketIoConfig`, or to `SocketIoServer` without Dox:
+
+```dart
+SocketIoServer(
+  options: ServerOptions(
+    path: '/socket.io/',
+    pingInterval: Duration(seconds: 25),
+    pingTimeout: Duration(seconds: 20),
+    maxHttpBufferSize: 1000000,
+    transports: <String>['polling', 'websocket'],
+    cors: CorsOptions(
+        origins: <String>['https://my.app'], credentials: true),
+  ),
+);
+```
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `path` | `/socket.io/` | the URL path |
+| `pingInterval` | 25 s | how often the server sends a ping |
+| `pingTimeout` | 20 s | how long to wait for the pong before the client is gone |
+| `upgradeTimeout` | 10 s | how long an upgrade from polling to websocket can take |
+| `connectTimeout` | 45 s | how long the client has to join a namespace |
+| `maxHttpBufferSize` | 1,000,000 bytes | the biggest message. A bigger websocket message closes the connection with code 1009 |
+| `maxAttachments` | 10 | the most binary parts in one packet. More closes the client |
+| `maxDepth` | 32 | the deepest nesting of lists and maps in one packet. Deeper data closes the client |
+| `transports` | `['polling', 'websocket']` | allowed transports |
+| `allowUpgrades` | true | let polling clients move to websocket |
+| `cors` | none | CORS headers for polling requests, see [CORS options](#cors-options). With a list of origins, it also checks the origin of websockets |
+| `allowedOrigins` | none | the sites that can connect, see [Allowed origins](#allowed-origins) |
+| `allowRequest` | none | accepts or refuses each request, see [Allow requests and limit sessions](#allow-requests-and-limit-sessions) |
+| `maxSessions` | none | the most open sessions per isolate. Set it in production |
+| `maxAttachmentBytes` | none | the most bytes of all binary parts of one packet. A bigger packet closes the client |
+| `maxAuthSize` | none | the most bytes of the `auth` payload. A bigger one gets `connect_error` (`auth payload too large`) |
+| `maxWriteBufferSize` | none | the most bytes kept for a client that does not read. Above it, the session closes |
+| `ackTimeout` | none | the default timeout of `emitWithAck`. With none, it waits until the client answers or leaves |
+
+On a plain `dart:io` server, the full message is read before the size check, so also set a size limit in your proxy.
+
+### CORS options
+
+`CorsOptions` sets the CORS headers of the polling requests:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `origins` | `['*']` | the allowed origins |
+| `credentials` | false | sends `Access-Control-Allow-Credentials: true` |
+| `methods` | `['GET', 'POST']` | the allowed methods of a preflight request |
+| `allowedHeaders` | the requested headers | the allowed request headers |
+| `maxAge` | none | how long a browser keeps the preflight answer |
+
+## Set it up by hand
+
+`dox add socketio` does these four steps for you.
+
+### Add the package {#1-add-the-package}
+
+Add the package:
+
+```bash
+dart pub add dox_socketio
+```
+
+### Add the provider {#2-the-provider}
+
+The provider starts Socket.IO in every isolate. Put it in `lib/providers/`, so the generated container finds it:
+
+```dart title="lib/providers/socketio_provider.dart"
+import 'package:dox_socketio/dox_socketio.dart';
+import 'package:my_app/config/socketio.dart';
+
+class AppSocketIoProvider extends SocketIoProvider {
+  AppSocketIoProvider() : super(socketIoConfig);
+}
+```
+
+### Add the config
+
+The config lists the namespaces to serve:
+
+```dart title="lib/config/socketio.dart"
+import 'package:dox_socketio/dox_socketio.dart';
+import 'package:my_app/config/env.dart';
+
+SocketIoConfig socketIoConfig = SocketIoConfig(
+  enabled: env.socketioEnabled,
+  namespaces: <NamespaceHandler>[],
+);
+```
+
+### Add the env key {#5-turn-it-on}
+
+Add a getter for the `SOCKETIO_ENABLED` key to `lib/config/env.dart`:
+
+```dart title="lib/config/env.dart"
+  /// serve Socket.IO on the app port
+  bool get socketioEnabled => false;
+```
+
+```bash title=".env"
+SOCKETIO_ENABLED=true
+```
+
+Then run `dart run build_runner build`.
 
 ## Without Dox
 

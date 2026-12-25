@@ -2,11 +2,11 @@
 icon: lucide/bell
 ---
 
-# Notifications
+# Notification channels
 
 `dox_notification` sends the notifications of your app by SMS, Slack, Telegram, Discord, push, a database inbox and webhooks.
 
-It adds channels to the [mail notifications](../digging-deeper/notifications.md) of `dox_mailer`. `Notification`, `Notifiable` and `MailChannel` are the same types. Thus a notification that you wrote for email works with this package without a change. Read [mail notifications](../digging-deeper/notifications.md) first: it shows how to write, send and queue a notification.
+It adds channels to the [mail notifications](../digging-deeper/notifications.md) of `dox_mailer`. A notification that you wrote for email works with no change. Read [mail notifications](../digging-deeper/notifications.md) first: it shows how to write, send and queue a notification.
 
 | Channel | Service |
 | --- | --- |
@@ -180,6 +180,8 @@ Each config has a `timeout` (30 seconds by default) and an optional `client`, fo
 
 ### SMS
 
+Send SMS with Twilio:
+
 ```dart
 TwilioSmsDriver(
   accountSid: Env.get('TWILIO_SID'),
@@ -188,9 +190,17 @@ TwilioSmsDriver(
 )
 ```
 
-`SmsMessage('text', from: '+1555...')` changes the sender of one message. To use a different SMS provider, implement `SmsDriver` and give it as `sms`.
+The route is a phone number. To change the sender of one message, give `from`:
+
+```dart
+SmsMessage('Invoice 42 is paid', from: '+15557654321')
+```
+
+To use a different SMS provider, implement `SmsDriver` and give it as `sms`.
 
 ### Slack
+
+Send to Slack with an incoming webhook or a bot token:
 
 ```dart
 SlackConfig(
@@ -200,17 +210,45 @@ SlackConfig(
 )
 ```
 
-When the route is a URL, the channel sends to that incoming webhook. Other routes are channel IDs for `chat.postMessage` with the bot token. `SlackMessage` has `text`, Block Kit `blocks`, `threadTs`, `username`, `iconEmoji` and more.
+When the route is a URL, the channel sends to that incoming webhook. Other routes are channel IDs for `chat.postMessage` with the bot token.
+
+A message can have a sender name, an icon and Block Kit `blocks`:
+
+```dart
+SlackMessage(
+  text: 'Invoice 42 is paid',
+  username: 'Billing',
+  iconEmoji: ':moneybag:',
+)
+```
 
 ### Telegram
+
+Send to Telegram with the token of your bot:
 
 ```dart
 TelegramConfig(botToken: Env.get('TELEGRAM_BOT_TOKEN'))
 ```
 
-The route is a chat ID, or `@channelname` for a public channel. `TelegramMessage` has `parseMode`, `buttons` (rows of `TelegramButton`), `messageThreadId` for forum topics, `disableNotification` and `protectContent`.
+The route is a chat ID, or `@channelname` for a public channel.
+
+A message can have a parse mode and rows of buttons:
+
+```dart
+TelegramMessage(
+  '*Invoice 42* is paid',
+  parseMode: 'MarkdownV2',
+  buttons: <List<TelegramButton>>[
+    <TelegramButton>[
+      TelegramButton('Open', url: 'https://my.app/invoices/42'),
+    ],
+  ],
+)
+```
 
 ### Discord
+
+Send to Discord with a webhook:
 
 ```dart
 DiscordConfig(
@@ -219,11 +257,21 @@ DiscordConfig(
 )
 ```
 
-`DiscordMessage` has `content`, `embeds`, `username` and `avatarUrl`. A mention such as `@everyone` does not alert users, unless you set `allowMentions: true`. When Discord answers 429, the channel tries again one time.
+The route is a webhook URL. A message can have text, a sender name and embeds:
+
+```dart
+DiscordMessage(
+  content: 'Invoice 42 is paid',
+  username: 'Billing',
+  allowMentions: true,
+)
+```
+
+A mention such as `@everyone` does not alert users, unless you set `allowMentions: true`. When Discord answers 429, the channel tries again one time.
 
 ### Push
 
-Download a service account key (JSON) from the Firebase console, in **Project settings > Service accounts**. Keep it in an env variable or in a secret file:
+Send push messages with Firebase Cloud Messaging. Download a service account key (JSON) from the Firebase console, in "Project settings", then "Service accounts". Keep it in an env variable or in a secret file:
 
 ```dart
 FcmPushDriver(
@@ -232,7 +280,17 @@ FcmPushDriver(
 )
 ```
 
-The route is a token, a list of tokens, `PushTopic('news')` or `PushCondition("'a' in topics && 'b' in topics")`. `PushMessage` has `title`, `body`, `imageUrl`, `data`, and `android`, `apns` and `webpush` blocks.
+The route is a token, a list of tokens, `PushTopic('news')` or `PushCondition("'a' in topics && 'b' in topics")`.
+
+A message has a title, a body and data for the app:
+
+```dart
+PushMessage(
+  title: 'Invoice paid',
+  body: 'We got your payment.',
+  data: <String, String>{'invoice_id': '42'},
+)
+```
 
 When a user removes your app, FCM answers `UNREGISTERED`. This is not an error. The channel gives the token to your handler, so that you can delete it:
 
@@ -274,6 +332,8 @@ await user.deleteNotifications(<String>[unread.first.id]);
 To keep notifications in a different place, implement `NotificationStore`.
 
 ### Webhooks
+
+Send a signed POST request with JSON to a URL:
 
 ```dart
 WebhookConfig(
