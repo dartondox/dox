@@ -4,9 +4,9 @@ icon: lucide/database-zap
 
 # Native MySQL driver
 
-`dox_mysql_native` is the MySQL and MariaDB driver of the Dox ORM, written in Rust.
+`dox_mysql_native` is the MySQL and MariaDB driver of the Dox ORM.
 
-You use it through your models and queries. Rust ([mysql_async](https://docs.rs/mysql_async)) owns the connections and the pool, and each connection keeps its prepared statements. It works with MySQL 8.4 and MariaDB 11.
+You use it through your models and queries. This page is for the types, the errors, and the driver with no ORM. The driver works with MySQL 8.4 and MariaDB 11.
 
 ## Setup
 
@@ -16,50 +16,46 @@ You use it through your models and queries. Rust ([mysql_async](https://docs.rs/
 dart pub add dox_mysql_native
 ```
 
-The build hook downloads a ready library for your system, so you do not need Rust. The package has its own repo: [dartondox/dox-mysql-native](https://github.com/dartondox/dox-mysql-native).
+You do not need Rust. The build downloads a ready library for your system.
 
 ### Options
 
-The driver reads `host`, `port`, `user`, `password`, `database` and `useSSL` of the `ConnectionConfig`, and these keys from `extra`:
+Set the driver options in `extra` of the `ConnectionConfig`. See [All extra options](index.md#all-extra-options).
 
-| Key | Default | What it does |
-|---|---|---|
-| `maxConnectionCount` | 10 | Most connections in the pool, for the whole process. |
-| `requestTimeout` | 300 s | The longest time for one request. |
-| `maxConnectionAge` | 12 hours | Close a connection older than this, when it has no query. |
-| `idleTimeout` | 12 hours | Close a connection with no traffic for this long. |
-| `serverKill` | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. |
-| `preparedStatementCacheSize` | 100 | Prepared statements kept per connection. |
-| `verifyCertificate` | true | With `useSSL`, check the server certificate. Set false only for a self-signed certificate in development. |
-
-See [Pool settings](index.md#pool-settings). The connection uses utf8mb4. A login with sha256_password does not work. The default caching_sha2_password and mysql_native_password work.
+The connection uses utf8mb4. A login with sha256_password does not work. The default caching_sha2_password and mysql_native_password work.
 
 ### Behind a proxy
 
-A cancelled query gets a `KILL QUERY` on a new connection. Behind a proxy with its own connection ids, like ProxySQL, that connection can reach another server. Turn it off there:
+Behind a proxy like ProxySQL, turn off `serverKill`. There, the `KILL QUERY` of a cancelled query can reach another server:
 
 ```dart
 extra: <String, dynamic>{'serverKill': false},
 ```
 
-Then a cancelled query fails in Dart at once, but it runs to its end on the server. In `DATABASE_URL`, use `?serverKill=false`.
+A cancelled query then fails in Dart at once, but it runs to its end on the server. In `DATABASE_URL`, use `?serverKill=false`.
 
 ## When the library does not load
 
-If the native library does not load, `SqlQueryBuilder.initializeWithDatabaseConfig` throws an `UnsupportedError`:
+If the native library does not load, the app stops at start with an `UnsupportedError`:
 
 ```text
 dox_mysql_native did not load: <reason>.
-Dox needs it to talk to MySQL. Fix: run the app with `dart run` or `dart build cli`. ...
 ```
 
 To fix it:
 
-- Run the app with `dart run`, `dart test` or `dart build cli`, because they run the build hook. `dart compile exe` does not.
-- Or install [Rust](https://rustup.rs). The build hook then builds the library from source.
-- If you set `lib_path` in `pubspec.yaml`, check that the file is there and fits your system.
+- Run the app with `dox serve`, `dart run` or `dart test`, and build it with `dox build`. `dart compile exe` does not get the library.
+- If the build machine can not reach GitHub, install [Rust](https://rustup.rs). The build then makes the library from source.
+- Or give the build your own copy of the library, in the root `pubspec.yaml`:
 
-`MysqlNativePool.isAvailable` tells you if the library loaded, and `MysqlNativePool.loadError` gives the reason.
+```yaml title="pubspec.yaml"
+hooks:
+  user_defines:
+    dox_mysql_native:
+      lib_path: /path/to/libdox_mysql_native.so
+```
+
+The file name is `libdox_mysql_native.so` on Linux, `libdox_mysql_native.dylib` on macOS and `dox_mysql_native.dll` on Windows. The file must be there and must fit your system.
 
 ## Types
 
@@ -179,7 +175,7 @@ In the ORM, use [`cancelWith()`](query-builder.md#cancelling-a-query).
 
 ### Streaming rows
 
-`stream` gives the rows in chunks of up to `chunkSize` rows. Rust reads at most 2 chunks ahead:
+`stream` gives the rows in chunks of up to `chunkSize` rows, 1000 by default, so a large result does not fill the memory:
 
 ```dart
 await for (MysqlNativeResult chunk
@@ -192,7 +188,7 @@ Stop the loop with `break` to stop the query. Do not pause a stream for longer t
 
 ### Sharing and closing a pool
 
-`pool.handle` works in every isolate of the process. Open the same pool there with `MysqlNativePool.fromHandle(handle)`. `close()` gives back one open, and the last close closes the pool:
+`pool.handle` works in every isolate of the process. Open the same pool there with `MysqlNativePool.fromHandle(handle)`. Call `close()` one time for each `open`:
 
 ```dart
 MysqlNativePool other = MysqlNativePool.fromHandle(pool.handle);

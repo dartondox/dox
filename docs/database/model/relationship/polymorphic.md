@@ -44,9 +44,9 @@ class MorphMapProvider extends DoxProvider {
 }
 ```
 
-`@MorphTo` throws without the map. Without it, the other relations store the class name, which changes when you rename the class or build with `--obfuscate`. Do not change a type name later, because then the old rows do not match.
+Always set the map. Without it, `@MorphTo` throws, and the other relations store the class name. Do not change a type name later, because the old rows then do not match.
 
-A queue worker or a CLI command that reads these relations must set the map too. `merge: false` removes the names you set before.
+A queue worker or a CLI command that reads these relations must set the map too.
 
 ### Defining the relation
 

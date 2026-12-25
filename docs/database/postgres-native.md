@@ -4,9 +4,9 @@ icon: lucide/database-zap
 
 # Native Postgres driver
 
-`dox_postgres_native` is the Postgres driver of the Dox ORM, written in Rust.
+`dox_postgres_native` is the Postgres driver of the Dox ORM.
 
-You use it through your models and queries. Rust ([tokio-postgres](https://docs.rs/tokio-postgres)) owns the connections and the pool, and each connection keeps its prepared statements.
+You use it through your models and queries. This page is for TLS, the types, the errors, and the driver with no ORM.
 
 ## Setup
 
@@ -16,40 +16,34 @@ You use it through your models and queries. Rust ([tokio-postgres](https://docs.
 dart pub add dox_postgres_native
 ```
 
-The build hook downloads a ready library for your system, so you do not need Rust. The package has its own repo: [dartondox/dox-postgres-native](https://github.com/dartondox/dox-postgres-native).
+You do not need Rust. The build downloads a ready library for your system.
 
 ### Options
 
-The driver reads these keys from `extra` of the `ConnectionConfig`:
-
-| Key | Default | What it does |
-|---|---|---|
-| `maxConnectionCount` | 10 | Most connections in the pool, for the whole process. |
-| `requestTimeout` | 300 s | The longest time for one request. |
-| `maxConnectionAge` | no limit | Close a connection older than this, when it has no query. |
-| `idleTimeout` | no limit | Close a free connection not used for this long. |
-| `sslMode` | disable | TLS mode, see [TLS](#tls). |
-| `sslRootCert` | none | PEM file with the CA certificates for verify-ca and verify-full. |
-| `sslWarning` | true | false hides the warning for mode require. |
-| `timeZone` | UTC | Time zone of the session. |
-| `applicationName` | none | Name of the app in `pg_stat_activity`. |
-
-See [Pool settings](index.md#pool-settings). Isolates with the same settings share one pool.
+Set the driver options in `extra` of the `ConnectionConfig`. See [All extra options](index.md#all-extra-options).
 
 ## When the library does not load
 
-If the native library does not load, `SqlQueryBuilder.initializeWithDatabaseConfig` throws an `UnsupportedError`:
+If the native library does not load, the app stops at start with an `UnsupportedError`:
 
 ```text
 dox_postgres_native did not load: <reason>.
-Dox needs it to talk to Postgres. Fix: run the app with `dart run` or `dart build cli`. ...
 ```
 
 To fix it:
 
-- Run the app with `dart run`, `dart test` or `dart build cli`, because they run the build hook. `dart compile exe` does not.
-- Or install [Rust](https://rustup.rs). The build hook then builds the library from source.
-- If you set `lib_path` in `pubspec.yaml`, check that the file is there and fits your system.
+- Run the app with `dox serve`, `dart run` or `dart test`, and build it with `dox build`. `dart compile exe` does not get the library.
+- If the build machine can not reach GitHub, install [Rust](https://rustup.rs). The build then makes the library from source.
+- Or give the build your own copy of the library, in the root `pubspec.yaml`:
+
+```yaml title="pubspec.yaml"
+hooks:
+  user_defines:
+    dox_postgres_native:
+      lib_path: /path/to/libdox_postgres_native.so
+```
+
+The file name is `libdox_postgres_native.so` on Linux, `libdox_postgres_native.dylib` on macOS and `dox_postgres_native.dll` on Windows. The file must be there and must fit your system.
 
 ## TLS
 
@@ -96,9 +90,7 @@ Then only the certificates in that file are trusted. A missing or bad file throw
 
 ## Values and types
 
-Send plain Dart values: null, a bool, an `int`, a `double`, a `String`, a `DateTime`, a `Duration` (interval), a `Uint8List` (bytea), a `Map` (json) or a `List` (an array). If the server can not pick the type, add a cast, like `@id::int8`.
-
-The ORM sends a `List` as json text on insert and update. With the pool alone, send `jsonEncode(list)` for a json column.
+Rows come back with these Dart types. Send the same types as values. If Postgres can not pick the type of a value, add a cast, like `@id::int8`:
 
 | Postgres | Dart |
 |---|---|
@@ -117,7 +109,7 @@ The ORM sends a `List` as json text on insert and update. With the pool alone, s
 | arrays of most types above | `List` |
 | NULL | null |
 
-Other types come back as a `Uint8List`.
+Other types come back as a `Uint8List`. With the pool alone, a `List` goes to Postgres as an array, so send `jsonEncode(list)` for a json column.
 
 ## Handling errors
 
@@ -217,7 +209,7 @@ In a transaction, a cancelled query aborts the transaction, so roll it back. In 
 
 ### Streaming rows
 
-`stream` gives the rows in chunks of up to `chunkSize` rows, 1000 by default. About two chunks are in memory at a time:
+`stream` gives the rows in chunks of up to `chunkSize` rows, 1000 by default, so a large result does not fill the memory:
 
 ```dart
 await for (PgNativeResult chunk in pool.stream(
@@ -235,7 +227,7 @@ Stop the loop with `break` to stop the query. In the ORM, use [`cursor()`](query
 
 ### Sharing and closing a pool
 
-`pool.handle` is an `int` that works in every isolate of the process. Open the same pool there with `PgNativePool.fromHandle(handle)`. `close()` gives back one open, and the last close closes the pool:
+`pool.handle` is an `int` that works in every isolate of the process. Open the same pool there with `PgNativePool.fromHandle(handle)`. Call `close()` one time for each `open`:
 
 ```dart
 PgNativePool other = PgNativePool.fromHandle(pool.handle);
