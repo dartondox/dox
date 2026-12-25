@@ -4,7 +4,7 @@ icon: lucide/bug
 
 # Troubleshooting
 
-This page lists known problems, with the text you see, the cause and the fix.
+Known problems, with the text you see, the cause and the fix.
 
 ## The native HTTP library did not load
 
@@ -18,12 +18,16 @@ Fix: install Rust (cargo, see https://rustup.rs), then run the app again ...
 At build time (`dart pub get`, `dox serve` or `dox build`) you may also see one of these:
 
 ```
-dox_http_native: no native library for <os>-<arch>. Install Rust (cargo) to build it from source.
+dox_http_native: no native library for <os>-<arch>. Install Rust
+  (cargo) to build it from source.
 dox_http_native: download dox_http_native-<os>-<arch>.<ext>: 404
-dox_http_native: download dox_http_native-<os>-<arch>.<ext> failed: <error>
+dox_http_native: download dox_http_native-<os>-<arch>.<ext> failed:
+  <error>
 dox_http_native: sha256 of dox_http_native-<os>-<arch>.<ext> does not match
 dox_http_native: cargo build failed
 ```
+
+Each message is one line. The lines are broken here to fit the page.
 
 Cause: The package could not find, download or build its native library. Common reasons:
 
@@ -47,16 +51,22 @@ Fix: Pick one:
 
 4. Build with `dox build`, not with `dart compile exe`.
 
-The native database drivers load their library the same way. When it does not load, the app stops with:
+See [Native server](../digging-deeper/native-server.md#where-the-library-comes-from).
+
+## A native database driver did not load
+
+Symptom: The app stops when it opens the database, with one of these errors:
 
 ```
 dox_postgres_native did not load: <reason>.
 dox_mysql_native did not load: <reason>.
 ```
 
-The fix is the same as above, with the `dox-postgres-native` or `dox-mysql-native` repo.
+Cause: The driver could not find, download or build its native library. The reasons are the same as for the native HTTP library.
 
-See [Native server](../digging-deeper/native-server.md#where-the-library-comes-from), [Postgres native](../database/postgres-native.md) and [MySQL native](../database/mysql-native.md).
+Fix: Use the fixes of [The native HTTP library did not load](#the-native-http-library-did-not-load), with the `dox-postgres-native` or `dox-mysql-native` repo.
+
+See [Postgres native](../database/postgres-native.md) and [MySQL native](../database/mysql-native.md).
 
 ## Port already in use
 
@@ -84,8 +94,12 @@ Or set `APP_PORT=3001` in `.env`.
 Symptom: An app with `AppConfig.tls` stops at start with this error:
 
 ```
-TlsException: dox_io: no TLS library (libdox_tls.so). Build it with tool/build_tls.sh of dox_io, or set the lib_path user define of dox_io in the root pubspec.yaml.
+TlsException: dox_io: no TLS library (libdox_tls.so). Build it with
+  tool/build_tls.sh of dox_io, or set the lib_path user define of dox_io
+  in the root pubspec.yaml.
 ```
+
+The error is one line. The line is broken here to fit the page.
 
 Cause: The default server uses the library `libdox_tls` for TLS. The build hook did not get it. Common reasons:
 
@@ -100,7 +114,7 @@ Fix: Do one of these:
 
 ## A health check gets 400
 
-Symptom: After an upgrade to Dox 3.3, a health check or a script gets `400`, and your code does not run.
+Symptom: A health check or a script gets 400, and your code does not run.
 
 Cause: The default server refuses an HTTP/1.1 request with no `Host` header. It also refuses a `Host` with incorrect characters, a path with `\`, and a `CONNECT` request.
 
@@ -108,11 +122,11 @@ Fix: Add a `Host` header to the request. See [HTTP server](../digging-deeper/htt
 
 ## `dart pub upgrade` keeps the old `dox_core`
 
-Symptom: After `dart pub upgrade`, the app does not get `dox_core` 3.3.
+Symptom: `dart pub upgrade` does not get the newest `dox_core`.
 
-Cause: The `pubspec.yaml` of your app has the line `dox_http_server: ^0.0.x`. `dox_core` 3.3 needs `dox_http_server` 0.1.0 or later.
+Cause: The `pubspec.yaml` of your app has a `dox_http_server` line with an old version. The newest `dox_core` needs a newer `dox_http_server`.
 
-Fix: Remove the line, or change it to `^0.1.0`. Then run `dart pub upgrade` again.
+Fix: Remove the line. `dox_core` brings the package. Then run `dart pub upgrade` again.
 
 ## build_runner: conflicting outputs
 
@@ -156,10 +170,11 @@ When a value must have ` #` in it (a space, then `#`), put the value in quotes. 
 
 ## `Hash.make` throws on a long password
 
-Symptom: Saving a user, or registering, gives a `500`. The log shows:
+Symptom: Saving a user, or registering, gives a 500 answer. The log shows:
 
 ```
-Invalid argument(s) (password): The password is too long. bcrypt takes at most 72 bytes.
+Invalid argument(s) (password): The password is too long. bcrypt takes
+  at most 72 bytes.
 ```
 
 Cause: `Hash.make()` and `Hash.makeAsync()` use bcrypt, which takes at most 72 bytes. So Dox throws an `ArgumentError` for a longer password.

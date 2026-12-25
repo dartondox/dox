@@ -805,11 +805,11 @@ await Queue.batch(<DoxJob>[ImportUsers()])
 
 ### Pruning batches
 
-Delete batches that finished or were cancelled more than `--hours` ago (default 24). `--unfinished` also deletes old batches that never finished. This command has no `dox` form, so run the worker file:
+Delete batches that finished or were cancelled more than `--hours` ago (default 24). `--unfinished` also deletes old batches that never finished:
 
 ```bash
-dart run bin/queue.dart prune-batches --hours=48
-dart run bin/queue.dart prune-batches --hours=48 --unfinished=168
+dox queue:prune-batches --hours=48
+dox queue:prune-batches --hours=48 --unfinished=168
 ```
 
 In code, use `Queue.pruneBatches(before, unfinishedBefore:)`.
@@ -898,10 +898,10 @@ dox queue:work
 dox queue:work --connection=database
 ```
 
-Each command of `bin/queue.dart` takes `--connection`. It has no effect on `restart` and `prune-batches`. With `dox`, use it only on `queue:work`:
+Each `queue:*` command takes `--connection`. It has no effect on `queue:restart` and `queue:prune-batches`:
 
 ```bash
-dart run bin/queue.dart failed --connection=database
+dox queue:failed --connection=database
 ```
 
 An entry uses only `driver`, `redis`, `prefix`, `connection`, `retryAfter`, `serializeSync` and `failedAtTimestamp`. The in-process worker runs only the main connection. `Queue.driverOf(name)` gives the job store of a connection.

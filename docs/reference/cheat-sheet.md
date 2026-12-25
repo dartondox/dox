@@ -4,7 +4,7 @@ icon: lucide/notebook-pen
 
 # Cheat sheet
 
-This page shows the code you use each day, with a link to the full page in each section.
+The code you use each day, with a link to the full page in each section.
 
 ## Project layout
 
@@ -31,6 +31,8 @@ This page shows the code you use each day, with a link to the full page in each 
 See [CLI](cli.md) and [App config](app-config.md).
 
 ## CLI
+
+The commands you use each day:
 
 ```bash
 dox create my_app                  # newest template
@@ -73,6 +75,8 @@ See [CLI](cli.md).
 
 ## Routes
 
+A router class. The table shows the route types:
+
 ```dart
 class ApiRouter extends Router {
   @override
@@ -98,24 +102,26 @@ class ApiRouter extends Router {
 | `Route.get('/docs/{path*}', c.page)` | rest of the path, with `/` |
 | `Route.get('/me', <dynamic>[AuthMiddleware(), c.me])` | middleware first, controller last |
 | `Route.match(<String>['GET', 'POST'], '/contact', handler)` | one handler for a list of methods |
-| `Route.any('/webhook', handler)` | one handler for `GET`, `POST`, `PUT`, `PATCH` and `DELETE` |
-| `Route.redirect('/home', '/')` / `Route.permanentRedirect('/old', '/new')` | send a path to another URL. `302` by default, `301` for `permanentRedirect`. |
+| `Route.any('/webhook', handler)` | one handler for GET, POST, PUT, PATCH and DELETE |
+| `Route.redirect('/home', '/')` / `Route.permanentRedirect('/old', '/new')` | send a path to another URL. 302 by default, 301 for `permanentRedirect`. |
 | `Route.get('/users/{id}', c.show).where('id', '[0-9]+')` | the route matches only when the param fits the regex |
-| `Route.fallback((DoxRequest req) { ... })` | answers a `GET` or `HEAD` request that matches no route and no static file. Use it for a 404 page or an SPA. |
-| `globalMiddleware: <dynamic>[const MethodOverride()]` | lets an HTML form reach `PUT`, `PATCH` and `DELETE` routes |
+| `Route.fallback((DoxRequest req) { ... })` | answers a GET or HEAD request that matches no route and no static file. Use it for a 404 page or an SPA. |
+| `globalMiddleware: <dynamic>[const MethodOverride()]` | lets an HTML form reach PUT, PATCH and DELETE routes |
 | `Route.group('/blogs', () { ... })` | prefix. Dox adds the `/` between parts. |
 | `Route.middleware(<dynamic>[M()], () { ... })` | middleware for a group |
 | `Route.domain('api.app.com', () { ... })` | match by `Host` |
 | `Route.resource('blogs', BlogController)` | `index`, `create`, `store`, `show`, `edit`, `update`, `destroy` |
-| `Route.health('/health')` | `200 {"status": "ok"}`, or `503` when a check fails. See [Health check](../digging-deeper/health-check.md). |
+| `Route.health('/health')` | 200 with `{"status": "ok"}`, or 503 when a check fails. See [Health check](../digging-deeper/health-check.md). |
 | `Route.staticFiles('/', 'public')` | serve a folder (CSS, JS, images) when no route matches. `maxAge:` sets `Cache-Control`. `precompressed: true` sends the `.br` and `.gz` files of your build |
 | `Storage.route('files')` | serve a storage disk. Only signed URLs work, unless `signed: false` (`dox_storage`) |
 | `Route.enabledCors(() { ... })` / `Route.disabledCors(...)` | CORS for some routes |
 | `Route.websocket('echo', (WebSocket s, DoxRequest req) { ... })` | a raw WebSocket. For rooms and acks, use Socket.IO. |
 
-Controller parameters, by type: `DoxRequest`, one `@Dto` class, a string, integer, double, num or bool for path params (by position), a `@DoxModel` (loaded by its key), an `@Inject()` class. Only positional parameters. In the examples, `c.index` is a method of a controller `C` from the container.
+In the examples, `c.index` is a method of a controller `C` from the container. For the parameters of a controller method, see [Controller](../the-basic/controller.md#parameters).
 
 ## Dependency injection
+
+Classes that the container makes:
 
 ```dart
 @Inject()                       // one instance per isolate
@@ -138,6 +144,8 @@ Dox finds routers and providers with no `@Inject()`. Run `dart run build_runner 
 
 ## Middleware
 
+A middleware class:
+
 ```dart
 class ApiKeyMiddleware implements IDoxMiddleware {
   @override
@@ -156,10 +164,10 @@ class ApiKeyMiddleware implements IDoxMiddleware {
 | Middleware | Does |
 | --- | --- |
 | `const RequestId()` | `X-Request-Id` header, `req.requestId` |
-| `const ETag()` | `ETag` header, `304` when `If-None-Match` matches |
-| `RequestTimeout(Duration(seconds: 30))` or `Route.get(...).timeout(...)` | `503` when the route is too slow |
+| `const ETag()` | `ETag` header, 304 when `If-None-Match` matches |
+| `RequestTimeout(Duration(seconds: 30))` or `Route.get(...).timeout(...)` | 503 when the route is too slow |
 | `const ServerTiming()` | `Server-Timing` header; `ServerTiming.add('db', d)` adds a time. Development or trusted clients only |
-| `const ValidateSignature()` | `403` unless the url is from `Route.signedUrl(...)` |
+| `const ValidateSignature()` | 403 unless the url is from `Route.signedUrl(...)` |
 | `implements IDoxNextMiddleware` | `await next()` runs the rest, then you change the response |
 | `implements IDoxTerminableMiddleware` | `terminate(req, res)` runs after the answer is sent |
 
@@ -171,7 +179,7 @@ See [Middleware](../the-basic/middleware.md) and [Signed URLs](../security/signe
 
 | Code | Gives |
 | --- | --- |
-| `await req.validate<CreateBlog>()` | checked DTO, or `422` |
+| `await req.validate<CreateBlog>()` | checked DTO, or 422 |
 | `req.input('name')` | one value, query or body (body wins) |
 | `req.all()` / `req.only(<String>['a', 'b'])` | many values |
 | `req.input('user.name', 'guest')` | dot key, with a default |
@@ -213,7 +221,7 @@ See [Request](../the-basic/request.md) and [Request and response](request-and-re
 | `File` | streamed file, `Range` supported |
 | `Storage().stream(path)` / `Storage().download(path)` | file / download |
 | `Stream<List<int>>` | streamed bytes |
-| `throw NotFoundHttpException()` | `404 Not Found` |
+| `throw NotFoundHttpException()` | 404 Not Found |
 | `abort(403)`, `abort(409, 'Taken')` | any status |
 | `response(...)` | full control |
 
@@ -230,20 +238,22 @@ response('ok').cookie(DoxCookie('token', ''), setExpire: true); // delete
 
 | Exception | Status |
 | --- | --- |
-| `BadRequestException()` | `400` |
-| `UnAuthorizedException()` (`dox_auth`) | `401` |
-| `ForbiddenHttpException()` | `403` |
-| `NotFoundHttpException()` | `404` |
-| `MethodNotAllowedHttpException(['GET'])` | `405` |
-| `PayloadTooLargeException()` | `413` |
-| `UnsupportedMediaTypeException()` | `415` |
-| `ValidationException()` | `422` |
-| `InternalErrorException()` | `500` |
+| `BadRequestException()` | 400 |
+| `UnAuthorizedException()` (`dox_auth`) | 401 |
+| `ForbiddenHttpException()` | 403 |
+| `NotFoundHttpException()` | 404 |
+| `MethodNotAllowedHttpException(['GET'])` | 405 |
+| `PayloadTooLargeException()` | 413 |
+| `UnsupportedMediaTypeException()` | 415 |
+| `ValidationException()` | 422 |
+| `InternalErrorException()` | 500 |
 | `HttpStatusException(code)` | any |
 
 See [Response](../the-basic/response.md) and [HTTP exceptions](http-exceptions.md).
 
 ## DTO validation
+
+A DTO with its rules:
 
 ```dart
 @Dto()
@@ -263,9 +273,10 @@ class CreateBlog {
 
   static const DtoSchema<CreateBlog> schema = $CreateBlogDto;
 }
-```
 
-Then `dox build_runner:build`, and `dtos: dtos` in `AppConfig`.
+// Then run `dox build_runner:build`,
+// and set `dtos: dtos` in AppConfig.
+```
 
 | Kind | Annotations |
 | --- | --- |
@@ -287,6 +298,8 @@ Cross field check: add `void validate(DtoErrors errors)` to the DTO. PATCH "miss
 See [DTOs](../the-basic/dto.md), [Validation](../the-basic/validation.md) and [Validation rules](../the-basic/validation-rules.md).
 
 ## Model
+
+A model with its fields and relations:
 
 ```dart
 @DoxModel(table: 'blogs', softDelete: true)
@@ -351,6 +364,8 @@ See [Model](../database/model/index.md), [Events](../database/model/events.md), 
 
 ## Query builder
 
+A query on a table with no model:
+
 ```dart
 List<Map<String, dynamic>> rows = await QueryBuilder.table('blogs')
     .select(<String>['id', 'title'])
@@ -399,6 +414,8 @@ See [Query builder](../database/query-builder.md).
 
 ## Migrations and schema
 
+A migration that makes a table:
+
 ```dart
 class CreateBlogsTable extends Migration {
   @override
@@ -443,6 +460,8 @@ See [Migration](../database/migration.md) and [Schema](../database/schema.md).
 
 ## Transactions
 
+Queries that run together or not at all:
+
 ```dart
 int? id = await QueryBuilder.transaction(() async {
   Blog blog = await Blog().create(<String, dynamic>{'title': 'a'});
@@ -463,6 +482,8 @@ See [Transactions](../database/transactions.md) and [Row locks](../database/tran
 
 ## Cache
 
+The common cache calls:
+
 ```dart
 await Cache().put('k', 'v', duration: Duration(minutes: 10));
 await Cache().get('k', 'default');
@@ -477,6 +498,8 @@ CacheLock lock = Cache().store('redis')
 Values must be JSON types. `memory` is per isolate. See [Cache](../digging-deeper/cache.md).
 
 ## Storage
+
+The common calls on a disk:
 
 ```dart
 // path is '/avatars/<uuid>.png'
@@ -498,6 +521,8 @@ See [File storage](../digging-deeper/file-storage.md).
 
 ## JSON
 
+Encode and decode JSON:
+
 ```dart
 String text = JSON.stringify(<String, dynamic>{
   'at': DateTime.now(),
@@ -512,6 +537,8 @@ dynamic b = JSON.parse(res.bodyBytes); // from bytes, from an HTTP client
 Use `bytes` for sockets, files, queues and HTTP client bodies, not as a controller result. `parse` takes a string or bytes.
 
 ## Env
+
+The typed env class:
 
 ```dart
 @DoxEnv()
@@ -533,6 +560,8 @@ A new project has this class in `lib/config/env.dart`. Use `env.appPort` in code
 See [Environment variables](../digging-deeper/env.md) and [Env reference](env.md).
 
 ## Auth
+
+The auth config and a login:
 
 ```dart
 Auth.initialize(AuthConfig(
@@ -579,6 +608,8 @@ See [Authentication](../security/authentication.md) and [Hashing](../security/ha
 
 ## Socket.IO
 
+A namespace with one event:
+
 ```dart
 class ChatNamespace extends NamespaceHandler {
   @override
@@ -605,6 +636,8 @@ See [Socket.IO](../packages/socketio.md).
 
 ## OpenAPI
 
+The OpenAPI config:
+
 ```dart
 OpenApiConfig openApi = OpenApiConfig(
   info: Info(title: 'Blog API', version: '1.0.0'),
@@ -617,6 +650,8 @@ The docs are at `/docs`, `/openapi.json` and `/openapi.yaml`. They are on only i
 See [OpenAPI](../packages/openapi.md).
 
 ## Testing
+
+A test that starts the app and calls two routes:
 
 ```dart
 import 'package:dox_core/testing.dart';
