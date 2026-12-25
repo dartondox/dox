@@ -55,6 +55,9 @@ class LiveRouter extends Router {
         (int i) => utf8.encode('data: $i\n\n'),
       );
     });
+    Route.get('/headers', (DoxRequest req) {
+      return '$version ${req.header('transfer-encoding')}';
+    });
     Route.post('/echo', (DoxRequest req) {
       return DoxResponse('$version ${req.input('text')} ${req.input('q')}')
           .statusCode(201)
@@ -77,7 +80,7 @@ Future<void> appMain(List<String> args) async {
   LiveServer.drainLimit = const Duration(seconds: 1);
   // like `dox serve`. Only with `groups`, all isolates run this function
   LiveHold.enabled = args[3] == 'groups';
-  LiveHold.limit = const Duration(seconds: 2);
+  LiveHold.limit = Duration(seconds: version == 'one, short' ? 2 : 20);
   Dox().initialize(
     AppConfig(
       appKey: 'live-server-test-key-32-chars-00',
@@ -260,6 +263,7 @@ void main() {
       ..set('x-in', 'kept');
     post.write(jsonEncode(<String, Object?>{'text': 'x' * 100000}));
     Future<HttpClientResponse> posted = post.close();
+    Future<String> headers = _get('/headers');
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(answered, 0);
 
@@ -269,6 +273,7 @@ void main() {
     for (String answer in await Future.wait(open)) {
       expect(answer, startsWith('two '));
     }
+    expect(await headers, 'two null');
     HttpClientResponse answer = await posted;
     expect(answer.statusCode, 201);
     expect(answer.headers.value('x-in'), 'kept');
@@ -279,6 +284,7 @@ void main() {
   });
 
   test('the old code answers after release(), or after the limit', () async {
+    _version.writeAsStringSync('one, short');
     LiveServer live = server('groups');
     addTearDown(live.stop);
     expect(await live.start(), isNull);
@@ -287,9 +293,16 @@ void main() {
       live.hold();
       await Future<void>.delayed(const Duration(milliseconds: 200));
       Stopwatch watch = Stopwatch()..start();
-      Future<String> open = _get('/version');
+      bool answered = false;
+      Future<String> open = _get('/version').whenComplete(() {
+        answered = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(answered, isFalse);
+      // a second save does not make the limit of this request longer
+      if (!release) live.hold();
       if (release) live.release();
-      expect(await open, startsWith('one '));
+      expect(await open, startsWith('one, short '));
       // the limit is 2 seconds
       expect(
         watch.elapsedMilliseconds,
@@ -313,6 +326,22 @@ void main() {
     expect(await next, contains('newer code'));
     expect(await _versions(), <String>{'two'});
     expect(await open, 'one');
+  });
+
+  test('cancelNext() leaves the first start alone', () async {
+    LiveServer live = server('one');
+    addTearDown(live.stop);
+    Future<String?> first = live.startFirst();
+    Future<String?> next = live.startNext();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    live.cancelNext();
+    expect(await first, isNull);
+    expect(await next, contains('newer code'));
+    expect(await _versions(), <String>{'one'});
+    _version.writeAsStringSync('two');
+    expect(await live.startNext(), isNull);
+    await live.stopOld();
+    expect(await _versions(), <String>{'two'});
   });
 
   test('a stop waits for the old run that still ends its requests', () async {

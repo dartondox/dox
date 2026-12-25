@@ -110,8 +110,7 @@ class LiveServer {
     registerExtension(holdMethod, live._onHold);
     registerExtension(releaseMethod, live._onHold);
     live._watchSignals();
-    live._first = live.start();
-    String? error = await live._first;
+    String? error = await live.startFirst();
     if (error != null) _LiveApp.crash(error);
   }
 
@@ -140,9 +139,9 @@ class LiveServer {
   /// that serves now goes on. There is no time limit: an app can need
   /// minutes to start, and only the developer knows if it hangs.
   Future<String?> start([Uri? kernel]) async {
-    _cancelled = false;
+    int cancels = _cancels;
     await stopOld();
-    if (_cancelled) return _LiveApp.replaced;
+    if (_cancels != cancels) return _LiveApp.replaced;
     _LiveApp app = _starting = _LiveApp();
     String? error = await app.start(this, kernel);
     _starting = null;
@@ -180,11 +179,34 @@ class LiveServer {
   /// Stops the app that starts now, so [start] gives an error.
   void cancel() {
     // also while start() waits for the old app
-    _cancelled = true;
+    _cancels++;
     _starting?.cancel();
   }
 
-  bool _cancelled = false;
+  int _cancels = 0;
+
+  /// The [start] of the process itself.
+  Future<String?> startFirst() => _first = start();
+
+  /// A [start] for newer code. It waits for the first one. Null in the
+  /// result: there is no error. It throws when nothing serves yet.
+  Future<String?> startNext([Uri? kernel]) async {
+    int cancels = _cancels;
+    // Its error does not matter here: it ends the process
+    await _first?.timeout(_firstLimit, onTimeout: _nothing);
+    if (_cancels != cancels) return _LiveApp.replaced;
+    // Nothing serves yet, so nothing is lost when `dox serve` restarts the
+    // process. This one may hold a lock, eg. for a migration.
+    if (_app == null) throw StateError('the app did not serve yet');
+    return start(kernel);
+  }
+
+  /// Ends a [startNext]. The first start goes on: without it nothing serves,
+  /// and it may run a migration now.
+  void cancelNext() {
+    if (_app != null) return cancel();
+    _cancels++;
+  }
 
   /// Stops every app, also one that just starts.
   Future<void> stop() async {
@@ -222,12 +244,11 @@ class LiveServer {
     String method,
     Map<String, String> parameters,
   ) async {
-    // Its error does not matter here: it ends the process
-    await _first?.timeout(_firstLimit, onTimeout: _nothing);
-    // Nothing serves yet, so nothing is lost when `dox serve` restarts the
-    // process. This one may hold a lock, eg. for a migration.
-    if (_app == null) return _failed('the app did not serve yet');
-    return _answer(await start(Uri.file(parameters['kernel']!)));
+    try {
+      return _answer(await startNext(Uri.file(parameters['kernel']!)));
+    } on StateError catch (error) {
+      return _failed(error.message);
+    }
   }
 
   static String? _nothing() => null;
@@ -252,7 +273,7 @@ class LiveServer {
     String method,
     Map<String, String> parameters,
   ) async {
-    cancel();
+    cancelNext();
     return _answer(null);
   }
 

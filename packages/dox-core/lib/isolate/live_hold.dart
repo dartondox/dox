@@ -28,6 +28,9 @@ class LiveHold {
   static bool _moved = false;
   static bool _listens = false;
 
+  /// The isolates of this app that can still have an open port.
+  static int _open = 0;
+
   /// In each server isolate, before it serves.
   static void listen() {
     if (!enabled || _listens) return;
@@ -42,7 +45,7 @@ class LiveHold {
   }
 
   static void _apply(String command) {
-    if (_moved) return;
+    if (_moved && command != 'closed') return;
     if (command == 'hold') {
       _waiting ??= Completer<bool>();
       _timer?.cancel();
@@ -51,15 +54,29 @@ class LiveHold {
       _end(false);
     } else if (command == 'moved') {
       _moved = true;
-      // the requests wait until the ports of this isolate are closed
+      _open = IsolateBus.instance.size;
+      // the requests wait until all isolates closed their ports
       _waiting ??= Completer<bool>();
       _timer?.cancel();
+    } else if (command == 'closed') {
+      _oneClosed();
     }
   }
 
-  /// The ports of this isolate are closed: only the new code gets new
-  /// connections.
-  static void portsClosed() => _end(_moved);
+  /// The ports of this isolate are closed. When those of all isolates are,
+  /// only the new code gets new connections. Before that, the system can
+  /// give a connection to an isolate that closes its port now.
+  static void portsClosed() {
+    if (!_moved) return _end(false);
+    IsolateBus.instance.publish(_channel, 'closed');
+    // an isolate that hangs, or that just ended, does not tell it
+    _timer = Timer(const Duration(milliseconds: 500), () => _end(true));
+    _oneClosed();
+  }
+
+  static void _oneClosed() {
+    if (--_open <= 0) _end(true);
+  }
 
   static void _end(bool moved) {
     _timer?.cancel();
@@ -101,12 +118,18 @@ class LiveHold {
     Function handler,
     String host,
   ) async {
-    bool moved = waiting == null ? true : await waiting.future;
+    // Its own limit: each save makes the time of the hold longer
+    bool moved =
+        waiting == null ||
+        await waiting.future.timeout(
+          limit,
+          onTimeout: () => _moved ? waiting.future : false,
+        );
     if (!moved) {
       handler(request);
       return;
     }
-    await _forward(request, host);
+    await _forward(request, host, handler);
   }
 
   static const Set<String> _hop = <String>{
@@ -115,21 +138,34 @@ class LiveHold {
   };
 
   /// Sends [request] to the new code, on the same port.
-  static Future<void> _forward(HttpRequest request, String host) async {
+  static Future<void> _forward(
+    HttpRequest request,
+    String host,
+    Function handler,
+  ) async {
     HttpClient client = HttpClient()
+      // not over the `HTTP_PROXY` of the computer
+      ..findProxy = null
       ..autoUncompress = false
       ..badCertificateCallback = _anyCertificate;
     try {
-      HttpClientRequest next = await client.openUrl(
-        request.method,
-        Uri(
-          scheme: TrustedProxy.directSchemeOf(request),
-          host: host,
-          port: request.connectionInfo!.localPort,
-          path: request.uri.path,
-          query: request.uri.hasQuery ? request.uri.query : null,
-        ),
-      );
+      HttpClientRequest next;
+      try {
+        next = await client.openUrl(
+          request.method,
+          Uri(
+            scheme: TrustedProxy.directSchemeOf(request),
+            host: host,
+            port: request.connectionInfo!.localPort,
+            path: request.uri.path,
+            query: request.uri.hasQuery ? request.uri.query : null,
+          ),
+        );
+      } on IOException {
+        // the new code has another port, host or TLS setting
+        handler(request);
+        return;
+      }
       next
         ..followRedirects = false
         ..persistentConnection = false;
@@ -137,7 +173,7 @@ class LiveHold {
       next.headers.removeAll('accept-encoding');
       _copy(request.headers, next.headers);
       next.headers.set(_forwarded, '1');
-      next.contentLength = request.contentLength;
+      next.contentLength = _hasNoBody(request) ? 0 : request.contentLength;
       await next.addStream(request);
       HttpClientResponse answer = await next.close();
       HttpResponse response = request.response
@@ -169,6 +205,16 @@ class LiveHold {
   /// The certificate is the one of this app, for another name than [host].
   static bool _anyCertificate(X509Certificate cert, String host, int port) {
     return true;
+  }
+
+  /// Without this, the new code gets `transfer-encoding: chunked` for a
+  /// request that has no body.
+  static bool _hasNoBody(HttpRequest request) {
+    if (request.contentLength >= 0) return false;
+    if (request.method == 'GET' || request.method == 'HEAD') return true;
+    // an HTTP/2 request can have a body with no header for it
+    return request.protocolVersion.startsWith('1') &&
+        request.headers.value('transfer-encoding') == null;
   }
 
   static bool _isGrpc(HttpRequest request) {
