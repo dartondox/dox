@@ -19,11 +19,11 @@ SocketIoConfig socketIoConfig = SocketIoConfig(
 );
 ```
 
-Broadcasting works on the `/` namespace. To use another namespace, call `Broadcast.listen(nsp)` with it. `Broadcast.event` sends through the last namespace it got.
+Broadcasting works on the `/` namespace. To use another namespace, call `Broadcast.listen(nsp)`.
 
 ### Channel rules
 
-Private and presence channels need a rule for who can join. Each isolate keeps its own rules, so add them in a provider:
+Private and presence channels need a rule for who can join. Add the rules in a provider:
 
 ```dart title="lib/providers/broadcast_provider.dart"
 import 'package:dox_core/dox_core.dart';
@@ -54,17 +54,7 @@ void register() {
 }
 ```
 
-The router prefix goes in front of the path. Give `path:` to use another path. The route answers `{"auth": "<token>"}`, or 403 when the rule refuses. The token is signed with a key from `APP_KEY`, and it works for one socket, one channel and one minute.
-
-### Limits
-
-| Setting | Default | What it does |
-| --- | --- | --- |
-| `Broadcast.maxChannelLength` | 200 | the longest channel name a client can subscribe to |
-| `Broadcast.maxChannelsPerSocket` | 100 | the most channels for one socket |
-| `Broadcast.tokenLifetime` | 1 minute | how long a token from the auth route works |
-| `Broadcast.presenceTimeout` | 2 seconds | how long a presence join or leave waits for other servers |
-| `Broadcast.maxWhisperSize` | 10 KB | the biggest `data` of a [client event](#client-events), in bytes of JSON |
+The router prefix goes in front of the path. Give `path:` to use another path. The route answers `{"auth": "<token>"}`, or 403 when the rule refuses. The token works for one socket, one channel and one minute.
 
 ## Channel types
 
@@ -100,13 +90,21 @@ class OrderShipped with ShouldBroadcast {
 
 ## Authorizing channels
 
-`Broadcast.channel(pattern, rule)` adds a rule. The pattern has no `private-` or `presence-` prefix, and a `{name}` part matches any text with no dot. The rule gets the user, then one string for each `{name}` part. It can be async.
+A rule decides who can join a channel. Add it with `Broadcast.channel(pattern, rule)`. For a private channel, return true to allow:
 
-- A private rule returns true to allow.
-- A presence rule returns a map of member info, with an `id`.
-- Any other result, or an error, refuses.
+```dart
+Broadcast.channel('orders.{id}', (Object? user, String id) {
+  return (user as User).id.toString() == id;
+});
+```
 
-This presence rule lets any logged in user join a chat room:
+The rule gets the user, then one string for each `{name}` part of the pattern. A `{name}` part matches any text with no dot. The rule can be async. Any other result, or an error, refuses.
+
+Write the pattern with no `private-` or `presence-` prefix. One rule is for the two kinds, so `orders.{id}` checks `private-orders.1` and `presence-orders.1`. When more patterns match, the first rule wins.
+
+### Rules for presence channels
+
+For a presence channel, return the member info, with an `id`. This rule lets any logged in user join a chat room:
 
 ```dart
 Broadcast.channel('chat.{room}', (Object? user, String room) {
@@ -114,8 +112,6 @@ Broadcast.channel('chat.{room}', (Object? user, String room) {
   return <String, Object?>{'id': u.id, 'name': u.name};
 });
 ```
-
-One rule serves both kinds, so `orders.{id}` checks `private-orders.1` and `presence-orders.1`. When more patterns match, the first rule wins.
 
 ### Your own auth endpoint
 
@@ -233,7 +229,7 @@ socket.on('presence:leaving',
   (channel, member) => console.log(member.user_id));
 ```
 
-A user with two sockets is one member. The member list covers all isolates and servers that share the adapter.
+A user with two sockets is one member.
 
 ## Queued broadcasting
 
@@ -314,17 +310,15 @@ class BroadcastProvider extends DoxProvider {
 
 With no hook, a `ShouldBroadcastQueued` event is sent at once.
 
-### 4. Use the Redis adapter
+### 4. Run the worker with the Redis adapter {#4-use-the-redis-adapter}
 
-The worker is its own process, so it reaches the clients of the web server through Redis. Set the [Redis adapter](../packages/socketio.md#many-servers-redis-adapter) in `SocketIoConfig`. The web server and the worker share this config.
-
-### 5. Run the worker
+The worker is its own process, so it reaches the clients of the web server through Redis. Set the [Redis adapter](../packages/socketio.md#many-servers-redis-adapter) in `SocketIoConfig`. The web server and the worker share this config. Then start the worker:
 
 ```bash
-dart run bin/queue.dart
+dox queue:work
 ```
 
-Deploy the worker with the web app. See [run the worker](queue.md#running-the-worker).
+Deploy the worker with the web app. See [Running the worker](queue.md#running-the-worker).
 
 ## Broadcasting from other processes
 
@@ -361,7 +355,21 @@ socket.on('client-typing', (channel, data) => console.log(channel, data));
 
 Only a subscribed socket can whisper. The sender does not get its own whisper. A refused whisper gets `{ok: false, error}`, like `not subscribed`.
 
-The names match the Echo client. Echo sends `auth` as headers, so log its socket in with [`SocketAuth`](../packages/socketio.md#log-in-a-socket) for private channels.
+## Using the Echo client
+
+The event names of this page are the names of the Laravel Echo Socket.IO connector, so Echo works as the client. Echo sends `auth` as headers, so log its socket in with [`SocketAuth`](../packages/socketio.md#log-in-a-socket) for private channels.
+
+## Limits
+
+Change these static settings in a provider:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `Broadcast.maxChannelLength` | 200 | the longest channel name a client can subscribe to |
+| `Broadcast.maxChannelsPerSocket` | 100 | the most channels for one socket |
+| `Broadcast.tokenLifetime` | 1 minute | how long a token from the auth route works |
+| `Broadcast.presenceTimeout` | 2 seconds | how long a presence join or leave waits for other servers |
+| `Broadcast.maxWhisperSize` | 10 KB | the biggest `data` of a [client event](#client-events), in bytes of JSON |
 
 ## Testing
 

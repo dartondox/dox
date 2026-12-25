@@ -6,7 +6,7 @@ icon: lucide/folder-plus
 
 `dox make:feature` reads a short spec file and writes the models, migrations, DTOs, controllers, routes and tests of a feature.
 
-A new feature usually needs the same files for each model. With a spec, you write the fields one time and get a JSON API that has tests. The same spec always gives the same code, and the code is yours to change.
+You write the fields one time and get a JSON API with tests. The code is yours to change.
 
 ## Your first feature
 
@@ -198,39 +198,30 @@ This needs auth in the app. Run `dox add auth` first. See [Authentication](../se
 
 Read these rules before you use the API in production.
 
+!!! warning "Three rules that can leak or lose data"
+    - **Open routes show related rows.** `index` and `show` also give the parents, and `show` gives the children. Open routes leave out a model of the spec that has `auth: true`, but not a parent that is only in your app. If this parent is `user`, everyone can read the fields of the user that are not hidden. Set `auth: true`, or remove the `preload` call from the controller.
+    - **Open routes can delete protected rows.** With `cascade`, an open delete of the parent also deletes its children, also children with `auth: true`. Set `auth: true` on the parent too.
+    - **A password is saved as plain text.** The command does not hash a field with the name `password`. See [Hashing a password](#a-password-is-saved-as-plain-text).
+
 ### A delete can answer 409
 
-If a child in the spec still needs the row, the delete answers 409. Delete the children first, or use `cascade` for the parent.
+A delete answers 409 while a child in the spec still needs the row. Delete the children first, or use `cascade` for the parent.
 
-If a parent is only in your app and its controller has a delete, the command prints the check. Add it before each delete of the parent. Without it, the delete of a parent with rows answers 500.
-
-The command knows only the models of the spec and their parents. If your app has other models that need the row, add a check for them in the controller.
+The command knows only the models of the spec and their parents. For a parent that is only in your app, the command prints the check. Add it to the controller of the parent before each delete. Without it, the delete of a parent with rows answers 500.
 
 ### An update replaces all fields
 
 PUT is a full update. A field that is not in the body gets its default or no value. A required field must be in each update.
 
-A `hidden` field is different, because the client can not see it. With `nullable` or a default, it keeps its old value when the body does not have it. With none of these, it must be in each update.
+A `hidden` field with `nullable` or a default keeps its old value when the body does not have it.
 
-### Open routes show related rows
+### Hashing a password {#a-password-is-saved-as-plain-text}
 
-`index` and `show` also give the parents, and `show` gives the children. Open routes leave out a model of the spec that has `auth: true`.
-
-Open routes do not leave out a parent that is only in your app. If this parent is `user`, everyone can read the fields of the user that are not hidden. Set `auth: true`, or remove the `preload` call from the controller.
-
-### Open routes can delete protected rows
-
-With `cascade`, an open delete of the parent also deletes its children. This includes children with `auth: true`. Set `auth: true` on the parent too.
-
-### A password is saved as plain text
-
-The command does not hash a field with the name `password`. Hash it in the controller before the save, and add `hidden` to the field:
+Write the field as `string|min:8|max:72|hidden`, and hash it in the controller before the save:
 
 ```dart
 user.password = await Hash.makeAsync(body.password);
 ```
-
-Write the field as `string|min:8|max:72|hidden`. The column needs space for the hash, which has 60 characters. bcrypt takes at most 72 bytes, but `max` counts characters. A password with letters outside ASCII can still be too long.
 
 See [Hashing](../security/hashing.md).
 
@@ -254,11 +245,7 @@ Each model with routes gets a test file. The tests call the routes with `DoxTest
 
 The tests use the database of `.env`. They run the migrations on it, and they delete the rows that they make. To use another database for tests, see [Use a test database](testing.md#use-a-test-database-with-envtesting).
 
-The tests are smaller for these models:
-
-- A model with `auth: true`. The test only checks that a request with no user gets 401.
-- A model with a required parent that is not in the spec. The test makes no rows.
-- A model with a `unique` field that has less than 10000 possible values. The test makes no rows.
+For a model with `auth: true`, the test only checks that a request with no user gets 401.
 
 ## Next steps
 

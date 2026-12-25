@@ -20,21 +20,17 @@ Route.post('/avatar', (DoxRequest req) async {
 
 ## Setup
 
-A new project already has storage. In an older project, run this command:
+In a project that has no storage config, run this command:
 
 ```bash
 dox add storage
 ```
 
-It writes `lib/config/storage.dart`, the provider, the `storage` folder and the `STORAGE_DISK=local` key. It never overwrites a file.
-
-Add `--disk=s3` to also add an `s3` disk and the `AWS_*` keys. `STORAGE_DISK` stays `local`, so fill in the keys first, then set `STORAGE_DISK=s3`.
-
-Add `--disk=azure` to also add an `azure` disk and the `AZURE_STORAGE_*` keys. See [Azure Blob Storage](#azure-blob-storage).
+Add `--disk=s3` or `--disk=azure` to also add that disk and its `.env` keys. Fill in the keys, then set `STORAGE_DISK` to the name of the disk.
 
 ### Configuration
 
-The disks are in `lib/config/storage.dart`. `STORAGE_DISK` in `.env` picks the default disk. This example adds a `url` to the local disk, an `s3` disk and a `memory` disk:
+The disks are in `lib/config/storage.dart`. `STORAGE_DISK` in `.env` selects the default disk, and the default is `local`:
 
 ```dart title="lib/config/storage.dart"
 import 'package:dox_storage/dox_storage.dart';
@@ -43,69 +39,22 @@ import 'package:my_app/config/env.dart';
 StorageConfig storageConfig = StorageConfig(
   defaultDisk: env.storageDisk,
   disks: <String, Map<String, dynamic>>{
-    'local': <String, dynamic>{
-      'driver': 'local',
-      'root': 'storage',
-      // for signedUrl(). Without it, url() gives /storage/<path>
-      'url': 'https://app.test/files',
-    },
-
-    /// only when AWS_BUCKET is set
-    if (env.awsBucket != null)
-      's3': <String, dynamic>{
-        'driver': 's3',
-        'bucket': env.awsBucket,
-        'region': env.awsDefaultRegion,
-        'key': env.awsAccessKeyId,
-        'secret': env.awsSecretAccessKey,
-        'endpoint': env.awsEndpoint, // R2, MinIO, Spaces
-      },
+    'local': <String, dynamic>{'driver': 'local', 'root': 'storage/app'},
     'memory': <String, dynamic>{'driver': 'memory'},
   },
 );
 ```
 
-| Driver | Use for |
-| --- | --- |
-| local | a folder on the server |
-| s3 | AWS S3, Cloudflare R2, MinIO, DigitalOcean Spaces, GCS |
-| azure | Azure Blob Storage, Azurite |
-| memory | tests |
+Each disk is a map with a `driver` key and the options of that driver:
 
-Signed upload URLs work only on S3 and Azure.
+| Driver | Use for | Options |
+| --- | --- | --- |
+| local | a folder on the server | [Local disk](#local-disk) |
+| s3 | AWS S3, Cloudflare R2, MinIO, DigitalOcean Spaces, GCS | [S3](#s3) |
+| azure | Azure Blob Storage, Azurite | [Azure Blob Storage](#azure-blob-storage) |
+| memory | tests | [Memory disk](#memory-disk) |
 
-### Disk options
-
-`StorageConfig` takes `defaultDisk` (default local) and `disks`. Each disk is a map with these keys:
-
-| Driver | Option | Default | What it does |
-| --- | --- | --- | --- |
-| all | `driver` | required | local, s3, azure or memory |
-| local | `root` | `storage` | the folder of the files |
-| local | `url` | none | the base of the public URLs, like `https://app.test/files` |
-| local | `app_key` | your `APP_KEY` | the key that signs the URLs |
-| local | `visibility` | public | public or private |
-| local | `atomic_writes` | false | see [Atomic writes](#atomic-writes) |
-| local | `permissions` | off | see [Visibility on a local disk](#visibility-on-a-local-disk) |
-| s3 | `bucket` | required | the bucket name |
-| s3 | `region` | `us-east-1` | the region |
-| s3 | `key` | required | the access key id |
-| s3 | `secret` | required | the secret access key |
-| s3 | `token` | none | the session token |
-| s3 | `endpoint` | none | a custom endpoint, for R2, MinIO or Spaces |
-| s3 | `path_style` | false | use path style URLs, for MinIO |
-| s3 | `url` | none | the base of the public URLs, like a CDN |
-| s3 | `visibility` | private | public or private |
-| s3 | `acl` | true | false when the service has no ACLs |
-| s3 | `batch_delete` | true | false when the service has no batch delete |
-| s3 | `unsigned_payload` | false | see [S3](#s3) |
-| azure | `account` | required | the name of the storage account |
-| azure | `key` | required | the account key, in base64 |
-| azure | `container` | required | the blob container. It must exist |
-| azure | `endpoint` | none | the URL of the blob service, for [Azurite](#azurite) |
-| azure | `url` | none | the base of the public URLs, like a CDN |
-
-The provider in `lib/providers/` sets up these disks in every isolate:
+The provider in `lib/providers/` sets up the disks:
 
 ```dart title="lib/providers/storage_provider.dart"
 import 'package:dox_storage/dox_storage.dart';
@@ -116,214 +65,9 @@ class AppStorageProvider extends StorageProvider {
 }
 ```
 
-## Drivers
-
-### Local disk
-
-The local disk saves files in the `root` folder on the server.
-
-#### Atomic writes
-
-A local disk writes a file in place. With `atomic_writes`, it writes a temp file and renames it, so a failed upload never leaves a partial file:
-
-```dart
-'local': <String, dynamic>{
-  'driver': 'local',
-  'root': 'storage',
-  'atomic_writes': true,
-},
-```
-
-The rename makes a new file, so the file gets the default mode and owner.
-
-#### Visibility on a local disk
-
-Add `'permissions': true` to use file modes. Then `setVisibility` runs `chmod`, and `getVisibility` reads the mode:
-
-```dart
-'local': <String, dynamic>{
-  'driver': 'local',
-  'root': 'storage',
-  'permissions': true,
-},
-```
-
-The modes are: public file `0644`, private file `0600`, public folder `0755`, private folder `0700`. On Windows, `permissions` does nothing.
-
-#### Custom file modes
-
-Give `permissions` a map with a `file` and a `dir` key. Dart has no octal numbers, so write the modes in hex: `0x1a0` is `0640`:
-
-```dart
-'private': <String, dynamic>{
-  'driver': 'local',
-  'root': 'storage-private',
-  'visibility': 'private',
-  'permissions': <String, dynamic>{
-    'file': <String, int>{'public': 0x1a4, 'private': 0x1a0},
-    'dir': <String, int>{'public': 0x1ed, 'private': 0x1e8},
-  },
-},
-```
-
-A mode you leave out keeps its default. A mode that is not an int from 0 to 0x1ff throws an ArgumentError.
-
-### S3
-
-Add the S3 keys to `lib/config/env.dart`, then run `dart run build_runner build`. The `s3` disk is added only when `AWS_BUCKET` is set:
-
-```dart title="lib/config/env.dart"
-  String? get awsBucket;
-
-  String get awsDefaultRegion => 'us-east-1';
-
-  String? get awsAccessKeyId;
-
-  String? get awsSecretAccessKey;
-
-  /// R2, MinIO or Spaces. Null for AWS.
-  String? get awsEndpoint;
-```
-
-Without `bucket`, `key` or `secret`, the app stops at start with an ArgumentError. To save CPU on big uploads, set `'unsigned_payload': true`. The signature then does not cover the body, so use it only over HTTPS.
-
-These examples use `S3DriverConfig`, the class behind an `s3` disk. In a Dox config, the same settings are the disk keys `endpoint`, `path_style`, `acl` and `batch_delete`. See [Configuration](#configuration).
-
-#### Cloudflare R2
-
-R2 does not take ACL headers, so set `supportsAcl: false`:
-
-```dart
-S3DriverConfig(
-  bucket: 'my-bucket',
-  region: 'auto',
-  endpoint: 'https://<account-id>.r2.cloudflarestorage.com',
-  accessKeyId: '...',
-  secretAccessKey: '...',
-  supportsAcl: false,
-);
-```
-
-#### MinIO
-
-MinIO needs path style URLs:
-
-```dart
-S3DriverConfig(
-  bucket: 'my-bucket',
-  region: 'us-east-1',
-  endpoint: 'http://localhost:9000',
-  forcePathStyle: true,
-  accessKeyId: 'minioadmin',
-  secretAccessKey: 'minioadmin',
-);
-```
-
-#### DigitalOcean Spaces
-
-Put the region of your space in `region` and in the endpoint:
-
-```dart
-S3DriverConfig(
-  bucket: 'my-space',
-  region: 'nyc3',
-  endpoint: 'https://nyc3.digitaloceanspaces.com',
-  accessKeyId: '...',
-  secretAccessKey: '...',
-);
-```
-
-#### Google Cloud Storage
-
-GCS does not take ACL headers or the S3 batch delete call:
-
-```dart
-S3DriverConfig(
-  bucket: 'my-bucket',
-  region: 'auto',
-  endpoint: 'https://storage.googleapis.com',
-  accessKeyId: 'GOOG...',
-  secretAccessKey: '...',
-  supportsAcl: false,
-  supportsBatchDelete: false,
-);
-```
-
-### Azure Blob Storage
-
-Use the `azure` disk when your files are in an Azure storage account. The driver stores each file as a block blob in one container.
-
-Run `dox add storage --disk=azure` to add the `azure` disk, the `AppEnv` getters and the `AZURE_STORAGE_*` keys. `STORAGE_DISK` stays `local`, so fill in the keys first, then set `STORAGE_DISK=azure`.
-
-To add the disk by hand, add the Azure keys to `lib/config/env.dart`, then run `dart run build_runner build`:
-
-```dart title="lib/config/env.dart"
-  String? get azureStorageAccount;
-
-  String? get azureStorageKey;
-
-  String? get azureStorageContainer;
-
-  /// Azurite or a custom domain. Null for Azure.
-  String? get azureStorageEndpoint;
-
-  String? get azureStorageUrl;
-```
-
-Then add the disk to `lib/config/storage.dart`. The `azure` disk is added only when `AZURE_STORAGE_CONTAINER` is set:
-
-```dart title="lib/config/storage.dart"
-    /// only when AZURE_STORAGE_CONTAINER is set
-    if (env.azureStorageContainer != null)
-      'azure': <String, dynamic>{
-        'driver': 'azure',
-        'account': env.azureStorageAccount,
-        'key': env.azureStorageKey,
-        'container': env.azureStorageContainer,
-        'endpoint': env.azureStorageEndpoint, // Azurite, custom domain
-        'url': env.azureStorageUrl,
-      },
-```
-
-| `.env` key | Disk option | Meaning |
-| --- | --- | --- |
-| `AZURE_STORAGE_ACCOUNT` | `account` | The name of the storage account. Required. |
-| `AZURE_STORAGE_KEY` | `key` | The base64 account key from the Azure portal. Required. |
-| `AZURE_STORAGE_CONTAINER` | `container` | The blob container. Required. |
-| `AZURE_STORAGE_ENDPOINT` | `endpoint` | The URL of the blob service, without the container. The default is `https://<account>.blob.core.windows.net`. |
-| `AZURE_STORAGE_URL` | `url` | The base of the URLs that `url` returns, for example a CDN. The default is the container URL. |
-
-The driver does not create the container. Create the container before you use the disk. Without `account`, `key` or `container`, the app stops with an ArgumentError.
-
-#### Azurite
-
-Azurite is the Azure Storage emulator. Use it for local development, so you do not need an Azure account. Start it with Docker:
-
-```bash
-docker run -d --rm --name dox-storage-azurite -p 10000:10000 \
-  mcr.microsoft.com/azure-storage/azurite:3.38.0 \
-  azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck --loose
-```
-
-Then point the `azure` disk to Azurite. `devstoreaccount1` is the default account of Azurite. Its key is in the Azurite documentation:
-
-```ini title=".env"
-STORAGE_DISK=azure
-AZURE_STORAGE_ACCOUNT=devstoreaccount1
-AZURE_STORAGE_KEY=<the Azurite account key>
-AZURE_STORAGE_CONTAINER=files
-AZURE_STORAGE_ENDPOINT=http://127.0.0.1:10000/devstoreaccount1
-```
-
-Azurite starts with no containers. Create the `files` container before you use the disk, for example with Azure Storage Explorer or the Azure CLI.
-
-### Memory disk
-
-Use the memory disk in tests. It gives fake URLs. See [Testing](#testing).
-
 ## Using another disk
 
-`Storage()` uses the default disk. Use `disk` to pick another one:
+`Storage()` uses the default disk. Use `disk` to select another one:
 
 ```dart
 await Storage().disk('s3').put('reports/2026.pdf', bytes, exact: true);
@@ -342,8 +86,6 @@ String path2 =
 String path3 =
     await Storage().put('images', bytes, extension: 'png'); // like putFile
 ```
-
-When the bytes are a known format, like png, the extension of the bytes wins over the file name. So a png sent as `a.html` is saved as `.png`.
 
 ### Storing with your own name
 
@@ -382,8 +124,6 @@ String avatar =
     await Storage().putRequestFileAs('avatars', 'user-1.png', file);
 ```
 
-On a local disk, the upload temp file is moved, not read into memory.
-
 ### Prepending and appending
 
 Add text to the end or the start of a file. A missing file is made:
@@ -393,7 +133,7 @@ await Storage().append('logs/app.log', 'new line');
 await Storage().prepend('logs/app.log', 'first line');
 ```
 
-A new line goes between the old and the new text. Change it with `separator`. Two writers at the same time can lose a write.
+A new line goes between the old and the new text. Change it with `separator:`. Two writers at the same time can lose a write.
 
 ## Retrieving files
 
@@ -423,7 +163,7 @@ DateTime changed = await Storage().lastModified(path);
 
 ## Downloading files
 
-`stream` shows a file in the browser, and `download` makes the browser save it. Both stream the file, and a missing file answers 404:
+`stream` shows a file in the browser, and `download` makes the browser save it. A missing file answers 404:
 
 ```dart
 Route.get('/photo', (DoxRequest req) {
@@ -464,7 +204,7 @@ Dox serves that URL only with `Storage.route('storage', signed: false)`. See [Se
 
 ### Signed URLs
 
-A signed URL opens a file for a short time, like a private invoice. `temporaryUrl` is the same as `signedUrl`:
+A signed URL opens a file for a short time, like a private invoice. The default time is 30 minutes. `temporaryUrl` is the same as `signedUrl`:
 
 ```dart
 String signed =
@@ -492,20 +232,16 @@ String url = await Storage().signedUrl('invoices/1.pdf');
 // https://app.test/files/invoices/1.pdf?expires=...&signature=...
 ```
 
-A missing, wrong or expired signature answers 403. Signed routes work only on a `local` disk. An html, svg, xml or javascript file is always sent as a download in a sandbox, so its script cannot run on your site.
+A missing, wrong or expired signature answers 403. Signed routes work only on a local disk. An html, svg, xml or javascript file is always sent as a download in a sandbox, so its script cannot run on your site.
 
 ## Copying and moving files
 
-`copy` and `move` replace an old file at the new path:
+`copy` and `move` replace an old file at the new path. A missing source file answers 404:
 
 ```dart
 await Storage().copy('notes/a.txt', 'backup/a.txt');
 await Storage().move('backup/a.txt', 'old/a.txt');
 ```
-
-On S3, the copy runs inside S3. A missing source file answers 404.
-
-On Azure, the copy runs inside the storage account. The copy keeps the content type of the source, unless you set `contentType` in `WriteOptions`. Azure can leave a copy pending. Then the driver waits up to 5 minutes, stops the copy and throws `DriverException`.
 
 ## Deleting files
 
@@ -515,9 +251,9 @@ Delete a file with `delete`. A missing file is not an error:
 await Storage().delete(path);
 ```
 
-On Azure, `delete` also deletes the snapshots of the blob.
-
 ## Directories
+
+### Listing files
 
 `files` gives the files in a folder, `allFiles` also gives the files in sub-folders, and `directories` gives the sub-folders. Each path starts with `/`:
 
@@ -527,27 +263,31 @@ List<String> all = await Storage().allFiles('images');
 List<String> folders = await Storage().directories('images');
 ```
 
-`directoryExists` checks for a folder. On S3 and memory disks, a folder exists when a file is in it:
+### Checking a folder
+
+`directoryExists` checks for a folder. On S3, Azure and memory disks, a folder exists when a file is in it:
 
 ```dart
 bool folder = await Storage().directoryExists('images');
 ```
 
-On Azure, a folder exists when a blob name starts with the folder name and `/`. A folder marker blob, like `images/`, also counts.
+### Making a folder
 
-`makeDirectory` makes a folder. It works only on a local disk:
+`makeDirectory` makes a folder on a local disk. On other disks, it does nothing:
 
 ```dart
 await Storage().makeDirectory('reports');
 ```
 
-`deleteDirectory` deletes a folder and all files in it:
+### Deleting a folder
+
+`deleteDirectory` deletes a folder and all files in it. The root (`''` or `/`) throws `InvalidKeyException`:
 
 ```dart
 await Storage().deleteDirectory('old');
 ```
 
-The root (`''` or `/`) throws `InvalidKeyException`. To empty a full disk, use `Storage().use().deleteAll()`.
+To empty a full disk, use [`deleteAll`](#deleting-many-files).
 
 ## File visibility
 
@@ -558,19 +298,17 @@ await Storage().setVisibility(path, Visibility.private);
 Visibility visibility = await Storage().getVisibility(path);
 ```
 
-On S3, `setVisibility` sets the ACL. With `'acl': false` (R2 and similar), it does nothing, and `getVisibility` gives the disk `visibility`. On a local disk it is the same, unless you turn on `permissions`. See [Visibility on a local disk](#visibility-on-a-local-disk).
-
-Azure sets public access for each container, not for each file. So on Azure, `getVisibility` gives the level of the container, the same for all files. `setVisibility` throws `UnsupportedOperationException`. The driver ignores the `visibility` of `WriteOptions`. Set the access level on the container in Azure.
+Each driver does this in its own way. See [Local disk](#visibility-on-a-local-disk), [S3](#s3-differences) and [Azure](#azure-differences).
 
 ## The disk API
 
-`Storage()` has short methods for common work. For more control, get a `Disk` with `use`. With no name, you get the default disk:
+For more control, get a `Disk` with `use`. With no name, you get the default disk:
 
 ```dart
 Disk disk = Storage().use('s3');
 ```
 
-A `Disk` also has `get`, `exists`, `missing`, `delete`, `copy`, `move`, `size`, `lastModified`, `append`, `prepend`, `files`, `allFiles`, `directories`, `directoryExists`, `makeDirectory`, `deleteDirectory`, `getVisibility` and `setVisibility`. Its `get` throws `FileNotFoundException` when the file is missing.
+A `Disk` has the methods of `Storage()` that read, change and list files, and the methods of this section. There are two differences. A `Disk` key has no `/` at the start: a key like `/a.txt` throws `InvalidKeyException`. `get` throws `FileNotFoundException` when the file is missing.
 
 ### Write options
 
@@ -584,15 +322,11 @@ await disk.put('a.json', '{}',
 
 ### Storing big files
 
-`putStream` writes a stream, so the file is not loaded into memory:
+`putStream` writes a stream, so the file is not loaded into memory. On S3, use it for files over 5 GiB:
 
 ```dart
 await disk.putStream('videos/big.mp4', File('big.mp4').openRead());
 ```
-
-On S3, `put` has a limit of 5 GiB. `putStream` uses a multipart upload with parts of `multipartPartSize` (8 MiB, a field of `S3DriverConfig`), up to about 78 GiB.
-
-On Azure, a stream smaller than `blockSize` goes up as one Put Blob request. A stream of `blockSize` bytes or more goes up as blocks, then one Put Block List request. `blockSize` is a field of `AzureBlobDriverConfig`, 8 MiB by default. Only one block is in memory at a time. If an upload fails, Azure removes the blocks after 7 days.
 
 ### Reading text and streams
 
@@ -604,7 +338,7 @@ String text = await disk.getString('notes/a.txt');
 Stream<List<int>> stream = await disk.getStream('videos/big.mp4');
 ```
 
-`getStreamWithMetaData` gives the stream and the metadata together. On S3 it is one request. On Azure it is two requests:
+`getStreamWithMetaData` gives the stream and the metadata together:
 
 ```dart
 ObjectStream file = await disk.getStreamWithMetaData('videos/big.mp4');
@@ -617,14 +351,6 @@ ObjectStream file = await disk.getStreamWithMetaData('videos/big.mp4');
 
 ```dart
 ObjectMetaData meta = await disk.getMetaData('avatars/1.png');
-```
-
-### Public URLs
-
-`getUrl` gives the public URL of a file:
-
-```dart
-String url = await disk.getUrl('avatars/1.png');
 ```
 
 ### Deleting many files
@@ -647,7 +373,7 @@ ListResult page = await disk.listAll('avatars',
 
 ### Signed URL options
 
-`getSignedUrl` takes `SignedUrlOptions`. `expiresIn` is 30 minutes by default, and on S3 the maximum is 7 days. Azure has no such limit, but the expiry must be in the future. `contentDisposition` sets the header of the download:
+`getSignedUrl` takes `SignedUrlOptions`. `expiresIn` is 30 minutes by default. `contentDisposition` sets the header of the download:
 
 ```dart
 String signed = await disk.getSignedUrl('avatars/1.png',
@@ -656,23 +382,260 @@ String signed = await disk.getSignedUrl('avatars/1.png',
 
 ### Signed upload URLs
 
-On S3 and Azure, the browser can upload a file directly to the bucket or container with a signed upload URL:
+On S3 and Azure, the browser can upload a file directly to the bucket or container with a signed upload URL. A local disk throws `UnsupportedOperationException`:
 
 ```dart
 String upload = await disk.getSignedUploadUrl('avatars/2.png',
     options: SignedUrlOptions(contentType: 'image/png'));
 ```
 
-On Azure, the client must send the header `x-ms-blob-type: BlockBlob` with the PUT. Azure does not enforce the `contentType` of `SignedUrlOptions`. A successful upload answers 201:
+On Azure, the client must send one more header. See [Azure differences](#azure-differences).
+
+## Drivers {#disk-options}
+
+### Local disk
+
+The local disk saves files in the `root` folder on the server:
+
+```dart
+'local': <String, dynamic>{
+  'driver': 'local',
+  'root': 'storage/app',
+  'url': 'https://app.test/files',
+},
+```
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `root` | `storage` | the folder of the files |
+| `url` | none | the base of the URLs, like `https://app.test/files`. `signedUrl` needs it |
+| `app_key` | a key made from `APP_KEY` | the key that signs the URLs |
+| `visibility` | public | public or private |
+| `atomic_writes` | false | see [Atomic writes](#atomic-writes) |
+| `permissions` | off | see [Visibility on a local disk](#visibility-on-a-local-disk) |
+
+Keep `root` apart from `storage/cache`, so an unsigned file route can not serve cache entries.
+
+#### Atomic writes
+
+A local disk writes a file in place. With `atomic_writes`, it writes a temp file and renames it, so a failed upload never leaves a partial file:
+
+```dart
+'local': <String, dynamic>{
+  'driver': 'local',
+  'root': 'storage/app',
+  'atomic_writes': true,
+},
+```
+
+The rename makes a new file, so the file gets the default mode and owner.
+
+#### Visibility on a local disk
+
+By default, `setVisibility` does nothing on a local disk, and `getVisibility` gives the disk `visibility`. Add `'permissions': true` to use file modes:
+
+```dart
+'local': <String, dynamic>{
+  'driver': 'local',
+  'root': 'storage/app',
+  'permissions': true,
+},
+```
+
+The modes are: public file `0644`, private file `0600`, public folder `0755`, private folder `0700`. On Windows, `permissions` does nothing.
+
+#### Custom file modes
+
+Give `permissions` a map with a `file` and a `dir` key. Dart has no octal numbers, so write the modes in hex: `0x1a0` is `0640`:
+
+```dart
+'private': <String, dynamic>{
+  'driver': 'local',
+  'root': 'storage-private',
+  'visibility': 'private',
+  'permissions': <String, dynamic>{
+    'file': <String, int>{'public': 0x1a4, 'private': 0x1a0},
+    'dir': <String, int>{'public': 0x1ed, 'private': 0x1e8},
+  },
+},
+```
+
+A mode that you do not give keeps its default.
+
+### S3
+
+`dox add storage --disk=s3` adds this disk and the `AWS_*` keys. The disk is added only when `AWS_BUCKET` is set:
+
+```dart title="lib/config/storage.dart"
+    /// only when AWS_BUCKET is set
+    if (env.awsBucket != null)
+      's3': <String, dynamic>{
+        'driver': 's3',
+        'bucket': env.awsBucket,
+        'region': env.awsDefaultRegion,
+        'key': env.awsAccessKeyId,
+        'secret': env.awsSecretAccessKey,
+        'endpoint': env.awsEndpoint, // R2, MinIO, Spaces
+      },
+```
+
+| Option | `.env` key | Default | What it does |
+| --- | --- | --- | --- |
+| `bucket` | `AWS_BUCKET` | required | the bucket name |
+| `region` | `AWS_DEFAULT_REGION` | `us-east-1` | the region |
+| `key` | `AWS_ACCESS_KEY_ID` | required | the access key id |
+| `secret` | `AWS_SECRET_ACCESS_KEY` | required | the secret access key |
+| `endpoint` | `AWS_ENDPOINT` | none | a custom endpoint, for R2, MinIO or Spaces |
+| `token` | - | none | the session token |
+| `path_style` | - | false | use path style URLs, for MinIO |
+| `url` | - | none | the base of the public URLs, like a CDN |
+| `visibility` | - | private | public or private |
+| `acl` | - | true | false when the service has no ACLs |
+| `batch_delete` | - | true | false when the service has no batch delete |
+| `unsigned_payload` | - | false | true saves CPU on big uploads. The signature then does not cover the body, so use it only over HTTPS |
+
+Without `bucket`, `key` or `secret`, the app stops at start with an ArgumentError.
+
+#### Cloudflare R2
+
+R2 does not take ACL headers, so set `acl` to false:
+
+```dart
+'r2': <String, dynamic>{
+  'driver': 's3',
+  'bucket': 'my-bucket',
+  'region': 'auto',
+  'endpoint': 'https://<account-id>.r2.cloudflarestorage.com',
+  'key': '...',
+  'secret': '...',
+  'acl': false,
+},
+```
+
+#### MinIO
+
+MinIO needs path style URLs:
+
+```dart
+'minio': <String, dynamic>{
+  'driver': 's3',
+  'bucket': 'my-bucket',
+  'region': 'us-east-1',
+  'endpoint': 'http://localhost:9000',
+  'path_style': true,
+  'key': 'minioadmin',
+  'secret': 'minioadmin',
+},
+```
+
+#### DigitalOcean Spaces
+
+Put the region of your space in `region` and in the endpoint:
+
+```dart
+'spaces': <String, dynamic>{
+  'driver': 's3',
+  'bucket': 'my-space',
+  'region': 'nyc3',
+  'endpoint': 'https://nyc3.digitaloceanspaces.com',
+  'key': '...',
+  'secret': '...',
+},
+```
+
+#### Google Cloud Storage
+
+GCS does not take ACL headers or the S3 batch delete call:
+
+```dart
+'gcs': <String, dynamic>{
+  'driver': 's3',
+  'bucket': 'my-bucket',
+  'region': 'auto',
+  'endpoint': 'https://storage.googleapis.com',
+  'key': 'GOOG...',
+  'secret': '...',
+  'acl': false,
+  'batch_delete': false,
+},
+```
+
+#### What is different on S3 {#s3-differences}
+
+- `put` and `copy` have a limit of 5 GiB. `putStream` uses a multipart upload with parts of 8 MiB, up to about 78 GiB.
+- A signed URL can be valid for 7 days at most.
+- `setVisibility` sets the ACL. With `'acl': false`, it does nothing, and `getVisibility` gives the disk `visibility`.
+
+### Azure Blob Storage
+
+The azure disk saves each file as a block blob in one container. `dox add storage --disk=azure` adds this disk and the `AZURE_STORAGE_*` keys. The disk is added only when `AZURE_STORAGE_CONTAINER` is set:
+
+```dart title="lib/config/storage.dart"
+    /// only when AZURE_STORAGE_CONTAINER is set
+    if (env.azureStorageContainer != null)
+      'azure': <String, dynamic>{
+        'driver': 'azure',
+        'account': env.azureStorageAccount,
+        'key': env.azureStorageKey,
+        'container': env.azureStorageContainer,
+        'endpoint': env.azureStorageEndpoint, // Azurite, custom domain
+        'url': env.azureStorageUrl,
+      },
+```
+
+| Option | `.env` key | What it does |
+| --- | --- | --- |
+| `account` | `AZURE_STORAGE_ACCOUNT` | The name of the storage account. Required. |
+| `key` | `AZURE_STORAGE_KEY` | The base64 account key from the Azure portal. Required. |
+| `container` | `AZURE_STORAGE_CONTAINER` | The blob container. Required. |
+| `endpoint` | `AZURE_STORAGE_ENDPOINT` | The URL of the blob service, without the container. The default is `https://<account>.blob.core.windows.net`. |
+| `url` | `AZURE_STORAGE_URL` | The base of the URLs that `url` returns, for example a CDN. The default is the container URL. |
+
+The driver does not create the container. Create the container before you use the disk. Without `account`, `key` or `container`, the app stops at start with an ArgumentError.
+
+#### Azurite
+
+Azurite is the Azure Storage emulator. Use it for local development, so you do not need an Azure account. Start it with Docker:
+
+```bash
+docker run -d --rm --name dox-storage-azurite -p 10000:10000 \
+  mcr.microsoft.com/azure-storage/azurite:3.38.0 \
+  azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck --loose
+```
+
+Then point the azure disk to Azurite. `devstoreaccount1` is the default account of Azurite. Its key is in the Azurite documentation:
+
+```ini title=".env"
+STORAGE_DISK=azure
+AZURE_STORAGE_ACCOUNT=devstoreaccount1
+AZURE_STORAGE_KEY=<the Azurite account key>
+AZURE_STORAGE_CONTAINER=files
+AZURE_STORAGE_ENDPOINT=http://127.0.0.1:10000/devstoreaccount1
+```
+
+Azurite starts with no containers. Create the `files` container before you use the disk, for example with Azure Storage Explorer or the Azure CLI.
+
+#### What is different on Azure {#azure-differences}
+
+- Azure sets public access for each container, not for each file. `getVisibility` gives the level of the container. `setVisibility` throws `UnsupportedOperationException`, and the `visibility` of `WriteOptions` does nothing.
+- `copy` keeps the content type of the source, unless you set `contentType` in `WriteOptions`.
+- Azure can leave a copy pending. Then the driver waits up to 5 minutes, stops the copy and throws `DriverException`.
+- `delete` also deletes the snapshots of the blob.
+- A signed URL has no maximum time, but the expiry must be in the future.
+- For a signed upload URL, the client must send the header `x-ms-blob-type: BlockBlob` with the PUT. Azure does not enforce the `contentType` of `SignedUrlOptions`. A successful upload answers 201:
 
 ```bash
 curl -X PUT -H 'x-ms-blob-type: BlockBlob' \
   --data-binary @2.png "$UPLOAD_URL"
 ```
 
+### Memory disk
+
+Use the memory disk in tests. It gives fake URLs and has no options. See [Testing](#testing).
+
 ## Custom drivers
 
-Implement `DriverContract`, and register it in a [provider](providers.md) so every isolate has it:
+Implement `DriverContract`, and register it in a [provider](providers.md):
 
 ```dart
 Storage.manager.register('dropbox', DropboxDriver());
@@ -691,19 +654,11 @@ All errors extend `StorageException` and have the `key`:
 | `UnsupportedOperationException` | the driver cannot do this, like `setVisibility` on Azure |
 | `DriverException` | any other error. The first error is in `cause`. On Azure, a missing container and a copy that stays pending also give it |
 
-A key with `..`, an absolute path like `/etc/passwd`, or a null byte throws `InvalidKeyException`. So a user cannot get files outside the disk.
+A key with `..` or a null byte throws `InvalidKeyException`. So a user cannot get files outside the disk.
 
 ## Testing
 
-To replace a disk with a memory disk in tests, see [Testing](testing.md#test-file-storage). A disk also has `assertExists` and `assertMissing`. They throw a StateError when the check fails:
-
-```dart
-Disk fake = Storage.manager.fake('s3');
-await fake.assertExists('avatars/1.png');
-await fake.assertMissing('avatars/old.png');
-```
-
-`Storage.manager.restore('s3')` removes one fake, and `Storage.manager.restoreAll()` removes all fakes.
+To replace a disk with a memory disk in a test and check its files, see [Testing](testing.md#test-file-storage).
 
 ## Without Dox
 
@@ -750,7 +705,13 @@ Disk disk = drive.use('s3'); // or drive.use() for the default disk
 
 To add your own driver, call `drive.register('dropbox', DropboxDriver())`. For file modes, give `LocalDriverConfig(permissions: LocalPermissions())`.
 
-`AzureBlobDriverConfig` also has `endpoint`, `urlBase`, `blockSize` (8 MiB by default) and `copyTimeout` (5 minutes by default). `blockSize` must be from 1 byte to 4000 MiB, or the driver throws an ArgumentError. In a Dox config, only `endpoint` and `url` are disk options.
+The config classes have the disk options of a Dox config with other names, and three more fields:
+
+| Class | Field | Default | What it does |
+| --- | --- | --- | --- |
+| `S3DriverConfig` | `multipartPartSize` | 8 MiB | the part size of `putStream`, from 5 MiB to 5 GiB |
+| `AzureBlobDriverConfig` | `blockSize` | 8 MiB | the block size of `putStream`, from 1 byte to 4000 MiB. Another size throws an ArgumentError |
+| `AzureBlobDriverConfig` | `copyTimeout` | 5 minutes | how long `copy` waits for a pending copy |
 
 ### Checking a local signed URL
 

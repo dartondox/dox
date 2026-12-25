@@ -90,8 +90,6 @@ AppConfig appConfig = AppConfig(
 );
 ```
 
-No provider runs twice.
-
 ## Adding a provider in code
 
 Call `Dox().addProvider()` or `Dox().addProviders()` before `startServer()`:

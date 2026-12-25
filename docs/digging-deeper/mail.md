@@ -4,21 +4,21 @@ icon: lucide/mail
 
 # Mail
 
-The `dox_mailer` package sends email from your app with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark or sendmail.
+The `dox_mailer` package sends email from your app with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark, Cloudflare or sendmail.
 
-You make a `Message` and call `Mail.send()`, and a **transport** sends it. The config picks the transport, so you can change providers with no code change.
+You make a `Message` and call `Mail.send()`, and a **transport** sends it. The config sets the transport, so you can change providers with no code change.
 
 ## Setup
 
 ### Install
 
-Add the package. Add `--transport=smtp` (or `resend`, `mailgun`, `postmark`, `ses`) to pick a transport. The default is `log`:
+Add the package:
 
 ```bash
 dox add mailer
 ```
 
-It writes the mail config and the provider, and adds `MAIL_MAILER`, `MAIL_FROM` and the transport keys to `.env`. It never overwrites a file.
+Add `--transport=smtp` (or `resend`, `mailgun`, `postmark`, `cloudflare`, `ses`) to select a transport. The default is `log`, which prints each email and sends nothing. The command adds `MAIL_MAILER`, `MAIL_FROM` and the keys of the transport to `.env`.
 
 ### Configuration
 
@@ -74,7 +74,7 @@ MAIL_PASSWORD=secret
 
 ### The mail provider
 
-The provider sets up the mailers in every isolate. Put it in `lib/providers/`:
+Put the provider in `lib/providers/`:
 
 ```dart title="lib/providers/mail_provider.dart"
 import 'package:dox_mailer/dox_mailer.dart';
@@ -85,8 +85,6 @@ class AppMailProvider extends MailProvider {
   AppMailProvider() : super(mailConfig);
 }
 ```
-
-When the server stops, the provider closes the SMTP connections and HTTP clients.
 
 ## Sending mail
 
@@ -105,7 +103,7 @@ await Mail.send(
 );
 ```
 
-A message needs a from address, a recipient, and a text or HTML body. When the send fails, `send()` throws a `MailException` with the `statusCode` and the `body` of the server answer. It gives a `SentMessage` with the `messageId`.
+A message needs a from address, a recipient, and a text or HTML body. When the send fails, `send()` throws a `MailException` with the `statusCode` and the `body` of the server answer.
 
 ### Using another mailer
 
@@ -115,7 +113,7 @@ Send with a mailer that is not the default:
 await Mail.mailer('ses').send(message);
 ```
 
-### Short ways to send
+### Sending plain text {#short-ways-to-send}
 
 For a short plain text email, use `Mail.raw()`:
 
@@ -123,6 +121,8 @@ For a short plain text email, use `Mail.raw()`:
 await Mail.raw('Your code is 1234',
     to: 'ann@example.com', subject: 'Your code');
 ```
+
+### Sending to an address
 
 `Mail.to()` starts an email for a [mailable](#mailables). `to()`, `cc()` and `bcc()` take an `Address`, an email text, or a list of these:
 
@@ -302,7 +302,7 @@ String? get markdown => 'emails/welcome';
 
 `<a class="button">` shows as a button. Do not indent the Markdown in `@if` or `@each`, because 4 spaces make a code block.
 
-`{{ }}` escapes HTML and Markdown, and a link with an unsafe URL, like `javascript:`, loses its URL. Raw HTML in the template, like `<a href="{{ url }}">`, is not checked, so write links as `[text]({{ url }})`. To put Markdown from a value in the email, give a `SafeString`.
+Write links as `[text]({{ url }})`, so Dox checks the URL. Dox does not check a URL in raw HTML, like `<a href="{{ url }}">`. `{{ }}` escapes HTML and Markdown. To put Markdown from a value in the email, give a `SafeString`.
 
 ### Custom layout
 
@@ -356,26 +356,42 @@ To send it after a time, use `Mail.later()`. Both give the job id:
 await Mail.later(Duration(minutes: 10), message);
 ```
 
-To pick another mailer and another queue:
+To use another mailer and another queue:
 
 ```dart
 await Mail.mailer('ses').queue(message, queue: 'emails');
 ```
 
-This uses [dox_queue](queue.md), so you need its `QueueProvider` and a worker. The worker must also run your `MailProvider`, or the job fails with "Mail is not set up". The message is checked at once, so a bad message fails in the request.
+This needs the [queue](queue.md) and a worker. The worker must also run your `MailProvider`, or the job fails with "Mail is not set up". Keep attachments small, because the full email is saved with the job.
 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `queue` | `default` | the queue name |
-| `encrypt` | false | encrypt the job data with the app key. The worker needs the same key |
+| `encrypt` | false | encrypt the saved email with the app key. The worker needs the same key |
 
-The full email, with its attachments, is saved in Redis or in the `jobs` table. So keep attachments small. An email has personal data, so use `encrypt: true` if other people can read the queue.
+### Encrypting a queued email
 
-With `encrypt: true`, the send error of a failed job is encrypted too. Read it with `RedactedMailError.decrypt(job.error)`. To use a queue other than dox_queue, call `Mail.useQueue(queue)`.
+An email has personal data. Pass `encrypt: true` if other people can read the queue:
+
+```dart
+await Mail.queue(message, encrypt: true);
+```
+
+The send error of a failed job is then encrypted too. Read it with `RedactedMailError.decrypt(job.error)`.
+
+### Using your own queue
+
+To use a queue other than dox_queue, give a `MailQueue` to `Mail.useQueue()`:
+
+```dart
+Mail.useQueue(MyMailQueue());
+```
 
 ## Transports
 
 ### SMTP
+
+Send with an SMTP server:
 
 ```dart
 'smtp': SmtpTransport(
@@ -434,6 +450,8 @@ For local work, [Mailpit](https://mailpit.axllent.org) catches all emails:
 
 ### Azure Communication Services
 
+Send with Azure Communication Services:
+
 ```dart
 'azure': AzureTransport(
   endpoint: 'https://my-app.europe.communication.azure.com',
@@ -457,6 +475,8 @@ Or use the connection string from the Azure portal:
 | `disableTracking` | false | turn off open and click tracking |
 
 ### Resend
+
+Send with Resend:
 
 ```dart
 'resend': ResendTransport(apiKey: Env.get('RESEND_API_KEY')),
@@ -484,6 +504,19 @@ Use the region of your Mailgun domain: `MailgunRegion.us` (the default) or `Mail
   messageStream: 'outbound',
 ),
 ```
+
+### Cloudflare
+
+Send with the Cloudflare Email Service API. The API token needs the `Email Sending Write` permission:
+
+```dart
+'cloudflare': CloudflareTransport(
+  accountId: Env.get('CLOUDFLARE_ACCOUNT_ID'),
+  apiToken: Env.get('CLOUDFLARE_API_TOKEN'),
+),
+```
+
+Cloudflare takes one reply-to address, so the transport sends the first address of `replyTo`.
 
 ### sendmail
 
@@ -545,13 +578,13 @@ Each transport uses `tags` and `metadata` in its own way:
 | Resend | tags with the value true | tags |
 | Mailgun | `o:tag` | variables (`v:name`) |
 | Postmark | the first tag | metadata |
-| Azure, SMTP, sendmail | not used | not used |
+| Azure, Cloudflare, SMTP, sendmail | not used | not used |
 
 For SMTP and sendmail, use `headers`.
 
 ## Hooks
 
-Run code before or after each email, for example to log it. Each isolate has its own hooks, so add them in `setup()` of your mail provider:
+Run code before or after each email, for example to log it. Add hooks in `setup()` of your mail provider:
 
 ```dart
 class AppMailProvider extends MailProvider {
@@ -571,7 +604,7 @@ class AppMailProvider extends MailProvider {
 }
 ```
 
-Hooks run for every mailer, for queued emails and with `Mail.fake()`. When an `onSending` hook throws, the email is not sent. When an `onSent` hook throws, the error is only logged.
+Hooks run for every mailer and for queued emails. To stop an email, throw in `onSending`.
 
 ## Sending all mail to one address
 
