@@ -61,22 +61,7 @@ Maintainers: see [RELEASING.md](https://github.com/dartondox/dox/blob/main/RELEA
 
 ## Packages in other repos
 
-| Package | Repo |
-| --- | --- |
-| `dox` (the CLI) | [dartondox/dox-cli](https://github.com/dartondox/dox-cli) |
-| `dox_orm`, `dox_migration`, `dox_cache_database` | [dartondox/dox-orm](https://github.com/dartondox/dox-orm) |
-| `dox_auth`, `dox_permission` | [dartondox/dox-auth](https://github.com/dartondox/dox-auth) |
-| `dox_openapi` | [dartondox/dox-openapi](https://github.com/dartondox/dox-openapi) |
-| `dox_validation` | [dartondox/dox-validation](https://github.com/dartondox/dox-validation) |
-| `dox_socketio` | [dartondox/dox-socketio](https://github.com/dartondox/dox-socketio) |
-| `dox_storage` | [dartondox/dox-storage](https://github.com/dartondox/dox-storage) |
-| `dox_queue`, `dox_queue_database` | [dartondox/dox-queue](https://github.com/dartondox/dox-queue) |
-| `dox_scheduler` | [dartondox/dox-scheduler](https://github.com/dartondox/dox-scheduler) |
-| `dox_inertia` | [dartondox/dox-inertia](https://github.com/dartondox/dox-inertia) |
-| `dox_view` | [dartondox/dox-view](https://github.com/dartondox/dox-view) |
-| `dox_mailer` | [dartondox/dox-mailer](https://github.com/dartondox/dox-mailer) |
-| `dox_telescope` | [dartondox/dox-telescope](https://github.com/dartondox/dox-telescope) |
-| `dox_pulse` | [dartondox/dox-pulse](https://github.com/dartondox/dox-pulse) |
+Most packages have their own repo. See [Packages and repos](../reference/packages.md) for the full list.
 
 The packages in this repo use them from pub.dev. `dox_core` uses `dox_openapi` and `dox_validation`. The database tests run in dox-orm. CI in this repo tests with their newest code: it runs `ci/clone-siblings.sh`, then `ci/use-siblings.sh`.
 

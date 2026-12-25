@@ -13,7 +13,7 @@ These packages are in [dartondox/dox](https://github.com/dartondox/dox):
 | Package | What it does |
 | --- | --- |
 | `dox_core` | the framework: routes, requests, responses, middleware and config |
-| `dox_annotation` | the annotations that you put on your classes, like `@Dto()` |
+| `dox_annotation` | the annotations that you put on your classes, like `@Inject()` and `@Serialize()` |
 | `dox_builder` | the code generator that `build_runner` runs |
 | `dox_cache` | the [cache](../digging-deeper/cache.md) with memory, file and Redis drivers |
 | `dox_http_server` | the [HTTP server](../digging-deeper/http-server.md) |
@@ -45,7 +45,7 @@ These packages are in [dartondox/dox](https://github.com/dartondox/dox):
 | --- | --- | --- |
 | `dox_auth` | [authentication](../security/authentication.md) with JWT, sessions and access tokens | [dox-auth](https://github.com/dartondox/dox-auth) |
 | `dox_permission` | [roles and permissions](../packages/permission.md) | [dox-auth](https://github.com/dartondox/dox-auth) |
-| `dox_validation` | [schemas](../packages/validation.md) with typed results | [dox-validation](https://github.com/dartondox/dox-validation) |
+| `dox_validation` | `@Dto()` classes and [schemas](../packages/validation.md) with typed results | [dox-validation](https://github.com/dartondox/dox-validation) |
 
 ## APIs and real time
 
@@ -75,7 +75,7 @@ These packages are in [dartondox/dox](https://github.com/dartondox/dox):
 | `dox_scheduler` | the [scheduler](../digging-deeper/scheduler.md) for jobs that run on a timer | [dox-scheduler](https://github.com/dartondox/dox-scheduler) |
 | `dox_mailer` | [mail](../digging-deeper/mail.md) | [dox-mailer](https://github.com/dartondox/dox-mailer) |
 | `dox_notification` | [notifications](../packages/notification.md) by SMS, Slack, push and more | [pub.dev](https://pub.dev/packages/dox_notification) |
-| `dox_storage` | [file storage](../digging-deeper/file-storage.md) on local disk and S3 | [dox-storage](https://github.com/dartondox/dox-storage) |
+| `dox_storage` | [file storage](../digging-deeper/file-storage.md) on local disk, S3 and Azure | [dox-storage](https://github.com/dartondox/dox-storage) |
 | `dox_pdf_lib` | [create and edit PDF files](../packages/pdf-lib.md) | [dox-pdf-lib](https://github.com/dartondox/dox-pdf-lib) |
 | `dox_pdf_me` | [PDF files from templates](../packages/pdfme.md) | [dox-pdf-lib](https://github.com/dartondox/dox-pdf-lib) |
 
@@ -94,7 +94,7 @@ These packages are in [dartondox/dox](https://github.com/dartondox/dox):
 | --- | --- |
 | [dox-sample](https://github.com/dartondox/dox-sample) | the starter app that `dox create` copies |
 | [dox-http-native](https://github.com/dartondox/dox-http-native) | `dox_http_native`, the [native server](../digging-deeper/native-server.md) |
-| [dox-test](https://github.com/dartondox/dox-test) | the tests that run a full app with all the packages |
+| [dox-test](https://github.com/dartondox/dox-test) | the tests that run a full app with the packages together |
 
 ## Next steps
 
