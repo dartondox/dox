@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
+import '_openssl.dart';
 import 'edge_test.dart' show Peer, RawServer, collect, failsWith, isPattern;
 import 'edge_test.dart' show pattern, wait;
 
@@ -257,14 +258,15 @@ void main() {
   late Cert good;
 
   setUpAll(() {
+    needsOpenssl3();
     dir = Directory.systemTemp.createTempSync('dox_tls_test');
+    addTearDown(() => dir.deleteSync(recursive: true));
     // a backslash is an escape in the config file of openssl
     authority = Authority(dir.path.replaceAll(r'\', '/'));
     root = authority.authority();
     middle = authority.authority(root);
     good = authority.leaf(middle, 'DNS:a.test, DNS:b.test, IP:127.0.0.1');
   });
-  tearDownAll(() => dir.deleteSync(recursive: true));
 
   /// A client that trusts [root], and finds each name on this machine.
   DoxHttpClient make({

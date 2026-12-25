@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
+import '_openssl.dart';
+
 /// The connections the test server got (their remote ports).
 final Set<int> connections = <int>{};
 
@@ -1466,8 +1468,10 @@ void main() {
     late DoxHttpClient trusting;
 
     setUpAll(() {
+      needsOpenssl3();
       // a new certificate for localhost and 127.0.0.1
       dir = Directory.systemTemp.createTempSync('dox_client_test');
+      addTearDown(() => dir.deleteSync(recursive: true));
       ProcessResult made = Process.runSync('openssl', <String>[
         'req',
         '-x509',
@@ -1492,8 +1496,6 @@ void main() {
       expect(made.exitCode, 0, reason: '${made.stderr}');
       certificate = File('${dir.path}/cert.pem').readAsStringSync();
     });
-
-    tearDownAll(() => dir.deleteSync(recursive: true));
 
     setUp(() async {
       SecurityContext context = SecurityContext()

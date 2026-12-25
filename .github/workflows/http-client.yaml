@@ -54,11 +54,16 @@ jobs:
   test:
     name: http_client (${{ matrix.os }})
     needs: check
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.tested != 'true' }}
+    # A push to v3.3 always runs: it is the only run with Apple Silicon (see
+    # the matrix), and the run of the pull request did not have it.
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.check.outputs.tested != 'true' || github.ref == 'refs/heads/v3.3') }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # Intel macOS on each run. Apple Silicon only on a push to v3.3 and on a
+        # manual run: GitHub often has no arm64 macOS machine, and a job that
+        # waits for one stops each pull request.
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/v3.3') && '["macos-15-intel","macos-latest","windows-latest"]' || '["macos-15-intel","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     # a BoringSSL build with no cache takes a few minutes
     timeout-minutes: 40
@@ -82,7 +87,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/dox-io/build/tls
-          key: dox-tls-${{ runner.os }}-${{ hashFiles(runner.os == 'Windows' && 'packages/dox-io/tool/build_tls.ps1' || 'packages/dox-io/tool/build_tls.sh', 'packages/dox-io/tool/native/**', 'packages/dox-io/lib/tls.dart', 'packages/dox-http-server/lib/src/gzip.dart') }}
+          key: dox-tls-${{ runner.os }}${{ runner.os == 'macOS' && format('-{0}', runner.arch) || '' }}-${{ hashFiles(runner.os == 'Windows' && 'packages/dox-io/tool/build_tls.ps1' || 'packages/dox-io/tool/build_tls.sh', 'packages/dox-io/tool/native/**', 'packages/dox-io/lib/tls.dart', 'packages/dox-http-server/lib/src/gzip.dart') }}
       - name: Build the TLS library
         if: steps.tls.outputs.cache-hit != 'true'
         working-directory: packages/dox-io
@@ -99,7 +104,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/dox-http-client/build/native
-          key: dox-client-${{ runner.os }}-${{ hashFiles('packages/dox-http-client/tool/build_native.*', 'packages/dox-http-client/tool/native/**', 'packages/dox-http-client/lib/src/native.dart') }}
+          key: dox-client-${{ runner.os }}${{ runner.os == 'macOS' && format('-{0}', runner.arch) || '' }}-${{ hashFiles('packages/dox-http-client/tool/build_native.*', 'packages/dox-http-client/tool/native/**', 'packages/dox-http-client/lib/src/native.dart') }}
       - name: Build the library
         if: steps.library.outputs.cache-hit != 'true'
         run: |
@@ -114,8 +119,14 @@ jobs:
       - name: Check the third party notices (one OS is enough)
         if: runner.os == 'macOS'
         run: dart run tool/third_party_notices.dart --check
-      # the HTTPS tests make their certificates with openssl
+      # The HTTPS tests make their certificates with openssl, and they need
+      # OpenSSL 3 or later. On the Intel macOS image, `openssl` is 1.1.1.
       - name: Run tests
         run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            [ -x "$(brew --prefix openssl@3)/bin/openssl" ] || brew install openssl@3
+            export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+          fi
           command -v openssl
+          openssl version
           dart test --concurrency=1 --reporter expanded

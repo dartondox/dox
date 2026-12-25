@@ -8,6 +8,8 @@ import 'package:dox_http_client/src/native.dart';
 import 'package:http2/http2.dart';
 import 'package:test/test.dart';
 
+import '_openssl.dart';
+
 /// The connections the server got, and the body of its last request.
 int connections = 0;
 Uint8List lastBody = Uint8List(0);
@@ -107,8 +109,10 @@ void main() {
   late Uri base;
 
   setUpAll(() {
+    needsOpenssl3();
     // a new certificate for localhost
     dir = Directory.systemTemp.createTempSync('dox_client_h2_test');
+    addTearDown(() => dir.deleteSync(recursive: true));
     ProcessResult made = Process.runSync('openssl', <String>[
       'req',
       '-x509',
@@ -133,8 +137,6 @@ void main() {
     expect(made.exitCode, 0, reason: '${made.stderr}');
     certificate = File('${dir.path}/cert.pem').readAsStringSync();
   });
-
-  tearDownAll(() => dir.deleteSync(recursive: true));
 
   setUp(() async {
     // a server that speaks HTTP/2 only
