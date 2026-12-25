@@ -8,13 +8,17 @@ Make PDF files from [pdfme](https://pdfme.com) templates in Dart with `dox_pdf_m
 
 You design the template in the pdfme designer, then fill it with data on the server. The package reads the same template JSON as pdfme, and the PDF looks the same. It is built on [PDF Library](pdf-lib.md).
 
+This page shows the main options of each schema. For all options, see the [API docs](https://pub.dev/documentation/dox_pdf_me/latest/).
+
 ## Setup
+
+Add the package:
 
 ```bash
 dart pub add dox_pdf_me
 ```
 
-It uses the native library of `dox_pdf_lib`, so it runs in Dart programs on macOS, Linux and Windows, not on the web, iOS or Android. On Linux, the ready-built library needs glibc 2.35 or newer. For older Linux or Alpine, see [PDF Library setup](pdf-lib.md#setup).
+The package runs on macOS, Linux and Windows. It does not run on the web, iOS or Android. On Linux, it needs glibc 2.34 or newer. For older Linux or Alpine, see [PDF Library setup](pdf-lib.md#setup).
 
 ## Filling a template
 
@@ -52,6 +56,8 @@ class InvoiceController {
 }
 ```
 
+Add the route:
+
 ```dart title="lib/routes/api.dart"
 Route.get('/invoice.pdf', (InvoiceController c) => c.show);
 ```
@@ -85,9 +91,9 @@ Each input map makes one copy of the template. The keys are the schema names, an
 | svg | The SVG text. |
 | barcodes | The data of the code. |
 
-A schema with `required: true` and no value makes `generate` throw.
-
 ### Options
+
+`GenerateOptions` has these options:
 
 | Option | What it sets |
 | --- | --- |
@@ -186,10 +192,10 @@ Every schema has these options:
 | `rotate` | Degrees, clockwise. |
 | `opacity` | 0 (clear) to 1 (solid). |
 | `readOnly` | Shows `content` and takes no input. |
-| `required` | `generate` throws when the input has no value. |
+| `required` | `generate` throws when none of the `inputs` has a value for the schema. |
 | `content` | The value of a read-only schema. |
 
-Colors are hex strings, like `#ff0000`, `#f00` or `#ff000080` with alpha. An empty string means no color, and a bad hex value makes `generate` throw. `Sides(top: 1, right: 2, bottom: 1, left: 2)` and `Sides.all(1)` give a size for each side of a box.
+Colors are hex strings, like `#ff0000`, `#f00` or `#ff000080` with alpha. An empty string means no color. `Sides(top: 1, right: 2, bottom: 1, left: 2)` and `Sides.all(1)` give a size for each side of a box.
 
 ## Adding text
 
@@ -222,9 +228,12 @@ const TextSchema(
 | `borderColor`, `borderWidth` | `#000000`, no width. |
 | `padding` | none. |
 | `underline`, `strikethrough` | false. |
-| `dynamicFontSize` | none. See below. |
+| `dynamicFontSize` | none. See [Fitting text to the box](#fitting-text-to-the-box). |
 
-`TextSchema` also has `textFormat`, `overflow`, `fontVariants` and `fontVariantFallback`. They are kept in the JSON. Inline markdown is drawn as plain text, and `TextOverflow.expand` is drawn like `visible`.
+These parts of pdfme are not supported:
+
+- Inline markdown. The package draws it as plain text.
+- `TextOverflow.expand`. The package draws it like `visible`.
 
 ### Fitting text to the box
 
@@ -286,7 +295,7 @@ const DateSchema(
 );
 ```
 
-They also take `locale`, `fontName`, `alignment`, `fontSize`, `characterSpacing`, `fontColor` and `backgroundColor`. Month and day names are English for every locale, and weeks start on Sunday.
+They also take a `locale` and the main text options. Month and day names are English for every locale, and weeks start on Sunday.
 
 ## Adding images and SVG
 
@@ -303,7 +312,7 @@ const ImageSchema(
 );
 ```
 
-`ObjectPosition` has `leftTop`, `centerTop`, `rightTop`, `leftCenter`, `centerCenter` (default), `rightCenter`, `leftBottom`, `centerBottom` and `rightBottom`.
+`objectPosition` sets the part of the image that stays in the box. The default is `ObjectPosition.centerCenter`.
 
 ### Signatures
 
@@ -342,8 +351,6 @@ const RectangleSchema(
 );
 const EllipseSchema(name: 'dot', position: Position(10, 70));
 ```
-
-A rectangle and an ellipse take `color`, `borderColor` and `borderWidth`. A rectangle also takes `radius`.
 
 ### Circle marks
 
@@ -393,9 +400,9 @@ BarcodeSchema(
 | `barColor`, `textColor` | `#000000`. |
 | `includetext` | true. The text under the bars. |
 
-The types of `BarcodeType` are `qrcode`, `japanpost`, `ean13`, `ean8`, `code39`, `code128`, `nw7`, `itf14`, `upca`, `upce`, `gs1datamatrix` and `pdf417`. Each has its default `width` and `height`, and `is2D` is true for QR code, Data Matrix and PDF417. `barcodeTypes` is the list of the type names.
+The types of `BarcodeType` are `qrcode`, `japanpost`, `ean13`, `ean8`, `code39`, `code128`, `nw7`, `itf14`, `upca`, `upce`, `gs1datamatrix` and `pdf417`.
 
-A value that the barcode check refuses, like a bad EAN-13 check digit, draws nothing. A value that passes the check but can not be encoded makes `generate` throw a `BarcodeInputException` with a `message`.
+A value that the barcode check refuses, like a bad EAN-13 check digit, draws nothing.
 
 ## Adding tables
 
@@ -424,11 +431,11 @@ const TableSchema(
 | `headStyles`, `bodyStyles` | The cell styles: `CellStyle.head()` and `CellStyle.body()`. |
 | `columnStyles` | Styles by column index, from 0. |
 
-On a blank base PDF, a table that is taller than its box goes on over new pages. The schemas below it move down. A row with fewer cells than the head throws.
+On a blank base PDF, a table that is taller than its box goes on over new pages. The schemas below it move down.
 
 ### Cell styles
 
-`CellStyle.head()` and `CellStyle.body()` take the text options `fontName`, `alignment`, `verticalAlignment`, `fontSize`, `lineHeight`, `characterSpacing`, `fontColor` and `backgroundColor`. They also take `borderColor`, `borderWidth` and `padding`. A body style has `alternateBackgroundColor` for every second row:
+`CellStyle.head()` and `CellStyle.body()` take the main text options, a border and a padding. A body style has `alternateBackgroundColor` for every second row:
 
 ```dart
 const CellStyle.body(
@@ -448,8 +455,6 @@ const ColumnStyles(
   imageHeight: <int, double>{0: 15},
 );
 ```
-
-`ColumnStyles` also has `verticalAlignment`.
 
 ## Using other fonts
 
@@ -480,7 +485,7 @@ One font has `fallback: true`, and schemas with no `fontName` use it. `subset` i
 FontSource(noto, fallback: true, subset: false);
 ```
 
-In the options JSON, the font data can also be a base64 string or a data URI. Font URLs throw an `ArgumentError`.
+In the options JSON, the font data can also be a base64 string or a data URI. A font URL makes `GenerateOptions.fromJson` throw an `ArgumentError`.
 
 ## Plugins
 
@@ -578,7 +583,7 @@ The package exports the [PDF Library](pdf-lib.md) API, so you can use all its dr
 
 ### Render props
 
-`RenderProps` has the input `value`, the typed `schema`, the `basePdf`, the `page`, the document `doc`, the `options`, the `fonts` and a `cache`. Draw with a built-in plugin on a changed schema with `withSchema` or `copyWith`:
+`RenderProps` has the input `value`, the typed `schema`, the `page`, the document `doc`, the `fonts` and a `cache`. To draw a changed schema with a built-in plugin, use `withSchema` or `copyWith`:
 
 ```dart
 await const TextPlugin().pdf(
@@ -605,17 +610,34 @@ PDFImage? logo = props.cache.get<PDFImage>('logo');
 props.cache.set<PDFImage>('logo', image);
 ```
 
-`fonts.sources` has all fonts, and `fonts.fallbackName` is the name of the fallback font.
-
 ### Layout in a plugin
 
-`PdfLayout.of` turns the box of a schema into PDF points, with the origin at the bottom left. It has `x`, `y`, `width`, `height`, `rotate` and `opacity`. `rotatePoint` turns a `Point` around another one:
+`PdfLayout.of` gives the box of a schema in PDF points, with the origin at the bottom left. `rotatePoint` turns a `Point` around another one:
 
 ```dart
 PdfLayout box = PdfLayout.of(props.schema, props.page.getHeight());
 Point corner = rotatePoint(
     (x: box.x, y: box.y), (x: 100, y: 100), 90);
 ```
+
+## Errors
+
+`generate` throws these errors:
+
+| Error | When |
+| --- | --- |
+| `ArgumentError` | A schema with `required: true` has no value in any of the `inputs`. |
+| `ArgumentError` | A schema type has no plugin. With no `plugins`, only `text` has one. |
+| `ArgumentError` | A color is not a valid hex value. |
+| `ArgumentError` | A table value is not valid JSON, or a row has fewer cells than the head. |
+| `ArgumentError` | The list of `inputs` is empty. |
+| `ArgumentError` | A font name is not in `font`. |
+| `ArgumentError` | `font` has no font, or more than one font, with `fallback: true`. |
+| `RangeError` | The package can not read a date or time value, like `hello`. A day such as `2026-02-31` moves to the next month with no error. |
+| `FormatException` | The input of a `multiVariableText` schema is not JSON. |
+| `BarcodeInputException` | A barcode value passes the check, but the package can not encode it. It has a `message`. |
+
+When many `inputs` make a batch, one missing value of a required schema gives no error. A required `multiVariableText` schema is different: each input must have all its variables, or `generate` throws an `ArgumentError`. A color of a circle mark that is not valid also gives no error, and the package draws nothing.
 
 ## Without Dox
 

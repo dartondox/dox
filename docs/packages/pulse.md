@@ -10,18 +10,12 @@ Use it in production to see what the [queue](../digging-deeper/queue.md) does, t
 
 ## Setup
 
-Pulse runs the jobs of the [queue](../digging-deeper/queue.md) and keeps its data in the database, so it needs the queue (`dox add queue`), the [ORM](../database/index.md) and `dox_migration`. `dox add orm` adds the ORM and `dox_migration`.
-
-Use the `database` or the `redis` [queue driver](../digging-deeper/queue.md). With the `sync` driver, Pulse records no jobs and the dashboard stays empty.
-
-Add Pulse with one command:
+Pulse needs the [queue](../digging-deeper/queue.md) with the database or redis driver, and the [ORM](../database/index.md). With the sync driver, Pulse records no jobs and the dashboard stays empty. Add Pulse and make its tables:
 
 ```bash
 dox add pulse
 dox migrate
 ```
-
-`dox add pulse` writes the config, the provider, the file `bin/pulse.dart` and a [migration](../database/migration.md) for the Pulse tables. It never overwrites a file. Without `dox_migration`, it does not write the migration. `dox migrate` makes the tables.
 
 ### Set up by hand
 
@@ -78,7 +72,7 @@ dart run build_runner build
 
 ### Start the supervisors
 
-Start Pulse next to the server, in place of `dox queue:work`:
+Start Pulse next to the server. It replaces `dox queue:work`:
 
 ```bash
 dox pulse
@@ -104,51 +98,6 @@ Set `path` to move the dashboard:
 PulseConfig(path: '/admin/pulse')
 ```
 
-### Use another database connection
-
-The tables are on the default connection. Set `connection` to keep them away from the data of the app:
-
-```dart
-PulseConfig(connection: 'pulse')
-```
-
-Add a connection with that name to `connections` in `lib/config/database.dart`. `dox migrate` uses only the default connection, so the Pulse migration needs its own folder and its own script.
-
-Move the Pulse migration out of `db/migration` before you run `dox migrate`:
-
-```bash
-mkdir -p db/pulse
-mv db/migration/*_create_pulse_tables.dart \
-    db/pulse/create_pulse_tables.dart
-```
-
-Add a script that runs it on the `pulse` connection:
-
-```dart title="bin/migrate_pulse.dart"
-import 'dart:io';
-
-import 'package:dox_migration/dox_migration.dart';
-import 'package:my_app/config/database.dart';
-
-import '../db/pulse/create_pulse_tables.dart';
-
-Future<void> main(List<String> args) async {
-  exitCode = await Migrator(
-    migrations: <MigrationEntry>[
-      MigrationEntry('create_pulse_tables', CreatePulseTables()),
-    ],
-    directory: Directory('db/pulse'),
-    config: databaseConfig.connections['pulse'],
-  ).run(args);
-}
-```
-
-Run the script to make the tables:
-
-```bash
-dart run bin/migrate_pulse.dart
-```
-
 ### Turn Pulse off
 
 Pulse is on in all environments. Set `enabled` to false to record no jobs and to add no dashboard:
@@ -161,16 +110,16 @@ PulseConfig(enabled: false)
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `enabled` | `true` | Pulse records the jobs and adds the dashboard only when it is true. |
+| `enabled` | true | Pulse records the jobs and adds the dashboard only when it is true. |
 | `path` | `/pulse` | The path of the dashboard. |
-| `connection` | the default connection | The database connection of the tables. |
+| `connection` | the default connection | The database connection of the tables. See [Use another database connection](#use-another-database-connection). |
 | `authorize`, `middleware` | none | [Who can open the dashboard](#who-can-open-the-dashboard). |
 | `environments` | one supervisor on the queue `default` | [The supervisors](#supervisors) of each `APP_ENV`. |
 | `waits` | none | The [alert limit](#long-wait-alerts) of each queue. |
 | `defaultWait` | 60 seconds | The alert limit of a queue that is not in `waits`. Zero turns the alert off. |
 | `alerts` | none | [Where the alerts go](#send-the-alerts). |
 | `silenced` | none | The [jobs that do not show](#silence-a-job) in the completed list. |
-| `autoTags` | `true` | Makes [tags from the id fields](#automatic-tags) of a job. |
+| `autoTags` | true | Makes [tags from the id fields](#automatic-tags) of a job. |
 | `tagger` | none | Gives [more tags](#tag-every-job) to each job. |
 | `hiddenFields` | see [Hide secrets](#hide-secrets) | The fields of the job data to hide. |
 | `schedule` | none | Shows your [scheduled tasks](#scheduled-tasks) on the Schedule page. |
@@ -180,7 +129,7 @@ PulseConfig(enabled: false)
 
 ## Who can open the dashboard
 
-In `development`, `local`, `test` and `testing`, everyone can open the dashboard. In all other environments the dashboard answers 403 until you set `authorize`.
+Everyone can open the dashboard only when `APP_ENV` is development, local, test or testing. In every other environment, the dashboard answers 403 until you set `authorize`.
 
 !!! warning
     The dashboard shows the data and the errors of your jobs. A user of the dashboard can also delete jobs and stop the workers. Set `authorize` and let only trusted users in.
@@ -257,12 +206,12 @@ SupervisorConfig(
 | `queues` | `default` | The queues. The first one goes first. |
 | `balance` | `Balance.auto` | How the processes are divided between the queues. |
 | `autoScalingStrategy` | `AutoScalingStrategy.time` | What `Balance.auto` reads as the work of a queue. |
-| `minProcesses` | `1` | With `Balance.auto`, the minimum number of processes of each queue. With 0, an empty queue can have no process. |
-| `maxProcesses` | `4` | The maximum number of processes of the supervisor. |
-| `balanceMaxShift` | `1` | With `Balance.auto`, how many processes a queue can get or lose in one step. |
+| `minProcesses` | 1 | With `Balance.auto`, the minimum number of processes of each queue. With 0, an empty queue can have no process. |
+| `maxProcesses` | 4 | The maximum number of processes of the supervisor. |
+| `balanceMaxShift` | 1 | With `Balance.auto`, how many processes a queue can get or lose in one step. |
 | `balanceCooldown` | 3 seconds | With `Balance.auto`, the time between two steps. |
-| `concurrency` | `1` | Jobs at the same time in each process. |
-| `tries` | `1` | The tries of a job that does not set `tries`. |
+| `concurrency` | 1 | Jobs at the same time in each process. |
+| `tries` | 1 | The tries of a job that does not set `tries`. |
 | `timeout` | 60 seconds | The maximum run time of a job that does not set `timeout`. |
 | `sleep` | 3 seconds | The time that a process waits when its queues are empty. |
 | `backoff` | none | The time before each retry of a job that does not set `backoff`. |
@@ -305,15 +254,13 @@ The menu has these pages:
 | Batches | The [job batches](../digging-deeper/queue.md#job-batching), with their progress and their jobs. |
 | Schedule | The runs of the [scheduled tasks](#scheduled-tasks). |
 
-On a job list, the search box finds a part of a job name, a part of a tag, or a full job id. The queue filter shows the jobs of one queue. **Go live** refreshes the page every 5 seconds, and **Live** stops the refresh.
-
-Click a job to see its page: the queue, the tries, the wait, the run time, the tags, the data, and the error with its stack trace. The switch at the bottom of the menu sets the theme.
+On a job list, the search box finds a part of a job name, a part of a tag, or a full job id.
 
 ### Retry failed jobs
 
-On the page of a failed job, **Retry** puts the job back on its queue. **Forget** deletes the job from the failed jobs, and you cannot retry it after that.
+On the page of a failed job, "Retry" puts the job back on its queue. "Forget" deletes the job from the failed jobs, and you cannot retry it after that.
 
-On the Failed page, **Retry all** retries all the failed jobs of the list, with the search and the filters that you set. On the page of a batch, a button retries the failed jobs of that batch.
+On the Failed page, "Retry all" retries all the failed jobs of the list, with the search and the filters that you set. On the page of a batch, a button retries the failed jobs of that batch.
 
 ### Retry from code
 
@@ -332,7 +279,7 @@ int count = await Pulse.retryAll(queue: 'emails', tag: 'order:5');
 
 ### Clear a queue
 
-**Clear** on the Overview page deletes all the jobs that wait on a queue. Pulse uses the [queue connection](../digging-deeper/queue.md#queue-connections) of the supervisors that work the queue. If no supervisor works it, Pulse uses the main connection. For a queue on more than one connection, the page shows one button for each connection.
+"Clear" on the Overview page deletes all the jobs that wait on a queue. Pulse uses the [queue connection](../digging-deeper/queue.md#queue-connections) of the supervisors that work the queue. If no supervisor works it, Pulse uses the main connection. For a queue on more than one connection, the page shows one button for each connection.
 
 `Pulse.clearQueue` does the same from code, and returns the number of deleted jobs:
 
@@ -444,7 +391,7 @@ PulseConfig(
 
 ### Send the alerts
 
-`alerts` says where the alerts go. Pulse sends them through [Notifications](notification.md):
+`alerts` says where the alerts go. Pulse sends them through [Notification channels](notification.md):
 
 ```dart
 PulseConfig(
@@ -572,6 +519,8 @@ Restart=always
 WantedBy=multi-user.target
 ```
 
+`dox build` does not build `bin/pulse.dart` yet, so this process needs the Dart SDK and the source of the app.
+
 ### Restart after a deploy
 
 Pulse keeps your code in memory, so stop it after each deploy:
@@ -592,9 +541,54 @@ Two servers can run `dox pulse` with the same config, because Pulse puts the hos
 PulseConfig(store: 'redis')
 ```
 
+## Use another database connection
+
+The tables are on the default connection. Set `connection` to keep them away from the data of the app:
+
+```dart
+PulseConfig(connection: 'pulse')
+```
+
+Add a connection with that name to `connections` in `lib/config/database.dart`. `dox migrate` uses only the default connection, so the Pulse migration needs its own folder and its own script.
+
+Move the Pulse migration out of `db/migration` before you run `dox migrate`:
+
+```bash
+mkdir -p db/pulse
+mv db/migration/*_create_pulse_tables.dart \
+    db/pulse/create_pulse_tables.dart
+```
+
+Add a script that runs it on the `pulse` connection:
+
+```dart title="bin/migrate_pulse.dart"
+import 'dart:io';
+
+import 'package:dox_migration/dox_migration.dart';
+import 'package:my_app/config/database.dart';
+
+import '../db/pulse/create_pulse_tables.dart';
+
+Future<void> main(List<String> args) async {
+  exitCode = await Migrator(
+    migrations: <MigrationEntry>[
+      MigrationEntry('create_pulse_tables', CreatePulseTables()),
+    ],
+    directory: Directory('db/pulse'),
+    config: databaseConfig.connections['pulse'],
+  ).run(args);
+}
+```
+
+Run the script to make the tables:
+
+```bash
+dart run bin/migrate_pulse.dart
+```
+
 ## Next steps
 
 - [Queue](../digging-deeper/queue.md): write and dispatch the jobs that Pulse runs.
-- [Notifications](notification.md): set up the channels of the alerts.
+- [Notification channels](notification.md): set up the channels of the alerts.
 - [Scheduler](../digging-deeper/scheduler.md): define the tasks of the Schedule page.
 - [Authentication](../security/authentication.md): log the user in before `authorize`.

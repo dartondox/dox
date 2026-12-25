@@ -6,34 +6,21 @@ icon: lucide/bot
 
 `dox_mcp` lets AI clients like Claude, ChatGPT and IDE agents call tools in your app, with the [Model Context Protocol](https://modelcontextprotocol.io) (MCP).
 
-A **tool** is an action the AI can call, like "add an expense". You write the tool in Dart and serve it from a normal Dox route. The server follows the MCP standard `2026-07-28`: each request stands alone and gets a plain JSON reply, so every isolate and every server can answer any request. Older clients work on the same route. The server has tools only, no MCP resources, prompts or streams.
+A **tool** is an action that the AI can call, like "add an expense". You write the tool in Dart and serve it from a normal Dox route. The server has tools only. It has no MCP resources, prompts or streams.
+
+The server follows MCP `2026-07-28`. Older clients work on the same route. Any isolate or server can answer any request.
 
 ## Setup
 
-Run:
+Add the package:
 
 ```bash
 dox add mcp
 ```
 
-It adds the package and writes `lib/config/mcp.dart` with an `McpServer`, and a sample tool in `lib/app/mcp/echo.tool.dart`. It never overwrites a file. To set it up by hand, run `dart pub add dox_mcp` and write those two files yourself.
+It writes `lib/config/mcp.dart` and a sample tool in `lib/app/mcp/echo.tool.dart`. Then [add the route](#adding-the-route).
 
 `APP_KEY` must be set in `.env`, because the server signs data with it.
-
-### Server options
-
-| Option | Default | What it does |
-| --- | --- | --- |
-| `name` | required | the name of the server, for the client |
-| `version` | required | the version of your server, for the client |
-| `tools` | required | the tools. Two tools with the same name throw an `ArgumentError` |
-| `title` | none | a name for people |
-| `instructions` | none | text for the model about how to use the server |
-| `allowedOrigins` | none | see [Checking the origin](#checking-the-origin) |
-| `onToolError` | none | see [Errors in your code](#errors-in-your-code) |
-| `sessions` | `SignedMcpSessions()` | sessions of older clients, see [Sessions](#sessions) |
-| `requestStateTtl` | 5 minutes | how long the answers of a question work |
-| `requestStateKey` | from `APP_KEY` | the key that signs the answers |
 
 ## Making a tool
 
@@ -169,12 +156,15 @@ return McpToolResult.error('No expense has id 7.');
 Bad arguments work the same way, with no code. The model gets one line with each problem:
 
 ```text
-Input validation error: Invalid arguments for tool create_category: name: The name is required; color: The color must be a hex color like #1a2b3c
+Input validation error: Invalid arguments for tool create_category:
+name: The name is required; color: The color must be a hex color like #1a2b3c
 ```
+
+The sample shows the line in two parts.
 
 ### Errors in your code
 
-If a tool throws, the client gets only `Tool failed`, because the real error can hold SQL or host names. The real error is shown only when `APP_ENV` is `development` or `local`. Set `onToolError` to log it:
+If a tool throws, the client gets only `Tool failed`, because the real error can hold SQL or host names. The client gets the real error only when `APP_ENV` is development or local. Set `onToolError` to log it:
 
 ```dart
 McpServer(
@@ -189,7 +179,7 @@ McpServer(
 
 ## Adding the route
 
-Make one `McpServer` with your tools, and call `handle` from a route:
+Make one `McpServer` with your tools in `lib/config/mcp.dart`, and call `handle` from a route. For all options, see [Server options](#server-options):
 
 ```dart
 final McpServer mcp = McpServer(
@@ -204,11 +194,11 @@ Route.match(<String>['GET', 'POST', 'DELETE'], '/mcp', (DoxRequest req) {
 });
 ```
 
-This route is open to everyone. That is fine only for a public server with no users.
+This route has no auth. Use it only for a public server with no users.
 
 ### Checking who calls
 
-The MCP route has no auth. Find the user before `handle`, then give `auth` (the user) and `scope` (a text that names the user):
+Find the user before `handle`, then give `auth` (the user) and `scope` (a text that names the user):
 
 ```dart
 Route.match(<String>['GET', 'POST', 'DELETE'], '/mcp',
@@ -243,7 +233,7 @@ if (client != null && client.elicitationForm) {
 }
 ```
 
-It has `elicitation`, `elicitationForm`, `elicitationUrl`, `sampling`, `roots` and `extensions`. For other paths, `has` checks one, like `client.has(<String>['sampling', 'tools'])`. It is null for older clients.
+It is null for older clients. For a capability with no getter, use `has`, like `client.has(<String>['sampling', 'tools'])`.
 
 ### Which client it is
 
@@ -288,10 +278,10 @@ class DeleteExpense extends McpTool {
 }
 ```
 
-The tool runs two times: first it asks, then `context.answer` gives the answer. It works the same in `McpDtoTool.handle`. The answers are signed, work only for the same user, tool and arguments, and expire after `requestStateTtl`.
+The tool runs two times: first it asks, then `context.answer` gives the answer.
 
 !!! warning
-    The answers can be sent again until they expire. A tool that must run only one time, like a payment, must check that itself.
+    A client can send the answers again until they expire (`requestStateTtl`). A tool that must run only one time, like a payment, must check that itself.
 
 A question the client can not show gets an error that names the missing capability. An older client can not answer a question.
 
@@ -355,8 +345,7 @@ static final McpInput<NewExpense> askExpense = McpInput.form(
 
 A form has flat fields only: text, numbers, booleans, enums and lists of enum values. The DTO can not have a nested object or async rules like `@Unique`.
 
-!!! warning
-    Never ask for a password or a key in a form. Use a URL for that.
+Do not ask for a password or a key in a form. Use a [URL](#url) for that.
 
 ### URL
 
@@ -455,8 +444,7 @@ class McpTokens extends McpOAuthTokens {
 }
 ```
 
-!!! warning
-    Keep MCP tokens apart from your other tokens, like in their own table. `verify` must accept only a token that `issue` made, so an API token does not work on the MCP route.
+Keep MCP tokens apart from your other tokens, for example in their own table. `verify` must accept only a token that `issue` made. Then an API token does not work on the MCP route.
 
 There is no refresh token. To revoke a client, delete its token.
 
@@ -488,7 +476,7 @@ Future<DoxResponse> handleMcp(DoxRequest req) async {
 
 `authenticate` reads the `Authorization: Bearer` header and calls your `verify`. `unauthorized` answers 401 and tells the client where to sign in. All isolates must share the `codes` [cache store](../digging-deeper/cache.md), so use `file` on one server, or `redis` on many. The OAuth routes answer any origin and read no cookie.
 
-Add a [rate limit](../security/rate-limiting.md) to the OAuth routes and the MCP route, because anyone can call `/oauth/token`, and each new `client_id` address makes the server load a file:
+Add a [rate limit](../security/rate-limiting.md) to the OAuth routes and the MCP route. Anyone can call `/oauth/token`, and each new `client_id` address makes the server load a file:
 
 ```dart
 Route.middleware(<dynamic>[RateLimit(max: 30)], oauth.routes);
@@ -505,7 +493,7 @@ McpOAuthClient client = await oauth.verifyClient(clientId, redirectUri);
 // show client.name next to client.host, and the host of redirectUri
 ```
 
-`client.host` is the host of the client address, like `claude.ai`. It is null for an older client that registered. `findClient` gives the client with no redirect check. The older `checkClient` and `deny` are not async: when the client document is not loaded yet, they start the load and throw `invalid_client`. Use `verifyClient` and `denyClient` in new code.
+`client.host` is the host of the client address, like `claude.ai`. It is null for an older client that registered. `findClient` gives the client with no redirect check.
 
 On yes, call `approve`. It gives the address to send the browser to:
 
@@ -591,6 +579,23 @@ McpServer(
 ```
 
 For another kind of session, implement `McpSessions`. A batch from an older client can have at most 50 messages.
+
+## Server options
+
+`McpServer` has these options:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `name` | required | the name of the server, for the client |
+| `version` | required | the version of your server, for the client |
+| `tools` | required | the tools. Two tools with the same name throw an `ArgumentError` |
+| `title` | none | a name for people |
+| `instructions` | none | text for the model about how to use the server |
+| `allowedOrigins` | none | see [Checking the origin](#checking-the-origin) |
+| `onToolError` | none | see [Errors in your code](#errors-in-your-code) |
+| `sessions` | `SignedMcpSessions()` | sessions of older clients, see [Sessions](#sessions) |
+| `requestStateTtl` | 5 minutes | how long the answers of a question work |
+| `requestStateKey` | from `APP_KEY` | the key that signs the answers |
 
 ## Next steps
 

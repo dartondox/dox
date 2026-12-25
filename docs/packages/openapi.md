@@ -6,7 +6,7 @@ icon: lucide/book-open
 
 Dox makes OpenAPI 3.1 docs for your API from your routes, controllers and request classes.
 
-You get three URLs: `/docs`, a [Scalar](https://github.com/scalar/scalar) page with every route and "Try it" buttons, `/openapi.json` and `/openapi.yaml`. The docs come from the routes, the `@Dto` request classes and the controller methods, so you write little by hand.
+You get three URLs: `/docs`, `/openapi.json` and `/openapi.yaml`. `/docs` is a [Scalar](https://github.com/scalar/scalar) page with every route and "Try it" buttons.
 
 ## Setup
 
@@ -24,7 +24,7 @@ A new app already serves `/docs` in development, but each route shows only its p
     );
     ```
 
-    The import shows an error until the builder runs in step 3.
+    The import shows an error until the builder runs.
 
 2. Add it to `AppConfig`:
 
@@ -37,7 +37,7 @@ A new app already serves `/docs` in development, but each route shows only its p
     );
     ```
 
-3. Run the builder. It writes `lib/generated/openapi.g.dart`. Run it again after you change routes, controllers, request classes or models, or use `dox build_runner:watch`:
+3. Run the builder. It writes `lib/generated/openapi.g.dart`. Run it again after you change routes, controllers, middleware, request classes or models. As an alternative, use `dox build_runner:watch`:
 
     ```bash
     dart run build_runner build      # or: dox build_runner:build
@@ -64,9 +64,9 @@ The docs are on only when `APP_ENV` is `development` or `local`. With no `APP_EN
 
 `openApi.isEnabled` tells you if the live docs are on.
 
-## Describe a route
+## Describing a route {#describe-a-route}
 
-A normal controller already gets docs, see [What Dox fills in for you](#what-dox-fills-in-for-you). For better text, put annotations from `dox_core` on the controller method. Each annotation also has a lower case name, like `@summary('Log in')`, except `@Response`.
+A controller gets docs with no annotations. See [What Dox fills in for you](#what-dox-fills-in-for-you). For better text, add annotations from `dox_core` to the controller method.
 
 ### Adding a summary and tags
 
@@ -154,13 +154,7 @@ Future<List<Blog>> oldIndex() async { ... }
 
 ## Describing the request
 
-The builder finds the request class of a method in this order:
-
-1. `@Body(T)`, `@Query(T)` or `@Request(T)` on the method.
-2. An argument whose type is a `@Dto` class, like `store(CreateBlog body)`.
-3. A `req.validate<T>()` call in the method, where `T` is a `@Dto` class.
-
-For POST, PUT and PATCH, the request is the JSON body. For other methods, each field is a query param. `@Body`, `@Query` and `@Dto(source: Source.query)` set the place. The route `body` option wins over all of them.
+A `@Dto` parameter of the method, like `store(CreateBlog body)`, becomes the request in the docs. The class of a `req.validate<T>()` call in the method does the same:
 
 ```dart
 @Dto()
@@ -182,7 +176,20 @@ class CreateBlog {
 }
 ```
 
-The keys are the keys the DTO reads: snake_case, or `@Name('key')`. `@Dto(keyCase: KeyCase.field)` keeps the field names. Each rule adds its JSON Schema keys, see the [rules reference](../the-basic/validation-rules.md).
+For POST, PUT and PATCH, the request is the JSON body. For other methods, each field is a query parameter.
+
+The keys are the keys that the DTO reads: snake_case, or `@Name('key')`. Each rule adds its JSON Schema keys. See the [rules reference](../the-basic/validation-rules.md).
+
+### Setting the request by hand
+
+Use `@Request(T)` when the method has no `@Dto` parameter. `@Body(T)` always puts the class in the body, and `@Query(T)` always puts it in the query:
+
+```dart
+@Query(BlogFilter)
+Future<List<Blog>> index(DoxRequest req) async { ... }
+```
+
+These annotations have priority over the parameter of the method. The `body` option of a route has priority over all of them.
 
 ## Describing the response
 
@@ -221,16 +228,16 @@ Blog:
 class ApiKeyAuthMiddleware implements IDoxMiddleware { ... }
 ```
 
-`@Security.bearer()` gives `type: http, scheme: bearer`, and `format` becomes `bearerFormat`. For a key in a header, use `@Security.apiKey`. The default header is `X-API-Key`:
+For a key in a header, use `@Security.apiKey`. The default header is `X-API-Key`:
 
 ```dart
 @Security.apiKey(header: 'X-API-Key')
 class HeaderKeyMiddleware implements IDoxMiddleware { ... }
 ```
 
-Run `dart run build_runner build` after you add it. The scheme name is the class name without `Middleware`, with a small first letter: `ApiKeyAuthMiddleware` gives `apiKeyAuth`. Give `scheme: 'myName'` for another name.
+Run the builder after you add the annotation. The name of the scheme comes from the class name: `ApiKeyAuthMiddleware` gives `apiKeyAuth`. Give `scheme: 'myName'` for another name.
 
-A middleware with no `@Security` whose class name ends with `AuthMiddleware` gets `bearerAuth`.
+A middleware with no `@Security` and a class name that ends with `AuthMiddleware` gets the scheme `bearerAuth`.
 
 ### Setting schemes in the config
 
@@ -254,7 +261,7 @@ OpenApiConfig(
 
 ## What Dox fills in for you
 
-A controller with no annotations gets docs. Annotations only change the result.
+Dox fills in these parts with no annotations:
 
 | Part of the docs | Where it comes from |
 | --- | --- |
@@ -295,13 +302,15 @@ OpenApiConfig(
 | `showDownloadButton` | true | show the button that downloads the document |
 | `proxyUrl` | none | send "Try it" requests through this proxy. Without it, requests go from the browser to your API |
 
-To use Swagger UI, set `ui`:
+### Using Swagger UI
+
+To use Swagger UI as the docs page, set `ui`:
 
 ```dart
 OpenApiConfig(registry: openApiRegistry, ui: DocsUi.swagger);
 ```
 
-## Turn the docs on in production
+## Turning the docs on in production {#turn-the-docs-on-in-production}
 
 Set `enabled: true` to show the docs in production. `enabled: false` turns them off everywhere:
 
@@ -316,7 +325,7 @@ OpenApiConfig openApi = OpenApiConfig(
 !!! warning
     `/docs` has no login, so anyone can see every route of your API. Do this only for a public API.
 
-## Write the files
+## Writing the files {#write-the-files}
 
 To get the document as files, for example for a client generator, run `dox openapi:generate`:
 
@@ -442,9 +451,17 @@ A schema can be a JSON Schema map, a [`dox_validation`](validation.md) schema, o
 
 ### Reading the docs back
 
-`docs.ref('User')` gives a `$ref` to a schema you added. `docs.has('GET', '/users/{id}')` tells you if a route has docs. `docs.add(routeDoc)` adds or replaces a `RouteDoc`.
+Read or change the docs that you added:
+
+```dart
+docs.ref('User');                 // a $ref to a schema that you added
+docs.has('GET', '/users/{id}');   // true when the route has docs
+docs.add(routeDoc);               // adds or replaces a RouteDoc
+```
 
 ### Getting the document
+
+Get the document as a map, as text or as files:
 
 ```dart
 api.toJson();                              // Map
@@ -478,8 +495,6 @@ docs.route('GET', '/users/{id}',
       'default': const ResponseDoc(description: 'Any other error'),
     });
 ```
-
-`DoxRouteAdapter().addTo(docs, routes)` adds a basic entry for each route with no docs.
 
 ## Next steps
 

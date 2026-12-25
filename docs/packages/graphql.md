@@ -4,48 +4,19 @@ icon: simple/graphql
 
 # GraphQL
 
-GraphQL makes an API for your app from your models. You add annotations to a model, run the builder, and the API is ready.
+`dox_graphql` makes a GraphQL API from your models, with annotations.
 
 A GraphQL API has one URL. The client writes the fields that it wants, and it gets JSON with only those fields. To learn GraphQL, read [graphql.org/learn](https://graphql.org/learn/).
 
 ## Setup
 
-Run the setup command in your app:
+Add the package:
 
 ```bash
 dox add graphql
 ```
 
-The command adds the packages, `lib/config/graphql.dart` and `lib/providers/graphql_provider.dart`. It does not overwrite a file. For an app with no models, see [Without the ORM](#without-the-orm).
-
-### Configuration
-
-All settings are fields of `GraphQLConfig` in `lib/config/graphql.dart`. Set only the settings that you want to change:
-
-```dart title="lib/config/graphql.dart"
-GraphQLConfig graphqlConfig = GraphQLConfig(
-  schema: graphqlSchema,
-  path: '/api/graphql',
-);
-```
-
-| Setting | Default | What it does |
-|---|---|---|
-| `path` | `/graphql` | The URL of the API. |
-| `middleware` | none | Route middleware, like `AuthMiddleware()`. |
-| `graphiql` | on in development | The GraphiQL page. |
-| `introspection` | on in development | Lets tools like GraphiQL read the list of your types and fields. |
-| `showInternalErrors` | on in development | Sends the real text of an error to the client. |
-| `rules` | none | More validation rules, run after the rules of the GraphQL spec. |
-| `maxDepth` | `64` | How deep a query can nest fields. |
-| `maxQueryLength` | `1000000` | The most characters in the text of one query. |
-| `maxFields` | `20000` | The most fields one query can ask for. |
-| `maxNodes` | `100000` | The most values one request can load. |
-| `maxRootFields` | `50` | The most top-level fields in one request. Each alias counts. |
-| `maxRelationRows` | `50000` | The most rows that one list relation can load for all parent rows together. |
-| `maxErrors` | `100` | The most errors in one result. After it, the fields that start give null. |
-
-"On in development" means on when `APP_ENV` is `development`. A request that is larger than a `max` setting gets an error.
+The command writes `lib/config/graphql.dart` and `lib/providers/graphql_provider.dart`. For an app with no models, see [Without the ORM](#without-the-orm).
 
 ## Add a model to the API
 
@@ -137,46 +108,11 @@ The method name is the query name, and the parameters are the values that a clie
 
 For more, see [Your own resolvers](#your-own-resolvers).
 
-## Protect the API
+## Before production {#protect-the-api}
 
-By default, all clients can use all operations. Set `guard: true` on an operation that a guest must not use. Give an ability with `can:`, and Dox asks the [policy](../security/authorization.md#writing-policies) of the model before the operation runs:
+By default, all clients can use all operations. To change this, see [Authentication](#authentication) and [Authorization](#authorization).
 
-```dart title="lib/app/models/post/post.model.dart"
-@DoxModel()
-@GraphQL(filter: Ability.view)
-@GraphQLAll(can: Ability.viewAny)
-@GraphQLFind(can: Ability.view)
-@GraphQLCreate(
-    dto: PostInput, can: Ability.create, guard: true, owner: 'userId')
-@GraphQLUpdate(dto: PostInput, can: Ability.update, guard: true)
-@GraphQLDelete(can: Ability.delete, guard: true)
-class Post extends PostGenerator {}
-```
-
-- `guard: true` makes the operation need a login.
-- `can:` asks the policy if the user can do the operation.
-- `filter:` hides the rows that the user cannot read.
-- `owner: 'userId'` sets the owner of a new row to the logged-in user.
-
-A guest that Dox refuses gets the error `UNAUTHENTICATED`. A user that Dox refuses gets the error `FORBIDDEN`. The other fields of the request still give their data.
-
-To set this up, see [Authentication](#authentication) and [Authorization](#authorization).
-
-## Production defaults and limits
-
-In production, GraphiQL and introspection are off, and error details stay on the server. You do not set anything for this.
-
-Limits stop a very large query before it causes much work on your server. For example, a query can nest 64 levels, and a list gives a maximum of 100 rows. Set lower limits when your API is open to the public:
-
-```dart title="lib/config/graphql.dart"
-GraphQLConfig graphqlConfig = GraphQLConfig(
-  schema: graphqlSchema,
-  maxDepth: 10,
-  maxNodes: 10000,
-);
-```
-
-For all settings, see [Configuration](#configuration).
+In production, GraphiQL and introspection are off, and error details stay on the server. For the settings and the limits, see [Configuration](#configuration).
 
 ## Model annotations
 
@@ -224,7 +160,7 @@ Use it when a client must read a list with `limit` and `offset`:
 { posts(limit: 10, offset: 20) { title } }
 ```
 
-The default `limit` is `20`. A `limit` of more than `100` gives an error.
+The default `limit` is 20. A `limit` of more than 100 gives an error.
 
 ### @GraphQLPaginate
 
@@ -254,20 +190,18 @@ Use it when a client shows pages and needs the total number of rows. The client 
 }
 ```
 
-The default `first` is `20`, and the default `page` is `1`. A `first` of more than `100` gives an error.
+The default `first` is 20, and the default `page` is 1. A `first` of more than 100 gives an error.
 
-`data` has the rows of the page. `paginatorInfo` has these fields:
+`data` has the rows of the page. These are the main fields of `paginatorInfo`:
 
 | Field | Value |
 |---|---|
 | `total` | The number of rows on all pages. |
-| `count` | The number of rows on this page. |
-| `perPage` | The value of `first`. |
 | `currentPage` | The number of this page. |
 | `lastPage` | The number of the last page. |
-| `hasMorePages` | `true` if there is a page after this page. |
-| `firstItem` | The number of the first row of this page. The first row of page 1 is `1`. `null` on an empty page. |
-| `lastItem` | The number of the last row of this page. `null` on an empty page. |
+| `hasMorePages` | True if there is a page after this page. |
+
+It also has `count`, `perPage`, `firstItem` and `lastItem`. The docs panel of GraphiQL shows them.
 
 If the model also has `@GraphQLAll()`, the list is `posts` and the paged list is `postsPaginate`. To set a different name, use `name:`:
 
@@ -287,7 +221,7 @@ Use it when a client must read one row by its id:
 { post(id: 1) { title } }
 ```
 
-The result is `null` if no row has that id.
+The result is null if no row has that id.
 
 ### @GraphQLCreate
 
@@ -341,7 +275,7 @@ Use it to let a client change a row. It can use the same DTO as `@GraphQLCreate`
 mutation { updatePost(id: 1, input: { title: "A better title" }) { title } }
 ```
 
-`updatePost` changes only the fields that the client sends, and Dox applies only the rules of those fields. The result is `null` if no row has that id.
+`updatePost` changes only the fields that the client sends, and Dox applies only the rules of those fields. The result is null if no row has that id.
 
 !!! warning
 
@@ -359,7 +293,7 @@ Use it to let a client remove a row. It needs no DTO:
 mutation { deletePost(id: 1) }
 ```
 
-The result is `true`, or `false` if no row has that id.
+The result is true, or false if no row has that id.
 
 ## Authentication
 
@@ -399,7 +333,7 @@ class Post extends PostGenerator {}
 
 Here, a guest can read posts, but only a logged-in user can change them.
 
-If a guest asks for a guarded field, the guest gets the error `UNAUTHENTICATED` for that field. The other fields in the same request still give their data.
+If a guest asks for a guarded field, the guest gets the error `UNAUTHENTICATED` for that field. The other fields of the request still give their data.
 
 `guard: true` needs `AuthMiddleware()` in the config. Without it, the app stops at start and shows the name of the type or field.
 
@@ -440,28 +374,7 @@ Future<User?> me(DoxGraphQLContext context) {
 
 ### Write a policy
 
-A policy is a class with one method for each rule. The `abilities` map gives a name to each method. This name is the ability. `Ability` has the usual names: `viewAny`, `view`, `create`, `update` and `delete`.
-
-```dart title="lib/app/policies/post_policy.dart"
-import 'package:dox_auth/dox_auth.dart';
-import 'package:my_app/app/models/post/post.model.dart';
-import 'package:my_app/app/models/user/user.model.dart';
-
-class PostPolicy extends Policy<User, Post> {
-  bool update(User user, Post post) => post.userId == user.id;
-
-  @override
-  Map<String, Function> get abilities => <String, Function>{
-    Ability.update: update,
-  };
-}
-```
-
-Each ability section below adds one method to this policy. Add each new method to `abilities` also.
-
-### Register the policy
-
-Register the policy in the `setup()` of a provider. `dox add graphql` made the GraphQL provider, so you can use it. Keep the `super.setup()` call:
+Write a [policy](../security/authorization.md#writing-policies) for the model. Then register it in the `setup()` of the GraphQL provider. Keep the `super.setup()` call:
 
 ```dart title="lib/providers/graphql_provider.dart"
 class AppGraphQLProvider extends GraphQLProvider {
@@ -477,7 +390,7 @@ class AppGraphQLProvider extends GraphQLProvider {
 
 The config must have `AuthMiddleware()`. Without it, Dox cannot read the user, and each client is a guest.
 
-When the app starts, Dox makes sure that the policy has each ability of `can:` and `filter:`. If one is missing, the app stops with an error that shows the available abilities:
+Each ability section below adds one method to the policy. Add each new method to its `abilities` map also. If the policy does not have an ability of `can:` or `filter:`, the app stops at start with this error:
 
 ```text
 @GraphQLDelete(can: 'delete') on Post: PostPolicy has no ability 'delete'. Available: update.
@@ -513,7 +426,7 @@ Some policy methods get a row, and some do not:
 
 Do not use an ability that needs a row, like `Ability.view`, on `@GraphQLAll`, `@GraphQLPaginate` or `@GraphQLCreate`.
 
-When the policy refuses a user, the field is `null`. The other fields keep their data:
+When the policy refuses a user, the field is null. The other fields keep their data:
 
 ```json
 { "data": { "posts": null, "me": { "name": "Ada" } } }
@@ -562,7 +475,7 @@ Use `filter:` on `@GraphQL` when a client must get only the rows that the user c
 Dox hides each row that the ability refuses, and gives no error. This applies to each field that gives the model:
 
 - A list, a paged list, or a list relation such as `user.posts` does not include the row. Thus, a list can have fewer rows than `limit`.
-- `post(id)` or a single relation such as `comment.post` gives `null`.
+- `post(id)` or a single relation such as `comment.post` gives null.
 - Your own queries, mutations and fields that return the model do the same.
 
 !!! warning
@@ -642,7 +555,7 @@ class PostPolicy extends Policy<User, Post> {
 
 A guest is a client that is not logged in. With `Policy<User, Post>`, Dox refuses each guest with the error `UNAUTHENTICATED`.
 
-Use `Policy<User?, Post>` when a guest can read some rows. Then a guest gets to your methods, and `user` is `null`:
+Use `Policy<User?, Post>` when a guest can read some rows. Then a guest gets to your methods, and `user` is null:
 
 ```dart
 class PostPolicy extends Policy<User?, Post> {
@@ -789,6 +702,45 @@ DataLoader<int, Shop> shops = DataLoader<int, Shop>.withResults(
 ```
 
 `DataLoader.of(loader)` takes a class that implements `BatchLoader`.
+
+## Configuration
+
+All settings are fields of `GraphQLConfig` in `lib/config/graphql.dart`. Set only the settings that you want to change:
+
+```dart title="lib/config/graphql.dart"
+GraphQLConfig graphqlConfig = GraphQLConfig(
+  schema: graphqlSchema,
+  path: '/api/graphql',
+);
+```
+
+| Setting | Default | What it does |
+|---|---|---|
+| `path` | `/graphql` | The URL of the API. |
+| `middleware` | none | Route middleware, like `AuthMiddleware()`. |
+| `graphiql` | on in development | The GraphiQL page. |
+| `introspection` | on in development | Lets tools like GraphiQL read the list of your types and fields. |
+| `showInternalErrors` | on in development | Sends the real text of an error to the client. |
+| `rules` | none | More validation rules, run after the rules of the GraphQL spec. |
+| `maxDepth` | 64 | How deep a query can nest fields. |
+| `maxQueryLength` | 1000000 | The most characters in the text of one query. |
+| `maxFields` | 20000 | The most fields one query can ask for. |
+| `maxNodes` | 100000 | The most values one request can load. |
+| `maxRootFields` | 50 | The most top-level fields in one request. Each alias counts. |
+| `maxRelationRows` | 50000 | The most rows that one list relation can load for all parent rows together. |
+| `maxErrors` | 100 | The most errors in one result. After it, the fields that start give null. |
+
+"On in development" means on when `APP_ENV` is development. A request that is larger than a `max` setting gets an error.
+
+The limits stop a very large query before it causes much work on your server. Set lower limits when your API is open to the public:
+
+```dart title="lib/config/graphql.dart"
+GraphQLConfig graphqlConfig = GraphQLConfig(
+  schema: graphqlSchema,
+  maxDepth: 10,
+  maxNodes: 10000,
+);
+```
 
 ## Performance
 
