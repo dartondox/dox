@@ -4,7 +4,7 @@ icon: lucide/arrow-right-left
 
 # Coming from Laravel
 
-This page shows the Laravel way and the Dox way side by side, so a Laravel developer can find the Dox name for each thing.
+The Laravel way and the Dox way side by side, so a Laravel developer can find the Dox name for each thing.
 
 Most ideas have the same name in Dox. The Laravel code here is Laravel 11. For the big changes, read [What is different](#what-is-different).
 

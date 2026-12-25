@@ -187,7 +187,7 @@ dox build_runner:build
 
 ### Config with no provider
 
-Set the config with no provider, and read it. Call `Inertia.configure` in code that runs in every isolate, like the `setup()` of a provider:
+Set the config with no provider, and read it. Call `Inertia.configure` in the `setup()` of your own provider:
 
 ```dart
 Inertia.configure(inertiaConfig);

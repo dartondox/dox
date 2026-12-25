@@ -4,7 +4,7 @@ icon: lucide/circle-alert
 
 # Error index
 
-This page lists the messages that Dox shows or throws, so you can search for the text you see.
+The messages that Dox shows or throws, so you can search for the text you see.
 
 A `<...>` part changes, like a name or a number. Dart puts a prefix in front of some errors, like `Bad state:` or `Invalid argument(s):`.
 
@@ -70,7 +70,7 @@ An HTTP exception with a text message answers `{"code":"<errorCode>","message":"
 | `400` | `The form body is not valid` | A DTO or your code reads a urlencoded body that can not be decoded. | Encode the values, like `%C3%A9` for `é`. |
 | `415` | `Unsupported Media Type` | A DTO reads a body that is not JSON or form data. | Send `Content-Type: application/json` or form data. |
 | `413` | `Payload Too Large` | The body is bigger than `maxBodySize` or `maxMultipartSize`, or it has more fields or parts than `maxFormFields`. | Send less, or raise the limit. |
-| `419` | `CSRF token mismatch` | `CsrfMiddleware` finds no CSRF token, or a wrong one, on a `POST`, `PUT`, `PATCH` or `DELETE`. | Send the token. See [CSRF](../security/csrf.md). |
+| `419` | `CSRF token mismatch` | `CsrfMiddleware` finds no CSRF token, or a wrong one, on a POST, PUT, PATCH or DELETE. | Send the token. See [CSRF](../security/csrf.md). |
 | `429` | `Too Many Requests` | A `RateLimit` middleware sees too many requests. The `Retry-After` header says how many seconds to wait. | Wait, then try again. See [Rate limiting](../security/rate-limiting.md). |
 | `422` | `{"_root":"The input has too many items (max 1000) or levels (max 10)"}` | Form or query keys with more than 1000 list items or 10 levels. | Send less nested data. |
 | `422` | `{"<field>":"<message>"}` | A DTO check failed. The [core flag](app-config.md#core-flags) `laravelErrors` changes the shape. | See [Validation rules](../the-basic/validation-rules.md). |
@@ -92,7 +92,7 @@ An HTTP exception with a text message answers `{"code":"<errorCode>","message":"
 | `404` `file not found` | `Storage().stream()`, `download()`, `copy()`, `move()`, `getVisibility()`, `setVisibility()`, `size()` or `lastModified()` of a missing file. | Check the path. |
 | `Invalid argument (trustedProxies): not an ip or cidr: "<value>"` | A bad entry in `AppConfig.trustedProxies`. | Use an IP, a CIDR like `10.0.0.0/8`, or `*`. |
 | `Invalid argument (type): must be asc or desc: "<value>"` | `orderBy(column, type)` with another direction. | Use `asc` or `desc`. |
-| `400` `decrypt_failed`, `The encrypted value is not valid` | `AESEncryptor.decode` got changed text or a wrong key. `req.cookie()` gives `null` instead. The [core flag](app-config.md#core-flags) `decryptServerError` makes it a reported `500`. | Check the key. For a cookie, ask the user to log in again. |
+| `400` `decrypt_failed`, `The encrypted value is not valid` | `AESEncryptor.decode` got changed text or a wrong key. `req.cookie()` gives `null` instead. The [core flag](app-config.md#core-flags) `decryptServerError` makes it a reported 500. | Check the key. For a cookie, ask the user to log in again. |
 
 ## dox_auth
 
@@ -174,7 +174,7 @@ The text has the form `<Exception>: <message> (key: "<key>")`.
 | Text | When | What to do |
 | --- | --- | --- |
 | `FileNotFoundException: File not found` | The file is not on the disk. | Check the path. `Storage()` paths start with `/`, `Disk` keys do not. |
-| `PermissionDeniedException: Permission denied` | The OS (local), S3 (`403`) or Azure (`403`) refused it. | Check file rights, the S3 key and bucket policy, or the Azure account key. |
+| `PermissionDeniedException: Permission denied` | The OS (local), S3 (403) or Azure (403) refused it. | Check file rights, the S3 key and bucket policy, or the Azure account key. |
 | `InvalidKeyException: Invalid key: path traversal is not allowed` | A key with `..`. | Do not build keys from user input. |
 | `InvalidKeyException: Invalid key: absolute paths are not allowed` | A `Disk` key that starts with `/` or a drive letter. | Remove the first `/`. |
 | `InvalidKeyException: Invalid key: key is empty` | An empty key. `Storage().deleteDirectory()` with `''`, `'/'` or `'.'` also gives it, because the root is refused. | Pass a file or folder name. |
@@ -183,12 +183,12 @@ The text has the form `<Exception>: <message> (key: "<key>")`.
 | `UnsupportedOperationException: Azure signed URLs must expire in the future` | `signedUrl()` on Azure with an `expiresIn` of zero or less. | Use a time more than zero. |
 | `UnsupportedOperationException: Azure Blob sets public access per container, not per file` | `setVisibility()` on an `azure` disk. | Set the access level on the container in Azure. |
 | `UnsupportedOperationException: Disk "<name>" is not registered` | `Storage().disk('<name>')` with a missing disk. | Add the disk to `StorageConfig.disks`. |
-| `DriverException: <S3 error>` | Any other S3 error (network, `500`, wrong bucket). | Read the S3 code in the text. |
+| `DriverException: <S3 error>` | Any other S3 error (network, 500, wrong bucket). | Read the S3 code in the text. |
 | `DriverException: Azure 404 ContainerNotFound: <Azure message>` | The container of an `azure` disk does not exist. | Create the container, or fix `AZURE_STORAGE_CONTAINER`. The driver does not create it. |
 | `DriverException: Azure copy was still pending after 0:05:00.000000` | `copy()` or `move()` on Azure was not complete after `copyTimeout` (5 minutes). The driver stopped the copy. | Do the copy again. |
 | `DriverException: Azure copy ended with status <status>` | Azure stopped the copy with a status other than `success`. | Do the copy again. |
 | `DriverException: File is larger than 50,000 blocks` | `putStream()` on Azure with more than 50,000 blocks. | Use a larger `blockSize` in `AzureBlobDriverConfig`. |
-| `DriverException: Azure <status> <code>: <Azure message>` | Any other Azure error (`500`, wrong account). | Read the Azure code in the text. |
+| `DriverException: Azure <status> <code>: <Azure message>` | Any other Azure error (500, wrong account). | Read the Azure code in the text. |
 
 See [File storage](../digging-deeper/file-storage.md).
 
@@ -254,7 +254,7 @@ These show on stderr. The connection or the request fails, and the app continues
 | Text | When | What to do |
 | --- | --- | --- |
 | `dox_socketio: handler error: <error>` | Your namespace handler threw. The stack follows. | Fix the handler. |
-| `dox_socketio: request error: <error>` | A Socket.IO HTTP request failed. The client gets `500`. | Check the client version and transport. |
+| `dox_socketio: request error: <error>` | A Socket.IO HTTP request failed. The client gets 500. | Check the client version and transport. |
 | `dox_socketio: publish failed: <error>` | The Redis or isolate adapter could not publish. | Redis adapter: check Redis. Isolate adapter: it should not happen, so report it as a bug. |
 | `dox_socketio: bad adapter message: <error>` | The Redis or isolate adapter got a message it can not read. | Check that every app on the channel runs the same version. |
 

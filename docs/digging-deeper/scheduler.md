@@ -16,7 +16,7 @@ In an app that has no scheduler, run this command:
 dox add scheduler
 ```
 
-It adds the package and writes these files. It never overwrites a file:
+It adds the package and writes these files:
 
 - `lib/config/schedule.dart`: your tasks and the `ScheduleConfig`. See [Defining tasks](#defining-tasks).
 - `bin/schedule.dart`: the program that runs the schedule. See [Running the scheduler](#running-the-scheduler).

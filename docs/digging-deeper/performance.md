@@ -4,7 +4,7 @@ icon: lucide/gauge
 
 # Performance
 
-This page shows the results of Dox in HttpArena, a public benchmark, and the settings that keep your app fast in production.
+The results of Dox in HttpArena, a public benchmark, and the settings that keep your app fast in production.
 
 <!-- Numbers: HttpArena (github.com/MDA2AV/HttpArena), files
      site/data/results/<entry>.json at commit 9d5f33d1a (2026-12-22).
@@ -46,7 +46,7 @@ In these tables, p99 is the time in which 99% of the requests get an answer. A d
 
 ### Baseline
 
-Each request is a `GET` or a `POST` with two numbers in the query, and the answer is the sum. The load tool keeps 4,096 connections open.
+Each request is a GET or a POST with two numbers in the query, and the answer is the sum. The load tool keeps 4,096 connections open.
 
 | Framework | req/s | Against the fastest | p99 | Memory |
 | --- | ---: | --- | ---: | ---: |

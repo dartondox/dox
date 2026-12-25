@@ -4,9 +4,9 @@ icon: lucide/square-terminal
 
 # Dox CLI
 
-The `dox` CLI creates projects and files, runs the dev server, builds for production and runs migrations.
+A short tour of the `dox` CLI. It creates projects and files, runs the dev server, builds for production and runs migrations.
 
-This page is a short tour. Run `dox help` to see all commands, or `dox help <command>` for one command. The [CLI reference](../reference/cli.md) has each command and option.
+Run `dox help` to see all commands, or `dox help <command>` for one command. The [CLI reference](../reference/cli.md) has each command and option.
 
 ## Setup
 

@@ -4,7 +4,7 @@ icon: lucide/scale
 
 # Dox and the other Dart backends
 
-This page compares Dox with five other ways to build a backend in Dart: Dart Frog, Serverpod, Shelf (with shelf_router), Vania and Alfred.
+Dox and five other ways to build a backend in Dart: Dart Frog, Serverpod, Shelf (with shelf_router), Vania and Alfred.
 
 Each project is good at different things, so this page gives facts only. Projects change, so read their docs before you decide. For a shorter guide, read the blog post [Dart backend frameworks: how to choose](https://dartondox.dev/blog/dart-backend-frameworks-how-to-choose/).
 
@@ -24,7 +24,7 @@ Each project is good at different things, so this page gives facts only. Project
 | Feature | Dox | Dart Frog | Serverpod | Shelf + shelf_router | Alfred | Vania |
 | --- | --- | --- | --- | --- | --- | --- |
 | Routing | Route classes: `Route.get(...)`, groups, resources, domain routes | Routes from files in `routes/`, dynamic and nested routes | Endpoint classes become typed client methods. A separate web server (Relic) has its own routing. | `Router()` with `<param>` patterns, nested routers | Express-like, `:id:int` params with types or regex | `Router.get(...)`, groups, prefixes, constraints, resource routes |
-| Typed request validation | `@Dto` classes, checks generated at build time, `422` with errors | Not in their feature list (see their docs) | Typed, generated parameters for endpoints. Rules: see their docs. | Not built in | Route params only (type or regex) | Rules in strings (`'required\|email'`), fluent rules and `FormValidation` classes. Not typed classes. |
+| Typed request validation | `@Dto` classes, checks generated at build time, 422 with errors | Not in their feature list (see their docs) | Typed, generated parameters for endpoints. Rules: see their docs. | Not built in | Route params only (type or regex) | Rules in strings (`'required\|email'`), fluent rules and `FormValidation` classes. Not typed classes. |
 | ORM and relations | `dox_orm`: models, has one, has many, belongs to, many to many | Not built in | Built in: filters, joins, one-to-one, one-to-many, many-to-many | Not built in | Not built in | Built in: models, one-to-one, one-to-many, many-to-many, polymorphic |
 | Migrations | `dox migrate` (SQL or Dart files) | Not built in | Built in, versioned migrations | Not built in | Not built in | Built in, versioned migrations (`vania migrate`) |
 | Auth | `dox_auth`: JWT and session guards. Password hashing (`Hash`) is in `dox_core`. | `dart_frog_auth`: Basic, Bearer and Cookie middleware | Built in: email and password, Google, Apple, GitHub, passkeys and more | Not built in | See their docs | `vania_auth`: JWT, guards, personal access tokens, gates |

@@ -4,13 +4,15 @@ icon: lucide/git-pull-request-arrow
 
 # Contribute
 
-This page shows how to work on Dox: set up the repo, run the tests, release packages and update the docs.
+Set up the repo, run the tests and send a change to Dox.
 
-To send a change, fork the repo and open a pull request. The release parts are for maintainers.
+To send a change, fork the repo and open a pull request. You need Dart 3.13 or newer.
 
 ## Setting up local development
 
 ### 1. Clone the repo
+
+Clone the repo:
 
 ```bash
 git clone git@github.com:dartondox/dox.git
@@ -18,7 +20,7 @@ git clone git@github.com:dartondox/dox.git
 
 ### 2. Install melos
 
-The repo is a [Dart pub workspace](https://dart.dev/tools/pub/workspaces). Melos runs the commands for all packages, with its config in the root `pubspec.yaml`. You need Dart 3.13 or newer.
+Install melos. It runs the commands for all packages of the [Dart pub workspace](https://dart.dev/tools/pub/workspaces):
 
 ```bash
 dart pub global activate melos
@@ -53,55 +55,9 @@ If `melos bs` fails or the packages do not resolve, start clean:
 2. Remove any old `pubspec_overrides.yaml` and `pubspec.lock` in `packages/*`.
 3. Run `melos bs` again.
 
-## Release (maintainers)
+## Release {#release-maintainers}
 
-The Release workflow (`.github/workflows/publish.yaml`) publishes one package to pub.dev with automated publishing. Each package has its own version and its own tag, in the form `<package>-v<version>`.
-
-### Steps
-
-The full guide is [RELEASING.md](https://github.com/dartondox/dox/blob/main/RELEASING.md) in the repo. In short, for each package that changed:
-
-1. Run `bin/bump.sh <package> <version>`. It sets the version of that package only. Raise the constraint of a newer sibling by hand. Then close the Unreleased section of its `CHANGELOG.md`.
-2. Merge the release PR, then push the tag `<package>-v<version>`. This publishes that package to pub.dev. Release in dependency order: `dox_annotation`, `dox_cache`, `dox_builder`, `dox_http_server`, `dox_core`.
-3. Release the matching `dox-sample` template.
-
-A fix in the builder needs only a `dox_builder` release. Many packages are in other repos. See [Packages in other repos](#packages-in-other-repos) and [Native packages](#native-packages).
-
-For a new package, publish the first version by hand with `dart pub publish`. Then turn on automated publishing for it. See [One-time setup](#one-time-setup).
-
-### What the workflow does
-
-1. It reads the package name and the version from the tag. It stops with an error for an unknown package or a bad version.
-2. It checks that the version in `packages/<folder>/pubspec.yaml` is the tag version. If not, it stops, so run `bin/bump.sh <package> <version>` and try again.
-3. It runs the tests, and they must pass. Then it checks that the sibling packages it needs are on pub.dev. If not, it stops with "release <dep> first".
-4. It checks that one package with a dry run, then publishes it.
-
-The workflow skips a version that is already on pub.dev. So if a run fails, fix the problem and click "Re-run jobs".
-
-To see the packages in publish order on your machine:
-
-```bash
-python3 bin/publish_order.py
-```
-
-### Dry run
-
-To check a release with no publish, open Actions > Release > "Run workflow" and pick one package, or all. It runs `dart pub publish --dry-run`. Warnings show in yellow and do not fail the run.
-
-### One-time setup
-
-Do this once for each published package, and for every new package before its first tag. `python3 bin/publish_order.py` lists the packages.
-
-On pub.dev:
-
-1. Open `https://pub.dev/packages/<name>/admin`.
-2. Under "Automated publishing", click "Enable publishing from GitHub Actions".
-3. Repository: `dartondox/dox`.
-4. Tag pattern: `<package>-v{{version}}`, like `dox_core-v{{version}}`. Each package has its own pattern.
-5. Tick "Require GitHub Actions environment" and set the environment to `pub.dev`.
-6. Save.
-
-On GitHub, in `dartondox/dox` > Settings > Environments, there must be an environment named `pub.dev`, because the publish job runs in it. Optional: add yourself as a required reviewer, and allow only the tags `dox_annotation-v*`, `dox_builder-v*`, `dox_cache-v*` and `dox_core-v*`.
+Maintainers: see [RELEASING.md](https://github.com/dartondox/dox/blob/main/RELEASING.md).
 
 ## Packages in other repos
 
@@ -141,8 +97,6 @@ To work on one of them and Dox together:
 3. Run `dart pub get`.
 
 The apps in `examples/` use these clones, so clone them before you run an example. In the other repo, a `pubspec_overrides.yaml` that points to `../dox/packages/...` uses your local Dox packages.
-
-Each of these repos has its own version. To release one, push a `v<version>` tag in that repo.
 
 ## The HTTP server
 
@@ -190,8 +144,6 @@ cargo test
 cd .. && dart test --concurrency=1
 ```
 
-Each native package is released from its own repo, with its own version. Push a `v<version>` tag in that repo. Its CI builds the libraries, uploads them, fills the hashes and publishes the package to pub.dev. Then raise the version constraint in the Dox packages that use it.
-
 ## Docs
 
 The docs site is https://dartondox.dev. It is built with MkDocs Material and [mike](https://github.com/jimporter/mike), which keeps one folder per version on the `gh-pages` branch.
@@ -204,6 +156,8 @@ The docs site is https://dartondox.dev. It is built with MkDocs Material and [mi
 | old links like `/the-basic/routing/` | redirect to `/latest/the-basic/routing/` |
 
 ### Write and preview
+
+Install the tools, then start the preview or run the build:
 
 ```bash
 python3 -m venv .venv
@@ -227,5 +181,5 @@ The build hook `hooks/docs_hooks.py` writes `llms.txt` and `llms-full.txt`. Each
 
 ## Next steps
 
-- [Status and roadmap](../concepts/status-and-roadmap.md): the state and the tests of each package.
+- [Status and roadmap](../concepts/status-and-roadmap.md): the state of each package.
 - [Showcase](showcase.md): apps built with Dox.

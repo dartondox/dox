@@ -6,6 +6,8 @@ icon: lucide/history
 
 What changed in `dox_core`, newest first. Each version lists the changes you may notice in your app. The full list, with every detail, is in [`CHANGELOG.md`](https://github.com/dartondox/dox/blob/main/packages/dox-core/CHANGELOG.md).
 
+<!-- 3.3.0: write this entry at the release, from the package changelogs. -->
+
 ## 3.2.8
 
 ### New
@@ -46,7 +48,7 @@ Fast JSON also needs `dox_builder` 3.2.3, `dox_annotation` 3.2.1 and `dox_orm` 3
 
 - Dox encodes JSON with its own encoder. A list of 40 rows (6.7 kB) goes from 41 µs to 16.5 µs. The bytes of the response do not change.
 - A model in a response makes no `Map`. A list of 40 rows with two dates each goes from 44 µs to 8 µs.
-- A list of `@Dto` objects encodes in 2.8 µs. On the same data and machine, `JSON.stringify` of Bun takes 3.3 µs.
+- A list of `@Dto` objects encodes in 2.8 µs.
 - A request makes fewer objects: the router reads the path with no `Uri`, and a plain query is split with no decode.
 
 ## 3.2.6

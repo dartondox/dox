@@ -4,7 +4,7 @@ icon: lucide/arrow-down-up
 
 # Request and response
 
-This page lists the members of `DoxRequest`, `DoxResponse` and the response helpers.
+The members of `DoxRequest`, `DoxResponse` and the response helpers.
 
 ## `DoxRequest`
 
@@ -14,7 +14,7 @@ A controller and an `IDoxNextMiddleware` get a `DoxRequest`. An `IDoxMiddleware`
 
 | Member | Returns | What it gives | On `IDoxRequest` |
 | --- | --- | --- | --- |
-| `validate<T>({Source? source})` | `Future<T>` | The request checked with the DTO `T`. Bad input gives `422`. Throws `StateError` when `T` is not in `AppConfig.dtos`. | no |
+| `validate<T>({Source? source})` | `Future<T>` | The request checked with the DTO `T`. Bad input gives 422. Throws `StateError` when `T` is not in `AppConfig.dtos`. | no |
 | `validateSchema<O>(Schema<O> schema)` | `Future<O>` | Query and body checked with a fluent `dox_validation` schema. | no |
 | `all()` | `Map<String, dynamic>` | Query and body together. Body wins on the same key. | yes |
 | `only(List<String> keys)` | `Map<String, dynamic>` | Only these keys from `all()`. A missing key gives `null`. | yes |
@@ -116,7 +116,7 @@ These top level functions give a `DoxResponse`.
 | --- | --- |
 | `response([dynamic content])` | Same as `DoxResponse(content)`. |
 | `redirect(String url, {int status = 302})` | A redirect to `url`. It sets the `Location` header. |
-| `back(DoxRequest req, {String fallback = '/'})` | A `302` redirect to the `Referer` header, or to `fallback` when there is none. |
+| `back(DoxRequest req, {String fallback = '/'})` | A 302 redirect to the `Referer` header, or to `fallback` when there is none. |
 
 ## How the content is sent
 

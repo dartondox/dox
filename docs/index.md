@@ -205,7 +205,7 @@ class CreateBlog {
 </div>
 
 1.  Dox makes the controller and gives it the service it asks for. There is no reflection and no list of classes to keep.
-2.  Ask for the DTO as a parameter. Dox reads the JSON body, checks it, and gives you a typed object. Bad input gets a `422` before your code runs.
+2.  Ask for the DTO as a parameter. Dox reads the JSON body, checks it, and gives you a typed object. Bad input gets a 422 before your code runs.
 3.  `@Dto()` marks an input class. The code generator writes the checks from the fields, their types and their rules.
 
 </div>

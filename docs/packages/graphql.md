@@ -65,7 +65,11 @@ A query is a request that reads data. In development, open `http://localhost:300
 The result has the same shape as the query:
 
 ```json
-{ "data": { "posts": [{ "title": "Hello GraphQL", "user": { "name": "Ada" } }] } }
+{
+  "data": {
+    "posts": [{ "title": "Hello GraphQL", "user": { "name": "Ada" } }]
+  }
+}
 ```
 
 Dox loads the users of all ten posts with one database query.
@@ -184,7 +188,12 @@ Use it when a client shows pages and needs the total number of rows. The client 
   "data": {
     "posts": {
       "data": [{ "title": "Hello GraphQL" }],
-      "paginatorInfo": { "total": 11, "currentPage": 2, "lastPage": 2, "hasMorePages": false }
+      "paginatorInfo": {
+        "total": 11,
+        "currentPage": 2,
+        "lastPage": 2,
+        "hasMorePages": false
+      }
     }
   }
 }

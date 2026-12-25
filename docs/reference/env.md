@@ -4,7 +4,7 @@ icon: lucide/file-key
 
 # Environment variables
 
-This page lists every env var that Dox and its packages read.
+Every environment variable that Dox and its packages read.
 
 ## Read by the framework
 
@@ -14,23 +14,24 @@ This page lists every env var that Dox and its packages read.
 - development, local, test or testing: a bad `APP_KEY` or a JWT secret under 32 bytes is only a warning.
 - Any other value, or no value: production. A bad key stops the app at start, `/docs` is off and error details are hidden.
 
-| Variable | Who reads it | Default | Meaning | Example |
+A bad `APP_KEY` is one that is missing, not exactly 32 characters, or a public sample key. `APP_ENV=testing` as a real environment variable also loads `.env.testing`.
+
+| Variable | Package | Default | Meaning | Example |
 | --- | --- | --- | --- | --- |
-| `APP_ENV` | `dox_core`, `dox_auth`, `dox_view` | empty | See the list above. A bad `APP_KEY` is one that is missing, not exactly 32 characters, or a public sample key. `testing` as a real env var also loads `.env.testing`. | `APP_ENV=production` |
-| `APP_NAME` | `dox_core` (`Cache`) | not set | The default `prefix` of a `redis` cache store: `My Shop` gives `my_shop_cache:`. So two apps on one Redis do not share keys. | `APP_NAME="My Shop"` |
-| `APP_URL` | `dox_core` (`Route.signedUrl`) | not set | The scheme and host in front of an absolute [signed URL](../security/signed-urls.md). | `APP_URL=https://example.com` |
-| `PORT` | `dox_core` (`DoxServer.portFor()`) | not set | The port to listen on, when `APP_PORT` is not set. Cloud Run, Fly, Render and Heroku set it. | `PORT=8080` |
-| `APP_HOST` | `dox_core` (`DoxServer.hostFor()`) | not set (all interfaces, `::`) | The host to listen on. `127.0.0.1` keeps the app off the network, for an app behind a proxy on the same machine. `AppConfig.host` wins over it. | `APP_HOST=127.0.0.1` |
-| `DOX_SERVER` | `dox_core` (`startServer()`) | not set (`dox`) | The HTTP server. `dox` or empty is `dox_http_server`, the default. `native` is `dox_http_native`. A different value stops the start. A server in `startServer(server:)` has priority. See [Select a server](../digging-deeper/http-server.md#select-a-server). | `DOX_SERVER=native` |
-| `DATABASE_URL` | `dox_orm` (`DatabaseConfig.url`), `dox_migration` | not set | A database url. It wins over `DB_CONNECTION` and the other `DB_*` keys. The app reads it with the line `url: env.databaseUrl` in `lib/config/database.dart`. Without that line, only the shell value is read. See [Database url](../database/index.md#database_url). | `DATABASE_URL=postgres://app:secret@db:5432/blog?sslmode=require` |
-| `DB_CONNECTION` | `dox_migration` (`DbConnection.config()`) | sqlite | `sqlite`, `postgres` or `mysql`. Any other value is an error. | `DB_CONNECTION=postgres` |
+| `APP_ENV` | `dox_core`, `dox_auth`, `dox_view` | empty | How strict Dox is. See the list above. | `APP_ENV=production` |
+| `APP_NAME` | `dox_core` | not set | The default `prefix` of a `redis` cache store: `My Shop` gives `my_shop_cache:`. So two apps on one Redis do not share keys. | `APP_NAME="My Shop"` |
+| `APP_URL` | `dox_core` | not set | The scheme and host in front of an absolute [signed URL](../security/signed-urls.md). | `APP_URL=https://example.com` |
+| `PORT` | `dox_core` | not set | The port to listen on, when `APP_PORT` is not set. Cloud Run, Fly, Render and Heroku set it. | `PORT=8080` |
+| `APP_HOST` | `dox_core` | not set (all interfaces, `::`) | The host to listen on. `127.0.0.1` keeps the app off the network, for an app behind a proxy on the same machine. `AppConfig.host` wins over it. | `APP_HOST=127.0.0.1` |
+| `DOX_SERVER` | `dox_core` | not set (`dox`) | The HTTP server. `dox` or empty is `dox_http_server`, the default. `native` is `dox_http_native`. A different value stops the start. A server in `startServer(server:)` has priority. See [Select a server](../digging-deeper/http-server.md#select-a-server). | `DOX_SERVER=native` |
+| `DATABASE_URL` | `dox_orm`, `dox_migration` | not set | A database url. It wins over `DB_CONNECTION` and the other `DB_*` keys. The app reads it with the line `url: env.databaseUrl` in `lib/config/database.dart`. Without that line, only the shell value is read. See [Database url](../database/index.md#database_url). | `DATABASE_URL=postgres://app:secret@db:5432/blog?sslmode=require` |
+| `DB_CONNECTION` | `dox_migration` | sqlite | `sqlite`, `postgres` or `mysql`. Any other value is an error. | `DB_CONNECTION=postgres` |
 | `DB_HOST` | `dox_migration` | `localhost` | Database host. A path that starts with `/` is a Unix socket: the folder for Postgres, the socket file for MySQL. | `DB_HOST=127.0.0.1` |
 | `DB_PORT` | `dox_migration` | `5432` (postgres), `3306` (mysql) | Database port. | `DB_PORT=5432` |
 | `DB_USERNAME` | `dox_migration` | `postgres` (postgres), `root` (mysql) | Database user. | `DB_USERNAME=app` |
 | `DB_PASSWORD` | `dox_migration` | `postgres` (postgres), empty (mysql) | Database password. | `DB_PASSWORD=secret` |
 | `DB_DATABASE` | `dox_migration` | falls back to `DB_NAME`, then `dox` | Database name. For sqlite: the file path. | `DB_DATABASE=dox` |
 | `DB_NAME` | `dox_migration` | `dox` | Same as `DB_DATABASE`. `DB_DATABASE` wins when both are set. | `DB_NAME=dox` |
-| `HOME` / `USERPROFILE` | build hooks of `dox_http_native`, `dox_postgres_native`, `dox_mysql_native` | empty | Used to find `cargo` when a native library must be built from source. | set by the OS |
 
 ## Read by a new project
 
@@ -87,11 +88,11 @@ A real environment variable always wins over the `.env` file. The file is read l
 - A `#` after a space starts a comment: `KEY=abc # note` gives `abc`. `KEY=abc#def` stays `abc#def`.
 - Quotes (`"`, `'` or `` ` ``) keep the value as it is, also a `#`. The quotes are removed.
 - An empty value (`KEY=`), only spaces, or the text `null` counts as missing. So `Env.get` gives the default.
-- In tests (`dart test`, or `APP_ENV=testing` as a real env var), Dox also reads `.env.testing`. Its keys win over `.env`.
+- In tests (`dart test`, or `APP_ENV=testing` as a real environment variable), Dox also reads `.env.testing`. Its keys win over `.env`.
 - With `CoreFlags.envExpand`, `${OTHER}` and `"..."` escapes work. See [Use one value in another](../digging-deeper/env.md#use-one-value-in-another).
-- The file is read one time per isolate, from the current folder. `Platform.environment` has only the real environment.
+- Dox reads the file from the current folder. `Platform.environment` has only the real environment.
 
-Migrations use their own simpler parser. It does not remove `# note` comments, removes all quote characters, has no `${VAR}` expansion and does not read `.env.testing`. So keep comments on their own line.
+Migrations read `.env` with the same rules. But they have no `${VAR}` expansion, and they do not read `.env.testing`.
 
 ## Next steps
 

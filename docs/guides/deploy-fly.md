@@ -30,7 +30,8 @@ Replace `fly.toml` with this file. Change `app` and `primary_region` to your val
 ```toml title="fly.toml"
 app = "blog-api"
 primary_region = "ams"
-# Dox waits up to 8 seconds for open requests on stop. Fly waits 5 by default.
+# Dox waits up to 8 seconds for open requests on stop.
+# Fly waits 5 by default.
 kill_timeout = 10
 
 [build]
