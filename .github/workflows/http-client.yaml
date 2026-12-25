@@ -114,8 +114,14 @@ jobs:
       - name: Check the third party notices (one OS is enough)
         if: runner.os == 'macOS'
         run: dart run tool/third_party_notices.dart --check
-      # the HTTPS tests make their certificates with openssl
+      # The HTTPS tests make their certificates with openssl, and they need
+      # OpenSSL 3 or later. On the Intel macOS image, `openssl` is 1.1.1.
       - name: Run tests
         run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            [ -x "$(brew --prefix openssl@3)/bin/openssl" ] || brew install openssl@3
+            export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+          fi
           command -v openssl
+          openssl version
           dart test --concurrency=1 --reporter expanded

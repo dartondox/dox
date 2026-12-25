@@ -602,7 +602,11 @@ tool/build_native.sh
 dart test
 ```
 
-The HTTPS tests make their certificates with `openssl`. It must be on the `PATH`.
+The HTTPS tests make their certificates with `openssl`. OpenSSL 3 or a later version must be on the `PATH`. The tests fail with OpenSSL 1.1.1 and with LibreSSL. On macOS, `/usr/bin/openssl` is LibreSSL. Install OpenSSL with Homebrew, and put its `bin` folder first in the `PATH`:
+
+```sh
+export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+```
 
 After a change of a library version in `tool/build_native.sh`, make the same change in `tool/build_native.ps1`. Then run `dart run tool/third_party_notices.dart`. CI does a check of `THIRD_PARTY_NOTICES`.
 

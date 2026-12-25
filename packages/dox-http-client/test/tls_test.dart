@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
+import '_openssl.dart';
 import 'edge_test.dart' show Peer, RawServer, collect, failsWith, isPattern;
 import 'edge_test.dart' show pattern, wait;
 
@@ -257,6 +258,7 @@ void main() {
   late Cert good;
 
   setUpAll(() {
+    needsOpenssl3();
     dir = Directory.systemTemp.createTempSync('dox_tls_test');
     // a backslash is an escape in the config file of openssl
     authority = Authority(dir.path.replaceAll(r'\', '/'));
