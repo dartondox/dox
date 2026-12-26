@@ -301,7 +301,7 @@ To write the JSON of a class by hand, see [Write the JSON yourself](../the-basic
 
 ## Database drivers
 
-These are the times of one find-by-id query with the native database drivers. The test used an AOT build, one isolate and a database on the same machine (Apple M-series):
+These are the times of one find-by-id query with the Postgres and MySQL drivers. The test used an AOT build, one isolate and a database on the same machine (Apple M-series):
 
 | Database | One query at a time | Many queries in flight | App CPU time per query |
 | --- | --- | --- | --- |

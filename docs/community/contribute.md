@@ -95,7 +95,7 @@ The HTTP client, `dox_http_client`, is in `packages/dox-http-client`. It is Dart
 
 To run the tests of `dox_core` on the native server, set `DOX_TEST_SERVER=native`. For the `dart:io` server, set `DOX_TEST_SERVER=io`.
 
-## Native server and database drivers
+## The native server and the database drivers
 
 These packages live in their own repos:
 

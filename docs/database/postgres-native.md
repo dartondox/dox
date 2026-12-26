@@ -2,7 +2,7 @@
 icon: lucide/database-zap
 ---
 
-# Native Postgres driver
+# Postgres driver
 
 `dox_postgres_native` is the Postgres driver of the Dox ORM.
 
@@ -272,5 +272,5 @@ The program is in `build/cli/<system>/bundle/bin/`, and the TLS library is in `b
 ## Next steps
 
 - [Database](index.md): connections and settings.
-- [Native MySQL driver](mysql-native.md): the MySQL driver.
+- [MySQL driver](mysql-native.md): the MySQL driver.
 - [Performance: database drivers](../digging-deeper/performance.md#database-drivers): driver speed.

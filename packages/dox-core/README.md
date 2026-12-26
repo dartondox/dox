@@ -188,7 +188,7 @@ for all the tests and how HttpArena measures.
 
 **Data**
 
-- ORM and query builder (`dox_orm`): models, relations and transactions for PostgreSQL, MySQL, MariaDB and SQLite. Postgres and MySQL use native drivers.
+- ORM and query builder (`dox_orm`): models, relations and transactions for PostgreSQL, MySQL, MariaDB and SQLite. Postgres and MySQL use the database drivers of Dox.
 - Migrations (`dox_migration`).
 - Cache (`dox_cache`): memory, file and Redis, with locks and tags. `dox_cache_database` keeps the cache in a database table.
 - Storage (`dox_storage`): one API for local disk, AWS S3 and S3-compatible services.

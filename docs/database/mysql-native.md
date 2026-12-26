@@ -2,7 +2,7 @@
 icon: lucide/database-zap
 ---
 
-# Native MySQL driver
+# MySQL driver
 
 `dox_mysql_native` is the MySQL and MariaDB driver of the Dox ORM.
 
@@ -224,5 +224,5 @@ The program is in `build/cli/<system>/bundle/bin/`, and the TLS library is in `b
 ## Next steps
 
 - [Database](index.md): connections and settings.
-- [Native Postgres driver](postgres-native.md): the Postgres driver.
+- [Postgres driver](postgres-native.md): the Postgres driver.
 - [Performance: database drivers](../digging-deeper/performance.md#database-drivers): driver speed.
