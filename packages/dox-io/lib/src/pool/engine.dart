@@ -272,7 +272,7 @@ final class Pool {
 
   /// Tells the keeper of the closes. A request that came before a close still
   /// runs, so the close waits until the queue is empty. The time of the requests
-  /// is the limit.
+  /// is the limit. When this isolate ends first, the keeper does the close.
   void leave([int? handle]) {
     if (handle != null) {
       _leaving.add(handle);
@@ -280,7 +280,10 @@ final class Pool {
         if (conn.tx != 0) _before.add(conn.tx);
       }
     }
-    if (queue.isNotEmpty && !closed && !_isBlocked) return;
+    if (queue.isNotEmpty && !closed && !_isBlocked) {
+      if (handle != null) engine._link.post(Say.leaving, <Object>[handle]);
+      return;
+    }
     List<int> handles = _leaving;
     _leaving = <int>[];
     _before.clear();

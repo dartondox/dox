@@ -39,8 +39,8 @@ abstract final class Say {
   /// Two versions of the package can be in one process, and only those with the
   /// same number share a keeper. So a change of all that goes between isolates
   /// needs a new one: the messages here, the bytes of the [StatementLog], and the
-  /// native object behind the ticket of a [Tls.lend]. (2 is not released yet.)
-  static const int version = 2;
+  /// native object behind the ticket of a [Tls.lend]. (3 is not released yet.)
+  static const int version = 3;
 
   // ---- from a link. The second item is always its id. ----
 
@@ -95,6 +95,13 @@ abstract final class Say {
   /// slot: the query of the last [stop] ended
   static const int unstop = 15;
 
+  /// handle: a [close] of it comes when the queue is empty, or at the end of the
+  /// link
+  static const int leaving = 16;
+
+  /// the answer to [isThere]
+  static const int here = 17;
+
   // ---- to a link ----
 
   /// port of the keeper
@@ -146,6 +153,9 @@ abstract final class Say {
 
   /// slot, the index of the [Stopped]: the answer to [stop]
   static const int stopped = 33;
+
+  /// The link answers with [here], so its isolate lives.
+  static const int isThere = 34;
 
   // ---- from link to link, with no id ----
 
@@ -332,6 +342,14 @@ final class _Link {
 
   final Map<int, _Slot> slots = <int, _Slot>{};
 
+  /// the handles of its closes that wait, see [Say.leaving]
+  final List<int> closing = <int>[];
+
+  /// The closes of its handles that came from other links, by the id of the
+  /// link: nobody knows yet if this one lives. One [Say.isThere] went out for
+  /// each. See [Keeper._close].
+  final Queue<(int, int)> held = Queue<(int, int)>();
+
   /// The links that have its port, by id. They hear of its end.
   final Map<int, _Link> askers = <int, _Link>{};
 }
@@ -507,7 +525,15 @@ final class Keeper {
         _Link? link = _links[id];
         if (link != null) _open(link, handle, key);
       case [Say.close, int id, int handle]:
-        if (_links.containsKey(id)) _close(id, handle);
+        _Link? link = _links[id];
+        if (link == null) return;
+        link.closing.remove(handle);
+        _close(id, handle);
+      case [Say.leaving, int id, int handle]:
+        _links[id]?.closing.add(handle);
+      case [Say.here, int id]:
+        // it lived after this close, so the close does nothing
+        _links[id]?.held.removeFirst();
       case [Say.ready, int id]:
         _Link? link = _links[id];
         if (link != null) _ready(link);
@@ -619,6 +645,12 @@ final class Keeper {
     for (_Slot slot in link.slots.values.toList()) {
       _leave(slot);
     }
+    for (int handle in link.closing) {
+      _close(link.id, handle);
+    }
+    for (var (int _, int handle) in link.held) {
+      _close(link.id, handle);
+    }
     pools.forEach(_balance);
     // its transactions are over, or roll back when their statement ends
     for (_Link asker in link.askers.values) {
@@ -662,8 +694,23 @@ final class Keeper {
     known.pool.refs++;
   }
 
-  void _join(_Link link, int handle) {
-    _Pool? pool = _handles[handle]?.pool;
+  static const List<Object> _isThere = <Object>[Say.isThere];
+
+  /// The looks of a [_join] each [_leaveStep]: 1 s. An owner that is busy does
+  /// not answer.
+  static const int _joinTries = 500;
+
+  void _join(_Link link, int handle, [int tries = _joinTries]) {
+    _Handle? known = _handles[handle];
+    // its own close comes first
+    if (tries > 0 &&
+        (_links[known?.owner]?.held.contains((link.id, handle)) ?? false)) {
+      Timer(_leaveStep, () {
+        if (identical(_links[link.id], link)) _join(link, handle, tries - 1);
+      });
+      return;
+    }
+    _Pool? pool = known?.pool;
     if (pool == null) return link.port.send(<Object>[Say.gone, handle]);
     _sit(link, handle, pool);
   }
@@ -688,9 +735,13 @@ final class Keeper {
   void _close(int id, int handle) {
     _Handle? known = _handles[handle];
     if (known == null || known.refs == 0) return;
-    // Not with [_links]: the message of its end can come after this one. Its
-    // ports are closed by then.
-    if (known.owner != id && KeeperPort.post(known.owner, 0)) return;
+    _Link? owner = _links[known.owner];
+    if (owner != null && owner.id != id && KeeperPort.post(owner.id, 0)) {
+      // It lives, or it ended just now: its port can be open for a moment. So
+      // it must answer, or [_end] does the close.
+      owner.held.add((id, handle));
+      return owner.port.send(_isThere);
+    }
     _Pool pool = known.pool;
     if (--known.refs == 0) {
       // Another isolate can have it, and use it later. A limit: a program can
@@ -969,7 +1020,10 @@ final class Keeper {
         cancelling = true;
         // something ran for all of the grace time
         schema ??= true;
-        void onTurn() => end = time.elapsed + _leaveTime;
+        void onTurn() {
+          if (time.elapsed < _turnTime) end = time.elapsed + _leaveTime;
+        }
+
         _stopNow(slot, gone: true, onTurn: onTurn).then((Stopped how) {
           // its place is not worth a wait
           over = how == Stopped.never;

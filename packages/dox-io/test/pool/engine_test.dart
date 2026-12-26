@@ -252,6 +252,26 @@ Future<int> Function() _openThere(int port) => () async {
   return handle;
 };
 
+/// `[port of the server, port]`: opens a pool, and works for 2 s until its end.
+void _openAndSleep(List<Object> args) {
+  int handle = engine.open(FakeSettings(args[0] as int, max: 3));
+  (args[1] as SendPort).send(handle);
+  sleep(const Duration(seconds: 2));
+  Isolate.exit();
+}
+
+/// Opens a pool, and closes it while requests wait. The isolate ends at once.
+Future<int> Function() _closeBusy(int port) => () async {
+  int handle = engine.open(FakeSettings(port));
+  Pool pool = engine.find(handle);
+  await ask(pool, 'opener');
+  for (int i = 0; i < 3; i++) {
+    engine.query(pool, FakeStop(pool, 'slow'), const <Object?>[], 0);
+  }
+  engine.close(handle, pool);
+  return handle;
+};
+
 Future<Object?> there(int handle, String line, [int tx = 0]) async {
   ReceivePort port = ReceivePort();
   Isolate child = await Isolate.spawn(_ask, <Object>[
@@ -1076,8 +1096,12 @@ void main() {
     expect(stopped, slots.toSet());
   });
 
-  test('each stop of an ended connection gets its time', () async {
-    open();
+  /// A connection that ended, but the server still works for it. Its stops say
+  /// only `maybe`. [stopOthers] sends four more stops, `count` is how many it had
+  /// itself, and `isFree`: another connection got its place.
+  Future<(void Function(), int Function(), bool Function())> lose(
+    String name,
+  ) async {
     var (
       SendPort to,
       int me,
@@ -1086,7 +1110,7 @@ void main() {
       int fd,
       StreamIterator<List<Object?>> answers,
     ) = await link(
-      'DOX_IOTEST_TURNS',
+      name,
       5,
     );
     server
@@ -1113,19 +1137,12 @@ void main() {
 
     stopOthers();
     await until(() => server.stops == 4);
-    // its stops say only `maybe`, and the server does not end it
     int last = slots.last;
     Uint8List key = utf8.encode('${stops.sendPort.nativePort}');
     to
       ..send(<Object>[Say.key, me, last, key])
-      ..send(<Object>[Say.lost, me, last, false, false, true, false]);
-    // the first stop waits for its turn, and the second one behind these
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    server.stopTime = const Duration(milliseconds: 6500);
-    stopOthers();
-    to.send(<Object>[Say.want, me, id, 4, 1, true]);
-    await until(() => count == 1);
-    Stopwatch time = Stopwatch()..start();
+      ..send(<Object>[Say.lost, me, last, false, false, true, false])
+      ..send(<Object>[Say.want, me, id, 4, 1, true]);
     bool isFree = false;
     Future<void> granted() async {
       while (await answers.moveNext()) {
@@ -1134,15 +1151,132 @@ void main() {
     }
 
     granted().ignore();
-    while (count == 1) {
-      expect(isFree, isFalse, reason: 'the second one waits');
+    return (stopOthers, () => count, () => isFree);
+  }
+
+  test('each stop of an ended connection gets its time', () async {
+    open();
+    var (
+      void Function() stopOthers,
+      int Function() count,
+      bool Function() isFree,
+    ) = await lose(
+      'DOX_IOTEST_TURNS',
+    );
+    // the first stop waits for its turn, and the second one behind these
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    server.stopTime = const Duration(milliseconds: 6500);
+    stopOthers();
+    await until(() => count() == 1);
+    Stopwatch time = Stopwatch()..start();
+    while (count() == 1) {
+      expect(isFree(), isFalse, reason: 'the second one waits');
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
     expect(time.elapsedMilliseconds, greaterThan(5500));
     await Future<void>.delayed(const Duration(seconds: 1));
-    expect(isFree, isFalse, reason: 'the server still has it');
+    expect(isFree(), isFalse, reason: 'the server still has it');
     server._clients.values.forEach(_destroy);
-    await until(() => isFree);
+    await until(isFree);
+  });
+
+  test('an ended connection has its place for 20 s at the most', () async {
+    open();
+    var (
+      void Function() stopOthers,
+      int Function() count,
+      bool Function() isFree,
+    ) = await lose(
+      'DOX_IOTEST_LIMIT',
+    );
+    Stopwatch time = Stopwatch()..start();
+    server.stopTime = const Duration(seconds: 2);
+    // it gets a turn each 2 s
+    while (!isFree() && time.elapsed < const Duration(seconds: 25)) {
+      stopOthers();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    expect(count(), greaterThan(4));
+    expect(time.elapsed, lessThan(const Duration(seconds: 22)));
+    server._clients.values.forEach(_destroy);
+  }, timeout: const Timeout(Duration(minutes: 1)));
+
+  test('a close that waits comes also when its isolate ends', () async {
+    open(max: 2);
+    int left = await Isolate.run(_closeBusy(server.port));
+    await until(() => server.open == 0);
+    await expectLater(
+      ask(engine.find(left), 'late'),
+      fails('the pool is closed'),
+    );
+  });
+
+  for (var (String what, String name, bool lives, bool isLate)
+      in <(String, String, bool, bool)>[
+        ('before the keeper hears of its end', 'DOX_IOTEST_HELD', false, false),
+        ('when only its port is there', 'DOX_IOTEST_ENDED', false, true),
+        ('when it lives', 'DOX_IOTEST_LIVES', true, false),
+      ]) {
+    test('a close in another isolate than the opener $what', () async {
+      open();
+      // the port of the opener stays open
+      var (
+        SendPort to,
+        int opener,
+        int id,
+        List<int> _,
+        int _,
+        StreamIterator<List<Object?>> _,
+      ) = await link(
+        name,
+        1,
+      );
+      ReceivePort port = ReceivePort();
+      int me = port.sendPort.nativePort;
+      List<List<Object?>> got = <List<Object?>>[];
+      port.cast<List<Object?>>().listen(got.add);
+      addTearDown(() {
+        to.send(<Object>[Say.exit, me]);
+        port.close();
+      });
+      List<Object> end = <Object>[Say.exit, opener];
+      List<Object> join = <Object>[Say.join, me, 1];
+      if (isLate) to.send(end);
+      to
+        ..send(<Object>[Say.hello, me, 6, port.sendPort])
+        ..send(<Object>[Say.ready, me])
+        ..send(<Object>[Say.close, me, 1])
+        // it must not hear that the pool is there, and later that it is not
+        ..send(join);
+      if (!isLate) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(got.map((List<Object?> message) => message[0]), <int>[
+          Say.welcome,
+        ]);
+        if (lives) to.send(<Object>[Say.here, opener]);
+        to.send(end);
+      }
+      await until(() => got.length > 1);
+      expect(
+        got[1].take(3),
+        lives ? <Object>[Say.pool, 1, id] : <Object>[Say.gone, 1],
+      );
+    });
+  }
+
+  test('a pool of a busy opener is there after a close in this one', () async {
+    open();
+    ReceivePort port = ReceivePort();
+    await Isolate.spawn(_openAndSleep, <Object>[server.port, port.sendPort]);
+    int left = await port.first as int;
+    engine.close(left, engine.find(left));
+    expect(await ask(engine.find(left), 'here'), startsWith('here'));
+    // it ends with no answer, and then the close comes
+    await until(() => server.open == 0);
+    await expectLater(
+      ask(engine.find(left), 'late'),
+      fails('the pool is closed'),
+    );
   });
 
   test('only its owner can close a pool', () async {
