@@ -344,6 +344,103 @@ void main() {
     });
   });
 
+  group('any name (verify-ca)', () {
+    Pair any(
+      TlsContext client,
+      String server, {
+      bool ip = false,
+      bool asks = false,
+    }) => Pair(
+      Tls.client(
+        client,
+        ip ? Uint8List.fromList(<int>[10, 0, 0, 1]) : dns('other.test'),
+        ip: ip,
+        asks: asks,
+        anyName: true,
+      ),
+      Tls.server(identity(server)),
+    );
+
+    test('a good chain with another name', () {
+      any(trusting(), 'server').ready();
+      any(trusting(), 'server', ip: true).ready();
+      any(trusting()..strict(), 'server').ready();
+      any(trusting()..trustBundled(), 'server').ready();
+      // no subjectAltName
+      any(trusting()..strict(), 'plain').ready();
+      any(TlsContext()..trust(file('self.pem')), 'self').ready();
+      // only with the option
+      refused(trusting(), identity('server'), name: 'other.test');
+    });
+
+    test('all other checks stay', () {
+      Map<String, String> bad = <String, String>{
+        'self': 'self signed certificate',
+        'forged': 'certificate signature failure',
+        'expired': 'certificate has expired',
+        'future': 'certificate is not yet valid',
+        'client': 'unsupported certificate purpose',
+      };
+      for (MapEntry<String, String> entry in bad.entries) {
+        for (bool strict in <bool>[true, false]) {
+          TlsContext client = trusting();
+          if (strict) client.strict();
+          Pair p = any(client, entry.key)..shake();
+          expect(p.client.result, Tls.failed, reason: entry.key);
+          expect(p.server.result, Tls.failed);
+          expect(p.client.tls.failure.message, contains(entry.value));
+          expect(
+            (any(client, entry.key, asks: true)..shake()).client.result,
+            Tls.ask,
+          );
+        }
+        // the default check says no too
+        refused(trusting(), identity(entry.key));
+      }
+      for (TlsContext client in <TlsContext>[
+        TlsContext(),
+        TlsContext()..trustBundled(),
+      ]) {
+        Pair p = any(client, 'server')..shake();
+        expect(p.client.result, Tls.failed);
+        expect(
+          p.client.tls.failure.message,
+          contains('unable to get local issuer certificate'),
+        );
+      }
+    });
+
+    test('the server still hears the name', () {
+      TlsContext server = identity('self')
+        ..addName('other.test', identity('server'));
+      Pair p = Pair(
+        Tls.client(trusting(), dns('other.test'), anyName: true),
+        Tls.server(server),
+      )..ready();
+      expect(p.client.tls.certificate!.subject, '/CN=server');
+    });
+
+    test('its session is not for a client that checks the name', () {
+      TlsContext client = trusting();
+      TlsContext server = identity('server');
+      Pair next({required bool anyName}) => Pair(
+        Tls.client(
+          client,
+          dns('other.test'),
+          port: 1,
+          sessions: true,
+          anyName: anyName,
+        ),
+        Tls.server(server),
+      );
+      next(anyName: true).ready();
+      Pair checked = next(anyName: false)..shake();
+      expect(checked.client.result, Tls.failed);
+      Pair again = next(anyName: true)..ready();
+      expect(again.client.tls.resumed, isTrue);
+    });
+  });
+
   group('the check of the system', () {
     Future<int> shake(Tls client) async {
       Pair p = Pair(client, Tls.server(identity('server')))..shake();

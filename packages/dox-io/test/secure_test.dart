@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_io/dox_io.dart';
+import 'package:dox_io/tls.dart';
 import 'package:test/test.dart';
 
 typedef BadCertificate = bool Function(X509Certificate certificate);
@@ -1263,6 +1264,50 @@ void opensslTests() {
       }
       expect(got, good, reason: side.name);
     }
+  });
+
+  test('the system checks the chain for a client of any name', () async {
+    io.Directory dir = await makeCertificates(<String, String>{
+      'name4': 'DNS:a.co',
+    });
+    Uint8List read(String name) =>
+        io.File('${dir.path}/$name').readAsBytesSync();
+    TlsContext identity = TlsContext()
+      ..useChain(read('name4.pem'))
+      ..useKey(read('name4.key'));
+    // 1 when the client takes the certificate
+    Future<int> shake(TlsContext trust, {required bool anyName}) async {
+      Tls client = Tls.client(
+        trust..trustSystem(),
+        ascii.encode('b.co'),
+        anyName: anyName,
+      );
+      Tls server = Tls.server(identity);
+      addTearDown(client.close);
+      addTearDown(server.close);
+      Uint8List take() {
+        Uint8List out = Uint8List.fromList(Tls.outBytes);
+        Tls.outClear();
+        return out;
+      }
+
+      client.handshake(Uint8List(0), 0, 0);
+      Uint8List records = take();
+      server.handshake(records, 0, records.length);
+      records = take();
+      int result = client.handshake(records, 0, records.length);
+      if (result == Tls.evaluate) {
+        client.judge(await client.evaluated());
+        result = client.handshake(Uint8List(0), 0, 0);
+      }
+      Tls.outClear();
+      return result;
+    }
+
+    TlsContext own() => TlsContext()..trust(read('ca.pem'));
+    expect(await shake(own(), anyName: true), 1);
+    expect(await shake(own(), anyName: false), Tls.failed);
+    expect(await shake(TlsContext(), anyName: true), Tls.failed);
   });
 
   for (String version in <String>['-tls1_2', '-tls1_3']) {

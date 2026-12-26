@@ -21,7 +21,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart' show malloc;
 
 /// Must match `dox_tls_version` in tool/native/dox_tls.cc.
-const int tlsVersion = 1;
+const int tlsVersion = 2;
 
 /// What a server uses for its clients, or a client for its servers: the own
 /// certificate, and the certificates that it trusts.
@@ -182,10 +182,14 @@ final class TlsContext implements Finalizable {
 ///
 /// [handshake] and [read] give a count or one of [closed], [wait], [failed],
 /// [ask] and [evaluate].
+///
+/// It is for one isolate, but that isolate can [lend] it to others.
 final class Tls implements Finalizable {
-  Tls._(this._ptr) {
+  Tls._(this._ptr) : _borrowed = false {
     _free.attach(this, _ptr, detach: this);
   }
+
+  Tls._loan(this._ptr) : _borrowed = true;
 
   /// The side of a server. With [request] it asks for a certificate of the
   /// client, with [require] it takes no client with none. The context must
@@ -218,6 +222,11 @@ final class Tls implements Finalizable {
   /// [sessions]: the context keeps the sessions for this [name] and [port].
   /// The next handshake is short, and has no check of the certificate. Only a
   /// connection with a good certificate gives one.
+  /// [anyName]: checks all of the certificate but its name, as
+  /// `sslmode=verify-ca` of Postgres does. Then each certificate of a trusted
+  /// authority is good. So trust only an authority that signs for no one else,
+  /// and never the public ones: they sign for an attacker too. The server still
+  /// hears the [name].
   factory Tls.client(
     TlsContext context,
     Uint8List name, {
@@ -226,10 +235,14 @@ final class Tls implements Finalizable {
     bool asks = false,
     bool keyLog = false,
     bool sessions = false,
+    bool anyName = false,
   }) {
     Pointer<Void> open = context._open;
     int flags =
-        (asks ? _asks : 0) | (keyLog ? _keyLogs : 0) | (sessions ? _keeps : 0);
+        (asks ? _asks : 0) |
+        (keyLog ? _keyLogs : 0) |
+        (sessions ? _keeps : 0) |
+        (anyName ? _anyName : 0);
     return Tls._(
       _made(
         _tlsNewLeaf(
@@ -245,6 +258,23 @@ final class Tls implements Finalizable {
     );
   }
 
+  /// The connection that another isolate of this process gave with [lend], also
+  /// one of another isolate group. All calls work as for the owner. [close]
+  /// gives it back, and the end of this isolate does too.
+  ///
+  /// A [TlsException] when the [ticket] was used before, or the owner closed
+  /// the connection.
+  factory Tls.borrow(int ticket) {
+    Pointer<Void> ptr = _tlsBorrow(ticket, _pipe.cast());
+    if (ptr == nullptr) {
+      throw const TlsException(
+        'dox_io: no TLS connection for this ticket: it was used, or the owner '
+        'closed the connection',
+      );
+    }
+    return Tls._loan(ptr);
+  }
+
   static Pointer<Void> _made(Pointer<Void> ptr) => ptr == nullptr
       ? throw const TlsException(
           'dox_io: no TLS connection: a bad name, or no memory',
@@ -258,6 +288,7 @@ final class Tls implements Finalizable {
   static const int _asks = 8;
   static const int _keyLogs = 16;
   static const int _keeps = 32;
+  static const int _anyName = 64;
 
   /// The other side closed TLS (close_notify): the end of the data.
   ///
@@ -286,8 +317,16 @@ final class Tls implements Finalizable {
 
   Pointer<Void> _ptr;
 
+  final bool _borrowed;
+
+  /// in place of [_ptr] after [lend]
+  Pointer<Void> _lent = nullptr;
+
   Pointer<Void> get _open => _ptr == nullptr
-      ? throw StateError('dox_io: the TLS connection is closed')
+      ? throw StateError(
+          'dox_io: the TLS connection is '
+          '${_lent == nullptr ? 'closed' : 'lent to another isolate'}',
+        )
       : _ptr;
 
   // ---- the library ----
@@ -494,12 +533,73 @@ final class Tls implements Finalizable {
     }
   }
 
-  /// Frees it. It sends nothing, see [shutdown].
-  void close() {
-    if (_ptr == nullptr) return;
-    _free.detach(this);
-    _tlsFree(_ptr);
+  /// Lets one other isolate use the connection: the ticket for [Tls.borrow].
+  /// This isolate stays the owner. From now on it can only [close] this object,
+  /// or [lend] it again. To use the connection itself, it borrows it too.
+  ///
+  /// ```dart
+  /// // the owner: [tls] can be new, or in use for a long time
+  /// port.send((fd, tls.lend()));
+  ///
+  /// // the other isolate
+  /// Tls tls = Tls.borrow(ticket);
+  /// // ... handshake, read and write
+  /// if (!tls.idle) return broken();
+  /// tls.close();
+  /// owner.send(fd);
+  /// ```
+  ///
+  /// The rules:
+  ///
+  /// - One isolate at a time. Lend it again only after the other isolate said
+  ///   that it closed its [Tls], or after its end. Nothing checks this, and two
+  ///   isolates at once destroy the memory of the connection.
+  /// - The records are not in this object: send all of [outData], and use all
+  ///   records that came, before it moves. [idle] tells about the rest.
+  /// - An isolate that ended with no word can have made records that it did not
+  ///   send. The memory is good, but the other side then finds a bad record.
+  ///   So close such a connection.
+  /// - Change nothing in the [TlsContext] while others do a handshake. It can
+  ///   be closed.
+  /// - The connection keeps no new sessions for its context.
+  /// - Keep this object: when it is gone, the ticket has no use.
+  ///
+  /// A [StateError] when records of this connection wait in [outData], for a
+  /// closed connection and for a borrowed one.
+  int lend() {
+    if (_borrowed) {
+      throw StateError('dox_io: only its owner can lend a TLS connection');
+    }
+    Pointer<Void> ptr = _lent == nullptr ? _open : _lent;
+    int ticket = _tlsLend(ptr, _pipe.cast());
+    if (ticket == 0) {
+      throw StateError('dox_io: send the records of the TLS connection first');
+    }
+    _lent = ptr;
     _ptr = nullptr;
+    return ticket;
+  }
+
+  /// The connection is open, and nothing is under way in it: it has no part of
+  /// a record, no data for [read], and no records in [outData].
+  ///
+  /// It does not know which records the caller has: some that the socket did
+  /// not take yet, or some that [read] did not use.
+  bool get idle => _tlsIdle(_open) != 0;
+
+  /// Frees it. It sends nothing, see [shutdown].
+  ///
+  /// For a borrowed one: gives it back. For the owner of a lent one: a ticket
+  /// has no use from now on, and an isolate that borrowed it can go on. The
+  /// last one frees the memory.
+  void close() {
+    Pointer<Void> ptr = _lent == nullptr ? _ptr : _lent;
+    if (ptr == nullptr) return;
+    _ptr = nullptr;
+    _lent = nullptr;
+    if (_borrowed) return _tlsGiveBack(ptr, _pipe.cast());
+    _free.detach(this);
+    _tlsFree(ptr);
   }
 }
 
@@ -729,6 +829,26 @@ external Pointer<Void> _tlsNewLeaf(
 
 @Native<Void Function(Pointer<Void>)>(symbol: 'dox_tls_free')
 external void _tlsFree(Pointer<Void> tls);
+
+@Native<Int64 Function(Pointer<Void>, Pointer<Void>)>(
+  symbol: 'dox_tls_lend',
+  isLeaf: true,
+)
+external int _tlsLend(Pointer<Void> tls, Pointer<Void> pipe);
+
+@Native<Pointer<Void> Function(Int64, Pointer<Void>)>(
+  symbol: 'dox_tls_borrow',
+  isLeaf: true,
+)
+external Pointer<Void> _tlsBorrow(int ticket, Pointer<Void> pipe);
+
+@Native<Void Function(Pointer<Void>, Pointer<Void>)>(
+  symbol: 'dox_tls_give_back',
+)
+external void _tlsGiveBack(Pointer<Void> tls, Pointer<Void> pipe);
+
+@Native<Int32 Function(Pointer<Void>)>(symbol: 'dox_tls_idle', isLeaf: true)
+external int _tlsIdle(Pointer<Void> tls);
 
 @Native<Int32 Function(Pointer<Void>, Pointer<Uint8>, Int64)>(
   symbol: 'dox_tls_set_alpn',
