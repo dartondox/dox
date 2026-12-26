@@ -1751,14 +1751,38 @@ void *dlsym(void *library, const char *name) {
   errno = EINVAL;
   return symbol;
 }
+static void *real(const char *name) {
+  void *symbol = dlvsym(RTLD_NEXT, name, "GLIBC_2.17");
+  return symbol != NULL ? symbol : dlvsym(RTLD_NEXT, name, "GLIBC_2.2.5");
+}
+// as Windows: a call that fails can change the length
+int getsockopt(int fd, int level, int name, void *value, socklen_t *length) {
+  if (*length == 0) {
+    errno = EFAULT;
+    return -1;
+  }
+  int (*next)(int, int, int, void *, socklen_t *) = real("getsockopt");
+  int result = next(fd, level, name, value, length);
+  if (result != 0) *length = 0;
+  return result;
+}
+int getsockname(int fd, struct sockaddr *address, socklen_t *length) {
+  if (*length == 0) {
+    errno = EFAULT;
+    return -1;
+  }
+  int (*next)(int, struct sockaddr *, socklen_t *) = real("getsockname");
+  int result = next(fd, address, length);
+  if (result != 0) *length = 0;
+  return result;
+}
 // a system with no IPv6
 int socket(int family, int type, int protocol) {
   if (family == AF_INET6) {
     errno = EAFNOSUPPORT;
     return -1;
   }
-  int (*next)(int, int, int) = dlvsym(RTLD_NEXT, "socket", "GLIBC_2.17");
-  if (next == NULL) next = dlvsym(RTLD_NEXT, "socket", "GLIBC_2.2.5");
+  int (*next)(int, int, int) = real("socket");
   return next(family, type, protocol);
 }
 ''');
@@ -1836,6 +1860,55 @@ Future<void> main() async {
       testOn: 'linux',
       timeout: const Timeout(Duration(minutes: 2)),
     );
+
+    test('a failure that is a normal answer costs one call', () async {
+      String? library = await buildPreload('''
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+static void say(const char *text) {
+  if (write(1, text, 1) < 0) abort();
+}
+int open(const char *path, int flags, ...) {
+  va_list list;
+  va_start(list, flags);
+  int mode = va_arg(list, int);
+  va_end(list);
+  if (strncmp(path, "/none", 5) == 0) say("o");
+  int (*next)(const char *, int, ...) = dlsym(RTLD_NEXT, "open");
+  return next(path, flags, mode);
+}
+int getsockname(int fd, struct sockaddr *address, socklen_t *size) {
+  if (fd == 60000) say("n");
+  int (*next)(int, struct sockaddr *, socklen_t *) =
+      dlsym(RTLD_NEXT, "getsockname");
+  return next(fd, address, size);
+}
+''');
+      if (library == null) return;
+      io.ProcessResult result = await runProgram('''
+import 'dart:io' as io;
+import 'dart:typed_data';
+import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/listener.dart';
+void main() {
+  for (int i = 0; i < 3; i++) {
+    if (c.openFile('/none\$i') != null || c.openFileError != 0) print('bad');
+    io.stdout.writeCharCode(32);
+  }
+  if (hasListener(Uint8List(16)..[0] = 2)) print('bad');
+}
+''', preload: library);
+      expect(result.stderr, '');
+      // only the first failed open of the isolate is checked with a second one
+      List<int> letters = '${result.stdout}'.codeUnits.toList()..sort();
+      expect(String.fromCharCodes(letters).trim(), 'noooo');
+    }, testOn: 'linux');
 
     test('with no file left, the error says it and nothing leaks', () async {
       io.ProcessResult result = await runProgram('''

@@ -440,8 +440,10 @@ final Uint8List _one = Uint8List(4)..[0] = 1;
 int accept(int fd, Uint8List address, Uint32List len) {
   if (isWindows) {
     // non-blocking like the listen socket it came from
+    int room = len[0];
     int conn = _wsAccept(fd, address.address, len.address);
     if (conn == _invalidSocket && _wsLost()) {
+      len[0] = room; // see [getsockopt]
       conn = _wsAccept(fd, address.address, len.address);
       if (conn == _invalidSocket && _wsLost()) _wsAsk(fd);
     }
@@ -807,7 +809,11 @@ int listen(int fd, int backlog) {
 
 /// 0, or -1 and [errno]
 int getsockopt(int fd, int level, int name, Uint8List value, Uint32List len) {
+  int room = len[0];
   for (int i = 0; ; i++) {
+    // Windows can change it when the call fails. The second call then failed
+    // with the error of a bad length.
+    len[0] = room;
     int rc = isWindows
         ? _wsGetsockopt(fd, level, name, value.address, len.address)
         : _getsockopt(fd, level, name, value.address, len.address);
@@ -817,13 +823,19 @@ int getsockopt(int fd, int level, int name, Uint8List value, Uint32List len) {
 
 /// 0, or -1 and [errno]
 int getsockname(int fd, Uint8List address, Uint32List len) {
+  int room = len[0];
   for (int i = 0; ; i++) {
-    int rc = isWindows
-        ? _wsGetsockname(fd, address.address, len.address)
-        : _getsockname(fd, address.address, len.address);
+    len[0] = room; // see [getsockopt]
+    int rc = trySockname(fd, address, len);
     if (rc == 0 || _checked(i)) return rc;
   }
 }
+
+/// [getsockname] with one call and no [errno]: for a [fd] that most often is no
+/// socket.
+int trySockname(int fd, Uint8List address, Uint32List len) => isWindows
+    ? _wsGetsockname(fd, address.address, len.address)
+    : _getsockname(fd, address.address, len.address);
 
 /// bytes read into buf[0, n) (0: end of stream), or -1 and [errno]
 int recv(int fd, Uint8List buf, int n) {
@@ -1167,14 +1179,21 @@ final Uint32List _read = Uint32List(1);
   Pointer<Int32> fresh = OpenFds.fresh;
   int flags = oRdOnly | oCloExec;
   int fd = -1;
-  for (int i = 0; fd < 0; i++) {
+  int err = 0;
+  bool missing = false;
+  // Two calls, see [callError]. But a missing file is a normal answer: after the
+  // first failed open of the isolate, it gets one.
+  for (int i = 0; i < 2; i++) {
     fd = _open(name.address, flags);
     keep(fresh, fd, 1);
-    if (fd < 0 && _checked(i)) break;
+    if (fd >= 0) break;
+    err = callError();
+    missing = err == eNoEnt || err == eNotDir;
+    if (missing && _openFailed) break;
   }
   if (fd < 0) {
-    int err = errno();
-    if (err != eNoEnt && err != eNotDir) openFileError = err;
+    _openFailed = true;
+    if (!missing) openFileError = err;
     return null;
   }
   OpenFds.add(fd);
@@ -1235,6 +1254,9 @@ FileVersion? _version() {
 /// the error of the last [openFile] that failed for another reason than a
 /// missing file (0: none)
 int openFileError = 0;
+
+/// an [openFile] of this isolate failed before
+bool _openFailed = false;
 
 final Uint8List _stat = Uint8List(statSize);
 
