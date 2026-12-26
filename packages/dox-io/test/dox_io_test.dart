@@ -133,7 +133,7 @@ $body
 """);
   addTearDown(file.deleteSync);
   String dart = io.Platform.resolvedExecutable;
-  Future<io.ProcessResult> run = files == null
+  Future<io.ProcessResult> start() => files == null
       ? io.Process.run(
           dart,
           <String>[file.path],
@@ -145,7 +145,18 @@ $body
           dart,
           file.path,
         ]);
-  return run.timeout(const Duration(seconds: 30));
+  io.ProcessResult result;
+  int runs = 0;
+  // A bug of the Dart VM (3.14, JIT): a kill can stop `List.add` of the SDK
+  // between its two steps, while the isolate attaches a finalizer. The VM then
+  // crashes at the end of that isolate, also with no code of this package. That
+  // is rare, so a crash in each run is ours.
+  do {
+    result = await start().timeout(const Duration(seconds: 30));
+    runs++;
+  } while (runs < 3 &&
+      '${result.stderr}'.contains('RunAndCleanupFinalizersOnShutdown'));
+  return result;
 }
 
 /// [body] prints `ok`.
@@ -1183,18 +1194,56 @@ Future<void> _holdSockets(SendPort ready) async {
       expect(() => c.SocketAddress.encode(long, 0), throwsA(isA<io.OSError>()));
     }, testOn: '!windows');
 
-    test('the error of a broadcast address', () {
-      int fd = c.dialSocket(io.InternetAddress('255.255.255.255').rawAddress);
-      addTearDown(() => c.closeSocket(fd));
-      Uint8List to = c.SocketAddress.encode(
-        io.InternetAddress('255.255.255.255'),
-        80,
+    test('a Unix socket whose server has a full queue', () async {
+      io.Directory dir = io.Directory.systemTemp.createTempSync('dox_io');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      io.InternetAddress address = io.InternetAddress(
+        '${dir.path}/s',
+        type: io.InternetAddressType.unix,
       );
-      int error = c.connectTo(fd, to);
-      expect(error, isNot(0));
+      Uint8List name = c.SocketAddress.encode(address, 0);
+      int open() {
+        int fd = c.streamSocket(c.afUnix);
+        addTearDown(() => c.closeSocket(fd));
+        return fd;
+      }
+
+      // it never accepts
+      int server = open();
+      expect(c.bindTo(server, name), 0);
+      expect(c.listenOn(server, 1), 0);
+      int error = 0;
+      for (int i = 0; i < 10 && error == 0; i++) {
+        error = c.connectTo(open(), name);
+      }
+      // EAGAIN, and ECONNREFUSED on macOS
+      expect(error, c.isMac ? 61 : 11);
+      await expectLater(
+        Socket.connect(address, 0).timeout(const Duration(seconds: 5)),
+        throwsA(
+          isA<io.SocketException>().having(
+            (io.SocketException e) => e.osError?.errorCode,
+            'the code',
+            error,
+          ),
+        ),
+      );
+    }, testOn: '!windows');
+
+    test('the error of an address that no connect can have', () {
+      // Windows lets a connect to a broadcast address go on, and it fails
+      // later. It refuses 0.0.0.0 with port 0 at once: WSAEADDRNOTAVAIL.
+      io.InternetAddress address = c.isWindows
+          ? io.InternetAddress.anyIPv4
+          : io.InternetAddress('255.255.255.255');
+      int port = c.isWindows ? 0 : 80;
+      int fd = c.dialSocket(address.rawAddress);
+      addTearDown(() => c.closeSocket(fd));
+      int error = c.connectTo(fd, c.SocketAddress.encode(address, port));
+      expect(error, c.isWindows ? 10049 : isNot(0));
       expect(c.errorText(error), isNotEmpty);
       // the short form says it too
-      expect(c.connect(fd, Uint8List(4)..fillRange(0, 4, 255), 80), isFalse);
+      expect(c.connect(fd, address.rawAddress, port), isFalse);
     });
   });
 

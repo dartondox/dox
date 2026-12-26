@@ -1251,7 +1251,8 @@ int listenOn(int fd, int backlog) {
 }
 
 /// Starts a connect to [sockaddr], see [SocketAddress.encode]: 0 when it is up
-/// or goes on, or the error. [dialState] says how it goes on.
+/// or goes on, or the error. [dialState] says how it goes on. The OS decides
+/// which errors come at once: Windows gives most of them later.
 int connectTo(int fd, Uint8List sockaddr) {
   // VM code between the call and the read can change the error. A second
   // call says the same.
@@ -1266,11 +1267,13 @@ int connectTo(int fd, Uint8List sockaddr) {
     }
     return 0;
   }
+  // Linux: a Unix socket whose server has a full queue. No connect goes on.
+  bool full = isLinux && familyOf(sockaddr) == afUnix;
   int error = 0;
   for (int i = 0; i < 2; i++) {
     if (_connect(fd, sockaddr.address, sockaddr.length) == 0) return 0;
     error = _errnoNow();
-    if (_dialing.contains(error)) return 0;
+    if (_dialing.contains(error) && !(full && error == eAgain)) return 0;
   }
   return error;
 }
