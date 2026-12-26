@@ -635,6 +635,10 @@ final class Engine {
     _tick();
   }
 
+  /// [e] came out of the work of [conn].
+  void broke(PoolConnection conn, Object e) =>
+      conn.lost(e is Broken ? e.error : driver.error('${driver.name}: $e'));
+
   void _tick() {
     _running = true;
     now = Timeline.now;
@@ -647,10 +651,8 @@ final class Engine {
       // the loop must go on for the other connections
       try {
         conn.onEvents(poller.eventsAt(i));
-      } on Broken catch (e) {
-        conn.lost(e.error);
       } on Object catch (e) {
-        conn.lost(driver.error('${driver.name}: $e'));
+        broke(conn, e);
       }
     }
     _flush();

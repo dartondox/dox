@@ -41,8 +41,14 @@ final class Ssl {
     anyName: _anyName,
   );
 
+  /// It makes no more connections.
+  bool isClosed = false;
+
   /// The connections go on.
-  void close() => _context.close();
+  void close() {
+    isClosed = true;
+    _context.close();
+  }
 
   static String textOf(TlsException e) {
     String? why = e.osError?.message.trim();

@@ -17,26 +17,23 @@ import 'package:dox_io/tls.dart';
 // ponytail: it looks at its socket each ms, as the keeper has no loop over
 // sockets. Stops are rare, and take a few round trips.
 final class SideConnection {
-  SideConnection._(this._job, Duration limit)
-    : _until = Stopwatch()..start(),
-      _limit = limit;
+  SideConnection._(this._job);
 
   final StopJob _job;
-  final Stopwatch _until;
-  final Duration _limit;
+  final Stopwatch _time = Stopwatch()..start();
   int _fd = -1;
   Secure? _tls;
 
   static final Uint8List _buffer = Uint8List(1 << 14);
 
   /// See [StopJob.connect].
-  static Future<SideConnection> open(StopJob job, Duration limit) async {
-    SideConnection side = SideConnection._(job, limit);
+  static Future<SideConnection> open(StopJob job) async {
+    SideConnection side = SideConnection._(job);
     try {
       await side._connect();
-    } on Object {
+    } on Object catch (e) {
       side.close();
-      rethrow;
+      throw e is Broken ? e : side._connectError(e);
     }
     return side;
   }
@@ -59,34 +56,46 @@ final class SideConnection {
     if (error != 0) throw _connectError(c.errorText(error));
     // Windows says only with an event that a connect is done
     Poller? poller = c.isWindows ? Poller() : null;
-    poller?.set(fd, c.epollOut, add: true, use: 0);
-    while (true) {
-      int events = 0;
-      if (poller != null && poller.waitNow() > 0) events = poller.eventsAt(0);
-      error = c.socketError(fd);
-      int up = error != 0 ? -1 : c.dialState(fd, events);
-      if (up > 0) break;
-      if (up < 0) {
-        throw _connectError(
-          error != 0 ? c.errorText(error) : 'the connect failed',
-        );
+    try {
+      poller?.set(fd, c.epollOut, add: true, use: 0);
+      while (true) {
+        int events = 0;
+        if (poller != null && poller.waitNow() > 0) events = poller.eventsAt(0);
+        error = c.socketError(fd);
+        int up = error != 0 ? -1 : c.dialState(fd, events);
+        if (up > 0) break;
+        if (up < 0) {
+          throw _connectError(
+            error != 0 ? c.errorText(error) : 'the connect failed',
+          );
+        }
+        await _wait();
       }
-      await _wait();
+    } finally {
+      if (poller != null) {
+        poller.remove(fd);
+        // [Poller.close] leaves the event of Windows to the helper of a waker,
+        // and this one has none
+        c.close(poller.fd);
+      }
     }
-    poller?.remove(fd);
   }
 
-  Future<void> _wait() async {
-    if (_until.elapsed >= _limit) {
-      throw _connectError('no answer in time');
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 1));
+  void _checkTime() {
+    if (_time.elapsed >= _job.limit) throw _connectError('no answer in time');
+  }
+
+  Future<void> _wait() {
+    _checkTime();
+    return Future<void>.delayed(const Duration(milliseconds: 1));
   }
 
   /// Does the TLS handshake, with the checks of the pool.
   Future<void> secure() async {
     PoolSettings settings = _job.settings;
     Ssl? shared = _job.ssl;
+    // the pool can close while this one connects
+    if (shared != null && shared.isClosed) shared = null;
     try {
       Ssl ssl = shared ?? Ssl(_job.driver, settings);
       Secure secure;
@@ -108,6 +117,7 @@ final class SideConnection {
             throw TlsException(Secure.why(tls.verifyError, 'bad certificate'));
           case Tls.evaluate:
             int error = await tls.evaluated();
+            _checkTime();
             if (error != 0) {
               throw TlsException(Secure.why(error, 'bad certificate'));
             }
@@ -123,8 +133,11 @@ final class SideConnection {
             return;
         }
       }
-    } on TlsException catch (e) {
-      throw Broken(_job.driver.error(settings.tlsError(Ssl.textOf(e))));
+    } on Broken {
+      rethrow;
+    } on Object catch (e) {
+      Object why = e is TlsException ? Ssl.textOf(e) : e;
+      throw Broken(_job.driver.error(settings.tlsError(why)));
     }
   }
 
@@ -153,6 +166,8 @@ final class SideConnection {
   /// The next bytes of the server, at least one.
   Future<Uint8List> receive() async {
     while (true) {
+      // also for a server that sends without an end
+      _checkTime();
       int count =
           _tls?.recv(_buffer, _buffer.length) ??
           c.recv(_fd, _buffer, _buffer.length);

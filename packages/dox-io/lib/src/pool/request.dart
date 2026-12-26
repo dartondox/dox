@@ -36,6 +36,10 @@ abstract base class PoolRequest {
   Object? error;
   StackTrace? stack;
 
+  /// It can change a table: the prepared statements of before are old then. Only
+  /// asked when its connection ends before its answer.
+  bool get changesSchema;
+
   /// of a transaction
   bool get isEnd => kind == isCommit || kind == isRollback;
 
@@ -110,7 +114,8 @@ base mixin StopRequest on PoolRequest {
   /// [Asker.part].
   void part(List<Object?> part) {}
 
-  /// [soft]: the listener of the stream left, see [quiet].
+  /// [soft]: the listener of the stream left, or the isolate that asked ended,
+  /// see [quiet].
   void cancel({bool soft = false}) {
     PoolConnection? conn = this.conn;
     if (conn != null) {

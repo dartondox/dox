@@ -116,7 +116,7 @@ void main() {
     expect(take[9], <int>[1, 2, 3]);
     expect(take[11], 8, reason: 'the statements');
     // the old slot is no slot any more
-    to.send(<Object?>[Say.lost, me, grant[2], false, false, false]);
+    to.send(<Object?>[Say.lost, me, grant[2], false, false, false, false]);
     // bytes that came while it is parked: another one opens
     give(take[2]);
     client.add(<int>[1]);
@@ -226,7 +226,7 @@ void main() {
       await clients.moveNext();
       Uint8List key = utf8.encode('${numberOf(stops.sendPort)}');
       to.send(<Object>[Say.key, me, grant[2]!, key]);
-      to.send(<Object>[Say.lost, me, grant[2]!, false, false, true]);
+      to.send(<Object>[Say.lost, me, grant[2]!, false, false, true, false]);
       // its place is not free: the server still has the connection
       to.send(<Object>[Say.want, me, pool, 0, 1, false]);
       expect((await next())[0], Say.full);

@@ -71,6 +71,7 @@ abstract final class Say {
 
   /// slot: the connection ended. true: look up the host again. true: it was
   /// never ready. true: a query had no answer yet, so the server must stop it.
+  /// true: one of them can change the schema.
   static const int lost = 9;
 
   /// slot, time of its last use, does it use TLS, state, new records for the
@@ -522,14 +523,22 @@ final class Keeper {
       case [Say.redial, int id, int slot, String why]:
         _Slot? known = _links[id]?.slots[slot];
         if (known != null) _redial(known, why);
-      case [Say.lost, int id, int slot, bool stale, bool young, bool running]:
+      case [
+        Say.lost,
+        int id,
+        int slot,
+        bool stale,
+        bool young,
+        bool running,
+        bool schema,
+      ]:
         _Slot? known = _links[id]?.slots[slot];
         if (known == null) return;
         _LinkSeat seat = known.seat!;
         if (stale) seat.pool.hosts.stale();
         // it would fail again, and again: the next one is for a request
         if (young) seat.greedy = false;
-        young ? _free(known) : _leave(known, running: running);
+        young ? _free(known) : _leave(known, running: running, schema: schema);
         _balance(seat.pool);
       case [
         Say.give,
@@ -901,7 +910,9 @@ final class Keeper {
   /// As [_free], but the place stays taken until the server ended the
   /// connection too. It sees the end only after the statement that runs, and
   /// would have more than `max` connections until then. [running]: stop it now.
-  void _leave(_Slot slot, {bool running = false}) {
+  /// [schema]: it can change the schema. Null: the link is dead, so nobody
+  /// knows what ran.
+  void _leave(_Slot slot, {bool running = false, bool? schema}) {
     _detach(slot);
     // an error: the connect did not end, or the connection is broken
     bool ended = true;
@@ -912,15 +923,14 @@ final class Keeper {
     }
     if (ended) return _free(slot);
     slot.pool.leaving++;
-    _waitForEnd(slot, running ? Duration.zero : _graceTime);
+    _waitForEnd(slot, running ? Duration.zero : _graceTime, schema);
   }
 
   // ponytail: looks each 2 ms. After 5 s with no answer of the server the place
   // is free: a server that is not there must not block the pool.
-  Future<void> _waitForEnd(_Slot slot, Duration cancelAt) async {
+  Future<void> _waitForEnd(_Slot slot, Duration cancelAt, bool? schema) async {
     bool cancelling = slot.key == null;
     bool over = false;
-    bool stopped = false;
     Stopwatch time = Stopwatch()..start();
     try {
       while (time.elapsed < _leaveTime && !over) {
@@ -928,8 +938,9 @@ final class Keeper {
         if (_isEnded(slot.fd)) break;
         if (cancelling || time.elapsed < cancelAt) continue;
         cancelling = true;
-        stopped = true;
-        _driver.stop(_jobOf(slot, gone: true)).then((Stopped how) {
+        // something ran for all of the grace time
+        schema ??= true;
+        _stopNow(_jobOf(slot, gone: true)).then((Stopped how) {
           // its place is not worth a wait
           over = how == Stopped.never;
           cancelling = how != Stopped.maybe;
@@ -937,7 +948,7 @@ final class Keeper {
         }).ignore();
       }
       // It can have ended a schema change after its link told of it.
-      if (stopped) slot.pool.schema.value = --_lastSchema;
+      if (schema ?? false) slot.pool.schema.value = --_lastSchema;
     } on Object {
       // the place must not stay taken
     }
@@ -962,15 +973,40 @@ final class Keeper {
   Future<void> _stop(_Slot slot) async {
     SendPort port = slot.seat!.link.port;
     int id = slot.id;
-    Stopped stopped = Stopped.never;
-    try {
-      if (slot.key != null) {
-        stopped = await _driver.stop(_jobOf(slot, gone: false));
-      }
-    } on Object {
-      // it could not
+    Stopped how = slot.key == null
+        ? Stopped.never
+        : await _stopNow(_jobOf(slot, gone: false));
+    port.send(<Object>[Say.stopped, id, how.index]);
+  }
+
+  /// The most stops at one time. Each can be a connection and a login, and many
+  /// queries can go over their time together, when the server is busy already.
+  static const int _maxStops = 4;
+  int _stops = 0;
+
+  /// the ones that wait
+  final Queue<Completer<void>> _turns = Queue<Completer<void>>();
+
+  /// Never an error, and it has an end: at most 2 times [StopJob.limit].
+  Future<Stopped> _stopNow(StopJob job) async {
+    Stopwatch time = Stopwatch()..start();
+    if (_stops == _maxStops) {
+      Completer<void> turn = Completer<void>();
+      _turns.add(turn);
+      await turn.future;
+    } else {
+      _stops++;
     }
-    port.send(<Object>[Say.stopped, id, stopped != Stopped.never]);
+    try {
+      if (time.elapsed >= job.limit) return Stopped.never;
+      return await _driver
+          .stop(job)
+          .timeout(job.limit, onTimeout: () => Stopped.unknown);
+    } on Object {
+      return Stopped.unknown;
+    } finally {
+      _turns.isEmpty ? _stops-- : _turns.removeFirst().complete();
+    }
   }
 
   /// what nobody reads any more

@@ -102,6 +102,9 @@ abstract base class PoolConnection extends OutBuffer {
   /// see [pause]
   bool paused = false;
 
+  /// a [resume] is on the way
+  bool _resuming = false;
+
   /// in the list of connections to flush
   bool dirty = false;
 
@@ -492,13 +495,20 @@ abstract base class PoolConnection extends OutBuffer {
   }
 
   /// null: no answer is on the way
-  Completer<bool>? _stopped;
+  Completer<Stopped>? _stopped;
 
   /// For a [stop] that needs more than one message: the keeper does it, with
-  /// [PoolDriver.stop]. False: it could not.
-  Future<bool> stopByKeeper() {
+  /// [PoolDriver.stop]. False: it could not, and no stop comes later. Throws
+  /// when nobody knows.
+  Future<bool> stopByKeeper() async {
     engine._link.send(Say.stop, <Object>[slot]);
-    return (_stopped = Completer<bool>()).future;
+    Stopped how = await (_stopped = Completer<Stopped>()).future;
+    if (how == Stopped.unknown) {
+      throw Broken(
+        _error('${engine.driver.name}: can not tell if the cancel worked'),
+      );
+    }
+    return how != Stopped.never;
   }
 
   /// Nobody knows if a stop still comes. It must not hit the next query.
@@ -630,14 +640,24 @@ abstract base class PoolConnection extends OutBuffer {
   /// Goes on after a [pause]. Not here: the caller can be in the [replies] of
   /// another connection, and they share the buffer.
   void resume() {
-    if (!paused) return;
-    paused = false;
+    if (!paused || _resuming) return;
+    // [paused] until then: it can be the [replies] that called [pause]
+    _resuming = true;
     scheduleMicrotask(_goOn);
   }
 
   void _goOn() {
-    if (paused || state != ready) return;
+    _resuming = paused = false;
+    if (state != ready) return;
     engine.now = Timeline.now;
+    try {
+      _readOn();
+    } on Object catch (e) {
+      engine.broke(this, e);
+    }
+  }
+
+  void _readOn() {
     int filled = _heldLen;
     if (filled > 0) {
       Uint8List b = engine.buffer..setRange(0, filled, _held!);
@@ -907,6 +927,12 @@ abstract base class PoolConnection extends OutBuffer {
   void close() {
     bool young = state < ready;
     bool running = head != null;
+    bool schema = false;
+    for (PoolRequest? r = head; r != null; r = r.next) {
+      schema = schema || r.changesSchema;
+    }
+    // the server can have done it already
+    if (schema) pool.schemaChanged();
     // nothing is on the way, and it does not go to another isolate
     if (state == ready && load == 0 && slot != 0) _sayGoodbye();
     state = closed;
@@ -920,7 +946,13 @@ abstract base class PoolConnection extends OutBuffer {
     moved = null;
     load = 0;
     if (slot != 0) {
-      engine._link.lost(this, stale: _stale, young: young, running: running);
+      engine._link.lost(
+        this,
+        stale: _stale,
+        young: young,
+        running: running,
+        schema: schema,
+      );
     }
   }
 

@@ -1,7 +1,7 @@
 /// What a database driver tells the pools of this package.
 library;
 
-import 'dart:math' show Random;
+import 'dart:math' show Random, min;
 import 'dart:typed_data';
 
 import 'package:dox_io/libc.dart' as c;
@@ -149,7 +149,8 @@ abstract base class PoolDriver {
 
   /// In the keeper: stops the command that the server runs for a connection. For
   /// a [PoolConnection.stopByKeeper], or when its link is gone or gave it up
-  /// ([StopJob.gone]). It must have an end, and not throw.
+  /// ([StopJob.gone]). An error counts as [Stopped.unknown], and so does one
+  /// that takes longer than [StopJob.limit].
   Future<Stopped> stop(StopJob job);
 
   /// What a client sends before it closes a free connection, or null. Else some
@@ -188,8 +189,13 @@ abstract base class PoolDriver {
 
 /// The result of a [PoolDriver.stop].
 enum Stopped {
-  /// It is not possible. The command runs to its end.
+  /// The server did not get it, or refused it. No stop comes later. The command
+  /// runs to its end.
   never,
+
+  /// The server can have it: the command ends now, later, or not at all. A late
+  /// stop would hit the next command, so the connection ends.
+  unknown,
 
   /// The server ignores it when the command did not start yet. So the keeper
   /// asks again while the command runs.
@@ -227,10 +233,15 @@ final class StopJob {
   /// The TLS of the pool, null when it has none any more.
   final Ssl? ssl;
 
+  /// The most time for it, from the first connect on.
+  late final Duration limit = Duration(
+    microseconds: min(settings.timeout, _most),
+  );
+  static const int _most = 15000000;
+
   /// A connection of its own to the same server. All work on it must be done in
   /// [limit].
-  Future<SideConnection> connect(Duration limit) =>
-      SideConnection.open(this, limit);
+  Future<SideConnection> connect() => SideConnection.open(this);
 }
 
 /// The connection can not go on. The engine ends it, and its requests fail with

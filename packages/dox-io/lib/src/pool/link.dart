@@ -77,11 +77,12 @@ final class _Link {
     required bool stale,
     required bool young,
     required bool running,
+    required bool schema,
   }) {
     _slots.remove(conn.slot);
     // the keeper does the same, see [Say.full]
     if (young) conn.pool.full = false;
-    send(Say.lost, <Object>[conn.slot, stale, young, running]);
+    send(Say.lost, <Object>[conn.slot, stale, young, running, schema]);
   }
 
   /// The connection of [slot] is for others now. See [PoolConnection.give].
@@ -151,11 +152,11 @@ final class _Link {
       case [Say.dial, int slot, int fd, String address, int ticket, int more]:
         // null: it is lost already, and the keeper gets that message next
         _slots[slot]?.dial(fd, address, ticket, more);
-      case [Say.stopped, int slot, bool works]:
+      case [Say.stopped, int slot, int how]:
         PoolConnection? conn = _slots[slot];
-        Completer<bool>? stopped = conn?._stopped;
+        Completer<Stopped>? stopped = conn?._stopped;
         conn?._stopped = null;
-        stopped?.complete(works);
+        stopped?.complete(Stopped.values[how]);
       case [Say.failed, int id, int slot, String why]:
         _failed(pools[id], _slots.remove(slot), why);
       case [Say.full, int id]:

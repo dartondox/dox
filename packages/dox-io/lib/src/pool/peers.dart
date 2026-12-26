@@ -95,10 +95,11 @@ final class _Peers {
   /// There is no isolate with [tag], or it ended. The keeper ended its
   /// connections: the server rolls its transactions back, after the statement
   /// that runs there. Or an isolate that asked this one ended: nobody reads its
-  /// streams any more.
+  /// streams any more. A soft cancel: a stop in a transaction can end all of it,
+  /// and it is of this isolate.
   void left(int tag) {
     for (MapEntry<(int, int), StopRequest> e in _relayed.entries.toList()) {
-      if (e.key.$1 == tag) e.value.cancel();
+      if (e.key.$1 == tag) e.value.cancel(soft: true);
     }
     _peers.remove(tag);
     for (int key in _open.keys.toList()) {

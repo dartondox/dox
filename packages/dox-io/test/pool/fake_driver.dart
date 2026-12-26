@@ -36,15 +36,23 @@ final class FakeDriver extends PoolDriver {
       KeeperPort.post(port, job.address);
       return Stopped.maybe;
     }
-    SideConnection side = await job.connect(const Duration(seconds: 5));
+    SideConnection side = await job.connect();
     try {
-      if (job.settings.usesTls) await side.secure();
-      await side.send(utf8.encode('stop $key ${job.gone}\n'));
-      String answer = '';
-      while (answer.split('\n').length < 3) {
-        answer += utf8.decode(await side.receive());
+      if (job.settings.usesTls) {
+        // as when the server must say first that it has TLS
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await side.secure();
       }
-      return answer.contains('yes') ? Stopped.surely : Stopped.never;
+      await side.send(utf8.encode('stop $key ${job.gone}\n'));
+      // the greeting and the answer
+      int lines = 0;
+      bool isYes = false;
+      while (lines < 2) {
+        String part = utf8.decode(await side.receive());
+        lines += '\n'.allMatches(part).length;
+        isYes = isYes || part.contains('yes');
+      }
+      return isYes ? Stopped.surely : Stopped.never;
     } finally {
       side.close();
     }
@@ -104,6 +112,9 @@ base class FakeRequest extends PoolRequest {
   Future<Object?> get done => _done.future;
 
   @override
+  bool get changesSchema => line == 'never';
+
+  @override
   Uint8List get statement => utf8.encode(line);
 
   @override
@@ -142,6 +153,7 @@ final class FakeStop extends FakeRequest with StopRequest {
     Pool? pool,
     String line, {
     this.alone = true,
+    this.isEager = false,
     this.byKeeper = false,
     Asker? asker,
   }) : super(PoolRequest.isQuery, line, asker) {
@@ -160,11 +172,15 @@ final class FakeStop extends FakeRequest with StopRequest {
   @override
   void part(List<Object?> part) {
     parts.add(part[0]! as String);
+    if (isEager) more();
     _asker?.part(part);
   }
 
   @override
   final bool alone;
+
+  /// It wants the next part at once.
+  final bool isEager;
 
   /// The keeper stops it, one time.
   final bool byKeeper;
@@ -214,8 +230,8 @@ final class FakeConnection extends PoolConnection {
       String line = utf8.decode(b.sublist(start, next - 1));
       if (request is FakeStop && line.startsWith('part ')) {
         if (request.cancelled) continue;
-        request.part(<Object?>[line]);
         pause();
+        request.part(<Object?>[line]);
         return;
       }
       pop(request);
@@ -233,7 +249,9 @@ final class FakeConnection extends PoolConnection {
   }
 
   @override
-  int needOf(ByteData d, int rest) => 2 * rest + 1;
+  int needOf(ByteData d, int rest) => need == null ? 2 * rest + 1 : need!(rest);
+
+  static int Function(int rest)? need;
 
   @override
   void put(PoolRequest request, List<Object?> values) {
