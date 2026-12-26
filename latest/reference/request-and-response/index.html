@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="This page lists the members of DoxRequest, DoxResponse and the response helpers.">
+        <meta name="description" content="The members of DoxRequest, DoxResponse and the response helpers.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="Request and response | Dox">
-  <meta property="og:description" content="This page lists the members of DoxRequest, DoxResponse and the response helpers.">
+  <meta property="og:description" content="The members of DoxRequest, DoxResponse and the response helpers.">
   <meta property="og:url" content="https://dartondox.dev/latest/reference/request-and-response/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Request and response | Dox">
-  <meta name="twitter:description" content="This page lists the members of DoxRequest, DoxResponse and the response helpers.">
+  <meta name="twitter:description" content="The members of DoxRequest, DoxResponse and the response helpers.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -6048,7 +6048,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -6970,6 +6970,8 @@
       
         
       
+        
+      
     
     
     
@@ -7150,6 +7152,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7845,7 +7893,7 @@
 
 
 <h1 id="request-and-response">Request and response</h1>
-<p>This page lists the members of <code>DoxRequest</code>, <code>DoxResponse</code> and the response helpers.</p>
+<p>The members of <code>DoxRequest</code>, <code>DoxResponse</code> and the response helpers.</p>
 <h2 id="doxrequest"><code>DoxRequest</code></h2>
 <p>A controller and an <code>IDoxNextMiddleware</code> get a <code>DoxRequest</code>. An <code>IDoxMiddleware</code> gets an <code>IDoxRequest</code>, with fewer members. The last column shows its members.</p>
 <h3 id="input">Input</h3>
@@ -7862,7 +7910,7 @@
 <tr>
 <td><code>validate&lt;T&gt;({Source? source})</code></td>
 <td><code>Future&lt;T&gt;</code></td>
-<td>The request checked with the DTO <code>T</code>. Bad input gives <code>422</code>. Throws <code>StateError</code> when <code>T</code> is not in <code>AppConfig.dtos</code>.</td>
+<td>The request checked with the DTO <code>T</code>. Bad input gives 422. Throws <code>StateError</code> when <code>T</code> is not in <code>AppConfig.dtos</code>.</td>
 <td>no</td>
 </tr>
 <tr>
@@ -8347,7 +8395,7 @@
 </tr>
 <tr>
 <td><code>back(DoxRequest req, {String fallback = '/'})</code></td>
-<td>A <code>302</code> redirect to the <code>Referer</code> header, or to <code>fallback</code> when there is none.</td>
+<td>A 302 redirect to the <code>Referer</code> header, or to <code>fallback</code> when there is none.</td>
 </tr>
 </tbody>
 </table>

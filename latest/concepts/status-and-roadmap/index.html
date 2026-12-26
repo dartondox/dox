@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="This page shows what works in Dox today, what is missing and what is planned.">
+        <meta name="description" content="What works in Dox today, what is missing and what is planned.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="Status and roadmap | Dox">
-  <meta property="og:description" content="This page shows what works in Dox today, what is missing and what is planned.">
+  <meta property="og:description" content="What works in Dox today, what is missing and what is planned.">
   <meta property="og:url" content="https://dartondox.dev/latest/concepts/status-and-roadmap/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Status and roadmap | Dox">
-  <meta name="twitter:description" content="This page shows what works in Dox today, what is missing and what is planned.">
+  <meta name="twitter:description" content="What works in Dox today, what is missing and what is planned.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -6180,7 +6180,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7100,6 +7100,8 @@
       
         
       
+        
+      
     
     
     
@@ -7279,6 +7281,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7754,9 +7802,9 @@
 
 
 <h1 id="status-and-roadmap">Status and roadmap</h1>
-<p>This page shows what works in Dox today, what is missing and what is planned.</p>
+<p>What works in Dox today, what is missing and what is planned.</p>
 <h2 id="packages">Packages</h2>
-<p>Each package has a state. A stable package has tests and real use. A new package has tests, but less real use.</p>
+<p>Each package has a state. A stable package has tests and real use. A new package has tests, but less real use. A new package can still change its API.</p>
 <p>Each package has its own version, and some packages are in their own repos. See <a href="../../community/contribute/#packages-in-other-repos">Contribute</a>.</p>
 <table>
 <thead>
@@ -7764,7 +7812,6 @@
 <th>Package</th>
 <th>What it does</th>
 <th>State</th>
-<th>Tests</th>
 </tr>
 </thead>
 <tbody>
@@ -7772,179 +7819,149 @@
 <td><code>dox_core</code></td>
 <td>Routes, middleware, controllers, request and response, isolates, config, the IoC container, exception handler, sessions, CSRF, rate limit, security headers, health check, test client</td>
 <td>Stable</td>
-<td>528 tests in 61 files. CI runs them on the default server.</td>
 </tr>
 <tr>
 <td><code>dox_orm</code></td>
 <td>Query builder, models, relations, <code>whereHas</code>, scopes, casts, <code>withCount</code>, transactions, row locks, many to many writes, polymorphic relations, factories, seeders</td>
 <td>Stable</td>
-<td>549 tests in 51 files. CI runs them on Postgres, MariaDB, MySQL 8.4 and SQLite.</td>
 </tr>
 <tr>
 <td><code>dox_validation</code></td>
 <td><code>@Dto</code> rules, fluent schemas, JSON Schema, Standard Schema</td>
 <td>Stable</td>
-<td>149 tests in 8 files</td>
 </tr>
 <tr>
 <td><code>dox_builder</code></td>
 <td>Code generator for models, DTOs, env classes, the container and OpenAPI</td>
 <td>Stable</td>
-<td>86 tests in 5 files</td>
 </tr>
 <tr>
 <td><code>dox_annotation</code></td>
 <td>Annotations used by the generator</td>
 <td>Stable</td>
-<td>6 tests in 1 file. Mostly tested through <code>dox_builder</code>.</td>
 </tr>
 <tr>
 <td><code>dox</code> (CLI)</td>
 <td><code>dox create</code>, <code>dox serve</code>, <code>dox build</code>, <code>make:*</code>, <code>migration:*</code>, <code>db:seed</code>, <code>queue:*</code>, <code>schedule:*</code>, package commands</td>
 <td>Stable</td>
-<td>132 tests in 12 files</td>
 </tr>
 <tr>
 <td><code>dox_migration</code></td>
 <td>Migrations for Postgres, MySQL, MariaDB and SQLite</td>
 <td>Stable</td>
-<td>36 tests in 5 files. CI runs them on each database.</td>
 </tr>
 <tr>
 <td><code>dox_auth</code></td>
 <td>JWT and session auth guards and middleware, access tokens you can revoke, gates and policies</td>
 <td>Stable</td>
-<td>287 tests in 11 files</td>
 </tr>
 <tr>
 <td><a href="../../packages/permission/"><code>dox_permission</code></a></td>
 <td>Roles and permissions in the database, for the gates of <code>dox_auth</code></td>
 <td>New</td>
-<td>73 tests in 4 files, with SQLite, Postgres and MySQL in CI</td>
 </tr>
 <tr>
 <td><code>dox_cache</code></td>
 <td>Memory, file and Redis cache, tags, locks, encryption</td>
 <td>Stable</td>
-<td>126 tests in 7 files, with Redis in CI</td>
 </tr>
 <tr>
 <td><code>dox_cache_database</code></td>
 <td>The database cache store, for <code>dox_cache</code></td>
 <td>New</td>
-<td>78 tests in 4 files, with SQLite, Postgres, MariaDB and MySQL in CI</td>
 </tr>
 <tr>
 <td><code>dox_storage</code></td>
 <td>Local disk, S3 (and S3-compatible) and Azure Blob storage</td>
 <td>Stable</td>
-<td>456 tests in 14 files, with MinIO and Azurite in CI</td>
 </tr>
 <tr>
 <td><code>dox_openapi</code></td>
 <td>OpenAPI 3.1 document and a docs page</td>
 <td>Stable</td>
-<td>63 tests in 4 files</td>
 </tr>
 <tr>
 <td><code>dox_socketio</code></td>
 <td>Socket.IO v4 server with a Redis adapter</td>
 <td>Stable</td>
-<td>119 tests in 11 files, with Redis and the real <code>socket.io-client</code> in CI</td>
 </tr>
 <tr>
 <td><code>dox_queue</code></td>
 <td>Queues and jobs, the Redis and sync drivers, chains, batches, workers</td>
 <td>New</td>
-<td>46 tests in 7 files. Most queue tests run in <code>dox_queue_database</code>, on every store.</td>
 </tr>
 <tr>
 <td><code>dox_queue_database</code></td>
 <td>The database queue driver, the batch store and <code>afterCommit</code> for <code>dox_queue</code></td>
 <td>New</td>
-<td>234 tests in 16 files, with SQLite, Postgres, MariaDB and Redis in CI</td>
 </tr>
 <tr>
 <td><code>dox_scheduler</code></td>
 <td>Run tasks on a schedule</td>
 <td>New</td>
-<td>106 tests in 6 files, with Redis in CI</td>
 </tr>
 <tr>
 <td><a href="../../packages/pdf-lib/"><code>dox_pdf_lib</code></a></td>
-<td>Create, load and edit PDFs: pages, text, shapes, SVG paths, images, custom fonts, forms, attachments, metadata, PDF/A and PDF/X. Rust core through <code>dart:ffi</code>, on macOS, Linux and Windows.</td>
+<td>Create, load and edit PDFs: pages, text, shapes, SVG paths, images, custom fonts, forms, attachments, metadata, PDF/A and PDF/X. It works on macOS, Linux and Windows.</td>
 <td>New</td>
-<td>122 tests in 18 files</td>
 </tr>
 <tr>
 <td><a href="../../packages/pdfme/"><code>dox_pdf_me</code></a></td>
 <td>Make PDFs from pdfme templates and inputs, built on <code>dox_pdf_lib</code></td>
 <td>New</td>
-<td>234 tests in 12 files</td>
 </tr>
 <tr>
 <td><a href="../../packages/mcp/"><code>dox_mcp</code></a></td>
 <td>MCP server: tools for AI clients over Streamable HTTP, signed sessions</td>
 <td>New</td>
-<td>15 tests in 1 file</td>
 </tr>
 <tr>
 <td><code>dox_view</code></td>
 <td><a href="../../the-basic/views/">Views</a>: <code>.dox.html</code> templates with layouts and components</td>
 <td>New</td>
-<td>40 tests in 2 files</td>
 </tr>
 <tr>
 <td><a href="../../the-basic/inertia/"><code>dox_inertia</code></a></td>
 <td>Inertia.js server side: single page apps with React, Vue or Svelte and Dox controllers</td>
 <td>New</td>
-<td>34 tests in 2 files</td>
 </tr>
 <tr>
 <td><code>dox_mailer</code></td>
 <td>Email with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark and sendmail, mailables, Markdown mail, notifications</td>
 <td>New</td>
-<td>168 tests in 16 files, with a fake SMTP server</td>
 </tr>
 <tr>
 <td><a href="../../packages/telescope/"><code>dox_telescope</code></a></td>
 <td>Debug dashboard for development: requests, queries, exceptions, logs, jobs, scheduled tasks, cache, mail, Redis and more, with a trace view for each request</td>
 <td>New</td>
-<td>209 tests in 22 files, with SQLite, Postgres and MySQL in CI</td>
 </tr>
 <tr>
 <td><a href="../../packages/pulse/"><code>dox_pulse</code></a></td>
 <td>Queue dashboard and supervisor for production: pending, completed and failed jobs, retries, metrics, tags, balanced worker processes and long-wait alerts</td>
 <td>New</td>
-<td>63 tests in 4 files, with SQLite, Postgres and MySQL</td>
 </tr>
 <tr>
 <td><code>dox_http_server</code></td>
-<td>HTTP/1.1, HTTP/2 and WebSocket server in Dart, on the thread of the isolate. The default server. See <a href="../../digging-deeper/http-server/">HTTP server</a>.</td>
+<td>The default HTTP server: HTTP/1.1, HTTP/2 and WebSocket. See <a href="../../digging-deeper/http-server/">HTTP server</a>.</td>
 <td>New</td>
-<td>596 tests in 68 files</td>
 </tr>
 <tr>
 <td><code>dox_http_native</code></td>
-<td>Native HTTP/1.1 and WebSocket server in Rust, on the isolate's own thread. The server that <code>DOX_SERVER=native</code> selects.</td>
+<td>The HTTP/1.1 and WebSocket server that <code>DOX_SERVER=native</code> selects. See <a href="../../digging-deeper/native-server/">Native server</a>.</td>
 <td>New</td>
-<td>65 Dart tests in 4 files, and 32 Rust tests</td>
 </tr>
 <tr>
 <td><code>dox_postgres_native</code></td>
-<td>Native Postgres client (Rust tokio-postgres), the Postgres driver. Has TLS (<code>sslmode</code>, <code>sslRootCert</code>).</td>
+<td>The Postgres driver. Has TLS (<code>sslmode</code>, <code>sslRootCert</code>).</td>
 <td>New</td>
-<td>41 tests in 7 files, plus the <code>dox_orm</code> tests</td>
 </tr>
 <tr>
 <td><code>dox_mysql_native</code></td>
-<td>Native MySQL and MariaDB client (Rust mysql_async), the MySQL driver. Has TLS.</td>
+<td>The MySQL and MariaDB driver. Has TLS.</td>
 <td>New</td>
-<td>30 tests in 2 files, plus the <code>dox_orm</code> tests</td>
 </tr>
 </tbody>
 </table>
-<p>The counts are the <code>test(</code> calls in the test folder of each package. A test in a loop counts one time, so <code>dart test</code> can show more tests.</p>
 <h2 id="what-dox-does-not-have-yet">What Dox does not have yet</h2>
 <p>Some features are not built yet. This is what to do today:</p>
 <table>
@@ -7985,24 +8002,9 @@
 </thead>
 <tbody>
 <tr>
-<td>Sentry</td>
-<td>Send the errors, traces and logs of a Dox app to Sentry.</td>
-<td>Send errors from the <code>report</code> method of your exception handler. See <a href="../../the-basic/errors/#your-own-handler">Error handling</a>.</td>
-</tr>
-<tr>
-<td>HTTPS</td>
-<td>Serve HTTPS with no reverse proxy.</td>
-<td>Put Caddy or nginx in front. See <a href="../../digging-deeper/deployment/#https-put-a-proxy-in-front">Deployment</a>.</td>
-</tr>
-<tr>
 <td>WebSocket compression</td>
 <td>Compress WebSocket messages with permessage-deflate.</td>
 <td>Messages are sent with no compression.</td>
-</tr>
-<tr>
-<td>OpenAPI SDK generation</td>
-<td>Make a typed client from the OpenAPI document of your app.</td>
-<td>Run an OpenAPI generator on <code>openapi.json</code>. See <a href="../../packages/openapi/#write-the-files">OpenAPI</a>.</td>
 </tr>
 <tr>
 <td>Localization</td>

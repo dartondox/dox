@@ -6213,17 +6213,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#changing-the-theme" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Changing the theme
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -6444,24 +6433,13 @@
   <a href="#details" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Details
+        Choosing what is stored
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Details">
+    <nav class="md-nav" aria-label="Choosing what is stored">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#which-entries-are-stored" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Which entries are stored
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#storing-only-some-requests" class="md-nav__link">
@@ -6643,7 +6621,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7563,6 +7541,8 @@
       
         
       
+        
+      
     
     
     
@@ -7742,6 +7722,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8380,17 +8406,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#changing-the-theme" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Changing the theme
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -8611,24 +8626,13 @@
   <a href="#details" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Details
+        Choosing what is stored
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Details">
+    <nav class="md-nav" aria-label="Choosing what is stored">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#which-entries-are-stored" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Which entries are stored
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#storing-only-some-requests" class="md-nav__link">
@@ -8692,11 +8696,10 @@
 <p><code>dox_telescope</code> is a debug dashboard that records the requests, queries, exceptions, logs, jobs and more of your app, and shows them at <code>/telescope</code>.</p>
 <p>Use it in development to see what one request did: its queries, its logs, its errors and how long each part took.</p>
 <h2 id="setup">Setup</h2>
-<p>Telescope keeps its entries in the database, so it needs the <a href="../../database/">ORM</a>. Add Telescope with one command:</p>
+<p>Telescope keeps its entries in the database, so it needs the <a href="../../database/">ORM</a>. The tables work on Postgres, MySQL and SQLite. Add Telescope and make its tables:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dox<span class="w"> </span>add<span class="w"> </span>telescope
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>dox<span class="w"> </span>migrate
 </span></code></pre></div>
-<p><code>dox add telescope</code> writes the config, the provider and a <a href="../../database/migration/">migration</a> for the Telescope tables. It never overwrites a file. <code>dox migrate</code> makes the tables. They work on Postgres, MySQL and SQLite.</p>
 <h3 id="setting-up-by-hand">Setting up by hand</h3>
 <p>To set up Telescope without <code>dox add</code>, add the package and write the migration:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>dart<span class="w"> </span>pub<span class="w"> </span>add<span class="w"> </span>dox_telescope
@@ -8723,7 +8726,7 @@
 </span></code></pre></div>
 <h2 id="configuration">Configuration</h2>
 <h3 id="turning-telescope-on-and-off">Turning Telescope on and off</h3>
-<p>Telescope is on when <code>APP_ENV</code> is <code>development</code>, <code>local</code>, <code>test</code> or <code>testing</code>. In all other environments it is off, and adds nothing to the app. Set <code>enabled</code> to decide yourself, for example from a getter of your <a href="../../digging-deeper/env/">env class</a>:</p>
+<p>Telescope is on when <code>APP_ENV</code> is development, local, test or testing. This page names these four the development environments. In all other environments Telescope is off, and adds nothing to the app. Set <code>enabled</code> to decide yourself, for example from a getter of your <a href="../../digging-deeper/env/">env class</a>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">TelescopeConfig</span><span class="p">(</span><span class="nl">enabled:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">telescopeEnabled</span><span class="p">)</span>
 </span></code></pre></div>
 <h3 id="using-another-database-connection">Using another database connection</h3>
@@ -8750,7 +8753,7 @@
 <tbody>
 <tr>
 <td><code>enabled</code></td>
-<td>on in <code>development</code>, <code>local</code>, <code>test</code> and <code>testing</code></td>
+<td>on in a development environment</td>
 <td>Telescope records only when it is true.</td>
 </tr>
 <tr>
@@ -8785,17 +8788,17 @@
 </tr>
 <tr>
 <td><code>pruneHours</code></td>
-<td><code>24</code></td>
-<td><a href="#removing-old-entries">Removes older entries</a>. <code>0</code> keeps them.</td>
+<td>24</td>
+<td><a href="#removing-old-entries">Removes older entries</a>. 0 keeps them.</td>
 </tr>
 <tr>
 <td><code>maxEntries</code></td>
-<td><code>100000</code></td>
-<td>Keeps only this many entries. <code>0</code> keeps all.</td>
+<td>100000</td>
+<td>Keeps only this many entries. 0 keeps all.</td>
 </tr>
 <tr>
 <td><code>filter</code>, <code>filterBatch</code></td>
-<td>see <a href="#details">Details</a></td>
+<td>see <a href="#details">Choosing what is stored</a></td>
 <td>Decide which entries are stored.</td>
 </tr>
 <tr>
@@ -8805,12 +8808,12 @@
 </tr>
 <tr>
 <td><code>maxContentBytes</code></td>
-<td><code>16384</code></td>
+<td>16384</td>
 <td>A longer text value is cut.</td>
 </tr>
 <tr>
 <td><code>maxEntryBytes</code></td>
-<td><code>65536</code></td>
+<td>65536</td>
 <td>The maximum size of one entry.</td>
 </tr>
 <tr>
@@ -8826,7 +8829,7 @@
 </tbody>
 </table>
 <h2 id="who-can-open-the-dashboard">Who can open the dashboard</h2>
-<p>In <code>development</code>, <code>local</code>, <code>test</code> and <code>testing</code>, everyone can open the dashboard. In all other environments the dashboard answers 403 until you set <code>authorize</code>.</p>
+<p>In a development environment, everyone can open the dashboard. In all other environments the dashboard answers 403 until you set <code>authorize</code>.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>The dashboard shows request data, SQL, emails and session data. Before you turn on Telescope outside your own machine, set <code>authorize</code> and let only trusted users in.</p>
@@ -8956,12 +8959,12 @@
 <tbody>
 <tr>
 <td><code>RequestWatcher(slowMs:)</code></td>
-<td><code>1000</code></td>
+<td>1000</td>
 <td>The time in milliseconds after which a request is slow.</td>
 </tr>
 <tr>
 <td><code>QueryWatcher(slowMs:)</code></td>
-<td><code>100</code></td>
+<td>100</td>
 <td>The time in milliseconds after which a query is slow.</td>
 </tr>
 <tr>
@@ -8971,7 +8974,7 @@
 </tr>
 <tr>
 <td><code>ScheduleWatcher(recordSkipped:)</code></td>
-<td><code>false</code></td>
+<td>false</td>
 <td>Also records a run that a filter or a lock skipped.</td>
 </tr>
 </tbody>
@@ -9004,7 +9007,7 @@
 </span><span id="__span-13-20"><a id="__codelineno-13-20" name="__codelineno-13-20" href="#__codelineno-13-20"></a><span class="n">Telescope</span><span class="p">.</span><span class="n">record</span><span class="p">(</span><span class="n">PaymentEntry</span><span class="p">(</span><span class="n">order</span><span class="p">.</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="m">1200</span><span class="p">));</span>
 </span></code></pre></div>
 <h2 id="using-the-dashboard">Using the dashboard</h2>
-<p>The menu has one list page for each type of entry. Click an entry to see its page. <strong>Go live</strong> refreshes a list every 5 seconds, and <strong>Live</strong> stops the refresh.</p>
+<p>The menu has one list page for each type of entry. Click an entry to see its page. "Go live" refreshes a list every 5 seconds, and "Live" stops the refresh.</p>
 <h3 id="searching">Searching</h3>
 <p>The search box finds entries on the list page that you are on. Put spaces or commas between the terms. An entry must match all of them:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>method:get path:/users status:500
@@ -9043,7 +9046,7 @@
 </tr>
 </tbody>
 </table>
-<p>On an entry page, click a tag, a method, a status or a route to search for it. The <strong>?</strong> button next to the search box shows more examples.</p>
+<p>On an entry page, click a tag, a method, a status or a route to search for it. The "?" button next to the search box shows more examples.</p>
 <h3 id="reading-the-trace-of-a-request">Reading the trace of a request</h3>
 <p>The page of a request, a job or a scheduled task shows a <strong>trace</strong>: one row for each thing that it did, in time order. Use it to find what made a request slow.</p>
 <ul>
@@ -9053,14 +9056,14 @@
 <li>Click a row to see its details next to the trace.</li>
 </ul>
 <h3 id="pausing-and-clearing">Pausing and clearing</h3>
-<p><strong>Pause recording</strong> stops the recording in every isolate and process, and <strong>Resume recording</strong> starts it again. <strong>Clear</strong> removes all entries.</p>
+<p>"Pause recording" stops the recording in every isolate and process, and "Resume recording" starts it again. "Clear" removes all entries.</p>
 <p>To do the same from the command line:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>dox<span class="w"> </span>telescope:pause
 </span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>dox<span class="w"> </span>telescope:resume
 </span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>dox<span class="w"> </span>telescope:clear
 </span></code></pre></div>
 <h3 id="monitoring-a-tag">Monitoring a tag</h3>
-<p>Telescope gives tags to entries, like <code>status:500</code>, <code>slow</code>, <code>failed</code> and <code>Auth:12</code> for the user id. Add a tag on the <strong>Monitored tags</strong> page to always store the entries with that tag.</p>
+<p>Telescope gives tags to entries, like <code>status:500</code>, <code>slow</code>, <code>failed</code> and <code>Auth:12</code> for the user id. Add a tag on the "Monitored tags" page to always store the entries with that tag.</p>
 <p>To add or remove a tag from the command line:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>dox<span class="w"> </span>telescope:monitor<span class="w"> </span>Auth:12
 </span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>dox<span class="w"> </span>telescope:unmonitor<span class="w"> </span>Auth:12
@@ -9068,14 +9071,13 @@
 <p>With no tag, <code>dox telescope:monitor</code> prints the monitored tags as JSON:</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="p">{</span><span class="nt">"tags"</span><span class="p">:[</span><span class="s2">"Auth:12"</span><span class="p">,</span><span class="s2">"slow"</span><span class="p">]}</span>
 </span></code></pre></div>
-<h3 id="changing-the-theme">Changing the theme</h3>
-<p>The switch at the bottom of the menu sets the theme: <strong>System</strong>, <strong>Light</strong> or <strong>Dark</strong>.</p>
 <h2 id="reading-entries-from-the-command-line">Reading entries from the command line</h2>
 <p><code>dox telescope:list</code> and <code>dox telescope:show</code> print the entries as JSON, so a coding agent or a script can read what the app recorded. The app does not have to run, but the database must run. These two commands only read, and they use the same database as the <a href="#removing-entries-with-a-command">commands that remove entries</a>.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p>Telescope does not hide the values of SQL queries, the messages of log lines and the messages of exceptions. An agent can send them to its AI provider. Use the two commands only on a database that has no data of real users. They run only when <code>APP_ENV</code> is <code>development</code>, <code>local</code>, <code>test</code> or <code>testing</code>. <code>dox replay</code> has the same limit. The other Telescope commands run in all environments.</p>
+<p>These commands print SQL values, log messages and exception messages. Telescope does not hide them, and an agent can send them to its AI provider. Use them only on a database with no data of real users.</p>
 </div>
+<p>The two commands and <a href="#sending-a-recorded-request-again"><code>dox replay</code></a> run only in a development environment. The other Telescope commands run in all environments.</p>
 <h3 id="listing-entries">Listing entries</h3>
 <p>With no type, <code>dox telescope:list</code> prints the number of entries of each type, and if the recording is paused:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>dox<span class="w"> </span>telescope:list
@@ -9187,20 +9189,24 @@
 <p>After you correct a bug, send the request that showed the bug again to see the result. <code>dox replay</code> makes that request from its record, so you do not make it by hand. It prints the recorded status and the new status, so you can see if the correction works.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p>A replay is a real request. A <code>POST</code>, <code>PUT</code>, <code>PATCH</code> or <code>DELETE</code> changes the data again. It can also send an email again or take a payment again.</p>
+<p>A replay is a real request. A POST, PUT, PATCH or DELETE changes the data again. It can also send an email again or take a payment again.</p>
 </div>
-<p>The command runs only when <code>APP_ENV</code> is <code>development</code>, <code>local</code>, <code>test</code> or <code>testing</code>. When it fails, the message goes to stderr and the exit code is 1. An answer with an error status, for example 500, is not a failure of the command: the exit code is 0. In a script, read <code>replay.status</code>.</p>
+<p>The command runs only in a development environment. When it fails, the message goes to stderr and the exit code is 1. An answer with an error status, for example 500, is not a failure of the command: the exit code is 0. In a script, read <code>replay.status</code>.</p>
 <h3 id="replaying-a-request">Replaying a request</h3>
 <p>Give the <code>id</code> of an entry of the type <code>requests</code> to <code>dox replay</code>. The name of the command is <code>replay</code>, not <code>telescope:replay</code>. The app must run, and the database must run:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>dox<span class="w"> </span>telescope:list<span class="w"> </span>requests<span class="w"> </span>--search<span class="o">=</span><span class="s2">"status:5*"</span>
 </span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>dox<span class="w"> </span>replay<span class="w"> </span>a3d7...
 </span></code></pre></div>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="p">{</span>
-</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="w">  </span><span class="nt">"request"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"POST"</span><span class="p">,</span><span class="w"> </span><span class="nt">"base"</span><span class="p">:</span><span class="w"> </span><span class="s2">"http://localhost:3000"</span><span class="p">,</span><span class="w"> </span><span class="nt">"uri"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/posts"</span><span class="p">},</span>
-</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="w">  </span><span class="nt">"recorded"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="mi">500</span><span class="p">,</span><span class="w"> </span><span class="nt">"duration_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">41.2</span><span class="p">},</span>
-</span><span id="__span-28-4"><a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="w">  </span><span class="nt">"replay"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="mi">201</span><span class="p">,</span><span class="w"> </span><span class="nt">"duration_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">12.8</span><span class="p">,</span><span class="w"> </span><span class="nt">"body"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">7</span><span class="p">}},</span>
-</span><span id="__span-28-5"><a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="w">  </span><span class="nt">"same_status"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
-</span><span id="__span-28-6"><a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a><span class="p">}</span>
+</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="w">  </span><span class="nt">"request"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="w">    </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"POST"</span><span class="p">,</span>
+</span><span id="__span-28-4"><a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="w">    </span><span class="nt">"base"</span><span class="p">:</span><span class="w"> </span><span class="s2">"http://localhost:3000"</span><span class="p">,</span>
+</span><span id="__span-28-5"><a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="w">    </span><span class="nt">"uri"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/posts"</span>
+</span><span id="__span-28-6"><a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a><span class="w">  </span><span class="p">},</span>
+</span><span id="__span-28-7"><a id="__codelineno-28-7" name="__codelineno-28-7" href="#__codelineno-28-7"></a><span class="w">  </span><span class="nt">"recorded"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="mi">500</span><span class="p">,</span><span class="w"> </span><span class="nt">"duration_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">41.2</span><span class="p">},</span>
+</span><span id="__span-28-8"><a id="__codelineno-28-8" name="__codelineno-28-8" href="#__codelineno-28-8"></a><span class="w">  </span><span class="nt">"replay"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="mi">201</span><span class="p">,</span><span class="w"> </span><span class="nt">"duration_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">12.8</span><span class="p">,</span><span class="w"> </span><span class="nt">"body"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">7</span><span class="p">}},</span>
+</span><span id="__span-28-9"><a id="__codelineno-28-9" name="__codelineno-28-9" href="#__codelineno-28-9"></a><span class="w">  </span><span class="nt">"same_status"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+</span><span id="__span-28-10"><a id="__codelineno-28-10" name="__codelineno-28-10" href="#__codelineno-28-10"></a><span class="p">}</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -9224,7 +9230,7 @@
 </tr>
 <tr>
 <td><code>same_status</code></td>
-<td><code>true</code> when the two statuses are the same.</td>
+<td>True when the two statuses are the same.</td>
 </tr>
 </tbody>
 </table>
@@ -9246,14 +9252,13 @@
 </span><span id="__span-31-4"><a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a>or send the request without them: --without-hidden
 </span></code></pre></div>
 <p><code>--header</code> gives a header. <code>--set</code> gives a hidden field of the query or the body:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>dox<span class="w"> </span>replay<span class="w"> </span>a3d7...<span class="w"> </span>--header<span class="o">=</span><span class="s2">"authorization: Bearer &lt;token&gt;"</span><span class="w"> </span>--set<span class="o">=</span><span class="s2">"user.password=&lt;password&gt;"</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>dox<span class="w"> </span>replay<span class="w"> </span>a3d7...<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="w">  </span>--header<span class="o">=</span><span class="s2">"authorization: Bearer &lt;token&gt;"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-32-3"><a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="w">  </span>--set<span class="o">=</span><span class="s2">"user.password=&lt;password&gt;"</span>
 </span></code></pre></div>
 <p>The name of a field is its path, with dots: <code>user.password</code> for the query key <code>user[password]</code>, or for the JSON field <code>password</code> in <code>user</code>. An item of a list has its index in the path: <code>items.0.token</code>. The query and the body can have the same hidden field. Then <code>token</code> is the field of the body, and <code>query.token</code> is the field of the query.</p>
 <p>When only a part of a URL in a field is hidden, give the full URL of that field: <code>--set="callback_url=https://x.com/cb?token=&lt;token&gt;"</code>. When the hidden JSON value was not a text, give a JSON value: <code>--set="token=1234"</code> then sends a number. <code>--set</code> gives only hidden values. The command stops when the request has no hidden value with that path. <code>--header</code> can also replace a header that is not hidden, or add a header.</p>
-<div class="admonition warning">
-<p class="admonition-title">Warning</p>
 <p>A value on the command line can stay in the history of your shell. The command does not print the values that you give, but the answer of the app can have them.</p>
-</div>
 <h3 id="leaving-out-the-hidden-values">Leaving out the hidden values</h3>
 <p><code>--without-hidden</code> sends the request without the hidden headers and fields that you did not give. Use it when the request does not need them:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>dox<span class="w"> </span>replay<span class="w"> </span>a3d7...<span class="w"> </span>--without-hidden
@@ -9262,7 +9267,7 @@
 <p>The command waits 30 seconds for the full answer. <code>--timeout</code> changes the number of seconds:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>dox<span class="w"> </span>replay<span class="w"> </span>a3d7...<span class="w"> </span>--timeout<span class="o">=</span><span class="m">120</span>
 </span></code></pre></div>
-<p>After a timeout, the app can still complete the request. Before you replay a <code>POST</code>, <code>PUT</code>, <code>PATCH</code> or <code>DELETE</code> again, look at the data.</p>
+<p>After a timeout, the app can still complete the request. Before you replay a POST, PUT, PATCH or DELETE again, look at the data.</p>
 <h3 id="reading-the-entry-from-another-database">Reading the entry from another database</h3>
 <p>The command reads the entry from the same database as the <a href="#removing-entries-with-a-command">commands that remove entries</a>. <code>--url</code> gives another database:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>dox<span class="w"> </span>replay<span class="w"> </span>a3d7...<span class="w"> </span>--url<span class="o">=</span>postgres://user:pass@host:5432/telescope
@@ -9274,7 +9279,6 @@
 <li>a request with a body that is not a JSON object or a form, for example a JSON list or plain text</li>
 <li>a request with a value that Telescope cut because it was too long, and an entry that was too large to record in full</li>
 <li>a form that has the same field more than one time without brackets, for example <code>tags=a&amp;tags=b</code></li>
-<li>a request that an older version of <code>dox_telescope</code> recorded. Send it one time to record it again.</li>
 <li>a request with a user name, a password or a <code>#</code> part in a URL, when Telescope removed that part. This applies to a body field (for example <code>url</code>) and to a header (for example <code>Referer</code>). If the same URL also has a hidden query field, the command asks for the full URL.</li>
 </ul>
 <p>For a URL in the query, the command can ask for the full value or send the recorded value.</p>
@@ -9341,9 +9345,8 @@
 <p>The commands use the database of the migrations. When the tables are on another connection, set the env key <code>TELESCOPE_DATABASE_URL</code>, or give <code>--url</code>:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a>dox<span class="w"> </span>telescope:prune<span class="w"> </span>--url<span class="o">=</span>postgres://user:pass@host:5432/telescope
 </span></code></pre></div>
-<h2 id="details">Details</h2>
-<h3 id="which-entries-are-stored">Which entries are stored</h3>
-<p>In <code>development</code>, <code>local</code>, <code>test</code> and <code>testing</code>, Telescope stores every entry. In all other environments it stores only problems: exceptions, failed jobs, failed tasks, slow queries and requests with a 5xx status. Set <code>filter</code> to decide yourself:</p>
+<h2 id="details">Choosing what is stored</h2>
+<p>In a development environment, Telescope stores every entry. In all other environments it stores only problems: exceptions, failed jobs, failed tasks, slow queries and requests with a 5xx status. Set <code>filter</code> to decide yourself:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-40-1"><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a><span class="n">TelescopeConfig</span><span class="p">(</span>
 </span><span id="__span-40-2"><a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a><span class="w">  </span><span class="nl">filter:</span><span class="w"> </span><span class="p">(</span><span class="n">IncomingEntry</span><span class="w"> </span><span class="n">e</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span>
 </span><span id="__span-40-3"><a id="__codelineno-40-3" name="__codelineno-40-3" href="#__codelineno-40-3"></a><span class="w">      </span><span class="n">e</span><span class="p">.</span><span class="n">isProblem</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="n">type</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">EntryType</span><span class="p">.</span><span class="n">job</span><span class="p">,</span>

@@ -6262,7 +6262,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7182,6 +7182,8 @@
       
         
       
+        
+      
     
     
     
@@ -7361,6 +7363,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8059,7 +8107,7 @@
 </span></code></pre></div>
 <p>A before method can also throw <code>CancelModelEvent</code>.</p>
 <h3 id="registering-observers">Registering observers</h3>
-<p>Add the observer with <code>Model.observe()</code> in the <code>setup()</code> of a <a href="../../../digging-deeper/providers/">provider</a>. The provider runs it in every isolate:</p>
+<p>Add the observer with <code>Model.observe()</code> in the <code>setup()</code> of a <a href="../../../digging-deeper/providers/">provider</a>:</p>
 <div class="language-dart highlight"><span class="filename">lib/providers/observer_provider.dart</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">ObserverProvider</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">DoxProvider</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nd">@override</span>
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="n">setup</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>

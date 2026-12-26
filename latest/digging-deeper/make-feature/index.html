@@ -3312,32 +3312,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#open-routes-show-related-rows" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Open routes show related rows
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#open-routes-can-delete-protected-rows" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Open routes can delete protected rows
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#a-password-is-saved-as-plain-text" class="md-nav__link">
     <span class="md-ellipsis">
       
-        A password is saved as plain text
+        Hashing a password
       
     </span>
   </a>
@@ -6325,7 +6303,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7245,6 +7223,8 @@
       
         
       
+        
+      
     
     
     
@@ -7424,6 +7404,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7963,32 +7989,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#open-routes-show-related-rows" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Open routes show related rows
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#open-routes-can-delete-protected-rows" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Open routes can delete protected rows
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#a-password-is-saved-as-plain-text" class="md-nav__link">
     <span class="md-ellipsis">
       
-        A password is saved as plain text
+        Hashing a password
       
     </span>
   </a>
@@ -8055,7 +8059,7 @@
 
 <h1 id="generate-a-feature">Generate a feature</h1>
 <p><code>dox make:feature</code> reads a short spec file and writes the models, migrations, DTOs, controllers, routes and tests of a feature.</p>
-<p>A new feature usually needs the same files for each model. With a spec, you write the fields one time and get a JSON API that has tests. The same spec always gives the same code, and the code is yours to change.</p>
+<p>You write the fields one time and get a JSON API with tests. The code is yours to change.</p>
 <h2 id="your-first-feature">Your first feature</h2>
 <p>The app needs the ORM. Add it first:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dox<span class="w"> </span>add<span class="w"> </span>orm
@@ -8364,23 +8368,24 @@
 <p><code>auth</code> makes sure that there is a user. It does not check who owns the row. Add this check in the controller, or use a <a href="../../security/authorization/">policy</a>.</p>
 <h2 id="what-the-api-does">What the API does</h2>
 <p>Read these rules before you use the API in production.</p>
+<div class="admonition warning">
+<p class="admonition-title">Three rules that can leak or lose data</p>
+<ul>
+<li><strong>Open routes show related rows.</strong> <code>index</code> and <code>show</code> also give the parents, and <code>show</code> gives the children. Open routes leave out a model of the spec that has <code>auth: true</code>, but not a parent that is only in your app. If this parent is <code>user</code>, everyone can read the fields of the user that are not hidden. Set <code>auth: true</code>, or remove the <code>preload</code> call from the controller.</li>
+<li><strong>Open routes can delete protected rows.</strong> With <code>cascade</code>, an open delete of the parent also deletes its children, also children with <code>auth: true</code>. Set <code>auth: true</code> on the parent too.</li>
+<li><strong>A password is saved as plain text.</strong> The command does not hash a field with the name <code>password</code>. See <a href="#a-password-is-saved-as-plain-text">Hashing a password</a>.</li>
+</ul>
+</div>
 <h3 id="a-delete-can-answer-409">A delete can answer 409</h3>
-<p>If a child in the spec still needs the row, the delete answers 409. Delete the children first, or use <code>cascade</code> for the parent.</p>
-<p>If a parent is only in your app and its controller has a delete, the command prints the check. Add it before each delete of the parent. Without it, the delete of a parent with rows answers 500.</p>
-<p>The command knows only the models of the spec and their parents. If your app has other models that need the row, add a check for them in the controller.</p>
+<p>A delete answers 409 while a child in the spec still needs the row. Delete the children first, or use <code>cascade</code> for the parent.</p>
+<p>The command knows only the models of the spec and their parents. For a parent that is only in your app, the command prints the check. Add it to the controller of the parent before each delete. Without it, the delete of a parent with rows answers 500. If other models of your app need the row, add a check for them in the controller too.</p>
 <h3 id="an-update-replaces-all-fields">An update replaces all fields</h3>
 <p>PUT is a full update. A field that is not in the body gets its default or no value. A required field must be in each update.</p>
-<p>A <code>hidden</code> field is different, because the client can not see it. With <code>nullable</code> or a default, it keeps its old value when the body does not have it. With none of these, it must be in each update.</p>
-<h3 id="open-routes-show-related-rows">Open routes show related rows</h3>
-<p><code>index</code> and <code>show</code> also give the parents, and <code>show</code> gives the children. Open routes leave out a model of the spec that has <code>auth: true</code>.</p>
-<p>Open routes do not leave out a parent that is only in your app. If this parent is <code>user</code>, everyone can read the fields of the user that are not hidden. Set <code>auth: true</code>, or remove the <code>preload</code> call from the controller.</p>
-<h3 id="open-routes-can-delete-protected-rows">Open routes can delete protected rows</h3>
-<p>With <code>cascade</code>, an open delete of the parent also deletes its children. This includes children with <code>auth: true</code>. Set <code>auth: true</code> on the parent too.</p>
-<h3 id="a-password-is-saved-as-plain-text">A password is saved as plain text</h3>
-<p>The command does not hash a field with the name <code>password</code>. Hash it in the controller before the save, and add <code>hidden</code> to the field:</p>
+<p>A <code>hidden</code> field with <code>nullable</code> or a default keeps its old value when the body does not have it.</p>
+<h3 id="a-password-is-saved-as-plain-text">Hashing a password</h3>
+<p>Write the field as <code>string|min:8|max:72|hidden</code>, and hash it in the controller before the save:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">user</span><span class="p">.</span><span class="n">password</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Hash</span><span class="p">.</span><span class="n">makeAsync</span><span class="p">(</span><span class="n">body</span><span class="p">.</span><span class="n">password</span><span class="p">);</span>
 </span></code></pre></div>
-<p>Write the field as <code>string|min:8|max:72|hidden</code>. The column needs space for the hash, which has 60 characters. bcrypt takes at most 72 bytes, but <code>max</code> counts characters. A password with letters outside ASCII can still be too long.</p>
 <p>See <a href="../../security/hashing/">Hashing</a>.</p>
 <h2 id="add-a-model-later">Add a model later</h2>
 <p>Put the new model in the same spec and run the command again. It writes only the files that are not there, and shows <code>keep</code> for the other files:</p>
@@ -8395,12 +8400,7 @@
 <h2 id="the-tests">The tests</h2>
 <p>Each model with routes gets a test file. The tests call the routes with <code>DoxTestClient</code> and check the answers.</p>
 <p>The tests use the database of <code>.env</code>. They run the migrations on it, and they delete the rows that they make. To use another database for tests, see <a href="../testing/#use-a-test-database-with-envtesting">Use a test database</a>.</p>
-<p>The tests are smaller for these models:</p>
-<ul>
-<li>A model with <code>auth: true</code>. The test only checks that a request with no user gets 401.</li>
-<li>A model with a required parent that is not in the spec. The test makes no rows.</li>
-<li>A model with a <code>unique</code> field that has less than 10000 possible values. The test makes no rows.</li>
-</ul>
+<p>For a model with <code>auth: true</code>, the test only checks that a request with no user gets 401.</p>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../../reference/cli/#dox-makefeature"><code>dox make:feature</code></a>: the command in the CLI reference.</li>

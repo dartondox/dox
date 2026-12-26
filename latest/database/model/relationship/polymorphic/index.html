@@ -6288,7 +6288,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7208,6 +7208,8 @@
       
         
       
+        
+      
     
     
     
@@ -7387,6 +7389,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8007,7 +8055,7 @@
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="p">});</span>
 </span></code></pre></div>
 <h3 id="the-morph-map">The morph map</h3>
-<p>The <strong>morph map</strong> gives each model the type name that goes in the type column. Set it in the <code>setup()</code> of a <a href="../../../../digging-deeper/providers/">provider</a>, so it runs in every isolate:</p>
+<p>The <strong>morph map</strong> gives each model the type name that goes in the type column. Set it in the <code>setup()</code> of a <a href="../../../../digging-deeper/providers/">provider</a>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">MorphMapProvider</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">DoxProvider</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nd">@override</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="n">setup</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
@@ -8018,8 +8066,8 @@
 </span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="p">}</span>
 </span></code></pre></div>
-<p><code>@MorphTo</code> throws without the map. Without it, the other relations store the class name, which changes when you rename the class or build with <code>--obfuscate</code>. Do not change a type name later, because then the old rows do not match.</p>
-<p>A queue worker or a CLI command that reads these relations must set the map too. <code>merge: false</code> removes the names you set before.</p>
+<p>Always set the map. Without it, <code>@MorphTo</code> throws, and the other relations store the class name. Do not change a type name later, because the old rows then do not match.</p>
+<p>A queue worker or a CLI command that reads these relations must set the map too.</p>
 <h3 id="defining-the-relation">Defining the relation</h3>
 <p>A photo has many comments. Use <code>@MorphMany</code>, with the morph name as the second argument:</p>
 <div class="language-dart highlight"><span class="filename">lib/app/models/photo/photo.model.dart</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nd">@DoxModel</span><span class="p">()</span>

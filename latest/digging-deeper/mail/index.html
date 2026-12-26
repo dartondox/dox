@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="The dox_mailer package sends email from your app with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark or sendmail.">
+        <meta name="description" content="The dox_mailer package sends email from your app with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark, Cloudflare or sendmail.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="Mail | Dox">
-  <meta property="og:description" content="The dox_mailer package sends email from your app with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark or sendmail.">
+  <meta property="og:description" content="The dox_mailer package sends email from your app with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark, Cloudflare or sendmail.">
   <meta property="og:url" content="https://dartondox.dev/latest/digging-deeper/mail/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Mail | Dox">
-  <meta name="twitter:description" content="The dox_mailer package sends email from your app with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark or sendmail.">
+  <meta name="twitter:description" content="The dox_mailer package sends email from your app with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark, Cloudflare or sendmail.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -2719,7 +2719,18 @@
   <a href="#short-ways-to-send" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Short ways to send
+        Sending plain text
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sending-to-an-address" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending to an address
       
     </span>
   </a>
@@ -2856,6 +2867,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Queue an email">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#encrypting-a-queued-email" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Encrypting a queued email
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#using-your-own-queue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Using your own queue
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2930,6 +2969,17 @@
     <span class="md-ellipsis">
       
         Postmark
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cloudflare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cloudflare
       
     </span>
   </a>
@@ -6562,7 +6612,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7482,6 +7532,8 @@
       
         
       
+        
+      
     
     
     
@@ -7661,6 +7713,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8137,7 +8235,18 @@
   <a href="#short-ways-to-send" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Short ways to send
+        Sending plain text
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sending-to-an-address" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending to an address
       
     </span>
   </a>
@@ -8274,6 +8383,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Queue an email">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#encrypting-a-queued-email" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Encrypting a queued email
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#using-your-own-queue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Using your own queue
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -8348,6 +8485,17 @@
     <span class="md-ellipsis">
       
         Postmark
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cloudflare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cloudflare
       
     </span>
   </a>
@@ -8529,14 +8677,14 @@
 
 
 <h1 id="mail">Mail</h1>
-<p>The <code>dox_mailer</code> package sends email from your app with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark or sendmail.</p>
-<p>You make a <code>Message</code> and call <code>Mail.send()</code>, and a <strong>transport</strong> sends it. The config picks the transport, so you can change providers with no code change.</p>
+<p>The <code>dox_mailer</code> package sends email from your app with SMTP, Amazon SES, Azure, Resend, Mailgun, Postmark, Cloudflare or sendmail.</p>
+<p>You make a <code>Message</code> and call <code>Mail.send()</code>, and a <strong>transport</strong> sends it. The config sets the transport, so you can change providers with no code change.</p>
 <h2 id="setup">Setup</h2>
 <h3 id="install">Install</h3>
-<p>Add the package. Add <code>--transport=smtp</code> (or <code>resend</code>, <code>mailgun</code>, <code>postmark</code>, <code>ses</code>) to pick a transport. The default is <code>log</code>:</p>
+<p>Add the package:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dox<span class="w"> </span>add<span class="w"> </span>mailer
 </span></code></pre></div>
-<p>It writes the mail config and the provider, and adds <code>MAIL_MAILER</code>, <code>MAIL_FROM</code> and the transport keys to <code>.env</code>. It never overwrites a file.</p>
+<p>Add <code>--transport=smtp</code> (or <code>resend</code>, <code>mailgun</code>, <code>postmark</code>, <code>cloudflare</code>, <code>ses</code>) to select a transport. The default is <code>log</code>, which prints each email and sends nothing. The command adds <code>MAIL_MAILER</code>, <code>MAIL_FROM</code> and the keys of the transport to <code>.env</code>.</p>
 <h3 id="configuration">Configuration</h3>
 <p>A <strong>mailer</strong> is a name and a transport. <code>Mail.send()</code> uses the <code>defaultMailer</code>:</p>
 <div class="language-dart highlight"><span class="filename">lib/config/mail.dart</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_core/dox_core.dart'</span><span class="p">;</span>
@@ -8607,7 +8755,7 @@
 </table>
 <p><code>Mail.config</code> gives this config in your code.</p>
 <h3 id="the-mail-provider">The mail provider</h3>
-<p>The provider sets up the mailers in every isolate. Put it in <code>lib/providers/</code>:</p>
+<p>Put the provider in <code>lib/providers/</code>:</p>
 <div class="language-dart highlight"><span class="filename">lib/providers/mail_provider.dart</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_mailer/dox_mailer.dart'</span><span class="p">;</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="k">import</span><span class="w"> </span><span class="s1">'../config/mail.dart'</span><span class="p">;</span>
@@ -8616,7 +8764,6 @@
 </span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span><span class="n">AppMailProvider</span><span class="p">()</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">super</span><span class="p">(</span><span class="n">mailConfig</span><span class="p">);</span>
 </span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>When the server stops, the provider closes the SMTP connections and HTTP clients.</p>
 <h2 id="sending-mail">Sending mail</h2>
 <p>Make a <code>Message</code> and give it to <code>Mail.send()</code>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_mailer/dox_mailer.dart'</span><span class="p">;</span>
@@ -8630,16 +8777,17 @@
 </span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">  </span><span class="p">),</span>
 </span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="p">);</span>
 </span></code></pre></div>
-<p>A message needs a from address, a recipient, and a text or HTML body. When the send fails, <code>send()</code> throws a <code>MailException</code> with the <code>statusCode</code> and the <code>body</code> of the server answer. It gives a <code>SentMessage</code> with the <code>messageId</code>.</p>
+<p>A message needs a from address, a recipient, and a text or HTML body. <code>send()</code> returns a <code>SentMessage</code> with the <code>messageId</code>. When the send fails, it throws a <code>MailException</code> with the <code>statusCode</code> and the <code>body</code> of the server answer.</p>
 <h3 id="using-another-mailer">Using another mailer</h3>
 <p>Send with a mailer that is not the default:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">mailer</span><span class="p">(</span><span class="s1">'ses'</span><span class="p">).</span><span class="n">send</span><span class="p">(</span><span class="n">message</span><span class="p">);</span>
 </span></code></pre></div>
-<h3 id="short-ways-to-send">Short ways to send</h3>
+<h3 id="short-ways-to-send">Sending plain text</h3>
 <p>For a short plain text email, use <code>Mail.raw()</code>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">raw</span><span class="p">(</span><span class="s1">'Your code is 1234'</span><span class="p">,</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span><span class="nl">to:</span><span class="w"> </span><span class="s1">'ann@example.com'</span><span class="p">,</span><span class="w"> </span><span class="nl">subject:</span><span class="w"> </span><span class="s1">'Your code'</span><span class="p">);</span>
 </span></code></pre></div>
+<h3 id="sending-to-an-address">Sending to an address</h3>
 <p><code>Mail.to()</code> starts an email for a <a href="#mailables">mailable</a>. <code>to()</code>, <code>cc()</code> and <code>bcc()</code> take an <code>Address</code>, an email text, or a list of these:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">to</span><span class="p">(</span><span class="s1">'ann@example.com'</span><span class="p">)</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="p">.</span><span class="n">cc</span><span class="p">(</span><span class="s1">'Bob Lee &lt;bob@example.com&gt;'</span><span class="p">)</span>
@@ -8843,7 +8991,7 @@
 </span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">markdown</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="s1">'emails/welcome'</span><span class="p">;</span>
 </span></code></pre></div>
 <p><code>&lt;a class="button"&gt;</code> shows as a button. Do not indent the Markdown in <code>@if</code> or <code>@each</code>, because 4 spaces make a code block.</p>
-<p><code>{{ }}</code> escapes HTML and Markdown, and a link with an unsafe URL, like <code>javascript:</code>, loses its URL. Raw HTML in the template, like <code>&lt;a href="{{ url }}"&gt;</code>, is not checked, so write links as <code>[text]({{ url }})</code>. To put Markdown from a value in the email, give a <code>SafeString</code>.</p>
+<p>Write links as <code>[text]({{ url }})</code>, so Dox checks the URL. Dox does not check a URL in raw HTML, like <code>&lt;a href="{{ url }}"&gt;</code>. <code>{{ }}</code> escapes HTML and Markdown. To put Markdown from a value in the email, give a <code>SafeString</code>.</p>
 <h3 id="custom-layout">Custom layout</h3>
 <p>Override <code>layout()</code> to use your own look. It gets the HTML of the Markdown and gives the full page:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_mailer/dox_mailer.dart'</span><span class="p">;</span>
@@ -8881,10 +9029,10 @@
 <p>To send it after a time, use <code>Mail.later()</code>. Both give the job id:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">later</span><span class="p">(</span><span class="n">Duration</span><span class="p">(</span><span class="nl">minutes:</span><span class="w"> </span><span class="m">10</span><span class="p">),</span><span class="w"> </span><span class="n">message</span><span class="p">);</span>
 </span></code></pre></div>
-<p>To pick another mailer and another queue:</p>
+<p>To use another mailer and another queue:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">mailer</span><span class="p">(</span><span class="s1">'ses'</span><span class="p">).</span><span class="n">queue</span><span class="p">(</span><span class="n">message</span><span class="p">,</span><span class="w"> </span><span class="nl">queue:</span><span class="w"> </span><span class="s1">'emails'</span><span class="p">);</span>
 </span></code></pre></div>
-<p>This uses <a href="../queue/">dox_queue</a>, so you need its <code>QueueProvider</code> and a worker. The worker must also run your <code>MailProvider</code>, or the job fails with "Mail is not set up". The message is checked at once, so a bad message fails in the request.</p>
+<p>This needs the <a href="../queue/">queue</a> and a worker. The worker must also run your <code>MailProvider</code>, or the job fails with "Mail is not set up". Keep attachments small, because the full email is saved with the job.</p>
 <table>
 <thead>
 <tr>
@@ -8902,21 +9050,29 @@
 <tr>
 <td><code>encrypt</code></td>
 <td>false</td>
-<td>encrypt the job data with the app key. The worker needs the same key</td>
+<td>encrypt the saved email with the app key. The worker needs the same key</td>
 </tr>
 </tbody>
 </table>
-<p>The full email, with its attachments, is saved in Redis or in the <code>jobs</code> table. So keep attachments small. An email has personal data, so use <code>encrypt: true</code> if other people can read the queue.</p>
-<p>With <code>encrypt: true</code>, the send error of a failed job is encrypted too. Read it with <code>RedactedMailError.decrypt(job.error)</code>. To use a queue other than dox_queue, call <code>Mail.useQueue(queue)</code>.</p>
+<h3 id="encrypting-a-queued-email">Encrypting a queued email</h3>
+<p>An email has personal data. Pass <code>encrypt: true</code> if other people can read the queue:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">queue</span><span class="p">(</span><span class="n">message</span><span class="p">,</span><span class="w"> </span><span class="nl">encrypt:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
+</span></code></pre></div>
+<p>The send error of a failed job is then encrypted too. Read it with <code>RedactedMailError.decrypt(job.error)</code>.</p>
+<h3 id="using-your-own-queue">Using your own queue</h3>
+<p>To use a queue other than dox_queue, give a <code>MailQueue</code> to <code>Mail.useQueue()</code>:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="n">Mail</span><span class="p">.</span><span class="n">useQueue</span><span class="p">(</span><span class="n">MyMailQueue</span><span class="p">());</span>
+</span></code></pre></div>
 <h2 id="transports">Transports</h2>
 <h3 id="smtp">SMTP</h3>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="s1">'smtp'</span><span class="o">:</span><span class="w"> </span><span class="n">SmtpTransport</span><span class="p">(</span>
-</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="w">  </span><span class="nl">host:</span><span class="w"> </span><span class="s1">'smtp.example.com'</span><span class="p">,</span>
-</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="w">  </span><span class="nl">port:</span><span class="w"> </span><span class="m">587</span><span class="p">,</span>
-</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="w">  </span><span class="nl">username:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'MAIL_USERNAME'</span><span class="p">),</span>
-</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="w">  </span><span class="nl">password:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'MAIL_PASSWORD'</span><span class="p">),</span>
-</span><span id="__span-24-6"><a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a><span class="w">  </span><span class="nl">encryption:</span><span class="w"> </span><span class="n">SmtpEncryption</span><span class="p">.</span><span class="n">starttls</span><span class="p">,</span>
-</span><span id="__span-24-7"><a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="p">),</span>
+<p>Send with an SMTP server:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="s1">'smtp'</span><span class="o">:</span><span class="w"> </span><span class="n">SmtpTransport</span><span class="p">(</span>
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="w">  </span><span class="nl">host:</span><span class="w"> </span><span class="s1">'smtp.example.com'</span><span class="p">,</span>
+</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="w">  </span><span class="nl">port:</span><span class="w"> </span><span class="m">587</span><span class="p">,</span>
+</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="w">  </span><span class="nl">username:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'MAIL_USERNAME'</span><span class="p">),</span>
+</span><span id="__span-26-5"><a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="w">  </span><span class="nl">password:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'MAIL_PASSWORD'</span><span class="p">),</span>
+</span><span id="__span-26-6"><a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a><span class="w">  </span><span class="nl">encryption:</span><span class="w"> </span><span class="n">SmtpEncryption</span><span class="p">.</span><span class="n">starttls</span><span class="p">,</span>
+</span><span id="__span-26-7"><a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a><span class="p">),</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -8976,19 +9132,19 @@
 </table>
 <p>With <code>starttls</code>, the send fails when the server has no STARTTLS, so your password never goes in plain text. For Gmail or Outlook with OAuth 2, use <code>SmtpAuth.xoauth2</code> with the access token as the <code>password</code>.</p>
 <p>For local work, <a href="https://mailpit.axllent.org">Mailpit</a> catches all emails:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="s1">'mailpit'</span><span class="o">:</span><span class="w"> </span><span class="n">SmtpTransport</span><span class="p">(</span>
-</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="w">  </span><span class="nl">host:</span><span class="w"> </span><span class="s1">'localhost'</span><span class="p">,</span>
-</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="w">  </span><span class="nl">port:</span><span class="w"> </span><span class="m">1025</span><span class="p">,</span>
-</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="w">  </span><span class="nl">encryption:</span><span class="w"> </span><span class="n">SmtpEncryption</span><span class="p">.</span><span class="n">none</span><span class="p">,</span>
-</span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="p">),</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="s1">'mailpit'</span><span class="o">:</span><span class="w"> </span><span class="n">SmtpTransport</span><span class="p">(</span>
+</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="w">  </span><span class="nl">host:</span><span class="w"> </span><span class="s1">'localhost'</span><span class="p">,</span>
+</span><span id="__span-27-3"><a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="w">  </span><span class="nl">port:</span><span class="w"> </span><span class="m">1025</span><span class="p">,</span>
+</span><span id="__span-27-4"><a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a><span class="w">  </span><span class="nl">encryption:</span><span class="w"> </span><span class="n">SmtpEncryption</span><span class="p">.</span><span class="n">none</span><span class="p">,</span>
+</span><span id="__span-27-5"><a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a><span class="p">),</span>
 </span></code></pre></div>
 <h3 id="amazon-ses">Amazon SES</h3>
 <p><code>SesTransport</code> uses SES API v1, and <code>SesV2Transport</code> uses SES API v2. Both send attachments and inline images:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="s1">'ses'</span><span class="o">:</span><span class="w"> </span><span class="n">SesV2Transport</span><span class="p">(</span>
-</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="w">  </span><span class="nl">key:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'AWS_ACCESS_KEY_ID'</span><span class="p">),</span>
-</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="w">  </span><span class="nl">secret:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'AWS_SECRET_ACCESS_KEY'</span><span class="p">),</span>
-</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="w">  </span><span class="nl">region:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'AWS_REGION'</span><span class="p">,</span><span class="w"> </span><span class="s1">'us-east-1'</span><span class="p">),</span>
-</span><span id="__span-26-5"><a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="p">),</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="s1">'ses'</span><span class="o">:</span><span class="w"> </span><span class="n">SesV2Transport</span><span class="p">(</span>
+</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="w">  </span><span class="nl">key:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'AWS_ACCESS_KEY_ID'</span><span class="p">),</span>
+</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="w">  </span><span class="nl">secret:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'AWS_SECRET_ACCESS_KEY'</span><span class="p">),</span>
+</span><span id="__span-28-4"><a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="w">  </span><span class="nl">region:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'AWS_REGION'</span><span class="p">,</span><span class="w"> </span><span class="s1">'us-east-1'</span><span class="p">),</span>
+</span><span id="__span-28-5"><a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="p">),</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -9032,15 +9188,16 @@
 </tbody>
 </table>
 <h3 id="azure-communication-services">Azure Communication Services</h3>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="s1">'azure'</span><span class="o">:</span><span class="w"> </span><span class="n">AzureTransport</span><span class="p">(</span>
-</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="w">  </span><span class="nl">endpoint:</span><span class="w"> </span><span class="s1">'https://my-app.europe.communication.azure.com'</span><span class="p">,</span>
-</span><span id="__span-27-3"><a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="w">  </span><span class="nl">accessKey:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'AZURE_EMAIL_KEY'</span><span class="p">),</span>
-</span><span id="__span-27-4"><a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a><span class="p">),</span>
+<p>Send with Azure Communication Services:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="s1">'azure'</span><span class="o">:</span><span class="w"> </span><span class="n">AzureTransport</span><span class="p">(</span>
+</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="w">  </span><span class="nl">endpoint:</span><span class="w"> </span><span class="s1">'https://my-app.europe.communication.azure.com'</span><span class="p">,</span>
+</span><span id="__span-29-3"><a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="w">  </span><span class="nl">accessKey:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'AZURE_EMAIL_KEY'</span><span class="p">),</span>
+</span><span id="__span-29-4"><a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="p">),</span>
 </span></code></pre></div>
 <p>Or use the connection string from the Azure portal:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="s1">'azure'</span><span class="o">:</span><span class="w"> </span><span class="n">AzureTransport</span><span class="p">.</span><span class="n">fromConnectionString</span><span class="p">(</span>
-</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="w">  </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'AZURE_EMAIL_CONNECTION_STRING'</span><span class="p">),</span>
-</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="p">),</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="s1">'azure'</span><span class="o">:</span><span class="w"> </span><span class="n">AzureTransport</span><span class="p">.</span><span class="n">fromConnectionString</span><span class="p">(</span>
+</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="w">  </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'AZURE_EMAIL_CONNECTION_STRING'</span><span class="p">),</span>
+</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="p">),</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -9074,29 +9231,38 @@
 </tbody>
 </table>
 <h3 id="resend">Resend</h3>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="s1">'resend'</span><span class="o">:</span><span class="w"> </span><span class="n">ResendTransport</span><span class="p">(</span><span class="nl">apiKey:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'RESEND_API_KEY'</span><span class="p">)),</span>
+<p>Send with Resend:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="s1">'resend'</span><span class="o">:</span><span class="w"> </span><span class="n">ResendTransport</span><span class="p">(</span><span class="nl">apiKey:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'RESEND_API_KEY'</span><span class="p">)),</span>
 </span></code></pre></div>
 <h3 id="mailgun">Mailgun</h3>
 <p>Use the region of your Mailgun domain: <code>MailgunRegion.us</code> (the default) or <code>MailgunRegion.eu</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="s1">'mailgun'</span><span class="o">:</span><span class="w"> </span><span class="n">MailgunTransport</span><span class="p">(</span>
-</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="w">  </span><span class="nl">apiKey:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'MAILGUN_API_KEY'</span><span class="p">),</span>
-</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="w">  </span><span class="nl">domain:</span><span class="w"> </span><span class="s1">'mg.example.com'</span><span class="p">,</span>
-</span><span id="__span-30-4"><a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="w">  </span><span class="nl">region:</span><span class="w"> </span><span class="n">MailgunRegion</span><span class="p">.</span><span class="n">eu</span><span class="p">,</span>
-</span><span id="__span-30-5"><a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a><span class="p">),</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="s1">'mailgun'</span><span class="o">:</span><span class="w"> </span><span class="n">MailgunTransport</span><span class="p">(</span>
+</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="w">  </span><span class="nl">apiKey:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'MAILGUN_API_KEY'</span><span class="p">),</span>
+</span><span id="__span-32-3"><a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="w">  </span><span class="nl">domain:</span><span class="w"> </span><span class="s1">'mg.example.com'</span><span class="p">,</span>
+</span><span id="__span-32-4"><a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a><span class="w">  </span><span class="nl">region:</span><span class="w"> </span><span class="n">MailgunRegion</span><span class="p">.</span><span class="n">eu</span><span class="p">,</span>
+</span><span id="__span-32-5"><a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a><span class="p">),</span>
 </span></code></pre></div>
 <h3 id="postmark">Postmark</h3>
 <p><code>messageStream</code> is optional. Without it, Postmark uses the default stream:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="s1">'postmark'</span><span class="o">:</span><span class="w"> </span><span class="n">PostmarkTransport</span><span class="p">(</span>
-</span><span id="__span-31-2"><a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="w">  </span><span class="nl">serverToken:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'POSTMARK_TOKEN'</span><span class="p">),</span>
-</span><span id="__span-31-3"><a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="w">  </span><span class="nl">messageStream:</span><span class="w"> </span><span class="s1">'outbound'</span><span class="p">,</span>
-</span><span id="__span-31-4"><a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a><span class="p">),</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="s1">'postmark'</span><span class="o">:</span><span class="w"> </span><span class="n">PostmarkTransport</span><span class="p">(</span>
+</span><span id="__span-33-2"><a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="w">  </span><span class="nl">serverToken:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'POSTMARK_TOKEN'</span><span class="p">),</span>
+</span><span id="__span-33-3"><a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a><span class="w">  </span><span class="nl">messageStream:</span><span class="w"> </span><span class="s1">'outbound'</span><span class="p">,</span>
+</span><span id="__span-33-4"><a id="__codelineno-33-4" name="__codelineno-33-4" href="#__codelineno-33-4"></a><span class="p">),</span>
 </span></code></pre></div>
+<h3 id="cloudflare">Cloudflare</h3>
+<p>Send with the Cloudflare Email Service API. The API token needs the <code>Email Sending Write</code> permission:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="s1">'cloudflare'</span><span class="o">:</span><span class="w"> </span><span class="n">CloudflareTransport</span><span class="p">(</span>
+</span><span id="__span-34-2"><a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="w">  </span><span class="nl">accountId:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'CLOUDFLARE_ACCOUNT_ID'</span><span class="p">),</span>
+</span><span id="__span-34-3"><a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a><span class="w">  </span><span class="nl">apiToken:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'CLOUDFLARE_API_TOKEN'</span><span class="p">),</span>
+</span><span id="__span-34-4"><a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a><span class="p">),</span>
+</span></code></pre></div>
+<p>Cloudflare takes one reply-to address, so the transport sends the first address of <code>replyTo</code>.</p>
 <h3 id="sendmail">sendmail</h3>
 <p>Send with the <code>sendmail</code> program of the server (Postfix, Exim, msmtp and others):</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="s1">'sendmail'</span><span class="o">:</span><span class="w"> </span><span class="n">SendmailTransport</span><span class="p">(</span>
-</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="w">  </span><span class="nl">path:</span><span class="w"> </span><span class="s1">'/usr/sbin/sendmail'</span><span class="p">,</span>
-</span><span id="__span-32-3"><a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="w">  </span><span class="nl">mode:</span><span class="w"> </span><span class="n">SendmailMode</span><span class="p">.</span><span class="n">smtp</span><span class="p">,</span>
-</span><span id="__span-32-4"><a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a><span class="p">),</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="s1">'sendmail'</span><span class="o">:</span><span class="w"> </span><span class="n">SendmailTransport</span><span class="p">(</span>
+</span><span id="__span-35-2"><a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a><span class="w">  </span><span class="nl">path:</span><span class="w"> </span><span class="s1">'/usr/sbin/sendmail'</span><span class="p">,</span>
+</span><span id="__span-35-3"><a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a><span class="w">  </span><span class="nl">mode:</span><span class="w"> </span><span class="n">SendmailMode</span><span class="p">.</span><span class="n">smtp</span><span class="p">,</span>
+</span><span id="__span-35-4"><a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a><span class="p">),</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -9121,23 +9287,23 @@
 </table>
 <h3 id="log">Log</h3>
 <p>Print each email and send nothing. <code>output</code> sets where it prints, and <code>bothBodies: true</code> also shows the HTML body:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="s1">'log'</span><span class="o">:</span><span class="w"> </span><span class="n">LogTransport</span><span class="p">(</span><span class="nl">bothBodies:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nl">output:</span><span class="w"> </span><span class="n">stderr</span><span class="p">.</span><span class="n">writeln</span><span class="p">),</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="s1">'log'</span><span class="o">:</span><span class="w"> </span><span class="n">LogTransport</span><span class="p">(</span><span class="nl">bothBodies:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nl">output:</span><span class="w"> </span><span class="n">stderr</span><span class="p">.</span><span class="n">writeln</span><span class="p">),</span>
 </span></code></pre></div>
 <h3 id="array">Array</h3>
 <p>Keep each email in a list and send nothing. See <a href="#testing">Testing</a>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="s1">'array'</span><span class="o">:</span><span class="w"> </span><span class="n">ArrayTransport</span><span class="p">(),</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="s1">'array'</span><span class="o">:</span><span class="w"> </span><span class="n">ArrayTransport</span><span class="p">(),</span>
 </span></code></pre></div>
 <h3 id="failover">Failover</h3>
 <p><code>FailoverTransport</code> tries each transport in order, until one sends the email. If all fail, it throws the error of the last one:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="n">SesV2Transport</span><span class="w"> </span><span class="n">ses</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SesV2Transport</span><span class="p">(</span><span class="nl">key:</span><span class="w"> </span><span class="s1">'...'</span><span class="p">,</span><span class="w"> </span><span class="nl">secret:</span><span class="w"> </span><span class="s1">'...'</span><span class="p">);</span>
-</span><span id="__span-35-2"><a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a><span class="n">SmtpTransport</span><span class="w"> </span><span class="n">smtp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SmtpTransport</span><span class="p">(</span><span class="nl">host:</span><span class="w"> </span><span class="s1">'smtp.example.com'</span><span class="p">);</span>
-</span><span id="__span-35-3"><a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a>
-</span><span id="__span-35-4"><a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a><span class="n">MailConfig</span><span class="w"> </span><span class="n">mailConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MailConfig</span><span class="p">(</span>
-</span><span id="__span-35-5"><a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a><span class="w">  </span><span class="nl">defaultMailer:</span><span class="w"> </span><span class="s1">'main'</span><span class="p">,</span>
-</span><span id="__span-35-6"><a id="__codelineno-35-6" name="__codelineno-35-6" href="#__codelineno-35-6"></a><span class="w">  </span><span class="nl">mailers:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">Transport</span><span class="o">&gt;</span><span class="p">{</span>
-</span><span id="__span-35-7"><a id="__codelineno-35-7" name="__codelineno-35-7" href="#__codelineno-35-7"></a><span class="w">    </span><span class="s1">'main'</span><span class="o">:</span><span class="w"> </span><span class="n">FailoverTransport</span><span class="p">(</span><span class="o">&lt;</span><span class="n">Transport</span><span class="o">&gt;</span><span class="p">[</span><span class="n">ses</span><span class="p">,</span><span class="w"> </span><span class="n">smtp</span><span class="p">]),</span>
-</span><span id="__span-35-8"><a id="__codelineno-35-8" name="__codelineno-35-8" href="#__codelineno-35-8"></a><span class="w">  </span><span class="p">},</span>
-</span><span id="__span-35-9"><a id="__codelineno-35-9" name="__codelineno-35-9" href="#__codelineno-35-9"></a><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="n">SesV2Transport</span><span class="w"> </span><span class="n">ses</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SesV2Transport</span><span class="p">(</span><span class="nl">key:</span><span class="w"> </span><span class="s1">'...'</span><span class="p">,</span><span class="w"> </span><span class="nl">secret:</span><span class="w"> </span><span class="s1">'...'</span><span class="p">);</span>
+</span><span id="__span-38-2"><a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="n">SmtpTransport</span><span class="w"> </span><span class="n">smtp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SmtpTransport</span><span class="p">(</span><span class="nl">host:</span><span class="w"> </span><span class="s1">'smtp.example.com'</span><span class="p">);</span>
+</span><span id="__span-38-3"><a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a>
+</span><span id="__span-38-4"><a id="__codelineno-38-4" name="__codelineno-38-4" href="#__codelineno-38-4"></a><span class="n">MailConfig</span><span class="w"> </span><span class="n">mailConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MailConfig</span><span class="p">(</span>
+</span><span id="__span-38-5"><a id="__codelineno-38-5" name="__codelineno-38-5" href="#__codelineno-38-5"></a><span class="w">  </span><span class="nl">defaultMailer:</span><span class="w"> </span><span class="s1">'main'</span><span class="p">,</span>
+</span><span id="__span-38-6"><a id="__codelineno-38-6" name="__codelineno-38-6" href="#__codelineno-38-6"></a><span class="w">  </span><span class="nl">mailers:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">Transport</span><span class="o">&gt;</span><span class="p">{</span>
+</span><span id="__span-38-7"><a id="__codelineno-38-7" name="__codelineno-38-7" href="#__codelineno-38-7"></a><span class="w">    </span><span class="s1">'main'</span><span class="o">:</span><span class="w"> </span><span class="n">FailoverTransport</span><span class="p">(</span><span class="o">&lt;</span><span class="n">Transport</span><span class="o">&gt;</span><span class="p">[</span><span class="n">ses</span><span class="p">,</span><span class="w"> </span><span class="n">smtp</span><span class="p">]),</span>
+</span><span id="__span-38-8"><a id="__codelineno-38-8" name="__codelineno-38-8" href="#__codelineno-38-8"></a><span class="w">  </span><span class="p">},</span>
+</span><span id="__span-38-9"><a id="__codelineno-38-9" name="__codelineno-38-9" href="#__codelineno-38-9"></a><span class="p">);</span>
 </span></code></pre></div>
 <p>Give <code>onError</code> to get the error of each transport that fails.</p>
 <h2 id="tags-and-metadata">Tags and metadata</h2>
@@ -9172,7 +9338,7 @@
 <td>metadata</td>
 </tr>
 <tr>
-<td>Azure, SMTP, sendmail</td>
+<td>Azure, Cloudflare, SMTP, sendmail</td>
 <td>not used</td>
 <td>not used</td>
 </tr>
@@ -9180,82 +9346,82 @@
 </table>
 <p>For SMTP and sendmail, use <code>headers</code>.</p>
 <h2 id="hooks">Hooks</h2>
-<p>Run code before or after each email, for example to log it. Each isolate has its own hooks, so add them in <code>setup()</code> of your mail provider:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">AppMailProvider</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">MailProvider</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-36-2"><a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="w">  </span><span class="n">AppMailProvider</span><span class="p">()</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">super</span><span class="p">(</span><span class="n">mailConfig</span><span class="p">);</span>
-</span><span id="__span-36-3"><a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a>
-</span><span id="__span-36-4"><a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-36-5"><a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="n">setup</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-36-6"><a id="__codelineno-36-6" name="__codelineno-36-6" href="#__codelineno-36-6"></a><span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="n">setup</span><span class="p">();</span>
-</span><span id="__span-36-7"><a id="__codelineno-36-7" name="__codelineno-36-7" href="#__codelineno-36-7"></a><span class="w">    </span><span class="n">Mail</span><span class="p">.</span><span class="n">clearHooks</span><span class="p">();</span><span class="w"> </span><span class="c1">// a second setup() does not add each hook twice</span>
-</span><span id="__span-36-8"><a id="__codelineno-36-8" name="__codelineno-36-8" href="#__codelineno-36-8"></a><span class="w">    </span><span class="n">Mail</span><span class="p">.</span><span class="n">onSending</span><span class="p">((</span><span class="n">Message</span><span class="w"> </span><span class="n">message</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-36-9"><a id="__codelineno-36-9" name="__codelineno-36-9" href="#__codelineno-36-9"></a><span class="w">      </span><span class="n">print</span><span class="p">(</span><span class="s1">'sending "</span><span class="si">${</span><span class="n">message</span><span class="p">.</span><span class="n">subject</span><span class="si">}</span><span class="s1">" to </span><span class="si">${</span><span class="n">message</span><span class="p">.</span><span class="n">to</span><span class="si">}</span><span class="s1">'</span><span class="p">);</span>
-</span><span id="__span-36-10"><a id="__codelineno-36-10" name="__codelineno-36-10" href="#__codelineno-36-10"></a><span class="w">    </span><span class="p">});</span>
-</span><span id="__span-36-11"><a id="__codelineno-36-11" name="__codelineno-36-11" href="#__codelineno-36-11"></a><span class="w">    </span><span class="n">Mail</span><span class="p">.</span><span class="n">onSent</span><span class="p">((</span><span class="n">SentMessage</span><span class="w"> </span><span class="n">sent</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-36-12"><a id="__codelineno-36-12" name="__codelineno-36-12" href="#__codelineno-36-12"></a><span class="w">      </span><span class="n">print</span><span class="p">(</span><span class="s1">'sent </span><span class="si">${</span><span class="n">sent</span><span class="p">.</span><span class="n">messageId</span><span class="si">}</span><span class="s1">'</span><span class="p">);</span>
-</span><span id="__span-36-13"><a id="__codelineno-36-13" name="__codelineno-36-13" href="#__codelineno-36-13"></a><span class="w">    </span><span class="p">});</span>
-</span><span id="__span-36-14"><a id="__codelineno-36-14" name="__codelineno-36-14" href="#__codelineno-36-14"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-36-15"><a id="__codelineno-36-15" name="__codelineno-36-15" href="#__codelineno-36-15"></a><span class="p">}</span>
+<p>Run code before or after each email, for example to log it. Add hooks in <code>setup()</code> of your mail provider:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">AppMailProvider</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">MailProvider</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-39-2"><a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a><span class="w">  </span><span class="n">AppMailProvider</span><span class="p">()</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">super</span><span class="p">(</span><span class="n">mailConfig</span><span class="p">);</span>
+</span><span id="__span-39-3"><a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a>
+</span><span id="__span-39-4"><a id="__codelineno-39-4" name="__codelineno-39-4" href="#__codelineno-39-4"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-39-5"><a id="__codelineno-39-5" name="__codelineno-39-5" href="#__codelineno-39-5"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="n">setup</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-39-6"><a id="__codelineno-39-6" name="__codelineno-39-6" href="#__codelineno-39-6"></a><span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="n">setup</span><span class="p">();</span>
+</span><span id="__span-39-7"><a id="__codelineno-39-7" name="__codelineno-39-7" href="#__codelineno-39-7"></a><span class="w">    </span><span class="n">Mail</span><span class="p">.</span><span class="n">clearHooks</span><span class="p">();</span><span class="w"> </span><span class="c1">// a second setup() does not add each hook twice</span>
+</span><span id="__span-39-8"><a id="__codelineno-39-8" name="__codelineno-39-8" href="#__codelineno-39-8"></a><span class="w">    </span><span class="n">Mail</span><span class="p">.</span><span class="n">onSending</span><span class="p">((</span><span class="n">Message</span><span class="w"> </span><span class="n">message</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-39-9"><a id="__codelineno-39-9" name="__codelineno-39-9" href="#__codelineno-39-9"></a><span class="w">      </span><span class="n">print</span><span class="p">(</span><span class="s1">'sending "</span><span class="si">${</span><span class="n">message</span><span class="p">.</span><span class="n">subject</span><span class="si">}</span><span class="s1">" to </span><span class="si">${</span><span class="n">message</span><span class="p">.</span><span class="n">to</span><span class="si">}</span><span class="s1">'</span><span class="p">);</span>
+</span><span id="__span-39-10"><a id="__codelineno-39-10" name="__codelineno-39-10" href="#__codelineno-39-10"></a><span class="w">    </span><span class="p">});</span>
+</span><span id="__span-39-11"><a id="__codelineno-39-11" name="__codelineno-39-11" href="#__codelineno-39-11"></a><span class="w">    </span><span class="n">Mail</span><span class="p">.</span><span class="n">onSent</span><span class="p">((</span><span class="n">SentMessage</span><span class="w"> </span><span class="n">sent</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-39-12"><a id="__codelineno-39-12" name="__codelineno-39-12" href="#__codelineno-39-12"></a><span class="w">      </span><span class="n">print</span><span class="p">(</span><span class="s1">'sent </span><span class="si">${</span><span class="n">sent</span><span class="p">.</span><span class="n">messageId</span><span class="si">}</span><span class="s1">'</span><span class="p">);</span>
+</span><span id="__span-39-13"><a id="__codelineno-39-13" name="__codelineno-39-13" href="#__codelineno-39-13"></a><span class="w">    </span><span class="p">});</span>
+</span><span id="__span-39-14"><a id="__codelineno-39-14" name="__codelineno-39-14" href="#__codelineno-39-14"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-39-15"><a id="__codelineno-39-15" name="__codelineno-39-15" href="#__codelineno-39-15"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>Hooks run for every mailer, for queued emails and with <code>Mail.fake()</code>. When an <code>onSending</code> hook throws, the email is not sent. When an <code>onSent</code> hook throws, the error is only logged.</p>
+<p>Hooks run for every mailer and for queued emails. To stop an email, throw in <code>onSending</code>.</p>
 <h2 id="sending-all-mail-to-one-address">Sending all mail to one address</h2>
 <p>On a staging server, send every email to your own inbox with <code>Mail.alwaysTo()</code>. Call it in <code>setup()</code> of your mail provider:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">AppMailProvider</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">MailProvider</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-37-2"><a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a><span class="w">  </span><span class="n">AppMailProvider</span><span class="p">()</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">super</span><span class="p">(</span><span class="n">mailConfig</span><span class="p">);</span>
-</span><span id="__span-37-3"><a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a>
-</span><span id="__span-37-4"><a id="__codelineno-37-4" name="__codelineno-37-4" href="#__codelineno-37-4"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-37-5"><a id="__codelineno-37-5" name="__codelineno-37-5" href="#__codelineno-37-5"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="n">setup</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-37-6"><a id="__codelineno-37-6" name="__codelineno-37-6" href="#__codelineno-37-6"></a><span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="n">setup</span><span class="p">();</span>
-</span><span id="__span-37-7"><a id="__codelineno-37-7" name="__codelineno-37-7" href="#__codelineno-37-7"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'APP_ENV'</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s1">'staging'</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-37-8"><a id="__codelineno-37-8" name="__codelineno-37-8" href="#__codelineno-37-8"></a><span class="w">      </span><span class="n">Mail</span><span class="p">.</span><span class="n">alwaysTo</span><span class="p">(</span><span class="s1">'qa@example.com'</span><span class="p">);</span>
-</span><span id="__span-37-9"><a id="__codelineno-37-9" name="__codelineno-37-9" href="#__codelineno-37-9"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-37-10"><a id="__codelineno-37-10" name="__codelineno-37-10" href="#__codelineno-37-10"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-37-11"><a id="__codelineno-37-11" name="__codelineno-37-11" href="#__codelineno-37-11"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-40-1"><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">AppMailProvider</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">MailProvider</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-40-2"><a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a><span class="w">  </span><span class="n">AppMailProvider</span><span class="p">()</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">super</span><span class="p">(</span><span class="n">mailConfig</span><span class="p">);</span>
+</span><span id="__span-40-3"><a id="__codelineno-40-3" name="__codelineno-40-3" href="#__codelineno-40-3"></a>
+</span><span id="__span-40-4"><a id="__codelineno-40-4" name="__codelineno-40-4" href="#__codelineno-40-4"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-40-5"><a id="__codelineno-40-5" name="__codelineno-40-5" href="#__codelineno-40-5"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="n">setup</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-40-6"><a id="__codelineno-40-6" name="__codelineno-40-6" href="#__codelineno-40-6"></a><span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="n">setup</span><span class="p">();</span>
+</span><span id="__span-40-7"><a id="__codelineno-40-7" name="__codelineno-40-7" href="#__codelineno-40-7"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'APP_ENV'</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s1">'staging'</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-40-8"><a id="__codelineno-40-8" name="__codelineno-40-8" href="#__codelineno-40-8"></a><span class="w">      </span><span class="n">Mail</span><span class="p">.</span><span class="n">alwaysTo</span><span class="p">(</span><span class="s1">'qa@example.com'</span><span class="p">);</span>
+</span><span id="__span-40-9"><a id="__codelineno-40-9" name="__codelineno-40-9" href="#__codelineno-40-9"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-40-10"><a id="__codelineno-40-10" name="__codelineno-40-10" href="#__codelineno-40-10"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-40-11"><a id="__codelineno-40-11" name="__codelineno-40-11" href="#__codelineno-40-11"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>The <code>to</code> of each email becomes that address, and <code>cc</code> and <code>bcc</code> are removed. <code>Mail.alwaysTo(null)</code> turns it off.</p>
 <h2 id="custom-transports">Custom transports</h2>
 <p>Extend <code>Transport</code> and add it to <code>mailers</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">MyApiTransport</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Transport</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-38-2"><a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-38-3"><a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a><span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="n">SentMessage</span><span class="o">&gt;</span><span class="w"> </span><span class="n">send</span><span class="p">(</span><span class="n">Message</span><span class="w"> </span><span class="n">message</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-38-4"><a id="__codelineno-38-4" name="__codelineno-38-4" href="#__codelineno-38-4"></a><span class="w">    </span><span class="c1">// call your API here</span>
-</span><span id="__span-38-5"><a id="__codelineno-38-5" name="__codelineno-38-5" href="#__codelineno-38-5"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">SentMessage</span><span class="p">(</span><span class="n">message</span><span class="p">,</span><span class="w"> </span><span class="nl">messageId:</span><span class="w"> </span><span class="s1">'id from the API'</span><span class="p">);</span>
-</span><span id="__span-38-6"><a id="__codelineno-38-6" name="__codelineno-38-6" href="#__codelineno-38-6"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-38-7"><a id="__codelineno-38-7" name="__codelineno-38-7" href="#__codelineno-38-7"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-41-1"><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">MyApiTransport</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Transport</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-41-2"><a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-41-3"><a id="__codelineno-41-3" name="__codelineno-41-3" href="#__codelineno-41-3"></a><span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="n">SentMessage</span><span class="o">&gt;</span><span class="w"> </span><span class="n">send</span><span class="p">(</span><span class="n">Message</span><span class="w"> </span><span class="n">message</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-41-4"><a id="__codelineno-41-4" name="__codelineno-41-4" href="#__codelineno-41-4"></a><span class="w">    </span><span class="c1">// call your API here</span>
+</span><span id="__span-41-5"><a id="__codelineno-41-5" name="__codelineno-41-5" href="#__codelineno-41-5"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">SentMessage</span><span class="p">(</span><span class="n">message</span><span class="p">,</span><span class="w"> </span><span class="nl">messageId:</span><span class="w"> </span><span class="s1">'id from the API'</span><span class="p">);</span>
+</span><span id="__span-41-6"><a id="__codelineno-41-6" name="__codelineno-41-6" href="#__codelineno-41-6"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-41-7"><a id="__codelineno-41-7" name="__codelineno-41-7" href="#__codelineno-41-7"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>The message already has a from address. For a provider that takes raw MIME, <code>MimeBuilder().build(message)</code> gives the MIME text.</p>
 <h2 id="testing">Testing</h2>
 <p><code>Mail.fake()</code> sends all mailers to one <code>ArrayTransport</code>, so nothing goes out:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_mailer/dox_mailer.dart'</span><span class="p">;</span>
-</span><span id="__span-39-2"><a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:test/test.dart'</span><span class="p">;</span>
-</span><span id="__span-39-3"><a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a>
-</span><span id="__span-39-4"><a id="__codelineno-39-4" name="__codelineno-39-4" href="#__codelineno-39-4"></a><span class="kt">void</span><span class="w"> </span><span class="n">main</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-39-5"><a id="__codelineno-39-5" name="__codelineno-39-5" href="#__codelineno-39-5"></a><span class="w">  </span><span class="kd">late</span><span class="w"> </span><span class="n">ArrayTransport</span><span class="w"> </span><span class="n">mail</span><span class="p">;</span>
-</span><span id="__span-39-6"><a id="__codelineno-39-6" name="__codelineno-39-6" href="#__codelineno-39-6"></a>
-</span><span id="__span-39-7"><a id="__codelineno-39-7" name="__codelineno-39-7" href="#__codelineno-39-7"></a><span class="w">  </span><span class="n">setUp</span><span class="p">(()</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-39-8"><a id="__codelineno-39-8" name="__codelineno-39-8" href="#__codelineno-39-8"></a><span class="w">    </span><span class="n">mail</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">fake</span><span class="p">();</span>
-</span><span id="__span-39-9"><a id="__codelineno-39-9" name="__codelineno-39-9" href="#__codelineno-39-9"></a><span class="w">  </span><span class="p">});</span>
-</span><span id="__span-39-10"><a id="__codelineno-39-10" name="__codelineno-39-10" href="#__codelineno-39-10"></a>
-</span><span id="__span-39-11"><a id="__codelineno-39-11" name="__codelineno-39-11" href="#__codelineno-39-11"></a><span class="w">  </span><span class="n">tearDown</span><span class="p">(()</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-39-12"><a id="__codelineno-39-12" name="__codelineno-39-12" href="#__codelineno-39-12"></a><span class="w">    </span><span class="n">Mail</span><span class="p">.</span><span class="n">restore</span><span class="p">();</span>
-</span><span id="__span-39-13"><a id="__codelineno-39-13" name="__codelineno-39-13" href="#__codelineno-39-13"></a><span class="w">  </span><span class="p">});</span>
-</span><span id="__span-39-14"><a id="__codelineno-39-14" name="__codelineno-39-14" href="#__codelineno-39-14"></a>
-</span><span id="__span-39-15"><a id="__codelineno-39-15" name="__codelineno-39-15" href="#__codelineno-39-15"></a><span class="w">  </span><span class="n">test</span><span class="p">(</span><span class="s1">'sign up sends a welcome email'</span><span class="p">,</span><span class="w"> </span><span class="p">()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-39-16"><a id="__codelineno-39-16" name="__codelineno-39-16" href="#__codelineno-39-16"></a><span class="w">    </span><span class="kd">await</span><span class="w"> </span><span class="n">signUp</span><span class="p">(</span><span class="s1">'ann@example.com'</span><span class="p">);</span>
-</span><span id="__span-39-17"><a id="__codelineno-39-17" name="__codelineno-39-17" href="#__codelineno-39-17"></a>
-</span><span id="__span-39-18"><a id="__codelineno-39-18" name="__codelineno-39-18" href="#__codelineno-39-18"></a><span class="w">    </span><span class="n">expect</span><span class="p">(</span><span class="n">mail</span><span class="p">.</span><span class="n">messages</span><span class="p">,</span><span class="w"> </span><span class="n">hasLength</span><span class="p">(</span><span class="m">1</span><span class="p">));</span>
-</span><span id="__span-39-19"><a id="__codelineno-39-19" name="__codelineno-39-19" href="#__codelineno-39-19"></a><span class="w">    </span><span class="n">Message</span><span class="w"> </span><span class="n">message</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mail</span><span class="p">.</span><span class="n">messages</span><span class="p">.</span><span class="n">single</span><span class="p">;</span>
-</span><span id="__span-39-20"><a id="__codelineno-39-20" name="__codelineno-39-20" href="#__codelineno-39-20"></a><span class="w">    </span><span class="n">expect</span><span class="p">(</span><span class="n">message</span><span class="p">.</span><span class="n">to</span><span class="p">.</span><span class="n">single</span><span class="p">.</span><span class="n">email</span><span class="p">,</span><span class="w"> </span><span class="s1">'ann@example.com'</span><span class="p">);</span>
-</span><span id="__span-39-21"><a id="__codelineno-39-21" name="__codelineno-39-21" href="#__codelineno-39-21"></a><span class="w">    </span><span class="n">expect</span><span class="p">(</span><span class="n">message</span><span class="p">.</span><span class="n">subject</span><span class="p">,</span><span class="w"> </span><span class="s1">'Welcome'</span><span class="p">);</span>
-</span><span id="__span-39-22"><a id="__codelineno-39-22" name="__codelineno-39-22" href="#__codelineno-39-22"></a><span class="w">  </span><span class="p">});</span>
-</span><span id="__span-39-23"><a id="__codelineno-39-23" name="__codelineno-39-23" href="#__codelineno-39-23"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-42-1"><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_mailer/dox_mailer.dart'</span><span class="p">;</span>
+</span><span id="__span-42-2"><a id="__codelineno-42-2" name="__codelineno-42-2" href="#__codelineno-42-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:test/test.dart'</span><span class="p">;</span>
+</span><span id="__span-42-3"><a id="__codelineno-42-3" name="__codelineno-42-3" href="#__codelineno-42-3"></a>
+</span><span id="__span-42-4"><a id="__codelineno-42-4" name="__codelineno-42-4" href="#__codelineno-42-4"></a><span class="kt">void</span><span class="w"> </span><span class="n">main</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-42-5"><a id="__codelineno-42-5" name="__codelineno-42-5" href="#__codelineno-42-5"></a><span class="w">  </span><span class="kd">late</span><span class="w"> </span><span class="n">ArrayTransport</span><span class="w"> </span><span class="n">mail</span><span class="p">;</span>
+</span><span id="__span-42-6"><a id="__codelineno-42-6" name="__codelineno-42-6" href="#__codelineno-42-6"></a>
+</span><span id="__span-42-7"><a id="__codelineno-42-7" name="__codelineno-42-7" href="#__codelineno-42-7"></a><span class="w">  </span><span class="n">setUp</span><span class="p">(()</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-42-8"><a id="__codelineno-42-8" name="__codelineno-42-8" href="#__codelineno-42-8"></a><span class="w">    </span><span class="n">mail</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">fake</span><span class="p">();</span>
+</span><span id="__span-42-9"><a id="__codelineno-42-9" name="__codelineno-42-9" href="#__codelineno-42-9"></a><span class="w">  </span><span class="p">});</span>
+</span><span id="__span-42-10"><a id="__codelineno-42-10" name="__codelineno-42-10" href="#__codelineno-42-10"></a>
+</span><span id="__span-42-11"><a id="__codelineno-42-11" name="__codelineno-42-11" href="#__codelineno-42-11"></a><span class="w">  </span><span class="n">tearDown</span><span class="p">(()</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-42-12"><a id="__codelineno-42-12" name="__codelineno-42-12" href="#__codelineno-42-12"></a><span class="w">    </span><span class="n">Mail</span><span class="p">.</span><span class="n">restore</span><span class="p">();</span>
+</span><span id="__span-42-13"><a id="__codelineno-42-13" name="__codelineno-42-13" href="#__codelineno-42-13"></a><span class="w">  </span><span class="p">});</span>
+</span><span id="__span-42-14"><a id="__codelineno-42-14" name="__codelineno-42-14" href="#__codelineno-42-14"></a>
+</span><span id="__span-42-15"><a id="__codelineno-42-15" name="__codelineno-42-15" href="#__codelineno-42-15"></a><span class="w">  </span><span class="n">test</span><span class="p">(</span><span class="s1">'sign up sends a welcome email'</span><span class="p">,</span><span class="w"> </span><span class="p">()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-42-16"><a id="__codelineno-42-16" name="__codelineno-42-16" href="#__codelineno-42-16"></a><span class="w">    </span><span class="kd">await</span><span class="w"> </span><span class="n">signUp</span><span class="p">(</span><span class="s1">'ann@example.com'</span><span class="p">);</span>
+</span><span id="__span-42-17"><a id="__codelineno-42-17" name="__codelineno-42-17" href="#__codelineno-42-17"></a>
+</span><span id="__span-42-18"><a id="__codelineno-42-18" name="__codelineno-42-18" href="#__codelineno-42-18"></a><span class="w">    </span><span class="n">expect</span><span class="p">(</span><span class="n">mail</span><span class="p">.</span><span class="n">messages</span><span class="p">,</span><span class="w"> </span><span class="n">hasLength</span><span class="p">(</span><span class="m">1</span><span class="p">));</span>
+</span><span id="__span-42-19"><a id="__codelineno-42-19" name="__codelineno-42-19" href="#__codelineno-42-19"></a><span class="w">    </span><span class="n">Message</span><span class="w"> </span><span class="n">message</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mail</span><span class="p">.</span><span class="n">messages</span><span class="p">.</span><span class="n">single</span><span class="p">;</span>
+</span><span id="__span-42-20"><a id="__codelineno-42-20" name="__codelineno-42-20" href="#__codelineno-42-20"></a><span class="w">    </span><span class="n">expect</span><span class="p">(</span><span class="n">message</span><span class="p">.</span><span class="n">to</span><span class="p">.</span><span class="n">single</span><span class="p">.</span><span class="n">email</span><span class="p">,</span><span class="w"> </span><span class="s1">'ann@example.com'</span><span class="p">);</span>
+</span><span id="__span-42-21"><a id="__codelineno-42-21" name="__codelineno-42-21" href="#__codelineno-42-21"></a><span class="w">    </span><span class="n">expect</span><span class="p">(</span><span class="n">message</span><span class="p">.</span><span class="n">subject</span><span class="p">,</span><span class="w"> </span><span class="s1">'Welcome'</span><span class="p">);</span>
+</span><span id="__span-42-22"><a id="__codelineno-42-22" name="__codelineno-42-22" href="#__codelineno-42-22"></a><span class="w">  </span><span class="p">});</span>
+</span><span id="__span-42-23"><a id="__codelineno-42-23" name="__codelineno-42-23" href="#__codelineno-42-23"></a><span class="p">}</span>
 </span></code></pre></div>
 <h3 id="testing-queued-mail">Testing queued mail</h3>
 <p>Queued emails go to <code>mail.queued</code>, not to the job queue, so you need no queue setup:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-40-1"><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">queue</span><span class="p">(</span><span class="n">message</span><span class="p">);</span>
-</span><span id="__span-40-2"><a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a>
-</span><span id="__span-40-3"><a id="__codelineno-40-3" name="__codelineno-40-3" href="#__codelineno-40-3"></a><span class="n">mail</span><span class="p">.</span><span class="n">assertQueued</span><span class="p">((</span><span class="n">Message</span><span class="w"> </span><span class="n">m</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">m</span><span class="p">.</span><span class="n">subject</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s1">'Welcome'</span><span class="p">);</span>
-</span><span id="__span-40-4"><a id="__codelineno-40-4" name="__codelineno-40-4" href="#__codelineno-40-4"></a><span class="n">mail</span><span class="p">.</span><span class="n">assertNothingSent</span><span class="p">();</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-43-1"><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">queue</span><span class="p">(</span><span class="n">message</span><span class="p">);</span>
+</span><span id="__span-43-2"><a id="__codelineno-43-2" name="__codelineno-43-2" href="#__codelineno-43-2"></a>
+</span><span id="__span-43-3"><a id="__codelineno-43-3" name="__codelineno-43-3" href="#__codelineno-43-3"></a><span class="n">mail</span><span class="p">.</span><span class="n">assertQueued</span><span class="p">((</span><span class="n">Message</span><span class="w"> </span><span class="n">m</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">m</span><span class="p">.</span><span class="n">subject</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s1">'Welcome'</span><span class="p">);</span>
+</span><span id="__span-43-4"><a id="__codelineno-43-4" name="__codelineno-43-4" href="#__codelineno-43-4"></a><span class="n">mail</span><span class="p">.</span><span class="n">assertNothingSent</span><span class="p">();</span>
 </span></code></pre></div>
 <p>Each item in <code>mail.queued</code> is a <code>QueuedMessage</code> with <code>mailer</code>, <code>message</code>, <code>id</code>, <code>delay</code>, <code>queue</code> and <code>encrypt</code>.</p>
 <h3 id="assertions">Assertions</h3>
@@ -9300,34 +9466,34 @@
 <p><code>test</code> is a <code>bool Function(Message)</code>. A failed check throws a StateError. <code>mail.clear()</code> removes the sent and the queued emails.</p>
 <h2 id="without-dox">Without Dox</h2>
 <p><code>dox_mailer</code> also works on its own. Call <code>Mail.configure()</code> at the start, and <code>Mail.close()</code> at the end:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-41-1"><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:io'</span><span class="p">;</span>
-</span><span id="__span-41-2"><a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a>
-</span><span id="__span-41-3"><a id="__codelineno-41-3" name="__codelineno-41-3" href="#__codelineno-41-3"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_mailer/dox_mailer.dart'</span><span class="p">;</span>
-</span><span id="__span-41-4"><a id="__codelineno-41-4" name="__codelineno-41-4" href="#__codelineno-41-4"></a>
-</span><span id="__span-41-5"><a id="__codelineno-41-5" name="__codelineno-41-5" href="#__codelineno-41-5"></a><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">main</span><span class="p">()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-41-6"><a id="__codelineno-41-6" name="__codelineno-41-6" href="#__codelineno-41-6"></a><span class="w">  </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">env</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Platform</span><span class="p">.</span><span class="n">environment</span><span class="p">;</span>
-</span><span id="__span-41-7"><a id="__codelineno-41-7" name="__codelineno-41-7" href="#__codelineno-41-7"></a>
-</span><span id="__span-41-8"><a id="__codelineno-41-8" name="__codelineno-41-8" href="#__codelineno-41-8"></a><span class="w">  </span><span class="n">Mail</span><span class="p">.</span><span class="n">configure</span><span class="p">(</span><span class="n">MailConfig</span><span class="p">(</span>
-</span><span id="__span-41-9"><a id="__codelineno-41-9" name="__codelineno-41-9" href="#__codelineno-41-9"></a><span class="w">    </span><span class="nl">defaultMailer:</span><span class="w"> </span><span class="s1">'smtp'</span><span class="p">,</span>
-</span><span id="__span-41-10"><a id="__codelineno-41-10" name="__codelineno-41-10" href="#__codelineno-41-10"></a><span class="w">    </span><span class="nl">from:</span><span class="w"> </span><span class="n">Address</span><span class="p">(</span><span class="s1">'hello@example.com'</span><span class="p">,</span><span class="w"> </span><span class="s1">'My app'</span><span class="p">),</span>
-</span><span id="__span-41-11"><a id="__codelineno-41-11" name="__codelineno-41-11" href="#__codelineno-41-11"></a><span class="w">    </span><span class="nl">mailers:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">Transport</span><span class="o">&gt;</span><span class="p">{</span>
-</span><span id="__span-41-12"><a id="__codelineno-41-12" name="__codelineno-41-12" href="#__codelineno-41-12"></a><span class="w">      </span><span class="s1">'smtp'</span><span class="o">:</span><span class="w"> </span><span class="n">SmtpTransport</span><span class="p">(</span>
-</span><span id="__span-41-13"><a id="__codelineno-41-13" name="__codelineno-41-13" href="#__codelineno-41-13"></a><span class="w">        </span><span class="nl">host:</span><span class="w"> </span><span class="n">env</span><span class="p">[</span><span class="s1">'MAIL_HOST'</span><span class="p">]</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="s1">'localhost'</span><span class="p">,</span>
-</span><span id="__span-41-14"><a id="__codelineno-41-14" name="__codelineno-41-14" href="#__codelineno-41-14"></a><span class="w">        </span><span class="nl">username:</span><span class="w"> </span><span class="n">env</span><span class="p">[</span><span class="s1">'MAIL_USERNAME'</span><span class="p">],</span>
-</span><span id="__span-41-15"><a id="__codelineno-41-15" name="__codelineno-41-15" href="#__codelineno-41-15"></a><span class="w">        </span><span class="nl">password:</span><span class="w"> </span><span class="n">env</span><span class="p">[</span><span class="s1">'MAIL_PASSWORD'</span><span class="p">],</span>
-</span><span id="__span-41-16"><a id="__codelineno-41-16" name="__codelineno-41-16" href="#__codelineno-41-16"></a><span class="w">      </span><span class="p">),</span>
-</span><span id="__span-41-17"><a id="__codelineno-41-17" name="__codelineno-41-17" href="#__codelineno-41-17"></a><span class="w">    </span><span class="p">},</span>
-</span><span id="__span-41-18"><a id="__codelineno-41-18" name="__codelineno-41-18" href="#__codelineno-41-18"></a><span class="w">  </span><span class="p">));</span>
-</span><span id="__span-41-19"><a id="__codelineno-41-19" name="__codelineno-41-19" href="#__codelineno-41-19"></a>
-</span><span id="__span-41-20"><a id="__codelineno-41-20" name="__codelineno-41-20" href="#__codelineno-41-20"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">send</span><span class="p">(</span><span class="n">Message</span><span class="p">(</span>
-</span><span id="__span-41-21"><a id="__codelineno-41-21" name="__codelineno-41-21" href="#__codelineno-41-21"></a><span class="w">    </span><span class="nl">to:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">Address</span><span class="o">&gt;</span><span class="p">[</span><span class="n">Address</span><span class="p">(</span><span class="s1">'ann@example.com'</span><span class="p">)],</span>
-</span><span id="__span-41-22"><a id="__codelineno-41-22" name="__codelineno-41-22" href="#__codelineno-41-22"></a><span class="w">    </span><span class="nl">subject:</span><span class="w"> </span><span class="s1">'Hello'</span><span class="p">,</span>
-</span><span id="__span-41-23"><a id="__codelineno-41-23" name="__codelineno-41-23" href="#__codelineno-41-23"></a><span class="w">    </span><span class="nl">text:</span><span class="w"> </span><span class="s1">'Hello Ann!'</span><span class="p">,</span>
-</span><span id="__span-41-24"><a id="__codelineno-41-24" name="__codelineno-41-24" href="#__codelineno-41-24"></a><span class="w">  </span><span class="p">));</span>
-</span><span id="__span-41-25"><a id="__codelineno-41-25" name="__codelineno-41-25" href="#__codelineno-41-25"></a>
-</span><span id="__span-41-26"><a id="__codelineno-41-26" name="__codelineno-41-26" href="#__codelineno-41-26"></a><span class="w">  </span><span class="c1">// closes open SMTP connections and HTTP clients</span>
-</span><span id="__span-41-27"><a id="__codelineno-41-27" name="__codelineno-41-27" href="#__codelineno-41-27"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">close</span><span class="p">();</span>
-</span><span id="__span-41-28"><a id="__codelineno-41-28" name="__codelineno-41-28" href="#__codelineno-41-28"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-44-1"><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:io'</span><span class="p">;</span>
+</span><span id="__span-44-2"><a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a>
+</span><span id="__span-44-3"><a id="__codelineno-44-3" name="__codelineno-44-3" href="#__codelineno-44-3"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_mailer/dox_mailer.dart'</span><span class="p">;</span>
+</span><span id="__span-44-4"><a id="__codelineno-44-4" name="__codelineno-44-4" href="#__codelineno-44-4"></a>
+</span><span id="__span-44-5"><a id="__codelineno-44-5" name="__codelineno-44-5" href="#__codelineno-44-5"></a><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">main</span><span class="p">()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-44-6"><a id="__codelineno-44-6" name="__codelineno-44-6" href="#__codelineno-44-6"></a><span class="w">  </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">env</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Platform</span><span class="p">.</span><span class="n">environment</span><span class="p">;</span>
+</span><span id="__span-44-7"><a id="__codelineno-44-7" name="__codelineno-44-7" href="#__codelineno-44-7"></a>
+</span><span id="__span-44-8"><a id="__codelineno-44-8" name="__codelineno-44-8" href="#__codelineno-44-8"></a><span class="w">  </span><span class="n">Mail</span><span class="p">.</span><span class="n">configure</span><span class="p">(</span><span class="n">MailConfig</span><span class="p">(</span>
+</span><span id="__span-44-9"><a id="__codelineno-44-9" name="__codelineno-44-9" href="#__codelineno-44-9"></a><span class="w">    </span><span class="nl">defaultMailer:</span><span class="w"> </span><span class="s1">'smtp'</span><span class="p">,</span>
+</span><span id="__span-44-10"><a id="__codelineno-44-10" name="__codelineno-44-10" href="#__codelineno-44-10"></a><span class="w">    </span><span class="nl">from:</span><span class="w"> </span><span class="n">Address</span><span class="p">(</span><span class="s1">'hello@example.com'</span><span class="p">,</span><span class="w"> </span><span class="s1">'My app'</span><span class="p">),</span>
+</span><span id="__span-44-11"><a id="__codelineno-44-11" name="__codelineno-44-11" href="#__codelineno-44-11"></a><span class="w">    </span><span class="nl">mailers:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">Transport</span><span class="o">&gt;</span><span class="p">{</span>
+</span><span id="__span-44-12"><a id="__codelineno-44-12" name="__codelineno-44-12" href="#__codelineno-44-12"></a><span class="w">      </span><span class="s1">'smtp'</span><span class="o">:</span><span class="w"> </span><span class="n">SmtpTransport</span><span class="p">(</span>
+</span><span id="__span-44-13"><a id="__codelineno-44-13" name="__codelineno-44-13" href="#__codelineno-44-13"></a><span class="w">        </span><span class="nl">host:</span><span class="w"> </span><span class="n">env</span><span class="p">[</span><span class="s1">'MAIL_HOST'</span><span class="p">]</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="s1">'localhost'</span><span class="p">,</span>
+</span><span id="__span-44-14"><a id="__codelineno-44-14" name="__codelineno-44-14" href="#__codelineno-44-14"></a><span class="w">        </span><span class="nl">username:</span><span class="w"> </span><span class="n">env</span><span class="p">[</span><span class="s1">'MAIL_USERNAME'</span><span class="p">],</span>
+</span><span id="__span-44-15"><a id="__codelineno-44-15" name="__codelineno-44-15" href="#__codelineno-44-15"></a><span class="w">        </span><span class="nl">password:</span><span class="w"> </span><span class="n">env</span><span class="p">[</span><span class="s1">'MAIL_PASSWORD'</span><span class="p">],</span>
+</span><span id="__span-44-16"><a id="__codelineno-44-16" name="__codelineno-44-16" href="#__codelineno-44-16"></a><span class="w">      </span><span class="p">),</span>
+</span><span id="__span-44-17"><a id="__codelineno-44-17" name="__codelineno-44-17" href="#__codelineno-44-17"></a><span class="w">    </span><span class="p">},</span>
+</span><span id="__span-44-18"><a id="__codelineno-44-18" name="__codelineno-44-18" href="#__codelineno-44-18"></a><span class="w">  </span><span class="p">));</span>
+</span><span id="__span-44-19"><a id="__codelineno-44-19" name="__codelineno-44-19" href="#__codelineno-44-19"></a>
+</span><span id="__span-44-20"><a id="__codelineno-44-20" name="__codelineno-44-20" href="#__codelineno-44-20"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">send</span><span class="p">(</span><span class="n">Message</span><span class="p">(</span>
+</span><span id="__span-44-21"><a id="__codelineno-44-21" name="__codelineno-44-21" href="#__codelineno-44-21"></a><span class="w">    </span><span class="nl">to:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">Address</span><span class="o">&gt;</span><span class="p">[</span><span class="n">Address</span><span class="p">(</span><span class="s1">'ann@example.com'</span><span class="p">)],</span>
+</span><span id="__span-44-22"><a id="__codelineno-44-22" name="__codelineno-44-22" href="#__codelineno-44-22"></a><span class="w">    </span><span class="nl">subject:</span><span class="w"> </span><span class="s1">'Hello'</span><span class="p">,</span>
+</span><span id="__span-44-23"><a id="__codelineno-44-23" name="__codelineno-44-23" href="#__codelineno-44-23"></a><span class="w">    </span><span class="nl">text:</span><span class="w"> </span><span class="s1">'Hello Ann!'</span><span class="p">,</span>
+</span><span id="__span-44-24"><a id="__codelineno-44-24" name="__codelineno-44-24" href="#__codelineno-44-24"></a><span class="w">  </span><span class="p">));</span>
+</span><span id="__span-44-25"><a id="__codelineno-44-25" name="__codelineno-44-25" href="#__codelineno-44-25"></a>
+</span><span id="__span-44-26"><a id="__codelineno-44-26" name="__codelineno-44-26" href="#__codelineno-44-26"></a><span class="w">  </span><span class="c1">// closes open SMTP connections and HTTP clients</span>
+</span><span id="__span-44-27"><a id="__codelineno-44-27" name="__codelineno-44-27" href="#__codelineno-44-27"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">Mail</span><span class="p">.</span><span class="n">close</span><span class="p">();</span>
+</span><span id="__span-44-28"><a id="__codelineno-44-28" name="__codelineno-44-28" href="#__codelineno-44-28"></a><span class="p">}</span>
 </span></code></pre></div>
 <h2 id="next-steps">Next steps</h2>
 <ul>

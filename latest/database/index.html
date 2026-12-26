@@ -6053,7 +6053,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -6973,6 +6973,8 @@
       
         
       
+        
+      
     
     
     
@@ -7152,6 +7154,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7774,17 +7822,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mysql-and-mariadb" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        MySQL and MariaDB
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#without-dox" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7838,7 +7875,7 @@
 <p>A new app already has <code>dox_orm</code>. To add it to an app, run:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dox<span class="w"> </span>add<span class="w"> </span>orm<span class="w"> </span>--driver<span class="o">=</span>sqlite
 </span></code></pre></div>
-<p>The driver is sqlite (the default), postgres or mysql. The command adds <code>dox_orm</code> and <code>dox_migration</code>, the config, the ORM provider, <code>bin/migrate.dart</code>, <code>db/migration/</code> and the <code>DB_*</code> keys in <code>.env</code>. It never overwrites a file. See <a href="../getting-started/add-a-package/">Add a package</a>.</p>
+<p>The driver is sqlite (the default), postgres or mysql. The command writes the database config and adds the <code>DB_*</code> keys to <code>.env</code>. See <a href="../getting-started/add-a-package/">Add a package</a>.</p>
 <h3 id="supported-databases">Supported databases</h3>
 <table>
 <thead>
@@ -7874,7 +7911,7 @@
 </tr>
 </tbody>
 </table>
-<p>Postgres and MySQL use a native (Rust) driver. If the native library can not load, the app stops with an error. See <a href="postgres-native/#when-the-library-does-not-load">Postgres</a> and <a href="mysql-native/#when-the-library-does-not-load">MySQL</a>.</p>
+<p>Postgres and MySQL use a native driver. If its library does not load, the app stops with an error. See <a href="postgres-native/#when-the-library-does-not-load">Postgres</a> and <a href="mysql-native/#when-the-library-does-not-load">MySQL</a>.</p>
 <h2 id="configuration">Configuration</h2>
 <p>Put your connections in <code>lib/config/database.dart</code>. <code>connection</code> is the name of the default connection:</p>
 <div class="language-dart highlight"><span class="filename">lib/config/database.dart</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_orm/dox_orm.dart'</span><span class="p">;</span>
@@ -7980,6 +8017,11 @@
 </span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">DB_USERNAME</span><span class="o">=</span><span class="n">postgres</span>
 </span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">DB_PASSWORD</span><span class="o">=</span><span class="n">postgres</span>
 </span></code></pre></div>
+<p>A variable of the shell wins over <code>.env</code>. The migration commands do not read your config, so two rules apply to them:</p>
+<ul>
+<li>Without <code>DB_CONNECTION</code>, they use SQLite. <code>DB_DATABASE</code> works in place of <code>DB_NAME</code>.</li>
+<li>They use TLS only with a <a href="#database_url"><code>DATABASE_URL</code></a> that has <code>sslmode</code> (Postgres) or <code>ssl</code> (MySQL).</li>
+</ul>
 <h3 id="starting-the-orm">Starting the ORM</h3>
 <p>The ORM starts in a provider. The app template already has this file:</p>
 <div class="language-dart highlight"><span class="filename">lib/providers/orm_provider.dart</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_core/dox_core.dart'</span><span class="p">;</span>
@@ -7998,10 +8040,16 @@
 </span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>After you add a provider, run <code>dart run build_runner build</code>. Isolates with the same settings share one pool, so <code>maxConnectionCount</code> is for the whole process.</p>
 <h3 id="database_url"><code>DATABASE_URL</code></h3>
-<p>Many hosts give you one database url. Dox reads it from the <code>DATABASE_URL</code> key, in <code>.env</code> or in the shell. The shell wins:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">DATABASE_URL</span><span class="o">=</span>postgres://app:s%40cret@db.example.com:5432/blog?sslmode<span class="o">=</span>require
+<p>Many hosts give you one database url. Put it in <code>DATABASE_URL</code>, in <code>.env</code> or in the shell:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">DATABASE_URL</span><span class="o">=</span>postgres://app:s%40cret@db.example.com:5432/blog?sslmode<span class="o">=</span>verify-full
+</span></code></pre></div>
+<p>Then pass it to the config. The url replaces the default connection, with its driver, host, port and <code>useSSL</code>:</p>
+<div class="language-dart highlight"><span class="filename">lib/config/database.dart</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">DatabaseConfig</span><span class="w"> </span><span class="n">databaseConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DatabaseConfig</span><span class="p">(</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="nl">url:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">databaseUrl</span><span class="p">,</span><span class="w"> </span><span class="c1">// String? get databaseUrl; in env.dart</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="nl">connection:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbConnection</span><span class="p">,</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span><span class="nl">connections:</span><span class="w"> </span><span class="p">{...},</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="p">);</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -8025,20 +8073,14 @@
 </tr>
 </tbody>
 </table>
-<p>The url replaces the config of the default connection. That config still gives <code>debug</code>, <code>printer</code>, <code>logRedact</code>, <code>slowQueryMs</code>, <code>extra</code> and the read hosts. Pass the url through the env class, so the app and <code>dox migrate</code> read the same url:</p>
-<div class="language-dart highlight"><span class="filename">lib/config/database.dart</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">DatabaseConfig</span><span class="w"> </span><span class="n">databaseConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DatabaseConfig</span><span class="p">(</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="nl">url:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">databaseUrl</span><span class="p">,</span><span class="w"> </span><span class="c1">// String? get databaseUrl; in env.dart</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="nl">connection:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbConnection</span><span class="p">,</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span><span class="nl">connections:</span><span class="w"> </span><span class="p">{...},</span>
-</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="p">);</span>
-</span></code></pre></div>
-<p>Without the <code>url</code> line, Dox reads <code>DATABASE_URL</code> only from the shell. An empty url turns it off.</p>
 <ul>
-<li>The user, password and database name are url-decoded. Write <code>@</code> in a password as <code>%40</code>.</li>
-<li>For Postgres, <code>sslmode</code> works like libpq. <code>require</code> does not check the certificate, so use <code>verify-full</code> when you can. See <a href="postgres-native/#tls">Postgres TLS</a>.</li>
+<li>Only <code>debug</code>, <code>printer</code>, <code>logRedact</code>, <code>slowQueryMs</code>, <code>extra</code> and the read hosts of the config stay. <code>useSSL: true</code> in the config does not apply, so put <code>sslmode</code> or <code>ssl</code> in the url. Without it, the connection has no TLS.</li>
+<li>Write <code>@</code> in a password as <code>%40</code>.</li>
+<li>For Postgres, <code>sslmode=require</code> does not check the certificate, so use <code>verify-full</code> when you can. See <a href="postgres-native/#tls">Postgres TLS</a>.</li>
 <li>For MySQL, <code>ssl=true</code> turns on TLS and checks the certificate. <code>verifyCertificate=false</code> skips the check, for development only.</li>
 <li>Other options go to <code>extra</code>, like <code>?maxConnectionCount=20</code>.</li>
 </ul>
+<p>Without the <code>url</code> line, the app reads <code>DATABASE_URL</code> only from the shell. The migration commands always read it, and for them it wins over all <code>DB_*</code> keys.</p>
 <p>To make one <code>ConnectionConfig</code> from a url, use <code>ConnectionConfig.fromUrl(url)</code>.</p>
 <h3 id="unix-socket">Unix socket</h3>
 <p>A host that starts with <code>/</code> is a Unix socket:</p>
@@ -8057,7 +8099,7 @@
 </span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span><span class="s1">'serverKill'</span><span class="o">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="c1">// MySQL only</span>
 </span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="p">},</span>
 </span></code></pre></div>
-<p>A request is a wait for a connection, the connect and the query. A transaction with no request for the <code>requestTimeout</code> is rolled back. Set <code>serverKill</code> to false behind a proxy like ProxySQL, because the kill can reach another server.</p>
+<p><code>maxConnectionCount</code> is for the whole process, not for each isolate.</p>
 <h3 id="all-extra-options">All extra options</h3>
 <table>
 <thead>
@@ -8076,16 +8118,10 @@
 <td>Most connections in the pool.</td>
 </tr>
 <tr>
-<td><code>threads</code></td>
-<td>Postgres, MySQL</td>
-<td>1</td>
-<td>Threads of the native driver.</td>
-</tr>
-<tr>
 <td><code>requestTimeout</code></td>
 <td>Postgres, MySQL</td>
 <td>300 s</td>
-<td>The longest time for one request.</td>
+<td>The longest time for one request: the wait for a connection, the connect and the query. A transaction with no request for this time is rolled back.</td>
 </tr>
 <tr>
 <td><code>maxConnectionAge</code></td>
@@ -8103,7 +8139,7 @@
 <td><code>serverKill</code></td>
 <td>MySQL</td>
 <td>true</td>
-<td>Stop a cancelled or timed out query on the server with <code>KILL QUERY</code>.</td>
+<td>Stop a cancelled or timed out query on the server with <code>KILL QUERY</code>. Set false <a href="mysql-native/#behind-a-proxy">behind a proxy</a>.</td>
 </tr>
 <tr>
 <td><code>preparedStatementCacheSize</code></td>
@@ -8163,84 +8199,70 @@
 </table>
 <p>To stop one query, see <a href="query-builder/#cancelling-a-query">Cancelling a query</a>.</p>
 <h2 id="skip-unused-drivers">Skip unused drivers</h2>
-<p><code>dox_orm</code> brings all three drivers, and the build downloads a native library for each. To skip the ones you do not use, add a <code>hooks: user_defines:</code> block to the root <code>pubspec.yaml</code>. A new app uses SQLite and already has this block:</p>
+<p><code>dox_orm</code> brings all three drivers, and the build downloads a native library for each. To skip the drivers you do not use, add this block to the root <code>pubspec.yaml</code>. Keep only the lines of the databases that your app does not open:</p>
 <div class="language-yaml highlight"><span class="filename">pubspec.yaml</span><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nt">hooks</span><span class="p">:</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nt">user_defines</span><span class="p">:</span>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="nt">dox_postgres_native</span><span class="p">:</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">      </span><span class="nt">skip</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">      </span><span class="nt">skip</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">        </span><span class="c1"># no Postgres</span>
 </span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">    </span><span class="nt">dox_mysql_native</span><span class="p">:</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">      </span><span class="nt">skip</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">      </span><span class="nt">skip</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">        </span><span class="c1"># no MySQL or MariaDB</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">    </span><span class="nt">sqlite3</span><span class="p">:</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">      </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">system</span><span class="w">    </span><span class="c1"># no SQLite: use the libsqlite3 of the system</span>
 </span></code></pre></div>
-<p>For a Postgres app:</p>
-<div class="language-yaml highlight"><span class="filename">pubspec.yaml</span><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nt">hooks</span><span class="p">:</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">user_defines</span><span class="p">:</span>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span><span class="nt">dox_mysql_native</span><span class="p">:</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">      </span><span class="nt">skip</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">    </span><span class="nt">sqlite3</span><span class="p">:</span>
-</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">      </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">system</span>
-</span></code></pre></div>
-<p>For a MySQL app:</p>
-<div class="language-yaml highlight"><span class="filename">pubspec.yaml</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nt">hooks</span><span class="p">:</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">user_defines</span><span class="p">:</span>
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="nt">dox_postgres_native</span><span class="p">:</span>
-</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">      </span><span class="nt">skip</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
-</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">    </span><span class="nt">sqlite3</span><span class="p">:</span>
-</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">      </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">system</span>
-</span></code></pre></div>
-<p>Only the bool true skips. With <code>sqlite3: source: system</code>, the app loads the <code>libsqlite3</code> of the system. If your app opens SQLite, remove these lines, because an image without <code>libsqlite3</code> fails.</p>
+<p>A new app uses SQLite and already has the Postgres and MySQL lines. Do not add the <code>sqlite3</code> lines if your app opens SQLite, because an image without <code>libsqlite3</code> fails.</p>
 <p>When you change the database, remove the skip line of the new driver and run <code>dart pub get</code>.</p>
 <h2 id="running-raw-queries">Running raw queries</h2>
 <p><code>QueryBuilder.query()</code> runs your own SQL. Use <code>@name</code> for values, so they are bound:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">query</span><span class="p">(</span>
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="s1">'select * from blog where id = @id'</span><span class="p">,</span>
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span><span class="nl">substitutionValues:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'id'</span><span class="o">:</span><span class="w"> </span><span class="m">1</span><span class="p">},</span>
-</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="p">);</span>
-</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>
-</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">query</span><span class="p">(</span><span class="s1">'select 1'</span><span class="p">,</span><span class="w"> </span><span class="nl">connection:</span><span class="w"> </span><span class="s1">'mysql'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">query</span><span class="p">(</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="s1">'select * from blog where id = @id'</span><span class="p">,</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nl">substitutionValues:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'id'</span><span class="o">:</span><span class="w"> </span><span class="m">1</span><span class="p">},</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="p">);</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">query</span><span class="p">(</span><span class="s1">'select 1'</span><span class="p">,</span><span class="w"> </span><span class="nl">connection:</span><span class="w"> </span><span class="s1">'mysql'</span><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="using-other-connections">Using other connections</h2>
 <p><code>withConnection()</code> runs a query on another connection from the config:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">table</span><span class="p">(</span><span class="s1">'blog'</span><span class="p">)</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">    </span><span class="p">.</span><span class="n">withConnection</span><span class="p">(</span><span class="s1">'mysql'</span><span class="p">)</span>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">    </span><span class="p">.</span><span class="kd">get</span><span class="p">();</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">table</span><span class="p">(</span><span class="s1">'blog'</span><span class="p">)</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">    </span><span class="p">.</span><span class="n">withConnection</span><span class="p">(</span><span class="s1">'mysql'</span><span class="p">)</span>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="p">.</span><span class="kd">get</span><span class="p">();</span>
 </span></code></pre></div>
 <p>A model keeps its connection, so <code>save()</code> and <code>delete()</code> use it:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">Blog</span><span class="w"> </span><span class="n">blog</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Blog</span><span class="p">()..</span><span class="n">withConnection</span><span class="p">(</span><span class="s1">'mysql'</span><span class="p">);</span>
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="n">blog</span><span class="p">.</span><span class="n">title</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Hello'</span><span class="p">;</span>
-</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">save</span><span class="p">();</span><span class="w"> </span><span class="c1">// saved on 'mysql'</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">Blog</span><span class="w"> </span><span class="n">blog</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Blog</span><span class="p">()..</span><span class="n">withConnection</span><span class="p">(</span><span class="s1">'mysql'</span><span class="p">);</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="n">blog</span><span class="p">.</span><span class="n">title</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Hello'</span><span class="p">;</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">save</span><span class="p">();</span><span class="w"> </span><span class="c1">// saved on 'mysql'</span>
 </span></code></pre></div>
 <h2 id="listen-to-queries">Listen to queries</h2>
 <p><code>SqlQueryBuilder().listen()</code> runs your function after each query, on every connection:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">onQuery</span><span class="p">(</span><span class="n">QueryEvent</span><span class="w"> </span><span class="n">e</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="n">print</span><span class="p">(</span><span class="s1">'</span><span class="si">${</span><span class="n">e</span><span class="p">.</span><span class="n">connection</span><span class="si">}</span><span class="s1"> </span><span class="si">${</span><span class="n">e</span><span class="p">.</span><span class="n">time</span><span class="p">.</span><span class="n">inMilliseconds</span><span class="si">}</span><span class="s1"> ms: </span><span class="si">${</span><span class="n">e</span><span class="p">.</span><span class="n">sql</span><span class="si">}</span><span class="s1">'</span><span class="p">);</span>
-</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="p">}</span>
-</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>
-</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="n">SqlQueryBuilder</span><span class="p">().</span><span class="n">listen</span><span class="p">(</span><span class="n">onQuery</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">onQuery</span><span class="p">(</span><span class="n">QueryEvent</span><span class="w"> </span><span class="n">e</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="n">print</span><span class="p">(</span><span class="s1">'</span><span class="si">${</span><span class="n">e</span><span class="p">.</span><span class="n">connection</span><span class="si">}</span><span class="s1"> </span><span class="si">${</span><span class="n">e</span><span class="p">.</span><span class="n">time</span><span class="p">.</span><span class="n">inMilliseconds</span><span class="si">}</span><span class="s1"> ms: </span><span class="si">${</span><span class="n">e</span><span class="p">.</span><span class="n">sql</span><span class="si">}</span><span class="s1">'</span><span class="p">);</span>
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="p">}</span>
+</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>
+</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="n">SqlQueryBuilder</span><span class="p">().</span><span class="n">listen</span><span class="p">(</span><span class="n">onQuery</span><span class="p">);</span>
 </span></code></pre></div>
 <p>A <code>QueryEvent</code> has <code>sql</code>, <code>bindings</code> (with <code>logRedact</code> values as <code>***</code>), <code>time</code> and <code>connection</code>. A failed query is not sent. <code>SqlQueryBuilder().removeListener(onQuery)</code> stops it.</p>
 <h3 id="slow-query-log">Slow query log</h3>
 <p>Set <code>slowQueryMs</code> on a connection to log each query slower than that many milliseconds. It works with <code>debug</code> off:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="s1">'postgres'</span><span class="o">:</span><span class="w"> </span><span class="n">ConnectionConfig</span><span class="p">(</span>
-</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="nl">driver:</span><span class="w"> </span><span class="n">Driver</span><span class="p">.</span><span class="n">postgres</span><span class="p">,</span>
-</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span><span class="c1">// ...</span>
-</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">  </span><span class="nl">debug:</span><span class="w"> </span><span class="n">appConfig</span><span class="p">.</span><span class="n">isDevelopment</span><span class="p">,</span>
-</span><span id="__span-16-5"><a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="w">  </span><span class="nl">slowQueryMs:</span><span class="w"> </span><span class="m">500</span><span class="p">,</span>
-</span><span id="__span-16-6"><a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="p">),</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="s1">'postgres'</span><span class="o">:</span><span class="w"> </span><span class="n">ConnectionConfig</span><span class="p">(</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nl">driver:</span><span class="w"> </span><span class="n">Driver</span><span class="p">.</span><span class="n">postgres</span><span class="p">,</span>
+</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="c1">// ...</span>
+</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">  </span><span class="nl">debug:</span><span class="w"> </span><span class="n">appConfig</span><span class="p">.</span><span class="n">isDevelopment</span><span class="p">,</span>
+</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">  </span><span class="nl">slowQueryMs:</span><span class="w"> </span><span class="m">500</span><span class="p">,</span>
+</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="p">),</span>
 </span></code></pre></div>
 <p>The line goes to the query printer:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>▌ [db:postgres SLOW 812ms] SELECT * FROM "orders" WHERE "user_id" = 42;
+<div class="language-text highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>▌ [db:postgres SLOW 812ms] SELECT * FROM "orders" WHERE "user_id" = 42;
 </span></code></pre></div>
 <p>Set it to 0 to log every query.</p>
 <h2 id="orm-flags">ORM flags</h2>
 <p><code>OrmFlags</code> turns on opt-in ORM behaviors. Each flag is off by default. Pass them as <code>flags</code> in <code>DatabaseConfig</code>:</p>
-<div class="language-dart highlight"><span class="filename">lib/config/database.dart</span><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">DatabaseConfig</span><span class="w"> </span><span class="n">databaseConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DatabaseConfig</span><span class="p">(</span>
-</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">  </span><span class="nl">connection:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbConnection</span><span class="p">,</span>
-</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">  </span><span class="nl">connections:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">ConnectionConfig</span><span class="o">&gt;</span><span class="p">{</span><span class="w"> </span><span class="cm">/* ... */</span><span class="w"> </span><span class="p">},</span>
-</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="w">  </span><span class="nl">flags:</span><span class="w"> </span><span class="n">OrmFlags</span><span class="p">.</span><span class="n">all</span><span class="p">(),</span><span class="w"> </span><span class="c1">// every flag on</span>
-</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="p">);</span>
+<div class="language-dart highlight"><span class="filename">lib/config/database.dart</span><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">DatabaseConfig</span><span class="w"> </span><span class="n">databaseConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DatabaseConfig</span><span class="p">(</span>
+</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="nl">connection:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">dbConnection</span><span class="p">,</span>
+</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span><span class="nl">connections:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">ConnectionConfig</span><span class="o">&gt;</span><span class="p">{</span><span class="w"> </span><span class="cm">/* ... */</span><span class="w"> </span><span class="p">},</span>
+</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">  </span><span class="nl">flags:</span><span class="w"> </span><span class="n">OrmFlags</span><span class="p">.</span><span class="n">all</span><span class="p">(),</span><span class="w"> </span><span class="c1">// every flag on</span>
+</span><span id="__span-16-5"><a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="p">);</span>
 </span></code></pre></div>
 <p>To turn on only some flags, name them:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="nl">flags:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">OrmFlags</span><span class="p">(</span><span class="nl">pluralTableNames:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nl">sumReturnsZero:</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="nl">flags:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">OrmFlags</span><span class="p">(</span><span class="nl">pluralTableNames:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nl">sumReturnsZero:</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -8318,39 +8340,31 @@
 </tr>
 </tbody>
 </table>
-<p><code>bin/migrate.dart</code> does not start the ORM, so give the flags to the migrator too: <code>Migrator(migrations: migrations, flags: databaseConfig.flags)</code>. See <a href="migration/#database-settings">Migration</a>.</p>
+<p>The migration commands do not start the ORM, so give the flags to the migrator too. See <a href="migration/#database-settings">ORM flags in migrations</a>.</p>
 <h2 id="sqlite">SQLite</h2>
 <p>SQLite is good for development, tests and small apps. The <code>sqlite3</code> package brings SQLite with a build hook, so you do not install it.</p>
 <p>For the AOT binary, use <code>dox build</code>. It puts the library in <code>build/bundle/lib/</code>, so keep it next to <code>build/bundle/bin/</code>. See <a href="../digging-deeper/deployment/">Deployment</a>.</p>
-<p>SQLite has no bool, JSON or date type, so Dox converts them:</p>
-<ul>
-<li><code>boolean()</code> is saved as 0 or 1 and read back as a bool.</li>
-<li><code>json()</code> is saved as text and read back as a map or a list.</li>
-<li>Dates are saved as ISO text in UTC and read back as a <code>DateTime</code>.</li>
-</ul>
-<p>This works for columns with these type names: BOOLEAN, JSON, TIMESTAMP, DATE and DATETIME. Schema limits are in <a href="schema/#sqlite-notes">SQLite notes</a>.</p>
+<p>In a <code>.sql</code> migration, use the type names BOOLEAN, JSON, TIMESTAMP, DATE and DATETIME. Dox then reads these columns as a bool, a map or list, and a <code>DateTime</code>. Schema limits are in <a href="schema/#sqlite-notes">SQLite notes</a>.</p>
 <h3 id="run-queries-in-a-helper-isolate">Run queries in a helper isolate</h3>
 <p>A SQLite query blocks its isolate. Set <code>background</code> to true to run the queries in a helper isolate, so your isolate keeps serving requests:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="s1">'sqlite'</span><span class="o">:</span><span class="w"> </span><span class="n">ConnectionConfig</span><span class="p">(</span>
-</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span><span class="nl">driver:</span><span class="w"> </span><span class="n">Driver</span><span class="p">.</span><span class="n">sqlite</span><span class="p">,</span>
-</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="w">  </span><span class="nl">database:</span><span class="w"> </span><span class="s1">'db/dox.sqlite'</span><span class="p">,</span>
-</span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="w">  </span><span class="nl">debug:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-</span><span id="__span-20-5"><a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="w">  </span><span class="nl">extra:</span><span class="w"> </span><span class="p">{</span><span class="s1">'background'</span><span class="o">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
-</span><span id="__span-20-6"><a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="p">),</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="s1">'sqlite'</span><span class="o">:</span><span class="w"> </span><span class="n">ConnectionConfig</span><span class="p">(</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">  </span><span class="nl">driver:</span><span class="w"> </span><span class="n">Driver</span><span class="p">.</span><span class="n">sqlite</span><span class="p">,</span>
+</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">  </span><span class="nl">database:</span><span class="w"> </span><span class="s1">'db/dox.sqlite'</span><span class="p">,</span>
+</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="w">  </span><span class="nl">debug:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="w">  </span><span class="nl">extra:</span><span class="w"> </span><span class="p">{</span><span class="s1">'background'</span><span class="o">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
+</span><span id="__span-18-6"><a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="p">),</span>
 </span></code></pre></div>
 <p>With <code>DATABASE_URL</code>, add <code>?background=true</code>. Each query costs two messages, so turn it on for slow queries and leave it off for many tiny queries.</p>
-<h2 id="mysql-and-mariadb">MySQL and MariaDB</h2>
-<p>The driver is <a href="mysql-native/"><code>dox_mysql_native</code></a>. On MySQL and MariaDB, a transaction can not undo CREATE, ALTER and DROP.</p>
 <h2 id="without-dox">Without Dox</h2>
 <p><code>dox_orm</code> also works on its own:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>dart<span class="w"> </span>pub<span class="w"> </span>add<span class="w"> </span>dox_orm
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>dart<span class="w"> </span>pub<span class="w"> </span>add<span class="w"> </span>dox_orm
 </span></code></pre></div>
 <p>Start it with a <code>DatabaseConfig</code>, or with your own database object: a <code>PgNativePool</code>, a <code>MysqlNativePool</code> or a SQLite <code>Database</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_orm/dox_orm.dart'</span><span class="p">;</span>
-</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>
-</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="n">SqlQueryBuilder</span><span class="p">.</span><span class="n">initializeWithDatabaseConfig</span><span class="p">(</span><span class="n">databaseConfig</span><span class="p">);</span>
-</span><span id="__span-22-4"><a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="c1">// or</span>
-</span><span id="__span-22-5"><a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="n">SqlQueryBuilder</span><span class="p">.</span><span class="n">initialize</span><span class="p">(</span><span class="nl">database:</span><span class="w"> </span><span class="n">db</span><span class="p">,</span><span class="w"> </span><span class="nl">driver:</span><span class="w"> </span><span class="n">Driver</span><span class="p">.</span><span class="n">sqlite</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_orm/dox_orm.dart'</span><span class="p">;</span>
+</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>
+</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="n">SqlQueryBuilder</span><span class="p">.</span><span class="n">initializeWithDatabaseConfig</span><span class="p">(</span><span class="n">databaseConfig</span><span class="p">);</span>
+</span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="c1">// or</span>
+</span><span id="__span-20-5"><a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="n">SqlQueryBuilder</span><span class="p">.</span><span class="n">initialize</span><span class="p">(</span><span class="nl">database:</span><span class="w"> </span><span class="n">db</span><span class="p">,</span><span class="w"> </span><span class="nl">driver:</span><span class="w"> </span><span class="n">Driver</span><span class="p">.</span><span class="n">sqlite</span><span class="p">);</span>
 </span></code></pre></div>
 <p><code>initialize</code> also takes <code>debug</code>, <code>printer</code>, <code>flags</code> and <code>strict</code>. Call <code>await SqlQueryBuilder.close()</code> to close the connections.</p>
 <h2 id="next-steps">Next steps</h2>

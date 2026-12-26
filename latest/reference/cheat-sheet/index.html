@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="This page shows the code you use each day, with a link to the full page in each section.">
+        <meta name="description" content="The code you use each day, with a link to the full page in each section.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="Cheat sheet | Dox">
-  <meta property="og:description" content="This page shows the code you use each day, with a link to the full page in each section.">
+  <meta property="og:description" content="The code you use each day, with a link to the full page in each section.">
   <meta property="og:url" content="https://dartondox.dev/latest/reference/cheat-sheet/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Cheat sheet | Dox">
-  <meta name="twitter:description" content="This page shows the code you use each day, with a link to the full page in each section.">
+  <meta name="twitter:description" content="The code you use each day, with a link to the full page in each section.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -6048,7 +6048,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -6970,6 +6970,8 @@
       
         
       
+        
+      
     
     
     
@@ -7448,6 +7450,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8099,7 +8147,7 @@
 
 
 <h1 id="cheat-sheet">Cheat sheet</h1>
-<p>This page shows the code you use each day, with a link to the full page in each section.</p>
+<p>The code you use each day, with a link to the full page in each section.</p>
 <h2 id="project-layout">Project layout</h2>
 <table>
 <thead>
@@ -8181,6 +8229,7 @@
 </table>
 <p>See <a href="../cli/">CLI</a> and <a href="../app-config/">App config</a>.</p>
 <h2 id="cli">CLI</h2>
+<p>The commands you use each day:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dox<span class="w"> </span>create<span class="w"> </span>my_app<span class="w">                  </span><span class="c1"># newest template</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>dox<span class="w"> </span>serve<span class="w">                          </span><span class="c1"># dev server, live reload, build_runner</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>dox<span class="w"> </span>build<span class="w">                          </span><span class="c1"># AOT bundle in build/bundle</span>
@@ -8218,6 +8267,7 @@
 </span></code></pre></div>
 <p>See <a href="../cli/">CLI</a>.</p>
 <h2 id="routes">Routes</h2>
+<p>A router class. The table shows the route types:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">ApiRouter</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Router</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nd">@override</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="kt">String</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">prefix</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="s1">'api'</span><span class="p">;</span>
@@ -8273,11 +8323,11 @@
 </tr>
 <tr>
 <td><code>Route.any('/webhook', handler)</code></td>
-<td>one handler for <code>GET</code>, <code>POST</code>, <code>PUT</code>, <code>PATCH</code> and <code>DELETE</code></td>
+<td>one handler for GET, POST, PUT, PATCH and DELETE</td>
 </tr>
 <tr>
 <td><code>Route.redirect('/home', '/')</code> / <code>Route.permanentRedirect('/old', '/new')</code></td>
-<td>send a path to another URL. <code>302</code> by default, <code>301</code> for <code>permanentRedirect</code>.</td>
+<td>send a path to another URL. 302 by default, 301 for <code>permanentRedirect</code>.</td>
 </tr>
 <tr>
 <td><code>Route.get('/users/{id}', c.show).where('id', '[0-9]+')</code></td>
@@ -8285,11 +8335,11 @@
 </tr>
 <tr>
 <td><code>Route.fallback((DoxRequest req) { ... })</code></td>
-<td>answers a <code>GET</code> or <code>HEAD</code> request that matches no route and no static file. Use it for a 404 page or an SPA.</td>
+<td>answers a GET or HEAD request that matches no route and no static file. Use it for a 404 page or an SPA.</td>
 </tr>
 <tr>
 <td><code>globalMiddleware: &lt;dynamic&gt;[const MethodOverride()]</code></td>
-<td>lets an HTML form reach <code>PUT</code>, <code>PATCH</code> and <code>DELETE</code> routes</td>
+<td>lets an HTML form reach PUT, PATCH and DELETE routes</td>
 </tr>
 <tr>
 <td><code>Route.group('/blogs', () { ... })</code></td>
@@ -8309,7 +8359,7 @@
 </tr>
 <tr>
 <td><code>Route.health('/health')</code></td>
-<td><code>200 {"status": "ok"}</code>, or <code>503</code> when a check fails. See <a href="../../digging-deeper/health-check/">Health check</a>.</td>
+<td>200 with <code>{"status": "ok"}</code>, or 503 when a check fails. See <a href="../../digging-deeper/health-check/">Health check</a>.</td>
 </tr>
 <tr>
 <td><code>Route.staticFiles('/', 'public')</code></td>
@@ -8329,8 +8379,9 @@
 </tr>
 </tbody>
 </table>
-<p>Controller parameters, by type: <code>DoxRequest</code>, one <code>@Dto</code> class, a string, integer, double, num or bool for path params (by position), a <code>@DoxModel</code> (loaded by its key), an <code>@Inject()</code> class. Only positional parameters. In the examples, <code>c.index</code> is a method of a controller <code>C</code> from the container.</p>
+<p>In the examples, <code>c.index</code> is a method of a controller <code>C</code> from the container. For the parameters of a controller method, see <a href="../../the-basic/controller/#parameters">Controller</a>.</p>
 <h2 id="dependency-injection">Dependency injection</h2>
+<p>Classes that the container makes:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nd">@Inject</span><span class="p">()</span><span class="w">                       </span><span class="c1">// one instance per isolate</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kd">class</span><span class="w"> </span><span class="nc">PostService</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="n">PostService</span><span class="p">(</span><span class="k">this</span><span class="p">.</span><span class="n">posts</span><span class="p">);</span><span class="w">      </span><span class="c1">// from the container, by type</span>
@@ -8348,6 +8399,7 @@
 </span></code></pre></div>
 <p>Dox finds routers and providers with no <code>@Inject()</code>. Run <code>dart run build_runner build</code> after a change. See <a href="../../the-basic/dependency-injection/">Dependency injection</a>, <a href="../../the-basic/routing/">Routing</a> and <a href="../../the-basic/controller/">Controller</a>.</p>
 <h2 id="middleware">Middleware</h2>
+<p>A middleware class:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">ApiKeyMiddleware</span><span class="w"> </span><span class="kd">implements</span><span class="w"> </span><span class="n">IDoxMiddleware</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nd">@override</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="kt">dynamic</span><span class="w"> </span><span class="n">handle</span><span class="p">(</span><span class="n">IDoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
@@ -8375,11 +8427,11 @@
 </tr>
 <tr>
 <td><code>const ETag()</code></td>
-<td><code>ETag</code> header, <code>304</code> when <code>If-None-Match</code> matches</td>
+<td><code>ETag</code> header, 304 when <code>If-None-Match</code> matches</td>
 </tr>
 <tr>
 <td><code>RequestTimeout(Duration(seconds: 30))</code> or <code>Route.get(...).timeout(...)</code></td>
-<td><code>503</code> when the route is too slow</td>
+<td>503 when the route is too slow</td>
 </tr>
 <tr>
 <td><code>const ServerTiming()</code></td>
@@ -8387,7 +8439,7 @@
 </tr>
 <tr>
 <td><code>const ValidateSignature()</code></td>
-<td><code>403</code> unless the url is from <code>Route.signedUrl(...)</code></td>
+<td>403 unless the url is from <code>Route.signedUrl(...)</code></td>
 </tr>
 <tr>
 <td><code>implements IDoxNextMiddleware</code></td>
@@ -8412,7 +8464,7 @@
 <tbody>
 <tr>
 <td><code>await req.validate&lt;CreateBlog&gt;()</code></td>
-<td>checked DTO, or <code>422</code></td>
+<td>checked DTO, or 422</td>
 </tr>
 <tr>
 <td><code>req.input('name')</code></td>
@@ -8534,7 +8586,7 @@
 </tr>
 <tr>
 <td><code>throw NotFoundHttpException()</code></td>
-<td><code>404 Not Found</code></td>
+<td>404 Not Found</td>
 </tr>
 <tr>
 <td><code>abort(403)</code>, <code>abort(409, 'Taken')</code></td>
@@ -8565,39 +8617,39 @@
 <tbody>
 <tr>
 <td><code>BadRequestException()</code></td>
-<td><code>400</code></td>
+<td>400</td>
 </tr>
 <tr>
 <td><code>UnAuthorizedException()</code> (<code>dox_auth</code>)</td>
-<td><code>401</code></td>
+<td>401</td>
 </tr>
 <tr>
 <td><code>ForbiddenHttpException()</code></td>
-<td><code>403</code></td>
+<td>403</td>
 </tr>
 <tr>
 <td><code>NotFoundHttpException()</code></td>
-<td><code>404</code></td>
+<td>404</td>
 </tr>
 <tr>
 <td><code>MethodNotAllowedHttpException(['GET'])</code></td>
-<td><code>405</code></td>
+<td>405</td>
 </tr>
 <tr>
 <td><code>PayloadTooLargeException()</code></td>
-<td><code>413</code></td>
+<td>413</td>
 </tr>
 <tr>
 <td><code>UnsupportedMediaTypeException()</code></td>
-<td><code>415</code></td>
+<td>415</td>
 </tr>
 <tr>
 <td><code>ValidationException()</code></td>
-<td><code>422</code></td>
+<td>422</td>
 </tr>
 <tr>
 <td><code>InternalErrorException()</code></td>
-<td><code>500</code></td>
+<td>500</td>
 </tr>
 <tr>
 <td><code>HttpStatusException(code)</code></td>
@@ -8607,6 +8659,7 @@
 </table>
 <p>See <a href="../../the-basic/response/">Response</a> and <a href="../http-exceptions/">HTTP exceptions</a>.</p>
 <h2 id="dto-validation">DTO validation</h2>
+<p>A DTO with its rules:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nd">@Dto</span><span class="p">()</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="kd">class</span><span class="w"> </span><span class="nc">CreateBlog</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="nd">@Length</span><span class="p">(</span><span class="nl">min:</span><span class="w"> </span><span class="m">3</span><span class="p">,</span><span class="w"> </span><span class="nl">max:</span><span class="w"> </span><span class="m">200</span><span class="p">)</span>
@@ -8624,8 +8677,10 @@
 </span><span id="__span-6-15"><a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>
 </span><span id="__span-6-16"><a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="w">  </span><span class="kd">static</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">DtoSchema</span><span class="o">&lt;</span><span class="n">CreateBlog</span><span class="o">&gt;</span><span class="w"> </span><span class="n">schema</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">$CreateBlogDto</span><span class="p">;</span>
 </span><span id="__span-6-17"><a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a><span class="p">}</span>
+</span><span id="__span-6-18"><a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a>
+</span><span id="__span-6-19"><a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a><span class="c1">// Then run `dox build_runner:build`,</span>
+</span><span id="__span-6-20"><a id="__codelineno-6-20" name="__codelineno-6-20" href="#__codelineno-6-20"></a><span class="c1">// and set `dtos: dtos` in AppConfig.</span>
 </span></code></pre></div>
-<p>Then <code>dox build_runner:build</code>, and <code>dtos: dtos</code> in <code>AppConfig</code>.</p>
 <table>
 <thead>
 <tr>
@@ -8687,6 +8742,7 @@
 <p>Cross field check: add <code>void validate(DtoErrors errors)</code> to the DTO. PATCH "missing or null": <code>Maybe&lt;T&gt;</code> with <code>const Maybe.missing()</code>.</p>
 <p>See <a href="../../the-basic/dto/">DTOs</a>, <a href="../../the-basic/validation/">Validation</a> and <a href="../../the-basic/validation-rules/">Validation rules</a>.</p>
 <h2 id="model">Model</h2>
+<p>A model with its fields and relations:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nd">@DoxModel</span><span class="p">(</span><span class="nl">table:</span><span class="w"> </span><span class="s1">'blogs'</span><span class="p">,</span><span class="w"> </span><span class="nl">softDelete:</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="kd">class</span><span class="w"> </span><span class="nc">Blog</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">BlogGenerator</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span><span class="nd">@Column</span><span class="p">()</span>
@@ -8847,6 +8903,7 @@
 <p>Events: override <code>onCreating()</code>, <code>onCreated()</code>, <code>onSaving()</code>, <code>onUpdated()</code>, <code>onDeleting()</code>, ... or <code>Model.observe&lt;Blog&gt;(BlogObserver())</code>. <code>throw CancelModelEvent('why')</code> in a "before" event stops it. <code>saveQuietly()</code> skips events.</p>
 <p>See <a href="../../database/model/">Model</a>, <a href="../../database/model/events/">Events</a>, <a href="../../database/model/relationship/has-many/">HasMany</a>, <a href="../../database/model/relation-queries/">Query by relations</a>.</p>
 <h2 id="query-builder">Query builder</h2>
+<p>A query on a table with no model:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">table</span><span class="p">(</span><span class="s1">'blogs'</span><span class="p">)</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">    </span><span class="p">.</span><span class="n">select</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'id'</span><span class="p">,</span><span class="w"> </span><span class="s1">'title'</span><span class="p">])</span>
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">    </span><span class="p">.</span><span class="n">where</span><span class="p">(</span><span class="s1">'status'</span><span class="p">,</span><span class="w"> </span><span class="s1">'live'</span><span class="p">)</span>
@@ -8979,6 +9036,7 @@
 </table>
 <p>See <a href="../../database/query-builder/">Query builder</a>.</p>
 <h2 id="migrations-and-schema">Migrations and schema</h2>
+<p>A migration that makes a table:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">CreateBlogsTable</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Migration</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nd">@override</span>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">up</span><span class="p">(</span><span class="n">Schema</span><span class="w"> </span><span class="n">schema</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
@@ -9048,6 +9106,7 @@
 <p>Change a table: <code>schema.table('t', (Table table) { table.string('a').nullable().change(); table.renameColumn('b', 'c'); table.dropColumn('d'); })</code>.</p>
 <p>See <a href="../../database/migration/">Migration</a> and <a href="../../database/schema/">Schema</a>.</p>
 <h2 id="transactions">Transactions</h2>
+<p>Queries that run together or not at all:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kt">int</span><span class="o">?</span><span class="w"> </span><span class="n">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">transaction</span><span class="p">(()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="n">Blog</span><span class="w"> </span><span class="n">blog</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Blog</span><span class="p">().</span><span class="n">create</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'title'</span><span class="o">:</span><span class="w"> </span><span class="s1">'a'</span><span class="p">});</span>
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">table</span><span class="p">(</span><span class="s1">'blog_info'</span><span class="p">)</span>
@@ -9064,6 +9123,7 @@
 </span></code></pre></div>
 <p>See <a href="../../database/transactions/">Transactions</a> and <a href="../../database/transactions/#row-locks">Row locks</a>.</p>
 <h2 id="cache">Cache</h2>
+<p>The common cache calls:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">Cache</span><span class="p">().</span><span class="n">put</span><span class="p">(</span><span class="s1">'k'</span><span class="p">,</span><span class="w"> </span><span class="s1">'v'</span><span class="p">,</span><span class="w"> </span><span class="nl">duration:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">minutes:</span><span class="w"> </span><span class="m">10</span><span class="p">));</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">Cache</span><span class="p">().</span><span class="kd">get</span><span class="p">(</span><span class="s1">'k'</span><span class="p">,</span><span class="w"> </span><span class="s1">'default'</span><span class="p">);</span>
 </span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="kd">await</span><span class="w"> </span><span class="n">Cache</span><span class="p">().</span><span class="n">remember</span><span class="p">(</span><span class="s1">'posts'</span><span class="p">,</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">minutes:</span><span class="w"> </span><span class="m">5</span><span class="p">),</span><span class="w"> </span><span class="p">()</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">Post</span><span class="p">().</span><span class="n">all</span><span class="p">());</span>
@@ -9075,6 +9135,7 @@
 </span></code></pre></div>
 <p>Values must be JSON types. <code>memory</code> is per isolate. See <a href="../../digging-deeper/cache/">Cache</a>.</p>
 <h2 id="storage">Storage</h2>
+<p>The common calls on a disk:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="c1">// path is '/avatars/&lt;uuid&gt;.png'</span>
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="kt">String</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Storage</span><span class="p">().</span><span class="n">putFile</span><span class="p">(</span><span class="s1">'avatars'</span><span class="p">,</span><span class="w"> </span><span class="n">file</span><span class="p">);</span>
 </span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="kd">await</span><span class="w"> </span><span class="n">Storage</span><span class="p">().</span><span class="n">put</span><span class="p">(</span><span class="s1">'notes/a.txt'</span><span class="p">,</span><span class="w"> </span><span class="s1">'hello'</span><span class="p">,</span><span class="w"> </span><span class="nl">exact:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span><span class="w"> </span><span class="c1">// this exact path</span>
@@ -9091,6 +9152,7 @@
 </span></code></pre></div>
 <p>See <a href="../../digging-deeper/file-storage/">File storage</a>.</p>
 <h2 id="json">JSON</h2>
+<p>Encode and decode JSON:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kt">String</span><span class="w"> </span><span class="n">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">JSON</span><span class="p">.</span><span class="n">stringify</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span>
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="s1">'at'</span><span class="o">:</span><span class="w"> </span><span class="n">DateTime</span><span class="p">.</span><span class="n">now</span><span class="p">(),</span>
 </span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span><span class="s1">'user'</span><span class="o">:</span><span class="w"> </span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="c1">// a model, has toJson()</span>
@@ -9102,6 +9164,7 @@
 </span></code></pre></div>
 <p>Use <code>bytes</code> for sockets, files, queues and HTTP client bodies, not as a controller result. <code>parse</code> takes a string or bytes.</p>
 <h2 id="env">Env</h2>
+<p>The typed env class:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nd">@DoxEnv</span><span class="p">()</span>
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="kd">abstract</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">AppEnv</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="kd">static</span><span class="w"> </span><span class="n">AppEnv</span><span class="w"> </span><span class="n">load</span><span class="p">([</span><span class="n">EnvReader</span><span class="o">?</span><span class="w"> </span><span class="n">reader</span><span class="p">])</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">_$AppEnv</span><span class="p">.</span><span class="n">load</span><span class="p">(</span><span class="n">reader</span><span class="p">);</span>
@@ -9117,6 +9180,7 @@
 <p><code>Env.get&lt;int&gt;('APP_PORT', 3000)</code> reads one key by name, without the class. A real env var wins over <code>.env</code>.</p>
 <p>See <a href="../../digging-deeper/env/">Environment variables</a> and <a href="../env/">Env reference</a>.</p>
 <h2 id="auth">Auth</h2>
+<p>The auth config and a login:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">Auth</span><span class="p">.</span><span class="n">initialize</span><span class="p">(</span><span class="n">AuthConfig</span><span class="p">(</span>
 </span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="nl">defaultGuard:</span><span class="w"> </span><span class="s1">'web'</span><span class="p">,</span>
 </span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="nl">guards:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">AuthGuard</span><span class="o">&gt;</span><span class="p">{</span>
@@ -9153,6 +9217,7 @@
 <p><code>AuthMiddleware(optional: true)</code> lets guests through too. <code>GuestMiddleware(redirectTo: '/dashboard')</code> is for login pages.</p>
 <p>See <a href="../../security/authentication/">Authentication</a> and <a href="../../security/hashing/">Hashing</a>.</p>
 <h2 id="socketio">Socket.IO</h2>
+<p>A namespace with one event:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">ChatNamespace</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">NamespaceHandler</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span><span class="nd">@override</span>
 </span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">  </span><span class="kt">String</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="s1">'/chat'</span><span class="p">;</span>
@@ -9173,6 +9238,7 @@
 <p>Turn it on with a <code>SocketIoProvider</code> (extend it in <code>lib/</code>). With many isolates, clients must use <code>transports: ['websocket']</code>. Broadcasts reach every isolate without Redis, but many servers need the Redis adapter.</p>
 <p>See <a href="../../packages/socketio/">Socket.IO</a>.</p>
 <h2 id="openapi">OpenAPI</h2>
+<p>The OpenAPI config:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">OpenApiConfig</span><span class="w"> </span><span class="n">openApi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OpenApiConfig</span><span class="p">(</span>
 </span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">  </span><span class="nl">info:</span><span class="w"> </span><span class="n">Info</span><span class="p">(</span><span class="nl">title:</span><span class="w"> </span><span class="s1">'Blog API'</span><span class="p">,</span><span class="w"> </span><span class="nl">version:</span><span class="w"> </span><span class="s1">'1.0.0'</span><span class="p">),</span>
 </span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">  </span><span class="nl">registry:</span><span class="w"> </span><span class="n">openApiRegistry</span><span class="p">,</span><span class="w"> </span><span class="c1">// lib/generated/openapi.g.dart</span>
@@ -9181,6 +9247,7 @@
 <p>The docs are at <code>/docs</code>, <code>/openapi.json</code> and <code>/openapi.yaml</code>. They are on only in <code>development</code> or <code>local</code>, unless you set <code>enabled</code>. <code>@Security.bearer(format: 'API key')</code> above a middleware class shows its login scheme. Change one route with <code>@Summary</code>, <code>@Tags</code>, <code>@Request(T)</code>, <code>@Response(200, T)</code> or <code>@ApiIgnore()</code>.</p>
 <p>See <a href="../../packages/openapi/">OpenAPI</a>.</p>
 <h2 id="testing">Testing</h2>
+<p>A test that starts the app and calls two routes:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_core/testing.dart'</span><span class="p">;</span>
 </span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_orm/testing.dart'</span><span class="p">;</span>
 </span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>

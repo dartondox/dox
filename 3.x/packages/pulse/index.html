@@ -6088,17 +6088,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#use-another-database-connection" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use another database connection
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#turn-pulse-off" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6453,6 +6442,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#use-another-database-connection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use another database connection
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6562,7 +6562,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7482,6 +7482,8 @@
       
         
       
+        
+      
     
     
     
@@ -7661,6 +7663,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8134,17 +8182,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#use-another-database-connection" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use another database connection
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#turn-pulse-off" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8499,6 +8536,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#use-another-database-connection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Use another database connection
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8533,13 +8581,10 @@
 <p><code>dox_pulse</code> is a dashboard and a supervisor for your queues: it runs the workers and shows the jobs, the failures and the metrics at <code>/pulse</code>.</p>
 <p>Use it in production to see what the <a href="../../digging-deeper/queue/">queue</a> does, to retry failed jobs and to keep the correct number of workers on each queue.</p>
 <h2 id="setup">Setup</h2>
-<p>Pulse runs the jobs of the <a href="../../digging-deeper/queue/">queue</a> and keeps its data in the database, so it needs the queue (<code>dox add queue</code>), the <a href="../../database/">ORM</a> and <code>dox_migration</code>. <code>dox add orm</code> adds the ORM and <code>dox_migration</code>.</p>
-<p>Use the <code>database</code> or the <code>redis</code> <a href="../../digging-deeper/queue/">queue driver</a>. With the <code>sync</code> driver, Pulse records no jobs and the dashboard stays empty.</p>
-<p>Add Pulse with one command:</p>
+<p>Pulse needs the <a href="../../digging-deeper/queue/">queue</a> with the database or redis driver, and the <a href="../../database/">ORM</a>. With the sync driver, Pulse records no jobs and the dashboard stays empty. Add Pulse and make its tables:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dox<span class="w"> </span>add<span class="w"> </span>pulse
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>dox<span class="w"> </span>migrate
 </span></code></pre></div>
-<p><code>dox add pulse</code> writes the config, the provider, the file <code>bin/pulse.dart</code> and a <a href="../../database/migration/">migration</a> for the Pulse tables. It never overwrites a file. Without <code>dox_migration</code>, it does not write the migration. <code>dox migrate</code> makes the tables.</p>
 <h3 id="set-up-by-hand">Set up by hand</h3>
 <p>To set up Pulse without <code>dox add</code>, add the package and write the migration. Your app must have the queue, the ORM and <code>dox_migration</code>, because the migration imports <code>dox_migration</code>:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>dart<span class="w"> </span>pub<span class="w"> </span>add<span class="w"> </span>dox_pulse
@@ -8578,7 +8623,7 @@
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>dart<span class="w"> </span>run<span class="w"> </span>build_runner<span class="w"> </span>build
 </span></code></pre></div>
 <h3 id="start-the-supervisors">Start the supervisors</h3>
-<p>Start Pulse next to the server, in place of <code>dox queue:work</code>:</p>
+<p>Start Pulse next to the server. It replaces <code>dox queue:work</code>:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>dox<span class="w"> </span>pulse
 </span></code></pre></div>
 <p>Pulse starts the workers of your queues and keeps them in operation. <code>dart run bin/pulse.dart</code> does the same.</p>
@@ -8591,40 +8636,9 @@
 <p>Set <code>path</code> to move the dashboard:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">path:</span><span class="w"> </span><span class="s1">'/admin/pulse'</span><span class="p">)</span>
 </span></code></pre></div>
-<h3 id="use-another-database-connection">Use another database connection</h3>
-<p>The tables are on the default connection. Set <code>connection</code> to keep them away from the data of the app:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">connection:</span><span class="w"> </span><span class="s1">'pulse'</span><span class="p">)</span>
-</span></code></pre></div>
-<p>Add a connection with that name to <code>connections</code> in <code>lib/config/database.dart</code>. <code>dox migrate</code> uses only the default connection, so the Pulse migration needs its own folder and its own script.</p>
-<p>Move the Pulse migration out of <code>db/migration</code> before you run <code>dox migrate</code>:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>db/pulse
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>mv<span class="w"> </span>db/migration/*_create_pulse_tables.dart<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span>db/pulse/create_pulse_tables.dart
-</span></code></pre></div>
-<p>Add a script that runs it on the <code>pulse</code> connection:</p>
-<div class="language-dart highlight"><span class="filename">bin/migrate_pulse.dart</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:io'</span><span class="p">;</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_migration/dox_migration.dart'</span><span class="p">;</span>
-</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/database.dart'</span><span class="p">;</span>
-</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>
-</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="k">import</span><span class="w"> </span><span class="s1">'../db/pulse/create_pulse_tables.dart'</span><span class="p">;</span>
-</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>
-</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">main</span><span class="p">(</span><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">args</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">  </span><span class="n">exitCode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Migrator</span><span class="p">(</span>
-</span><span id="__span-11-10"><a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="w">    </span><span class="nl">migrations:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">MigrationEntry</span><span class="o">&gt;</span><span class="p">[</span>
-</span><span id="__span-11-11"><a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="w">      </span><span class="n">MigrationEntry</span><span class="p">(</span><span class="s1">'create_pulse_tables'</span><span class="p">,</span><span class="w"> </span><span class="n">CreatePulseTables</span><span class="p">()),</span>
-</span><span id="__span-11-12"><a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a><span class="w">    </span><span class="p">],</span>
-</span><span id="__span-11-13"><a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="w">    </span><span class="nl">directory:</span><span class="w"> </span><span class="n">Directory</span><span class="p">(</span><span class="s1">'db/pulse'</span><span class="p">),</span>
-</span><span id="__span-11-14"><a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="w">    </span><span class="nl">config:</span><span class="w"> </span><span class="n">databaseConfig</span><span class="p">.</span><span class="n">connections</span><span class="p">[</span><span class="s1">'pulse'</span><span class="p">],</span>
-</span><span id="__span-11-15"><a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="w">  </span><span class="p">).</span><span class="n">run</span><span class="p">(</span><span class="n">args</span><span class="p">);</span>
-</span><span id="__span-11-16"><a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="p">}</span>
-</span></code></pre></div>
-<p>Run the script to make the tables:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>dart<span class="w"> </span>run<span class="w"> </span>bin/migrate_pulse.dart
-</span></code></pre></div>
 <h3 id="turn-pulse-off">Turn Pulse off</h3>
 <p>Pulse is on in all environments. Set <code>enabled</code> to false to record no jobs and to add no dashboard:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">enabled:</span><span class="w"> </span><span class="kc">false</span><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">enabled:</span><span class="w"> </span><span class="kc">false</span><span class="p">)</span>
 </span></code></pre></div>
 <h3 id="all-options">All options</h3>
 <table>
@@ -8638,7 +8652,7 @@
 <tbody>
 <tr>
 <td><code>enabled</code></td>
-<td><code>true</code></td>
+<td>true</td>
 <td>Pulse records the jobs and adds the dashboard only when it is true.</td>
 </tr>
 <tr>
@@ -8649,7 +8663,7 @@
 <tr>
 <td><code>connection</code></td>
 <td>the default connection</td>
-<td>The database connection of the tables.</td>
+<td>The database connection of the tables. See <a href="#use-another-database-connection">Use another database connection</a>.</td>
 </tr>
 <tr>
 <td><code>authorize</code>, <code>middleware</code></td>
@@ -8683,7 +8697,7 @@
 </tr>
 <tr>
 <td><code>autoTags</code></td>
-<td><code>true</code></td>
+<td>true</td>
 <td>Makes <a href="#automatic-tags">tags from the id fields</a> of a job.</td>
 </tr>
 <tr>
@@ -8719,36 +8733,36 @@
 </tbody>
 </table>
 <h2 id="who-can-open-the-dashboard">Who can open the dashboard</h2>
-<p>In <code>development</code>, <code>local</code>, <code>test</code> and <code>testing</code>, everyone can open the dashboard. In all other environments the dashboard answers 403 until you set <code>authorize</code>.</p>
+<p>Everyone can open the dashboard only when <code>APP_ENV</code> is development, local, test or testing. In every other environment, the dashboard answers 403 until you set <code>authorize</code>.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>The dashboard shows the data and the errors of your jobs. A user of the dashboard can also delete jobs and stop the workers. Set <code>authorize</code> and let only trusted users in.</p>
 </div>
 <p><code>authorize</code> gets the request and says if the dashboard opens. <code>middleware</code> runs before it. Use <a href="../../security/authentication/"><code>AuthMiddleware</code></a> there, so that <code>authorize</code> can read <code>req.auth</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nl">middleware:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">Object</span><span class="o">&gt;</span><span class="p">[</span><span class="n">AuthMiddleware</span><span class="p">()],</span>
-</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nl">authorize:</span><span class="w"> </span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">auth</span><span class="o">?</span><span class="p">.</span><span class="n">id</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">1</span><span class="p">,</span>
-</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nl">middleware:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">Object</span><span class="o">&gt;</span><span class="p">[</span><span class="n">AuthMiddleware</span><span class="p">()],</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nl">authorize:</span><span class="w"> </span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">auth</span><span class="o">?</span><span class="p">.</span><span class="n">id</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">1</span><span class="p">,</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="p">)</span>
 </span></code></pre></div>
 <h2 id="supervisors">Supervisors</h2>
 <p>A <strong>supervisor</strong> runs the worker processes of a list of queues. It starts a process again when the process stops, and it can move processes to the queues that have the most work.</p>
 <h3 id="set-the-supervisors-of-each-environment">Set the supervisors of each environment</h3>
 <p><code>environments</code> gives the supervisors for each value of <code>APP_ENV</code>. The key <code>*</code> is for all other environments:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="nl">environments:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">SupervisorConfig</span><span class="o">&gt;&gt;</span><span class="p">{</span>
-</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">    </span><span class="s1">'production'</span><span class="o">:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">SupervisorConfig</span><span class="o">&gt;</span><span class="p">[</span>
-</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">      </span><span class="n">SupervisorConfig</span><span class="p">(</span>
-</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">        </span><span class="nl">name:</span><span class="w"> </span><span class="s1">'supervisor-1'</span><span class="p">,</span>
-</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="w">        </span><span class="nl">queues:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'high'</span><span class="p">,</span><span class="w"> </span><span class="s1">'default'</span><span class="p">],</span>
-</span><span id="__span-15-7"><a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="w">        </span><span class="nl">maxProcesses:</span><span class="w"> </span><span class="m">10</span><span class="p">,</span>
-</span><span id="__span-15-8"><a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="w">        </span><span class="nl">tries:</span><span class="w"> </span><span class="m">3</span><span class="p">,</span>
-</span><span id="__span-15-9"><a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="w">      </span><span class="p">),</span>
-</span><span id="__span-15-10"><a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="w">    </span><span class="p">],</span>
-</span><span id="__span-15-11"><a id="__codelineno-15-11" name="__codelineno-15-11" href="#__codelineno-15-11"></a><span class="w">    </span><span class="s1">'*'</span><span class="o">:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">SupervisorConfig</span><span class="o">&gt;</span><span class="p">[</span>
-</span><span id="__span-15-12"><a id="__codelineno-15-12" name="__codelineno-15-12" href="#__codelineno-15-12"></a><span class="w">      </span><span class="n">SupervisorConfig</span><span class="p">(</span><span class="nl">maxProcesses:</span><span class="w"> </span><span class="m">3</span><span class="p">),</span>
-</span><span id="__span-15-13"><a id="__codelineno-15-13" name="__codelineno-15-13" href="#__codelineno-15-13"></a><span class="w">    </span><span class="p">],</span>
-</span><span id="__span-15-14"><a id="__codelineno-15-14" name="__codelineno-15-14" href="#__codelineno-15-14"></a><span class="w">  </span><span class="p">},</span>
-</span><span id="__span-15-15"><a id="__codelineno-15-15" name="__codelineno-15-15" href="#__codelineno-15-15"></a><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nl">environments:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">SupervisorConfig</span><span class="o">&gt;&gt;</span><span class="p">{</span>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="s1">'production'</span><span class="o">:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">SupervisorConfig</span><span class="o">&gt;</span><span class="p">[</span>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">      </span><span class="n">SupervisorConfig</span><span class="p">(</span>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">        </span><span class="nl">name:</span><span class="w"> </span><span class="s1">'supervisor-1'</span><span class="p">,</span>
+</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">        </span><span class="nl">queues:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'high'</span><span class="p">,</span><span class="w"> </span><span class="s1">'default'</span><span class="p">],</span>
+</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">        </span><span class="nl">maxProcesses:</span><span class="w"> </span><span class="m">10</span><span class="p">,</span>
+</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="w">        </span><span class="nl">tries:</span><span class="w"> </span><span class="m">3</span><span class="p">,</span>
+</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">      </span><span class="p">),</span>
+</span><span id="__span-11-10"><a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="w">    </span><span class="p">],</span>
+</span><span id="__span-11-11"><a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="w">    </span><span class="s1">'*'</span><span class="o">:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">SupervisorConfig</span><span class="o">&gt;</span><span class="p">[</span>
+</span><span id="__span-11-12"><a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a><span class="w">      </span><span class="n">SupervisorConfig</span><span class="p">(</span><span class="nl">maxProcesses:</span><span class="w"> </span><span class="m">3</span><span class="p">),</span>
+</span><span id="__span-11-13"><a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="w">    </span><span class="p">],</span>
+</span><span id="__span-11-14"><a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="w">  </span><span class="p">},</span>
+</span><span id="__span-11-15"><a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>Each supervisor of one environment must have its own <code>name</code>.</p>
 <h3 id="balance-the-processes">Balance the processes</h3>
@@ -8776,15 +8790,15 @@
 </tbody>
 </table>
 <p>With <code>Balance.auto</code>, each queue keeps a minimum of <code>minProcesses</code>, and the supervisor runs a maximum of <code>maxProcesses</code> for all its queues together:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">SupervisorConfig</span><span class="p">(</span>
-</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="nl">queues:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'high'</span><span class="p">,</span><span class="w"> </span><span class="s1">'default'</span><span class="p">],</span>
-</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span><span class="nl">balance:</span><span class="w"> </span><span class="n">Balance</span><span class="p">.</span><span class="n">auto</span><span class="p">,</span>
-</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">  </span><span class="nl">autoScalingStrategy:</span><span class="w"> </span><span class="n">AutoScalingStrategy</span><span class="p">.</span><span class="n">time</span><span class="p">,</span>
-</span><span id="__span-16-5"><a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="w">  </span><span class="nl">minProcesses:</span><span class="w"> </span><span class="m">1</span><span class="p">,</span>
-</span><span id="__span-16-6"><a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="w">  </span><span class="nl">maxProcesses:</span><span class="w"> </span><span class="m">10</span><span class="p">,</span>
-</span><span id="__span-16-7"><a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="w">  </span><span class="nl">balanceMaxShift:</span><span class="w"> </span><span class="m">1</span><span class="p">,</span>
-</span><span id="__span-16-8"><a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="w">  </span><span class="nl">balanceCooldown:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">seconds:</span><span class="w"> </span><span class="m">3</span><span class="p">),</span>
-</span><span id="__span-16-9"><a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">SupervisorConfig</span><span class="p">(</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nl">queues:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'high'</span><span class="p">,</span><span class="w"> </span><span class="s1">'default'</span><span class="p">],</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span><span class="nl">balance:</span><span class="w"> </span><span class="n">Balance</span><span class="p">.</span><span class="n">auto</span><span class="p">,</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">  </span><span class="nl">autoScalingStrategy:</span><span class="w"> </span><span class="n">AutoScalingStrategy</span><span class="p">.</span><span class="n">time</span><span class="p">,</span>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">  </span><span class="nl">minProcesses:</span><span class="w"> </span><span class="m">1</span><span class="p">,</span>
+</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="w">  </span><span class="nl">maxProcesses:</span><span class="w"> </span><span class="m">10</span><span class="p">,</span>
+</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="w">  </span><span class="nl">balanceMaxShift:</span><span class="w"> </span><span class="m">1</span><span class="p">,</span>
+</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="w">  </span><span class="nl">balanceCooldown:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">seconds:</span><span class="w"> </span><span class="m">3</span><span class="p">),</span>
+</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="p">)</span>
 </span></code></pre></div>
 <p><code>AutoScalingStrategy.time</code> reads the work of a queue as its pending jobs multiplied by their average run time. <code>AutoScalingStrategy.size</code> reads only the number of pending jobs.</p>
 <h3 id="all-supervisor-options">All supervisor options</h3>
@@ -8824,17 +8838,17 @@
 </tr>
 <tr>
 <td><code>minProcesses</code></td>
-<td><code>1</code></td>
+<td>1</td>
 <td>With <code>Balance.auto</code>, the minimum number of processes of each queue. With 0, an empty queue can have no process.</td>
 </tr>
 <tr>
 <td><code>maxProcesses</code></td>
-<td><code>4</code></td>
+<td>4</td>
 <td>The maximum number of processes of the supervisor.</td>
 </tr>
 <tr>
 <td><code>balanceMaxShift</code></td>
-<td><code>1</code></td>
+<td>1</td>
 <td>With <code>Balance.auto</code>, how many processes a queue can get or lose in one step.</td>
 </tr>
 <tr>
@@ -8844,12 +8858,12 @@
 </tr>
 <tr>
 <td><code>concurrency</code></td>
-<td><code>1</code></td>
+<td>1</td>
 <td>Jobs at the same time in each process.</td>
 </tr>
 <tr>
 <td><code>tries</code></td>
-<td><code>1</code></td>
+<td>1</td>
 <td>The tries of a job that does not set <code>tries</code>.</td>
 </tr>
 <tr>
@@ -8891,12 +8905,12 @@
 </table>
 <h3 id="pause-and-stop-the-supervisors">Pause and stop the supervisors</h3>
 <p><code>dox pulse:pause</code> tells the supervisors to take no new jobs. <code>dox pulse:continue</code> tells them to take jobs again. <code>dox pulse:terminate</code> stops Pulse after the jobs that run:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>dox<span class="w"> </span>pulse:pause
-</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>dox<span class="w"> </span>pulse:continue
-</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>dox<span class="w"> </span>pulse:terminate
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>dox<span class="w"> </span>pulse:pause
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>dox<span class="w"> </span>pulse:continue
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>dox<span class="w"> </span>pulse:terminate
 </span></code></pre></div>
 <p><code>--supervisor</code> sends the command to one supervisor. Give the full name that <code>dox pulse:supervisors</code> shows:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>dox<span class="w"> </span>pulse:pause<span class="w"> </span>--supervisor<span class="o">=</span>web-1:supervisor-1
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>dox<span class="w"> </span>pulse:pause<span class="w"> </span>--supervisor<span class="o">=</span>web-1:supervisor-1
 </span></code></pre></div>
 <p><code>dox pulse:terminate</code> stops the full <code>dox pulse</code> process, with all its supervisors. The buttons on the Overview page do the same as these commands.</p>
 <h2 id="use-the-dashboard">Use the dashboard</h2>
@@ -8947,29 +8961,28 @@
 </tr>
 </tbody>
 </table>
-<p>On a job list, the search box finds a part of a job name, a part of a tag, or a full job id. The queue filter shows the jobs of one queue. <strong>Go live</strong> refreshes the page every 5 seconds, and <strong>Live</strong> stops the refresh.</p>
-<p>Click a job to see its page: the queue, the tries, the wait, the run time, the tags, the data, and the error with its stack trace. The switch at the bottom of the menu sets the theme.</p>
+<p>On a job list, the search box finds a part of a job name, a part of a tag, or a full job id.</p>
 <h3 id="retry-failed-jobs">Retry failed jobs</h3>
-<p>On the page of a failed job, <strong>Retry</strong> puts the job back on its queue. <strong>Forget</strong> deletes the job from the failed jobs, and you cannot retry it after that.</p>
-<p>On the Failed page, <strong>Retry all</strong> retries all the failed jobs of the list, with the search and the filters that you set. On the page of a batch, a button retries the failed jobs of that batch.</p>
+<p>On the page of a failed job, "Retry" puts the job back on its queue. "Forget" deletes the job from the failed jobs, and you cannot retry it after that.</p>
+<p>On the Failed page, "Retry all" retries all the failed jobs of the list, with the search and the filters that you set. On the page of a batch, a button retries the failed jobs of that batch.</p>
 <h3 id="retry-from-code">Retry from code</h3>
 <p><code>Pulse.retry</code> and <code>Pulse.forget</code> take the id of a failed job. They return false when the job is not found:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="kt">bool</span><span class="w"> </span><span class="n">retried</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">retry</span><span class="p">(</span><span class="n">jobId</span><span class="p">);</span>
-</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="kt">bool</span><span class="w"> </span><span class="n">deleted</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">forget</span><span class="p">(</span><span class="n">jobId</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="kt">bool</span><span class="w"> </span><span class="n">retried</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">retry</span><span class="p">(</span><span class="n">jobId</span><span class="p">);</span>
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="kt">bool</span><span class="w"> </span><span class="n">deleted</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">forget</span><span class="p">(</span><span class="n">jobId</span><span class="p">);</span>
 </span></code></pre></div>
 <p><code>Pulse.retryAll</code> retries all failed jobs, or only those that match <code>tag</code>, <code>queue</code>, <code>search</code> or <code>batchId</code>. It returns the number of jobs that it put back:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">retryAll</span><span class="p">(</span><span class="nl">queue:</span><span class="w"> </span><span class="s1">'emails'</span><span class="p">,</span><span class="w"> </span><span class="nl">tag:</span><span class="w"> </span><span class="s1">'order:5'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">retryAll</span><span class="p">(</span><span class="nl">queue:</span><span class="w"> </span><span class="s1">'emails'</span><span class="p">,</span><span class="w"> </span><span class="nl">tag:</span><span class="w"> </span><span class="s1">'order:5'</span><span class="p">);</span>
 </span></code></pre></div>
 <h3 id="clear-a-queue">Clear a queue</h3>
-<p><strong>Clear</strong> on the Overview page deletes all the jobs that wait on a queue. Pulse uses the <a href="../../digging-deeper/queue/#queue-connections">queue connection</a> of the supervisors that work the queue. If no supervisor works it, Pulse uses the main connection. For a queue on more than one connection, the page shows one button for each connection.</p>
+<p>"Clear" on the Overview page deletes all the jobs that wait on a queue. Pulse uses the <a href="../../digging-deeper/queue/#queue-connections">queue connection</a> of the supervisors that work the queue. If no supervisor works it, Pulse uses the main connection. For a queue on more than one connection, the page shows one button for each connection.</p>
 <p><code>Pulse.clearQueue</code> does the same from code, and returns the number of deleted jobs:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">clearQueue</span><span class="p">(</span><span class="s1">'emails'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">clearQueue</span><span class="p">(</span><span class="s1">'emails'</span><span class="p">);</span>
 </span></code></pre></div>
 <p>When the queue is on more than one connection, <code>Pulse.clearQueue</code> uses the main connection if it is one of them. If it is not, the method throws an <code>ArgumentError</code>. Give the name of the connection to select one:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">clearQueue</span><span class="p">(</span><span class="s1">'emails'</span><span class="p">,</span><span class="w"> </span><span class="nl">connection:</span><span class="w"> </span><span class="s1">'second'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Pulse</span><span class="p">.</span><span class="n">clearQueue</span><span class="p">(</span><span class="s1">'emails'</span><span class="p">,</span><span class="w"> </span><span class="nl">connection:</span><span class="w"> </span><span class="s1">'second'</span><span class="p">);</span>
 </span></code></pre></div>
 <p>The command does the same:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>dox<span class="w"> </span>pulse:clear<span class="w"> </span>emails<span class="w"> </span>--connection<span class="o">=</span>second
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>dox<span class="w"> </span>pulse:clear<span class="w"> </span>emails<span class="w"> </span>--connection<span class="o">=</span>second
 </span></code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -8979,67 +8992,67 @@
 <p>A <strong>tag</strong> is a label on a job, like <code>order:5</code>. The job lists show the tags, and you can search for them.</p>
 <h3 id="add-tags-to-a-job">Add tags to a job</h3>
 <p>Add the <code>Tagged</code> mixin to a job, and return its tags from <code>tags()</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="nd">@Job</span><span class="p">()</span>
-</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="kd">class</span><span class="w"> </span><span class="nc">ProcessOrder</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">DoxJob</span><span class="w"> </span><span class="kd">with</span><span class="w"> </span><span class="n">Tagged</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="w">  </span><span class="n">ProcessOrder</span><span class="p">({</span><span class="kd">required</span><span class="w"> </span><span class="k">this</span><span class="p">.</span><span class="n">orderId</span><span class="p">});</span>
-</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>
-</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">orderId</span><span class="p">;</span>
-</span><span id="__span-24-6"><a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>
-</span><span id="__span-24-7"><a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-24-8"><a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a><span class="w">  </span><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">tags</span><span class="p">()</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'orders'</span><span class="p">];</span>
-</span><span id="__span-24-9"><a id="__codelineno-24-9" name="__codelineno-24-9" href="#__codelineno-24-9"></a>
-</span><span id="__span-24-10"><a id="__codelineno-24-10" name="__codelineno-24-10" href="#__codelineno-24-10"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-24-11"><a id="__codelineno-24-11" name="__codelineno-24-11" href="#__codelineno-24-11"></a><span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">handle</span><span class="p">()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-24-12"><a id="__codelineno-24-12" name="__codelineno-24-12" href="#__codelineno-24-12"></a><span class="w">    </span><span class="c1">// ...</span>
-</span><span id="__span-24-13"><a id="__codelineno-24-13" name="__codelineno-24-13" href="#__codelineno-24-13"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-24-14"><a id="__codelineno-24-14" name="__codelineno-24-14" href="#__codelineno-24-14"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="nd">@Job</span><span class="p">()</span>
+</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="kd">class</span><span class="w"> </span><span class="nc">ProcessOrder</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">DoxJob</span><span class="w"> </span><span class="kd">with</span><span class="w"> </span><span class="n">Tagged</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="w">  </span><span class="n">ProcessOrder</span><span class="p">({</span><span class="kd">required</span><span class="w"> </span><span class="k">this</span><span class="p">.</span><span class="n">orderId</span><span class="p">});</span>
+</span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>
+</span><span id="__span-20-5"><a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">orderId</span><span class="p">;</span>
+</span><span id="__span-20-6"><a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>
+</span><span id="__span-20-7"><a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-20-8"><a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="w">  </span><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">tags</span><span class="p">()</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'orders'</span><span class="p">];</span>
+</span><span id="__span-20-9"><a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a>
+</span><span id="__span-20-10"><a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-20-11"><a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a><span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">handle</span><span class="p">()</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-20-12"><a id="__codelineno-20-12" name="__codelineno-20-12" href="#__codelineno-20-12"></a><span class="w">    </span><span class="c1">// ...</span>
+</span><span id="__span-20-13"><a id="__codelineno-20-13" name="__codelineno-20-13" href="#__codelineno-20-13"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-20-14"><a id="__codelineno-20-14" name="__codelineno-20-14" href="#__codelineno-20-14"></a><span class="p">}</span>
 </span></code></pre></div>
 <h3 id="automatic-tags">Automatic tags</h3>
 <p>Pulse makes a tag from each field of the job data whose name ends in <code>Id</code>, <code>_id</code> or <code>ID</code>. The job above also gets the tag <code>order:5</code> when <code>orderId</code> is 5. Set <code>autoTags</code> to false to turn this off:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">autoTags:</span><span class="w"> </span><span class="kc">false</span><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">autoTags:</span><span class="w"> </span><span class="kc">false</span><span class="p">)</span>
 </span></code></pre></div>
 <h3 id="tag-every-job">Tag every job</h3>
 <p><code>tagger</code> gets each job and its data, and returns more tags:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
-</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="w">  </span><span class="nl">tagger:</span><span class="w"> </span><span class="p">(</span><span class="n">DoxJob</span><span class="w"> </span><span class="n">job</span><span class="p">,</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Object</span><span class="o">?&gt;</span><span class="w"> </span><span class="n">data</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span>
-</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="w">      </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'plan:</span><span class="si">${</span><span class="n">data</span><span class="p">[</span><span class="s1">'plan'</span><span class="p">]</span><span class="si">}</span><span class="s1">'</span><span class="p">],</span>
-</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
+</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">  </span><span class="nl">tagger:</span><span class="w"> </span><span class="p">(</span><span class="n">DoxJob</span><span class="w"> </span><span class="n">job</span><span class="p">,</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Object</span><span class="o">?&gt;</span><span class="w"> </span><span class="n">data</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span>
+</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="w">      </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'plan:</span><span class="si">${</span><span class="n">data</span><span class="p">[</span><span class="s1">'plan'</span><span class="p">]</span><span class="si">}</span><span class="s1">'</span><span class="p">],</span>
+</span><span id="__span-22-4"><a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>A job keeps a maximum of 32 tags.</p>
 <h3 id="monitor-a-tag">Monitor a tag</h3>
 <p>On the Monitoring page, add a tag such as <code>user:42</code>. Pulse then keeps the jobs with that tag for a minimum of 7 days, and the page shows how many of them failed.</p>
 <h2 id="silence-a-job">Silence a job</h2>
 <p>A job that runs very frequently can fill the Completed page. Add the <code>Silenced</code> mixin to move its completed runs to the Silenced page:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="nd">@Job</span><span class="p">()</span>
-</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="kd">class</span><span class="w"> </span><span class="nc">PingServer</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">DoxJob</span><span class="w"> </span><span class="kd">with</span><span class="w"> </span><span class="n">Silenced</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-27-3"><a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="w">  </span><span class="c1">// ...</span>
-</span><span id="__span-27-4"><a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="nd">@Job</span><span class="p">()</span>
+</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="kd">class</span><span class="w"> </span><span class="nc">PingServer</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">DoxJob</span><span class="w"> </span><span class="kd">with</span><span class="w"> </span><span class="n">Silenced</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="w">  </span><span class="c1">// ...</span>
+</span><span id="__span-23-4"><a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>For a job that you cannot change, put its name in <code>silenced</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">silenced:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'PingServer'</span><span class="p">])</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">silenced:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'PingServer'</span><span class="p">])</span>
 </span></code></pre></div>
 <p>The metrics count a silenced job too, and its failures show on the Failed page.</p>
 <h2 id="long-wait-alerts">Long-wait alerts</h2>
 <p>The <strong>wait</strong> of a queue is the time that the workers need to empty it: the pending jobs multiplied by their average run time, divided by the number of processes. Pulse does a check of each queue every minute, and sends an alert when the wait is longer than the limit.</p>
 <h3 id="set-the-limits">Set the limits</h3>
 <p><code>waits</code> sets the limit of a queue by its name, and <code>defaultWait</code> sets the limit of all other queues. A limit of zero turns the alert off:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
-</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="w">  </span><span class="nl">waits:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">Duration</span><span class="o">&gt;</span><span class="p">{</span>
-</span><span id="__span-29-3"><a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="w">    </span><span class="s1">'high'</span><span class="o">:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">seconds:</span><span class="w"> </span><span class="m">20</span><span class="p">),</span>
-</span><span id="__span-29-4"><a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="w">    </span><span class="s1">'reports'</span><span class="o">:</span><span class="w"> </span><span class="n">Duration</span><span class="p">.</span><span class="n">zero</span><span class="p">,</span>
-</span><span id="__span-29-5"><a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a><span class="w">  </span><span class="p">},</span>
-</span><span id="__span-29-6"><a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a><span class="w">  </span><span class="nl">defaultWait:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">seconds:</span><span class="w"> </span><span class="m">60</span><span class="p">),</span>
-</span><span id="__span-29-7"><a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="w">  </span><span class="nl">waits:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">Duration</span><span class="o">&gt;</span><span class="p">{</span>
+</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="w">    </span><span class="s1">'high'</span><span class="o">:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">seconds:</span><span class="w"> </span><span class="m">20</span><span class="p">),</span>
+</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="w">    </span><span class="s1">'reports'</span><span class="o">:</span><span class="w"> </span><span class="n">Duration</span><span class="p">.</span><span class="n">zero</span><span class="p">,</span>
+</span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="w">  </span><span class="p">},</span>
+</span><span id="__span-25-6"><a id="__codelineno-25-6" name="__codelineno-25-6" href="#__codelineno-25-6"></a><span class="w">  </span><span class="nl">defaultWait:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">seconds:</span><span class="w"> </span><span class="m">60</span><span class="p">),</span>
+</span><span id="__span-25-7"><a id="__codelineno-25-7" name="__codelineno-25-7" href="#__codelineno-25-7"></a><span class="p">)</span>
 </span></code></pre></div>
 <h3 id="send-the-alerts">Send the alerts</h3>
-<p><code>alerts</code> says where the alerts go. Pulse sends them through <a href="../notification/">Notifications</a>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
-</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="w">  </span><span class="nl">alerts:</span><span class="w"> </span><span class="n">PulseAlerts</span><span class="p">(</span>
-</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="w">    </span><span class="nl">mail:</span><span class="w"> </span><span class="s1">'ops@example.com'</span><span class="p">,</span>
-</span><span id="__span-30-4"><a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="w">    </span><span class="nl">slack:</span><span class="w"> </span><span class="s1">'https://hooks.slack.com/services/...'</span><span class="p">,</span>
-</span><span id="__span-30-5"><a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a><span class="w">    </span><span class="nl">dashboardUrl:</span><span class="w"> </span><span class="s1">'https://example.com/pulse'</span><span class="p">,</span>
-</span><span id="__span-30-6"><a id="__codelineno-30-6" name="__codelineno-30-6" href="#__codelineno-30-6"></a><span class="w">  </span><span class="p">),</span>
-</span><span id="__span-30-7"><a id="__codelineno-30-7" name="__codelineno-30-7" href="#__codelineno-30-7"></a><span class="p">)</span>
+<p><code>alerts</code> says where the alerts go. Pulse sends them through <a href="../notification/">Notification channels</a>:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="w">  </span><span class="nl">alerts:</span><span class="w"> </span><span class="n">PulseAlerts</span><span class="p">(</span>
+</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="w">    </span><span class="nl">mail:</span><span class="w"> </span><span class="s1">'ops@example.com'</span><span class="p">,</span>
+</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="w">    </span><span class="nl">slack:</span><span class="w"> </span><span class="s1">'https://hooks.slack.com/services/...'</span><span class="p">,</span>
+</span><span id="__span-26-5"><a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="w">    </span><span class="nl">dashboardUrl:</span><span class="w"> </span><span class="s1">'https://example.com/pulse'</span><span class="p">,</span>
+</span><span id="__span-26-6"><a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a><span class="w">  </span><span class="p">),</span>
+</span><span id="__span-26-7"><a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a><span class="p">)</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -9084,23 +9097,23 @@
 </table>
 <h3 id="listen-in-code">Listen in code</h3>
 <p><code>Pulse.onLongWait</code> runs your function for each alert, also when <code>alerts</code> is empty. Add it in a <a href="../../digging-deeper/providers/">provider</a>, because the check runs in the <code>dox pulse</code> process:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="n">Pulse</span><span class="p">.</span><span class="n">onLongWait</span><span class="p">((</span><span class="n">LongWait</span><span class="w"> </span><span class="n">wait</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-31-2"><a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="w">  </span><span class="n">Logger</span><span class="p">.</span><span class="n">warn</span><span class="p">(</span><span class="n">wait</span><span class="p">.</span><span class="n">summary</span><span class="p">);</span>
-</span><span id="__span-31-3"><a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="p">});</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="n">Pulse</span><span class="p">.</span><span class="n">onLongWait</span><span class="p">((</span><span class="n">LongWait</span><span class="w"> </span><span class="n">wait</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="w">  </span><span class="n">Logger</span><span class="p">.</span><span class="n">warn</span><span class="p">(</span><span class="n">wait</span><span class="p">.</span><span class="n">summary</span><span class="p">);</span>
+</span><span id="__span-27-3"><a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="p">});</span>
 </span></code></pre></div>
 <p><code>LongWait</code> has the <code>queue</code>, the <code>wait</code>, the <code>limit</code>, the number of <code>pending</code> jobs and <code>processes</code>, and how long the <code>oldest</code> job waits.</p>
 <h2 id="hide-secrets">Hide secrets</h2>
 <p>Pulse replaces the secret values of the job data with <code>********</code> before it saves a job. By default it hides these fields, at all depths:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>password, password_confirmation, token, access_token, refresh_token,
-</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a>secret, client_secret, api_key, apikey, card_number, cvv
+<div class="language-text highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>password, password_confirmation, token, access_token, refresh_token,
+</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>secret, client_secret, api_key, apikey, card_number, cvv
 </span></code></pre></div>
 <p>Give your own list to <code>hiddenFields</code> to hide more. The list replaces the default, so keep the default in it. The case of the names is ignored:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
-</span><span id="__span-33-2"><a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="w">  </span><span class="nl">hiddenFields:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span>
-</span><span id="__span-33-3"><a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a><span class="w">    </span><span class="p">...</span><span class="n">PulseConfig</span><span class="p">.</span><span class="n">defaultHiddenFields</span><span class="p">,</span>
-</span><span id="__span-33-4"><a id="__codelineno-33-4" name="__codelineno-33-4" href="#__codelineno-33-4"></a><span class="w">    </span><span class="s1">'license_key'</span><span class="p">,</span>
-</span><span id="__span-33-5"><a id="__codelineno-33-5" name="__codelineno-33-5" href="#__codelineno-33-5"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-33-6"><a id="__codelineno-33-6" name="__codelineno-33-6" href="#__codelineno-33-6"></a><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
+</span><span id="__span-29-2"><a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="w">  </span><span class="nl">hiddenFields:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span>
+</span><span id="__span-29-3"><a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="w">    </span><span class="p">...</span><span class="n">PulseConfig</span><span class="p">.</span><span class="n">defaultHiddenFields</span><span class="p">,</span>
+</span><span id="__span-29-4"><a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="w">    </span><span class="s1">'license_key'</span><span class="p">,</span>
+</span><span id="__span-29-5"><a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a><span class="w">  </span><span class="p">],</span>
+</span><span id="__span-29-6"><a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>Pulse saves no data for an <a href="../../digging-deeper/queue/#encrypting-job-data">encrypted job</a>.</p>
 <div class="admonition warning">
@@ -9109,19 +9122,19 @@
 </div>
 <h2 id="scheduled-tasks">Scheduled tasks</h2>
 <p>The Schedule page shows each run of your <a href="../../digging-deeper/scheduler/">scheduled tasks</a>: the result, the time that it took and the error. Give your schedule function to <code>schedule</code> to also see all the tasks and their next run:</p>
-<div class="language-dart highlight"><span class="filename">lib/config/pulse.dart</span><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_pulse/dox_pulse.dart'</span><span class="p">;</span>
-</span><span id="__span-34-2"><a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/schedule.dart'</span><span class="p">;</span>
-</span><span id="__span-34-3"><a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a>
-</span><span id="__span-34-4"><a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a><span class="n">PulseConfig</span><span class="w"> </span><span class="n">pulseConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">schedule:</span><span class="w"> </span><span class="n">schedule</span><span class="p">);</span>
+<div class="language-dart highlight"><span class="filename">lib/config/pulse.dart</span><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_pulse/dox_pulse.dart'</span><span class="p">;</span>
+</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/schedule.dart'</span><span class="p">;</span>
+</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>
+</span><span id="__span-30-4"><a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="n">PulseConfig</span><span class="w"> </span><span class="n">pulseConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">schedule:</span><span class="w"> </span><span class="n">schedule</span><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="remove-old-data">Remove old data</h2>
 <p>While <code>dox pulse</code> runs, it removes old data every 5 minutes. <code>trim</code> sets how long each type of data stays. For example, keep the completed jobs for 6 hours and the failed jobs for 14 days:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
-</span><span id="__span-35-2"><a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a><span class="w">  </span><span class="nl">trim:</span><span class="w"> </span><span class="n">PulseTrim</span><span class="p">(</span>
-</span><span id="__span-35-3"><a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a><span class="w">    </span><span class="nl">completed:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">hours:</span><span class="w"> </span><span class="m">6</span><span class="p">),</span>
-</span><span id="__span-35-4"><a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a><span class="w">    </span><span class="nl">failed:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">days:</span><span class="w"> </span><span class="m">14</span><span class="p">),</span>
-</span><span id="__span-35-5"><a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a><span class="w">  </span><span class="p">),</span>
-</span><span id="__span-35-6"><a id="__codelineno-35-6" name="__codelineno-35-6" href="#__codelineno-35-6"></a><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="n">PulseConfig</span><span class="p">(</span>
+</span><span id="__span-31-2"><a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="w">  </span><span class="nl">trim:</span><span class="w"> </span><span class="n">PulseTrim</span><span class="p">(</span>
+</span><span id="__span-31-3"><a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="w">    </span><span class="nl">completed:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">hours:</span><span class="w"> </span><span class="m">6</span><span class="p">),</span>
+</span><span id="__span-31-4"><a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a><span class="w">    </span><span class="nl">failed:</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">days:</span><span class="w"> </span><span class="m">14</span><span class="p">),</span>
+</span><span id="__span-31-5"><a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a><span class="w">  </span><span class="p">),</span>
+</span><span id="__span-31-6"><a id="__codelineno-31-6" name="__codelineno-31-6" href="#__codelineno-31-6"></a><span class="p">)</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -9228,30 +9241,62 @@
 <p>You can run all of these commands except <code>pulse:table</code> and <code>pulse:install</code> without the <code>dox</code> CLI, for example <code>dart run bin/pulse.dart status</code>. With no command, <code>dart run bin/pulse.dart</code> starts the supervisors, the same as <code>dox pulse</code>.</p>
 <h2 id="deploy">Deploy</h2>
 <p>In production, run <code>dox pulse</code> or <code>dart run bin/pulse.dart</code> as its own process, next to the web server. Let a process manager start it again when it stops, like <code>Restart=always</code> in systemd:</p>
-<div class="language-ini highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="c1"># /etc/systemd/system/pulse.service</span>
-</span><span id="__span-36-2"><a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="k">[Service]</span>
-</span><span id="__span-36-3"><a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a><span class="na">WorkingDirectory</span><span class="o">=</span><span class="s">/srv/app</span>
-</span><span id="__span-36-4"><a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a><span class="na">ExecStart</span><span class="o">=</span><span class="s">/usr/bin/env dart run bin/pulse.dart</span>
-</span><span id="__span-36-5"><a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a><span class="na">EnvironmentFile</span><span class="o">=</span><span class="s">/srv/app/.env</span>
-</span><span id="__span-36-6"><a id="__codelineno-36-6" name="__codelineno-36-6" href="#__codelineno-36-6"></a><span class="na">Restart</span><span class="o">=</span><span class="s">always</span>
-</span><span id="__span-36-7"><a id="__codelineno-36-7" name="__codelineno-36-7" href="#__codelineno-36-7"></a>
-</span><span id="__span-36-8"><a id="__codelineno-36-8" name="__codelineno-36-8" href="#__codelineno-36-8"></a><span class="k">[Install]</span>
-</span><span id="__span-36-9"><a id="__codelineno-36-9" name="__codelineno-36-9" href="#__codelineno-36-9"></a><span class="na">WantedBy</span><span class="o">=</span><span class="s">multi-user.target</span>
+<div class="language-ini highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="c1"># /etc/systemd/system/pulse.service</span>
+</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="k">[Service]</span>
+</span><span id="__span-32-3"><a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="na">WorkingDirectory</span><span class="o">=</span><span class="s">/srv/app</span>
+</span><span id="__span-32-4"><a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a><span class="na">ExecStart</span><span class="o">=</span><span class="s">/usr/bin/env dart run bin/pulse.dart</span>
+</span><span id="__span-32-5"><a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a><span class="na">EnvironmentFile</span><span class="o">=</span><span class="s">/srv/app/.env</span>
+</span><span id="__span-32-6"><a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a><span class="na">Restart</span><span class="o">=</span><span class="s">always</span>
+</span><span id="__span-32-7"><a id="__codelineno-32-7" name="__codelineno-32-7" href="#__codelineno-32-7"></a>
+</span><span id="__span-32-8"><a id="__codelineno-32-8" name="__codelineno-32-8" href="#__codelineno-32-8"></a><span class="k">[Install]</span>
+</span><span id="__span-32-9"><a id="__codelineno-32-9" name="__codelineno-32-9" href="#__codelineno-32-9"></a><span class="na">WantedBy</span><span class="o">=</span><span class="s">multi-user.target</span>
 </span></code></pre></div>
+<p><code>dox build</code> does not build <code>bin/pulse.dart</code> yet, so this process needs the Dart SDK and the source of the app.</p>
 <h3 id="restart-after-a-deploy">Restart after a deploy</h3>
 <p>Pulse keeps your code in memory, so stop it after each deploy:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>dox<span class="w"> </span>pulse:terminate
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>dox<span class="w"> </span>pulse:terminate
 </span></code></pre></div>
 <p>Pulse stops after the jobs that run, and your process manager starts it again with the new code. The command exits with code 1 when no supervisor runs.</p>
 <p>Ctrl+C and SIGTERM stop Pulse in the same way. A second signal stops it immediately. <code>dox queue:restart</code> stops Pulse too.</p>
 <h3 id="run-on-many-servers">Run on many servers</h3>
 <p>Two servers can run <code>dox pulse</code> with the same config, because Pulse puts the host name before the name of each supervisor. Set <code>store</code> to a Redis <a href="../../digging-deeper/cache/">cache store</a>, so that only one server at a time saves the metrics, sends the alerts and removes old data:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">store:</span><span class="w"> </span><span class="s1">'redis'</span><span class="p">)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">store:</span><span class="w"> </span><span class="s1">'redis'</span><span class="p">)</span>
+</span></code></pre></div>
+<h2 id="use-another-database-connection">Use another database connection</h2>
+<p>The tables are on the default connection. Set <code>connection</code> to keep them away from the data of the app:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="n">PulseConfig</span><span class="p">(</span><span class="nl">connection:</span><span class="w"> </span><span class="s1">'pulse'</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Add a connection with that name to <code>connections</code> in <code>lib/config/database.dart</code>. <code>dox migrate</code> uses only the default connection, so the Pulse migration needs its own folder and its own script.</p>
+<p>Move the Pulse migration out of <code>db/migration</code> before you run <code>dox migrate</code>:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>db/pulse
+</span><span id="__span-36-2"><a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a>mv<span class="w"> </span>db/migration/*_create_pulse_tables.dart<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-36-3"><a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a><span class="w">    </span>db/pulse/create_pulse_tables.dart
+</span></code></pre></div>
+<p>Add a script that runs it on the <code>pulse</code> connection:</p>
+<div class="language-dart highlight"><span class="filename">bin/migrate_pulse.dart</span><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:io'</span><span class="p">;</span>
+</span><span id="__span-37-2"><a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a>
+</span><span id="__span-37-3"><a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_migration/dox_migration.dart'</span><span class="p">;</span>
+</span><span id="__span-37-4"><a id="__codelineno-37-4" name="__codelineno-37-4" href="#__codelineno-37-4"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:my_app/config/database.dart'</span><span class="p">;</span>
+</span><span id="__span-37-5"><a id="__codelineno-37-5" name="__codelineno-37-5" href="#__codelineno-37-5"></a>
+</span><span id="__span-37-6"><a id="__codelineno-37-6" name="__codelineno-37-6" href="#__codelineno-37-6"></a><span class="k">import</span><span class="w"> </span><span class="s1">'../db/pulse/create_pulse_tables.dart'</span><span class="p">;</span>
+</span><span id="__span-37-7"><a id="__codelineno-37-7" name="__codelineno-37-7" href="#__codelineno-37-7"></a>
+</span><span id="__span-37-8"><a id="__codelineno-37-8" name="__codelineno-37-8" href="#__codelineno-37-8"></a><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">main</span><span class="p">(</span><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">args</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-37-9"><a id="__codelineno-37-9" name="__codelineno-37-9" href="#__codelineno-37-9"></a><span class="w">  </span><span class="n">exitCode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Migrator</span><span class="p">(</span>
+</span><span id="__span-37-10"><a id="__codelineno-37-10" name="__codelineno-37-10" href="#__codelineno-37-10"></a><span class="w">    </span><span class="nl">migrations:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">MigrationEntry</span><span class="o">&gt;</span><span class="p">[</span>
+</span><span id="__span-37-11"><a id="__codelineno-37-11" name="__codelineno-37-11" href="#__codelineno-37-11"></a><span class="w">      </span><span class="n">MigrationEntry</span><span class="p">(</span><span class="s1">'create_pulse_tables'</span><span class="p">,</span><span class="w"> </span><span class="n">CreatePulseTables</span><span class="p">()),</span>
+</span><span id="__span-37-12"><a id="__codelineno-37-12" name="__codelineno-37-12" href="#__codelineno-37-12"></a><span class="w">    </span><span class="p">],</span>
+</span><span id="__span-37-13"><a id="__codelineno-37-13" name="__codelineno-37-13" href="#__codelineno-37-13"></a><span class="w">    </span><span class="nl">directory:</span><span class="w"> </span><span class="n">Directory</span><span class="p">(</span><span class="s1">'db/pulse'</span><span class="p">),</span>
+</span><span id="__span-37-14"><a id="__codelineno-37-14" name="__codelineno-37-14" href="#__codelineno-37-14"></a><span class="w">    </span><span class="nl">config:</span><span class="w"> </span><span class="n">databaseConfig</span><span class="p">.</span><span class="n">connections</span><span class="p">[</span><span class="s1">'pulse'</span><span class="p">],</span>
+</span><span id="__span-37-15"><a id="__codelineno-37-15" name="__codelineno-37-15" href="#__codelineno-37-15"></a><span class="w">  </span><span class="p">).</span><span class="n">run</span><span class="p">(</span><span class="n">args</span><span class="p">);</span>
+</span><span id="__span-37-16"><a id="__codelineno-37-16" name="__codelineno-37-16" href="#__codelineno-37-16"></a><span class="p">}</span>
+</span></code></pre></div>
+<p>Run the script to make the tables:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>dart<span class="w"> </span>run<span class="w"> </span>bin/migrate_pulse.dart
 </span></code></pre></div>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../../digging-deeper/queue/">Queue</a>: write and dispatch the jobs that Pulse runs.</li>
-<li><a href="../notification/">Notifications</a>: set up the channels of the alerts.</li>
+<li><a href="../notification/">Notification channels</a>: set up the channels of the alerts.</li>
 <li><a href="../../digging-deeper/scheduler/">Scheduler</a>: define the tasks of the Schedule page.</li>
 <li><a href="../../security/authentication/">Authentication</a>: log the user in before <code>authorize</code>.</li>
 </ul>

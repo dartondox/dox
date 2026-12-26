@@ -6054,7 +6054,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -6974,6 +6974,8 @@
       
         
       
+        
+      
     
     
     
@@ -7153,6 +7155,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7834,7 +7882,18 @@
   <a href="#touch-and-replicate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Touch and replicate
+        Touching a model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#copying-a-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Copying a model
       
     </span>
   </a>
@@ -7929,17 +7988,6 @@
   
     <nav class="md-nav" aria-label="Converting to a map or JSON">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#fast-json-in-a-response" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fast JSON in a response
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#hide-fields" class="md-nav__link">
@@ -8052,34 +8100,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#details" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Details
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Details">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#fast-json-cases-that-use-the-map" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fast JSON: cases that use the map
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8175,27 +8195,21 @@
 <p>A model is a class with <code>@DoxModel()</code>. Each <code>@Column()</code> field is one column of the table:</p>
 <div class="language-dart highlight"><span class="filename">lib/app/models/blog/blog.model.dart</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_orm/dox_orm.dart'</span><span class="p">;</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="k">part</span><span class="w"> </span><span class="s1">'blog.model.g.dart'</span><span class="p">;</span><span class="w"> </span><span class="c1">// (1)!</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="k">part</span><span class="w"> </span><span class="s1">'blog.model.g.dart'</span><span class="p">;</span>
 </span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nd">@DoxModel</span><span class="p">()</span><span class="w"> </span><span class="c1">// (2)!</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="kd">class</span><span class="w"> </span><span class="nc">Blog</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">BlogGenerator</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="c1">// (3)!</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">  </span><span class="nd">@Column</span><span class="p">()</span><span class="w"> </span><span class="c1">// (4)!</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nd">@DoxModel</span><span class="p">()</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="kd">class</span><span class="w"> </span><span class="nc">Blog</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">BlogGenerator</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">  </span><span class="nd">@Column</span><span class="p">()</span>
 </span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">  </span><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">title</span><span class="p">;</span>
 </span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>
-</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">  </span><span class="nd">@Column</span><span class="p">(</span><span class="nl">name:</span><span class="w"> </span><span class="s1">'body'</span><span class="p">)</span><span class="w"> </span><span class="c1">// (5)!</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">  </span><span class="nd">@Column</span><span class="p">(</span><span class="nl">name:</span><span class="w"> </span><span class="s1">'body'</span><span class="p">)</span>
 </span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">  </span><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">description</span><span class="p">;</span>
 </span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>
 </span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">  </span><span class="nd">@Column</span><span class="p">(</span><span class="nl">name:</span><span class="w"> </span><span class="s1">'user_id'</span><span class="p">)</span>
 </span><span id="__span-2-14"><a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">  </span><span class="kt">int</span><span class="o">?</span><span class="w"> </span><span class="n">userId</span><span class="p">;</span>
 </span><span id="__span-2-15"><a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="p">}</span>
 </span></code></pre></div>
-<ol>
-<li><code>build_runner</code> writes this file. It holds the generated <code>BlogGenerator</code> class.</li>
-<li>Marks the class as a model. See <a href="#model-options">Model options</a>.</li>
-<li>The generated class gives the model <code>id</code>, <code>createdAt</code> and <code>updatedAt</code>, and the query builder methods.</li>
-<li>The column name is the field name in snake_case.</li>
-<li>Use <code>name</code> when the column name is not the snake_case of the field.</li>
-</ol>
+<p>The model already has <code>id</code>, <code>createdAt</code> and <code>updatedAt</code>. The column name is the field name in snake_case. Set <code>name</code> for another column name.</p>
 <p>Make every column field nullable, because a new model has no values yet.</p>
 <h3 id="table-names">Table names</h3>
 <p>The default table name is the class name in snake_case: <code>BlogPost</code> uses <code>blog_post</code>. Set <code>table</code> for another name:</p>
@@ -8338,7 +8352,7 @@
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">update</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'status'</span><span class="o">:</span><span class="w"> </span><span class="s1">'live'</span><span class="p">});</span>
 </span></code></pre></div>
 <h3 id="mass-assignment">Mass assignment</h3>
-<p><code>create()</code>, <code>insert()</code>, <code>update()</code>, <code>upsert()</code> and the find or create methods take their keys from a map. So a model is guarded by default. List the keys that may come from a map:</p>
+<p>List the keys that <code>create()</code>, <code>update()</code> and the other map methods can take from a map. This stops a user who sends extra keys, like <code>is_admin</code>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="nd">@DoxModel</span><span class="p">()</span>
 </span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="kd">class</span><span class="w"> </span><span class="nc">User</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">UserGenerator</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">  </span><span class="c1">// only these keys are taken from a map</span>
@@ -8350,7 +8364,7 @@
 </span><span id="__span-17-9"><a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a><span class="w">  </span><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">guarded</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'is_admin'</span><span class="p">];</span>
 </span><span id="__span-17-10"><a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>With <code>fillable</code>, other keys are dropped. A model with no <code>fillable</code> and the default <code>guarded</code> throws a <code>MassAssignmentException</code> for a map with keys. Fields you set in code are always saved.</p>
+<p>With <code>fillable</code>, other keys are dropped. A model that sets no <code>fillable</code> and no <code>guarded</code> throws a <code>MassAssignmentException</code>. Fields you set in code are always saved.</p>
 <p>To take every key, set <code>guarded</code> to an empty list. This is not safe with user input:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="nd">@override</span>
 </span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">guarded</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[];</span>
@@ -8394,11 +8408,12 @@
 </span><span id="__span-22-4"><a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">increment</span><span class="p">(</span><span class="s1">'views'</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'status'</span><span class="o">:</span><span class="w"> </span><span class="s1">'hot'</span><span class="p">});</span>
 </span></code></pre></div>
 <p>The third argument sets other columns. They fire no model events and do not set <code>updated_at</code>, unless the <a href="../#orm-flags"><code>incrementFiresEvents</code> flag</a> is on.</p>
-<h3 id="touch-and-replicate">Touch and replicate</h3>
+<h3 id="touch-and-replicate">Touching a model</h3>
 <p><code>touch()</code> sets <code>updated_at</code>, or the column you give, to now. It fires the save events. <code>touchQuietly()</code> fires none:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">touch</span><span class="p">();</span><span class="w">               </span><span class="c1">// updated_at = now</span>
 </span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">touch</span><span class="p">(</span><span class="s1">'published_at'</span><span class="p">);</span><span class="w"> </span><span class="c1">// published_at = now</span>
 </span></code></pre></div>
+<h3 id="copying-a-model">Copying a model</h3>
 <p><code>replicate()</code> makes an unsaved copy with no primary key and no timestamps. List the columns to leave out:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="n">Blog</span><span class="w"> </span><span class="n">copy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">replicate</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'slug'</span><span class="p">])..</span><span class="n">title</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Copy'</span><span class="p">;</span>
 </span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">copy</span><span class="p">.</span><span class="n">save</span><span class="p">();</span>
@@ -8451,69 +8466,64 @@
 </span><span id="__span-31-3"><a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">row</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">toMap</span><span class="p">(</span><span class="nl">original:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span><span class="w"> </span><span class="c1">// the raw row</span>
 </span></code></pre></div>
 <p><code>jsonEncode(blog)</code> uses <code>toJson()</code>, so a controller can return a model or a list of models.</p>
-<h3 id="fast-json-in-a-response">Fast JSON in a response</h3>
-<p>The generator also gives each model a <code>writeJson()</code> method. Run it after you change a model:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>dart<span class="w"> </span>run<span class="w"> </span>build_runner<span class="w"> </span>build
-</span></code></pre></div>
-<p>When a controller returns the model, Dox calls <code>writeJson()</code>. It writes the columns, the relations and the computed values directly into the bytes of the response, with no <code>Map</code>. For a list of 40 rows with two dates each, the encode time goes from 44 µs to 8 µs.</p>
-<p>The JSON is the same, and <code>toJson()</code> and <code>toMap()</code> do not change. See <a href="#fast-json-cases-that-use-the-map">the cases that use the map</a>.</p>
+<p>Dox writes the JSON of a model in a response without a map, which is fast. It uses the slower map of <code>toJson()</code> for a model with its own <code>toJson()</code> or <code>toMap()</code>, a <code>beforeSave</code> column or <code>visibleFields</code>. It does the same for a row with <code>makeHidden()</code>, <code>makeVisible()</code>, a <code>with...()</code> aggregate or a <code>pivot</code> key.</p>
 <h3 id="hide-fields">Hide fields</h3>
 <p>Put fields like a password in <code>hidden</code>, and <code>toJson()</code> leaves them out. Use the column names:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="nd">@override</span>
-</span><span id="__span-33-2"><a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">hidden</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'password'</span><span class="p">,</span><span class="w"> </span><span class="s1">'remember_token'</span><span class="p">];</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="nd">@override</span>
+</span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">hidden</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'password'</span><span class="p">,</span><span class="w"> </span><span class="s1">'remember_token'</span><span class="p">];</span>
 </span></code></pre></div>
 <p>To keep only some fields, list them in <code>visibleFields</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="nd">@override</span>
-</span><span id="__span-34-2"><a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">visibleFields</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'id'</span><span class="p">,</span><span class="w"> </span><span class="s1">'name'</span><span class="p">];</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="nd">@override</span>
+</span><span id="__span-33-2"><a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">visibleFields</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'id'</span><span class="p">,</span><span class="w"> </span><span class="s1">'name'</span><span class="p">];</span>
 </span></code></pre></div>
 <p>For one model or a list of models, use <code>makeHidden()</code> and <code>makeVisible()</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="k">return</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">makeVisible</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'email'</span><span class="p">]).</span><span class="n">toJson</span><span class="p">();</span>
-</span><span id="__span-35-2"><a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a><span class="k">return</span><span class="w"> </span><span class="n">users</span><span class="p">.</span><span class="n">makeHidden</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'phone'</span><span class="p">]);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="k">return</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">makeVisible</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'email'</span><span class="p">]).</span><span class="n">toJson</span><span class="p">();</span>
+</span><span id="__span-34-2"><a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="k">return</span><span class="w"> </span><span class="n">users</span><span class="p">.</span><span class="n">makeHidden</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'phone'</span><span class="p">]);</span>
 </span></code></pre></div>
 <h3 id="computed-values">Computed values</h3>
-<p>A <strong>computed value</strong> is a getter in the JSON that is not a column. Add <code>@Computed()</code>, then run the generator:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="nd">@Computed</span><span class="p">()</span><span class="w"> </span><span class="c1">// json key: full_name</span>
-</span><span id="__span-36-2"><a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="kt">String</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">fullName</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="s1">'</span><span class="si">$</span><span class="n">firstName</span><span class="s1"> </span><span class="si">$</span><span class="n">lastName</span><span class="s1">'</span><span class="p">;</span>
-</span><span id="__span-36-3"><a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a>
-</span><span id="__span-36-4"><a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a><span class="nd">@Computed</span><span class="p">(</span><span class="nl">name:</span><span class="w"> </span><span class="s1">'initials'</span><span class="p">)</span><span class="w"> </span><span class="c1">// custom json key</span>
-</span><span id="__span-36-5"><a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a><span class="kt">String</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">shortName</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="s1">'</span><span class="si">${</span><span class="n">firstName</span><span class="o">?</span><span class="p">[</span><span class="m">0</span><span class="p">]</span><span class="si">}${</span><span class="n">lastName</span><span class="o">?</span><span class="p">[</span><span class="m">0</span><span class="p">]</span><span class="si">}</span><span class="s1">'</span><span class="p">;</span>
+<p>A <strong>computed value</strong> is a getter in the JSON that is not a column. Add <code>@Computed()</code>:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="nd">@Computed</span><span class="p">()</span><span class="w"> </span><span class="c1">// json key: full_name</span>
+</span><span id="__span-35-2"><a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a><span class="kt">String</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">fullName</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="s1">'</span><span class="si">$</span><span class="n">firstName</span><span class="s1"> </span><span class="si">$</span><span class="n">lastName</span><span class="s1">'</span><span class="p">;</span>
+</span><span id="__span-35-3"><a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a>
+</span><span id="__span-35-4"><a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a><span class="nd">@Computed</span><span class="p">(</span><span class="nl">name:</span><span class="w"> </span><span class="s1">'initials'</span><span class="p">)</span><span class="w"> </span><span class="c1">// custom json key</span>
+</span><span id="__span-35-5"><a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a><span class="kt">String</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">shortName</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="s1">'</span><span class="si">${</span><span class="n">firstName</span><span class="o">?</span><span class="p">[</span><span class="m">0</span><span class="p">]</span><span class="si">}${</span><span class="n">lastName</span><span class="o">?</span><span class="p">[</span><span class="m">0</span><span class="p">]</span><span class="si">}</span><span class="s1">'</span><span class="p">;</span>
 </span></code></pre></div>
 <p>The getter runs each time <code>toJson()</code> or <code>toMap()</code> runs, so keep it fast. <code>hidden</code> hides it by its json key.</p>
 <h2 id="relationships">Relationships</h2>
 <p>A model can load related models. See <a href="relationship/has-one/">HasOne</a>, <a href="relationship/has-many/">HasMany</a>, <a href="relationship/belongs-to/">BelongsTo</a>, <a href="relationship/many-to-many/">ManyToMany</a>, <a href="relationship/through/">HasManyThrough</a> and <a href="relationship/polymorphic/">Polymorphic</a>.</p>
 <h3 id="preloading-relations">Preloading relations</h3>
 <p><code>preload()</code> loads a relation for all rows of a query. A dot path also loads the relations of the loaded rows:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="n">Blog</span><span class="o">?</span><span class="w"> </span><span class="n">blog</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Blog</span><span class="p">().</span><span class="n">preload</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">).</span><span class="n">find</span><span class="p">(</span><span class="m">1</span><span class="p">);</span>
-</span><span id="__span-37-2"><a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">User</span><span class="o">&gt;</span><span class="w"> </span><span class="n">users</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">User</span><span class="p">().</span><span class="n">preload</span><span class="p">(</span><span class="s1">'posts.comments'</span><span class="p">).</span><span class="kd">get</span><span class="p">();</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="n">Blog</span><span class="o">?</span><span class="w"> </span><span class="n">blog</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Blog</span><span class="p">().</span><span class="n">preload</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">).</span><span class="n">find</span><span class="p">(</span><span class="m">1</span><span class="p">);</span>
+</span><span id="__span-36-2"><a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">User</span><span class="o">&gt;</span><span class="w"> </span><span class="n">users</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">User</span><span class="p">().</span><span class="n">preload</span><span class="p">(</span><span class="s1">'posts.comments'</span><span class="p">).</span><span class="kd">get</span><span class="p">();</span>
 </span></code></pre></div>
 <h3 id="filtering-a-preload">Filtering a preload</h3>
 <p>Give a callback to load only some related rows. With a dot path, it is for the last relation:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">User</span><span class="p">().</span><span class="n">preload</span><span class="p">(</span><span class="s1">'posts'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">QueryBuilder</span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">q</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-38-2"><a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="w">  </span><span class="n">q</span><span class="p">.</span><span class="n">where</span><span class="p">(</span><span class="s1">'published'</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
-</span><span id="__span-38-3"><a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a><span class="p">}).</span><span class="kd">get</span><span class="p">();</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">User</span><span class="p">().</span><span class="n">preload</span><span class="p">(</span><span class="s1">'posts'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">QueryBuilder</span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">q</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-37-2"><a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a><span class="w">  </span><span class="n">q</span><span class="p">.</span><span class="n">where</span><span class="p">(</span><span class="s1">'published'</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
+</span><span id="__span-37-3"><a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a><span class="p">}).</span><span class="kd">get</span><span class="p">();</span>
 </span></code></pre></div>
 <h3 id="loading-a-relation-on-a-model">Loading a relation on a model</h3>
 <p><code>$getRelation()</code> loads a relation into its field. <code>related()</code> gives a query for the related rows:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">$getRelation</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">);</span>
-</span><span id="__span-39-2"><a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">Comment</span><span class="o">&gt;</span><span class="w"> </span><span class="n">recent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">blog</span>
-</span><span id="__span-39-3"><a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a><span class="w">        </span><span class="p">.</span><span class="n">related</span><span class="o">&lt;</span><span class="n">Comment</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">)</span>
-</span><span id="__span-39-4"><a id="__codelineno-39-4" name="__codelineno-39-4" href="#__codelineno-39-4"></a><span class="w">        </span><span class="o">?</span><span class="p">.</span><span class="n">orderBy</span><span class="p">(</span><span class="s1">'id'</span><span class="p">,</span><span class="w"> </span><span class="s1">'desc'</span><span class="p">)</span>
-</span><span id="__span-39-5"><a id="__codelineno-39-5" name="__codelineno-39-5" href="#__codelineno-39-5"></a><span class="w">        </span><span class="p">.</span><span class="kd">get</span><span class="p">()</span><span class="w"> </span><span class="o">??</span>
-</span><span id="__span-39-6"><a id="__codelineno-39-6" name="__codelineno-39-6" href="#__codelineno-39-6"></a><span class="w">    </span><span class="o">&lt;</span><span class="n">Comment</span><span class="o">&gt;</span><span class="p">[];</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">$getRelation</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">);</span>
+</span><span id="__span-38-2"><a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">Comment</span><span class="o">&gt;</span><span class="w"> </span><span class="n">recent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">blog</span>
+</span><span id="__span-38-3"><a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a><span class="w">        </span><span class="p">.</span><span class="n">related</span><span class="o">&lt;</span><span class="n">Comment</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">)</span>
+</span><span id="__span-38-4"><a id="__codelineno-38-4" name="__codelineno-38-4" href="#__codelineno-38-4"></a><span class="w">        </span><span class="o">?</span><span class="p">.</span><span class="n">orderBy</span><span class="p">(</span><span class="s1">'id'</span><span class="p">,</span><span class="w"> </span><span class="s1">'desc'</span><span class="p">)</span>
+</span><span id="__span-38-5"><a id="__codelineno-38-5" name="__codelineno-38-5" href="#__codelineno-38-5"></a><span class="w">        </span><span class="p">.</span><span class="kd">get</span><span class="p">()</span><span class="w"> </span><span class="o">??</span>
+</span><span id="__span-38-6"><a id="__codelineno-38-6" name="__codelineno-38-6" href="#__codelineno-38-6"></a><span class="w">    </span><span class="o">&lt;</span><span class="n">Comment</span><span class="o">&gt;</span><span class="p">[];</span>
 </span></code></pre></div>
 <h3 id="saving-through-a-relation">Saving through a relation</h3>
 <p>These methods save a related model and set the foreign key. They work with <code>@HasMany</code>, <code>@HasOne</code>, <code>@MorphMany</code> and <code>@MorphOne</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-40-1"><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a><span class="n">Comment</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">createRelated</span><span class="o">&lt;</span><span class="n">Comment</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">,</span>
-</span><span id="__span-40-2"><a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a><span class="w">    </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'body'</span><span class="o">:</span><span class="w"> </span><span class="s1">'hi'</span><span class="p">});</span>
-</span><span id="__span-40-3"><a id="__codelineno-40-3" name="__codelineno-40-3" href="#__codelineno-40-3"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">saveRelated</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">,</span><span class="w"> </span><span class="n">Comment</span><span class="p">()..</span><span class="n">body</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'hi'</span><span class="p">);</span>
-</span><span id="__span-40-4"><a id="__codelineno-40-4" name="__codelineno-40-4" href="#__codelineno-40-4"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">saveManyRelated</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="n">Comment</span><span class="o">&gt;</span><span class="p">[</span><span class="n">c1</span><span class="p">,</span><span class="w"> </span><span class="n">c2</span><span class="p">]);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="n">Comment</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">createRelated</span><span class="o">&lt;</span><span class="n">Comment</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">,</span>
+</span><span id="__span-39-2"><a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a><span class="w">    </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'body'</span><span class="o">:</span><span class="w"> </span><span class="s1">'hi'</span><span class="p">});</span>
+</span><span id="__span-39-3"><a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">saveRelated</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">,</span><span class="w"> </span><span class="n">Comment</span><span class="p">()..</span><span class="n">body</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'hi'</span><span class="p">);</span>
+</span><span id="__span-39-4"><a id="__codelineno-39-4" name="__codelineno-39-4" href="#__codelineno-39-4"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">saveManyRelated</span><span class="p">(</span><span class="s1">'comments'</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="n">Comment</span><span class="o">&gt;</span><span class="p">[</span><span class="n">c1</span><span class="p">,</span><span class="w"> </span><span class="n">c2</span><span class="p">]);</span>
 </span></code></pre></div>
 <p><code>createRelated()</code> uses <code>create()</code>, but the foreign key does not need to be in <code>fillable</code>. For a <code>@BelongsTo</code>, use <code>associate()</code> and <code>dissociate()</code>. See <a href="relationship/belongs-to/#saving-related-models">BelongsTo</a>.</p>
 <h2 id="debugging-queries">Debugging queries</h2>
 <p><code>debug(true)</code> prints the SQL of the model in the terminal:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-41-1"><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="n">Blog</span><span class="w"> </span><span class="n">blog</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Blog</span><span class="p">()..</span><span class="n">debug</span><span class="p">(</span><span class="kc">true</span><span class="p">);</span>
-</span><span id="__span-41-2"><a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a><span class="n">blog</span><span class="p">.</span><span class="n">title</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'John Wick'</span><span class="p">;</span>
-</span><span id="__span-41-3"><a id="__codelineno-41-3" name="__codelineno-41-3" href="#__codelineno-41-3"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">save</span><span class="p">();</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-40-1"><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a><span class="n">Blog</span><span class="w"> </span><span class="n">blog</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Blog</span><span class="p">()..</span><span class="n">debug</span><span class="p">(</span><span class="kc">true</span><span class="p">);</span>
+</span><span id="__span-40-2"><a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a><span class="n">blog</span><span class="p">.</span><span class="n">title</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'John Wick'</span><span class="p">;</span>
+</span><span id="__span-40-3"><a id="__codelineno-40-3" name="__codelineno-40-3" href="#__codelineno-40-3"></a><span class="kd">await</span><span class="w"> </span><span class="n">blog</span><span class="p">.</span><span class="n">save</span><span class="p">();</span>
 </span></code></pre></div>
 <h2 id="methods-on-other-pages">Methods on other pages</h2>
 <table>
@@ -8554,22 +8564,6 @@
 </tr>
 </tbody>
 </table>
-<h2 id="details">Details</h2>
-<h3 id="fast-json-cases-that-use-the-map">Fast JSON: cases that use the map</h3>
-<p>For some rows, <code>writeJson()</code> writes the map of <code>toJson()</code>. The JSON is correct, but it is not faster. These are the rows:</p>
-<ul>
-<li>a row with <code>makeHidden()</code> or <code>makeVisible()</code></li>
-<li>a model with <code>visibleFields</code></li>
-<li>a row with a <code>with...()</code> aggregate, like <code>withCount()</code></li>
-<li>a row with a <code>pivot</code> key</li>
-<li>an object of a class that extends the model</li>
-</ul>
-<p>The generator makes no <code>writeJson()</code> for these models. Dox then uses <code>toJson()</code>:</p>
-<ul>
-<li>a model with its own <code>toJson()</code>, <code>toMap()</code>, <code>columnsToMap()</code>, <code>convertToMap()</code> or <code>setComputedValues()</code></li>
-<li>a model that has a column with <code>beforeSave</code></li>
-<li>a model that has the same JSON key two times</li>
-</ul>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="relationship/has-many/">HasMany</a>: connect one model to many.</li>

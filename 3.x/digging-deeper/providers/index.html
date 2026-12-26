@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="A provider is a class that sets up one part of your app in every isolate when it starts, like the database, auth or a Redis connection.">
+        <meta name="description" content="A provider is a class that sets up one part of your app, like the database, auth or a Redis connection. It runs in every isolate at the start.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="Providers | Dox">
-  <meta property="og:description" content="A provider is a class that sets up one part of your app in every isolate when it starts, like the database, auth or a Redis connection.">
+  <meta property="og:description" content="A provider is a class that sets up one part of your app, like the database, auth or a Redis connection. It runs in every isolate at the start.">
   <meta property="og:url" content="https://dartondox.dev/latest/digging-deeper/providers/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Providers | Dox">
-  <meta name="twitter:description" content="A provider is a class that sets up one part of your app in every isolate when it starts, like the database, auth or a Redis connection.">
+  <meta name="twitter:description" content="A provider is a class that sets up one part of your app, like the database, auth or a Redis connection. It runs in every isolate at the start.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -6224,7 +6224,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7144,6 +7144,8 @@
       
         
       
+        
+      
     
     
     
@@ -7323,6 +7325,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7853,7 +7901,7 @@
 
 
 <h1 id="providers">Providers</h1>
-<p>A provider is a class that sets up one part of your app in every isolate when it starts, like the database, auth or a Redis connection.</p>
+<p>A provider is a class that sets up one part of your app, like the database, auth or a Redis connection. It runs in every isolate at the start.</p>
 <p>Dox runs your app on many <a href="../isolate/">isolates</a>, and they do not share memory. So code in <code>bin/server.dart</code> sets up only the first isolate. Each isolate runs every provider itself.</p>
 <h2 id="setup">Setup</h2>
 <p>Make a provider with the CLI. It writes <code>lib/providers/cache_provider.dart</code>:</p>
@@ -7912,7 +7960,6 @@
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nl">providers:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">DoxProvider</span><span class="o">&gt;</span><span class="p">[</span><span class="n">ORMProvider</span><span class="p">()],</span><span class="w"> </span><span class="c1">// runs before the others</span>
 </span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="p">);</span>
 </span></code></pre></div>
-<p>No provider runs twice.</p>
 <h2 id="adding-a-provider-in-code">Adding a provider in code</h2>
 <p>Call <code>Dox().addProvider()</code> or <code>Dox().addProviders()</code> before <code>startServer()</code>:</p>
 <div class="language-dart highlight"><span class="filename">bin/server.dart</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">Dox</span><span class="p">().</span><span class="n">initialize</span><span class="p">(</span><span class="n">appConfig</span><span class="p">);</span>
@@ -7958,7 +8005,7 @@
 </span></code></pre></div>
 <h2 id="next-steps">Next steps</h2>
 <ul>
-<li><a href="../isolate/#what-each-isolate-does-at-start">Isolate</a>: what each isolate does at start.</li>
+<li><a href="../isolate/">Isolate</a>: how Dox uses the CPU cores.</li>
 <li><a href="../../the-basic/dependency-injection/">Dependency injection</a>: the container.</li>
 <li><a href="../package-commands/">Package commands</a>: add CLI commands from a package.</li>
 </ul>

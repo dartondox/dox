@@ -6668,7 +6668,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7588,6 +7588,8 @@
       
         
       
+        
+      
     
     
     
@@ -7767,6 +7769,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8780,7 +8828,7 @@
 <p>Do not use <code>--users-table</code> with <a href="#more-than-one-user-model">more than one user model</a>. A role for an admin fails when no user has the same id, and a delete of a user also removes the roles of the admin with the same id.</p>
 </div>
 <h3 id="adding-the-provider">Adding the provider</h3>
-<p>Add a provider that extends <code>PermissionProvider</code>, so that every isolate checks the permissions:</p>
+<p>Add a provider that extends <code>PermissionProvider</code>:</p>
 <div class="language-dart highlight"><span class="filename">lib/providers/permission_provider.dart</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_permission/dox_permission.dart'</span><span class="p">;</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kd">class</span><span class="w"> </span><span class="nc">AppPermissionProvider</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">PermissionProvider</span><span class="w"> </span><span class="p">{}</span>

@@ -6207,7 +6207,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7127,6 +7127,8 @@
       
         
       
+        
+      
     
     
     
@@ -7306,6 +7308,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7855,7 +7903,7 @@
 <p><code>--class</code> finds the seeder by its <code>name</code>, which is the class name. To seed after the migrations, add <code>--seed</code> to <code>migration:run</code>, <code>migration:refresh</code> or <code>migration:fresh</code>:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>dox<span class="w"> </span>migration:fresh<span class="w"> </span>--seed
 </span></code></pre></div>
-<p>The seeders use the same database as the migrations. See <a href="../migration/#database-settings">Database settings</a>.</p>
+<p>The seeders use the database of your <code>.env</code>, like the migrations. See <a href="../#environment-values">Environment values</a>.</p>
 <h3 id="transactions">Transactions</h3>
 <p>A seed runs in one transaction. If a seeder throws, nothing is saved, and the command exits with code 1. For a very large seed, turn the transaction off:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">BigSeeder</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Seeder</span><span class="w"> </span><span class="p">{</span>
@@ -7870,7 +7918,7 @@
 </span></code></pre></div>
 <p>Only the seeder you run decides this. For <code>dox db:seed</code>, it is <code>DatabaseSeeder</code>.</p>
 <h3 id="the-seed-script">The seed script</h3>
-<p><code>dox db:seed</code> runs <code>bin/seed.dart</code>. <code>SeederRunner</code> sets up the ORM, runs the seeder and closes the ORM. Pass <code>config</code> to use the database config of the app in place of <code>.env</code>:</p>
+<p>To use the database config of the app in place of <code>.env</code>, pass <code>config</code> in <code>bin/seed.dart</code>:</p>
 <div class="language-dart highlight"><span class="filename">bin/seed.dart</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:io'</span><span class="p">;</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_migration/dox_migration.dart'</span><span class="p">;</span>
@@ -7885,7 +7933,7 @@
 </span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="w">  </span><span class="p">).</span><span class="n">run</span><span class="p">(</span><span class="n">args</span><span class="p">);</span>
 </span><span id="__span-6-13"><a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>You can run it yourself, like <code>dart run bin/seed.dart --class=UserSeeder</code>. From code, <code>seed</code> runs one seeder by name:</p>
+<p>From code, <code>seed</code> runs one seeder by name:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">SeederRunner</span><span class="p">(</span><span class="nl">seeders:</span><span class="w"> </span><span class="n">seeders</span><span class="p">).</span><span class="n">seed</span><span class="p">(</span><span class="s1">'UserSeeder'</span><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="testing">Testing</h2>

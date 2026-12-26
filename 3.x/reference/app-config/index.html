@@ -6048,7 +6048,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -6970,6 +6970,8 @@
       
         
       
+        
+      
     
     
     
@@ -7456,6 +7458,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8283,7 +8331,7 @@
 <td><code>maxConnections</code></td>
 <td><code>int?</code></td>
 <td>no limit</td>
-<td>The most open connections for each isolate and each port. See <a href="../../digging-deeper/native-server/#security-notes">Security notes</a>.</td>
+<td>The most open connections for each isolate and each port. At the limit, the server accepts no new connection until one closes. Set it when the app port is open to the internet. See <a href="../production-checklist/#http-and-network">Production checklist</a>.</td>
 </tr>
 <tr>
 <td><code>shutdownTimeout</code></td>
@@ -8586,7 +8634,7 @@
 </tr>
 <tr>
 <td><code>isolateGroups</code></td>
-<td>Each server isolate has its own memory. See <a href="../../digging-deeper/deployment/#give-each-isolate-its-own-memory">Give each isolate its own memory</a>.</td>
+<td>Each server isolate has its own memory. See <a href="../../digging-deeper/deployment/#give-each-isolate-its-own-memory">Servers with more than 8 cores</a>.</td>
 </tr>
 <tr>
 <td><code>sdkJsonEncoder</code></td>

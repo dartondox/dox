@@ -2844,17 +2844,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#protection" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Protection
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#benchmark" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6232,7 +6221,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7152,6 +7141,8 @@
       
         
       
+        
+      
     
     
     
@@ -7331,6 +7322,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7786,17 +7823,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#protection" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Protection
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#benchmark" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7876,6 +7902,7 @@
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="c1">// ...</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">);</span>
 </span></code></pre></div>
+<p>Dox has protection against the known HTTP/2 attacks. You do not set it up.</p>
 <h2 id="read-the-protocol-of-a-request">Read the protocol of a request</h2>
 <p><code>req.protocolVersion</code> is <code>2.0</code> for an HTTP/2 request, and <code>1.0</code> or <code>1.1</code> for HTTP/1.x:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/protocol'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
@@ -7886,7 +7913,7 @@
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>curl<span class="w"> </span>--http2-prior-knowledge<span class="w"> </span>http://localhost:3000/protocol
 </span></code></pre></div>
 <h2 id="limit-the-open-requests-on-one-connection">Limit the open requests on one connection</h2>
-<p><code>maxConcurrentStreams</code> is the most open requests on one connection. The default is 250:</p>
+<p><code>maxConcurrentStreams</code> is the largest number of open requests on one connection. The default is 250:</p>
 <div class="language-dart highlight"><span class="filename">lib/config/app.dart</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">AppConfig</span><span class="w"> </span><span class="n">appConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppConfig</span><span class="p">(</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nl">http2:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nl">maxConcurrentStreams:</span><span class="w"> </span><span class="m">100</span><span class="p">,</span>
@@ -7903,20 +7930,12 @@
 </span></code></pre></div>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>browser  --HTTP/2 + TLS--&gt;  Dox
 </span></code></pre></div>
-<p>The client selects HTTP/2 or HTTP/1.1 in the TLS handshake (ALPN <code>h2</code> or <code>http/1.1</code>). See <a href="../deployment/#https-without-a-proxy">Deployment: HTTPS without a proxy</a>.</p>
+<p>For the certificate files, see <a href="../deployment/#https-without-a-proxy">Deployment: HTTPS without a proxy</a>.</p>
 <h2 id="use-a-proxy">Use a proxy</h2>
 <p>Without <code>tls</code>, Dox speaks <strong>h2c</strong>: HTTP/2 over plain TCP. Then your proxy does the TLS:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>browser  --HTTP/2 + TLS--&gt;  proxy  --h2c or HTTP/1.1--&gt;  Dox
 </span></code></pre></div>
 <p>For the Caddy and nginx config, see <a href="../deployment/#http2-and-grpc">Deployment: HTTP/2 and gRPC</a>.</p>
-<h2 id="protection">Protection</h2>
-<p>Dox has protection against the known HTTP/2 attacks by default:</p>
-<ul>
-<li>A cancelled request stays in the <code>maxConcurrentStreams</code> count until your handler stops. This stops the Rapid Reset attack.</li>
-<li>Too many resets, <code>SETTINGS</code> frames, <code>PING</code> frames or empty frames close the connection with <code>GOAWAY ENHANCE_YOUR_CALM</code>.</li>
-<li>A request body has the same limits as on HTTP/1.1. See <a href="../../the-basic/request/#size-limits">Size limits</a>.</li>
-<li>A connection with no open request closes after <code>idleTimeout</code>.</li>
-</ul>
 <h2 id="benchmark">Benchmark</h2>
 <p>On one isolate, HTTP/2 does approximately 1.6 times the requests of HTTP/1.1, when a client sends many requests on one connection.</p>
 <div class="dox-bench dox-bench--simple">
@@ -7950,32 +7969,6 @@
 <p class="dox-bench__foot"><span>Dox · one isolate · Linux · oha · median of 3 runs</span></p>
 </div>
 <p>The two HTTP/1.1 rows are almost the same, so <code>http2: true</code> does not make HTTP/1.1 clients slower.</p>
-<table>
-<thead>
-<tr>
-<th>Load</th>
-<th style="text-align: right;">Requests a second</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>HTTP/1.1, 256 connections, <code>http2</code> off</td>
-<td style="text-align: right;">364,000</td>
-</tr>
-<tr>
-<td>HTTP/1.1, 256 connections, <code>http2</code> on</td>
-<td style="text-align: right;">373,000</td>
-</tr>
-<tr>
-<td>HTTP/2, 16 connections × 16 requests each</td>
-<td style="text-align: right;">587,000</td>
-</tr>
-<tr>
-<td>HTTP/2, 4 connections × 64 requests each</td>
-<td style="text-align: right;">465,000</td>
-</tr>
-</tbody>
-</table>
 <p>With 4 isolates, HTTP/1.1 and HTTP/2 both do approximately 630,000 requests a second. This number is the limit of the load tool on 4 cores, not the limit of Dox. HTTP/2 gives the largest increase when the app has few isolates.</p>
 <h3 id="test-setup">Test setup</h3>
 <ul>
@@ -8000,6 +7993,7 @@
 <li><a href="../grpc/">gRPC</a>: gRPC services on the same server.</li>
 <li><a href="../http-server/">HTTP server</a>: the server below Dox.</li>
 <li><a href="../deployment/">Deployment</a>: HTTPS with or without a proxy.</li>
+<li><a href="../performance/#http2-websocket-and-grpc">Performance</a>: the HTTP/2 results in HttpArena.</li>
 </ul>
 
 

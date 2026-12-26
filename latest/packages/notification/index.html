@@ -28,7 +28,7 @@
     
   
   
-    <title>Notifications | Dox, the Dart backend framework</title>
+    <title>Notification channels | Dox, the Dart backend framework</title>
   
 
     
@@ -82,7 +82,7 @@
   
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
-  <meta property="og:title" content="Notifications | Dox">
+  <meta property="og:title" content="Notification channels | Dox">
   <meta property="og:description" content="dox_notification sends the notifications of your app by SMS, Slack, Telegram, Discord, push, a database inbox and webhooks.">
   <meta property="og:url" content="https://dartondox.dev/latest/packages/notification/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
@@ -91,7 +91,7 @@
   <meta property="og:image:alt" content="Dox: fast web backend framework for Dart">
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Notifications | Dox">
+  <meta name="twitter:title" content="Notification channels | Dox">
   <meta name="twitter:description" content="dox_notification sends the notifications of your app by SMS, Slack, Telegram, Discord, push, a database inbox and webhooks.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
@@ -102,7 +102,7 @@
     "itemListElement": [
       { "@type": "ListItem", "position": 1, "name": "Dox", "item": "https://dartondox.dev/latest/" }
       ,{ "@type": "ListItem", "position": 2, "name": "Packages", "item": "https://dartondox.dev/latest/packages/validation/" }
-      ,{ "@type": "ListItem", "position": 3, "name": "Notifications", "item": "https://dartondox.dev/latest/packages/notification/" }
+      ,{ "@type": "ListItem", "position": 3, "name": "Notification channels", "item": "https://dartondox.dev/latest/packages/notification/" }
     ]
   }
   </script>
@@ -128,7 +128,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#notifications" class="md-skip">
+        <a href="#notification-channels" class="md-skip">
           Skip to content
         </a>
       
@@ -165,7 +165,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Notifications
+              Notification channels
             
           </span>
         </div>
@@ -6060,7 +6060,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -6094,7 +6094,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7261,6 +7261,8 @@
       
         
       
+        
+      
     
     
     
@@ -7440,6 +7442,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8086,9 +8134,9 @@
   
 
 
-<h1 id="notifications">Notifications</h1>
+<h1 id="notification-channels">Notification channels</h1>
 <p><code>dox_notification</code> sends the notifications of your app by SMS, Slack, Telegram, Discord, push, a database inbox and webhooks.</p>
-<p>It adds channels to the <a href="../../digging-deeper/notifications/">mail notifications</a> of <code>dox_mailer</code>. <code>Notification</code>, <code>Notifiable</code> and <code>MailChannel</code> are the same types. Thus a notification that you wrote for email works with this package without a change. Read <a href="../../digging-deeper/notifications/">mail notifications</a> first: it shows how to write, send and queue a notification.</p>
+<p>It adds channels to the <a href="../../digging-deeper/notifications/">mail notifications</a> of <code>dox_mailer</code>. A notification that you wrote for email works with no change. Read <a href="../../digging-deeper/notifications/">mail notifications</a> first: it shows how to write, send and queue a notification.</p>
 <table>
 <thead>
 <tr>
@@ -8255,139 +8303,178 @@
 <h2 id="channels">Channels</h2>
 <p>Each config has a <code>timeout</code> (30 seconds by default) and an optional <code>client</code>, for example a <code>DoxHttpClient</code> with more trusted certificates.</p>
 <h3 id="sms">SMS</h3>
+<p>Send SMS with Twilio:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">TwilioSmsDriver</span><span class="p">(</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="nl">accountSid:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'TWILIO_SID'</span><span class="p">),</span>
 </span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span><span class="nl">authToken:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'TWILIO_TOKEN'</span><span class="p">),</span>
 </span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span><span class="nl">from:</span><span class="w"> </span><span class="s1">'+15551234567'</span><span class="p">,</span><span class="w"> </span><span class="c1">// or messagingServiceSid: 'MG...'</span>
 </span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="p">)</span>
 </span></code></pre></div>
-<p><code>SmsMessage('text', from: '+1555...')</code> changes the sender of one message. To use a different SMS provider, implement <code>SmsDriver</code> and give it as <code>sms</code>.</p>
+<p>The route is a phone number. To change the sender of one message, give <code>from</code>:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">SmsMessage</span><span class="p">(</span><span class="s1">'Invoice 42 is paid'</span><span class="p">,</span><span class="w"> </span><span class="nl">from:</span><span class="w"> </span><span class="s1">'+15557654321'</span><span class="p">)</span>
+</span></code></pre></div>
+<p>To use a different SMS provider, implement <code>SmsDriver</code> and give it as <code>sms</code>.</p>
 <h3 id="slack">Slack</h3>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">SlackConfig</span><span class="p">(</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="nl">botToken:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'SLACK_BOT_TOKEN'</span><span class="p">),</span><span class="w"> </span><span class="c1">// xoxb-..., needs chat:write</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span><span class="nl">webhookUrl:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'SLACK_WEBHOOK'</span><span class="p">),</span><span class="w"> </span><span class="c1">// for a user with no route</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span><span class="nl">defaultChannel:</span><span class="w"> </span><span class="s1">'C0123456789'</span><span class="p">,</span><span class="w"> </span><span class="c1">// with the bot token</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="p">)</span>
+<p>Send to Slack with an incoming webhook or a bot token:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">SlackConfig</span><span class="p">(</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nl">botToken:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'SLACK_BOT_TOKEN'</span><span class="p">),</span><span class="w"> </span><span class="c1">// xoxb-..., needs chat:write</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span><span class="nl">webhookUrl:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'SLACK_WEBHOOK'</span><span class="p">),</span><span class="w"> </span><span class="c1">// for a user with no route</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span><span class="nl">defaultChannel:</span><span class="w"> </span><span class="s1">'C0123456789'</span><span class="p">,</span><span class="w"> </span><span class="c1">// with the bot token</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="p">)</span>
 </span></code></pre></div>
-<p>When the route is a URL, the channel sends to that incoming webhook. Other routes are channel IDs for <code>chat.postMessage</code> with the bot token. <code>SlackMessage</code> has <code>text</code>, Block Kit <code>blocks</code>, <code>threadTs</code>, <code>username</code>, <code>iconEmoji</code> and more.</p>
+<p>When the route is a URL, the channel sends to that incoming webhook. Other routes are channel IDs for <code>chat.postMessage</code> with the bot token.</p>
+<p>A message can have a sender name, an icon and Block Kit <code>blocks</code>:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">SlackMessage</span><span class="p">(</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nl">text:</span><span class="w"> </span><span class="s1">'Invoice 42 is paid'</span><span class="p">,</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nl">username:</span><span class="w"> </span><span class="s1">'Billing'</span><span class="p">,</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">  </span><span class="nl">iconEmoji:</span><span class="w"> </span><span class="s1">':moneybag:'</span><span class="p">,</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="p">)</span>
+</span></code></pre></div>
 <h3 id="telegram">Telegram</h3>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">TelegramConfig</span><span class="p">(</span><span class="nl">botToken:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'TELEGRAM_BOT_TOKEN'</span><span class="p">))</span>
+<p>Send to Telegram with the token of your bot:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">TelegramConfig</span><span class="p">(</span><span class="nl">botToken:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'TELEGRAM_BOT_TOKEN'</span><span class="p">))</span>
 </span></code></pre></div>
-<p>The route is a chat ID, or <code>@channelname</code> for a public channel. <code>TelegramMessage</code> has <code>parseMode</code>, <code>buttons</code> (rows of <code>TelegramButton</code>), <code>messageThreadId</code> for forum topics, <code>disableNotification</code> and <code>protectContent</code>.</p>
+<p>The route is a chat ID, or <code>@channelname</code> for a public channel.</p>
+<p>A message can have a parse mode and rows of buttons:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">TelegramMessage</span><span class="p">(</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="s1">'*Invoice 42* is paid'</span><span class="p">,</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span><span class="nl">parseMode:</span><span class="w"> </span><span class="s1">'MarkdownV2'</span><span class="p">,</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">  </span><span class="nl">buttons:</span><span class="w"> </span><span class="o">&lt;</span><span class="n">List</span><span class="o">&lt;</span><span class="n">TelegramButton</span><span class="o">&gt;&gt;</span><span class="p">[</span>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">    </span><span class="o">&lt;</span><span class="n">TelegramButton</span><span class="o">&gt;</span><span class="p">[</span>
+</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="w">      </span><span class="n">TelegramButton</span><span class="p">(</span><span class="s1">'Open'</span><span class="p">,</span><span class="w"> </span><span class="nl">url:</span><span class="w"> </span><span class="s1">'https://my.app/invoices/42'</span><span class="p">),</span>
+</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="w">    </span><span class="p">],</span>
+</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="w">  </span><span class="p">],</span>
+</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="p">)</span>
+</span></code></pre></div>
 <h3 id="discord">Discord</h3>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">DiscordConfig</span><span class="p">(</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nl">webhookUrl:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'DISCORD_WEBHOOK'</span><span class="p">),</span><span class="w"> </span><span class="c1">// for a user with no route</span>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nl">maxRetryWait:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">seconds:</span><span class="w"> </span><span class="m">5</span><span class="p">),</span><span class="w"> </span><span class="c1">// the longest wait for a retry</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="p">)</span>
+<p>Send to Discord with a webhook:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">DiscordConfig</span><span class="p">(</span>
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="nl">webhookUrl:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'DISCORD_WEBHOOK'</span><span class="p">),</span><span class="w"> </span><span class="c1">// for a user with no route</span>
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span><span class="nl">maxRetryWait:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">seconds:</span><span class="w"> </span><span class="m">5</span><span class="p">),</span><span class="w"> </span><span class="c1">// the longest wait for a retry</span>
+</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="p">)</span>
 </span></code></pre></div>
-<p><code>DiscordMessage</code> has <code>content</code>, <code>embeds</code>, <code>username</code> and <code>avatarUrl</code>. A mention such as <code>@everyone</code> does not alert users, unless you set <code>allowMentions: true</code>. When Discord answers 429, the channel tries again one time.</p>
+<p>The route is a webhook URL. A message can have text, a sender name and embeds:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">DiscordMessage</span><span class="p">(</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nl">content:</span><span class="w"> </span><span class="s1">'Invoice 42 is paid'</span><span class="p">,</span>
+</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nl">username:</span><span class="w"> </span><span class="s1">'Billing'</span><span class="p">,</span>
+</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="p">)</span>
+</span></code></pre></div>
+<p>A mention such as <code>@everyone</code> does not alert users, unless you set <code>allowMentions: true</code>. When Discord answers 429, the channel tries again one time.</p>
 <h3 id="push">Push</h3>
-<p>Download a service account key (JSON) from the Firebase console, in <strong>Project settings &gt; Service accounts</strong>. Keep it in an env variable or in a secret file:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">FcmPushDriver</span><span class="p">(</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="n">GoogleServiceAccount</span><span class="p">.</span><span class="n">fromJson</span><span class="p">(</span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'FCM_SERVICE_ACCOUNT'</span><span class="p">)),</span>
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">  </span><span class="nl">concurrency:</span><span class="w"> </span><span class="m">10</span><span class="p">,</span><span class="w"> </span><span class="c1">// the tokens that it sends at the same time</span>
-</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="p">)</span>
+<p>Send push messages with Firebase Cloud Messaging. Download a service account key (JSON) from the Firebase console, in "Project settings", then "Service accounts". Keep it in an env variable or in a secret file:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">FcmPushDriver</span><span class="p">(</span>
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="n">GoogleServiceAccount</span><span class="p">.</span><span class="n">fromJson</span><span class="p">(</span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'FCM_SERVICE_ACCOUNT'</span><span class="p">)),</span>
+</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="nl">concurrency:</span><span class="w"> </span><span class="m">10</span><span class="p">,</span><span class="w"> </span><span class="c1">// the tokens that it sends at the same time</span>
+</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="p">)</span>
 </span></code></pre></div>
-<p>The route is a token, a list of tokens, <code>PushTopic('news')</code> or <code>PushCondition("'a' in topics &amp;&amp; 'b' in topics")</code>. <code>PushMessage</code> has <code>title</code>, <code>body</code>, <code>imageUrl</code>, <code>data</code>, and <code>android</code>, <code>apns</code> and <code>webpush</code> blocks.</p>
+<p>The route is a token, a list of tokens, <code>PushTopic('news')</code> or <code>PushCondition("'a' in topics &amp;&amp; 'b' in topics")</code>.</p>
+<p>A message has a title, a body and data for the app:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">PushMessage</span><span class="p">(</span>
+</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="nl">title:</span><span class="w"> </span><span class="s1">'Invoice paid'</span><span class="p">,</span>
+</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span><span class="nl">body:</span><span class="w"> </span><span class="s1">'We got your payment.'</span><span class="p">,</span>
+</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">  </span><span class="nl">data:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'invoice_id'</span><span class="o">:</span><span class="w"> </span><span class="s1">'42'</span><span class="p">},</span>
+</span><span id="__span-16-5"><a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="p">)</span>
+</span></code></pre></div>
 <p>When a user removes your app, FCM answers <code>UNREGISTERED</code>. This is not an error. The channel gives the token to your handler, so that you can delete it:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">PushChannel</span><span class="p">.</span><span class="n">onInvalidToken</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">notifiable</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">token</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">DeviceToken</span><span class="p">().</span><span class="n">where</span><span class="p">(</span><span class="s1">'token'</span><span class="p">,</span><span class="w"> </span><span class="n">token</span><span class="p">).</span><span class="n">delete</span><span class="p">();</span>
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="p">};</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">PushChannel</span><span class="p">.</span><span class="n">onInvalidToken</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">notifiable</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">token</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">DeviceToken</span><span class="p">().</span><span class="n">where</span><span class="p">(</span><span class="s1">'token'</span><span class="p">,</span><span class="w"> </span><span class="n">token</span><span class="p">).</span><span class="n">delete</span><span class="p">();</span>
+</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="p">};</span>
 </span></code></pre></div>
 <h3 id="database">Database</h3>
 <p>The database channel keeps notifications in a table, for an in-app inbox. Import <code>database.dart</code> and give an <code>OrmNotificationStore</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_notification/database.dart'</span><span class="p">;</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="n">NotificationConfig</span><span class="p">(</span><span class="nl">database:</span><span class="w"> </span><span class="n">OrmNotificationStore</span><span class="p">())</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_notification/database.dart'</span><span class="p">;</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>
+</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="n">NotificationConfig</span><span class="p">(</span><span class="nl">database:</span><span class="w"> </span><span class="n">OrmNotificationStore</span><span class="p">())</span>
 </span></code></pre></div>
 <p>Make the table one time, for example in a <a href="../../database/migration/">migration</a>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">OrmNotificationStore</span><span class="p">.</span><span class="n">createTable</span><span class="p">();</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">OrmNotificationStore</span><span class="p">.</span><span class="n">createTable</span><span class="p">();</span>
 </span></code></pre></div>
 <p>The table has the columns <code>id</code> (UUID), <code>type</code>, <code>notifiable_type</code>, <code>notifiable_id</code>, <code>data</code> (JSON text), <code>read_at</code> and <code>created_at</code>. It works on PostgreSQL, MySQL, MariaDB and SQLite.</p>
 <p>Add <code>HasDatabaseNotifications</code> to the notifiable to read its inbox:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">DatabaseNotification</span><span class="o">&gt;</span><span class="w"> </span><span class="n">unread</span><span class="w"> </span><span class="o">=</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">    </span><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">unreadNotifications</span><span class="p">(</span><span class="nl">limit:</span><span class="w"> </span><span class="m">20</span><span class="p">);</span>
-</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">unreadNotificationCount</span><span class="p">();</span>
-</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">markNotificationsAsRead</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="n">unread</span><span class="p">.</span><span class="n">first</span><span class="p">.</span><span class="n">id</span><span class="p">]);</span>
-</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">markNotificationsAsRead</span><span class="p">();</span><span class="w"> </span><span class="c1">// all of them</span>
-</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">deleteNotifications</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="n">unread</span><span class="p">.</span><span class="n">first</span><span class="p">.</span><span class="n">id</span><span class="p">]);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">DatabaseNotification</span><span class="o">&gt;</span><span class="w"> </span><span class="n">unread</span><span class="w"> </span><span class="o">=</span>
+</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">    </span><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">unreadNotifications</span><span class="p">(</span><span class="nl">limit:</span><span class="w"> </span><span class="m">20</span><span class="p">);</span>
+</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">unreadNotificationCount</span><span class="p">();</span>
+</span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">markNotificationsAsRead</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="n">unread</span><span class="p">.</span><span class="n">first</span><span class="p">.</span><span class="n">id</span><span class="p">]);</span>
+</span><span id="__span-20-5"><a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">markNotificationsAsRead</span><span class="p">();</span><span class="w"> </span><span class="c1">// all of them</span>
+</span><span id="__span-20-6"><a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">deleteNotifications</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="n">unread</span><span class="p">.</span><span class="n">first</span><span class="p">.</span><span class="n">id</span><span class="p">]);</span>
 </span></code></pre></div>
 <p>To keep notifications in a different place, implement <code>NotificationStore</code>.</p>
 <h3 id="webhooks">Webhooks</h3>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">WebhookConfig</span><span class="p">(</span>
-</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="nl">secret:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'WEBHOOK_SECRET'</span><span class="p">),</span><span class="w"> </span><span class="c1">// null: no signature</span>
-</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span><span class="nl">headers:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'x-app'</span><span class="o">:</span><span class="w"> </span><span class="s1">'billing'</span><span class="p">},</span><span class="w"> </span><span class="c1">// sent with each call</span>
-</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="p">)</span>
+<p>Send a signed POST request with JSON to a URL:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">WebhookConfig</span><span class="p">(</span>
+</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">  </span><span class="nl">secret:</span><span class="w"> </span><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'WEBHOOK_SECRET'</span><span class="p">),</span><span class="w"> </span><span class="c1">// null: no signature</span>
+</span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="w">  </span><span class="nl">headers:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'x-app'</span><span class="o">:</span><span class="w"> </span><span class="s1">'billing'</span><span class="p">},</span><span class="w"> </span><span class="c1">// sent with each call</span>
+</span><span id="__span-21-4"><a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>The route is the URL. The channel sends a POST with this body:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="p">{</span>
-</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;uuid&gt;"</span><span class="p">,</span>
-</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">  </span><span class="nt">"event"</span><span class="p">:</span><span class="w"> </span><span class="s2">"invoice.paid"</span><span class="p">,</span>
-</span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">  </span><span class="nt">"timestamp"</span><span class="p">:</span><span class="w"> </span><span class="mi">1765700000</span><span class="p">,</span>
-</span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="w">  </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"invoice_id"</span><span class="p">:</span><span class="w"> </span><span class="mi">42</span><span class="p">}</span>
-</span><span id="__span-17-6"><a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="p">{</span>
+</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;uuid&gt;"</span><span class="p">,</span>
+</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="w">  </span><span class="nt">"event"</span><span class="p">:</span><span class="w"> </span><span class="s2">"invoice.paid"</span><span class="p">,</span>
+</span><span id="__span-22-4"><a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="w">  </span><span class="nt">"timestamp"</span><span class="p">:</span><span class="w"> </span><span class="mi">1765700000</span><span class="p">,</span>
+</span><span id="__span-22-5"><a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="w">  </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"invoice_id"</span><span class="p">:</span><span class="w"> </span><span class="mi">42</span><span class="p">}</span>
+</span><span id="__span-22-6"><a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>The call has the headers <code>x-dox-webhook-id</code>, <code>x-dox-webhook-timestamp</code> and <code>x-dox-webhook-signature</code>. The receiver can use the ID to find a call that came two times. The signature is <code>sha256=</code> and the hex HMAC-SHA256 of <code>&lt;timestamp&gt;.&lt;body&gt;</code>. To check it, the receiver calls <code>WebhookSignature.verify</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="kt">bool</span><span class="w"> </span><span class="n">ok</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">WebhookSignature</span><span class="p">.</span><span class="n">verify</span><span class="p">(</span>
-</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">  </span><span class="nl">secret:</span><span class="w"> </span><span class="n">secret</span><span class="p">,</span>
-</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">  </span><span class="nl">timestamp:</span><span class="w"> </span><span class="n">timestampHeader</span><span class="p">,</span>
-</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="w">  </span><span class="nl">body:</span><span class="w"> </span><span class="n">rawBodyBytes</span><span class="p">,</span>
-</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="w">  </span><span class="nl">signature:</span><span class="w"> </span><span class="n">signatureHeader</span><span class="p">,</span>
-</span><span id="__span-18-6"><a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="kt">bool</span><span class="w"> </span><span class="n">ok</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">WebhookSignature</span><span class="p">.</span><span class="n">verify</span><span class="p">(</span>
+</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">  </span><span class="nl">secret:</span><span class="w"> </span><span class="n">secret</span><span class="p">,</span>
+</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="w">  </span><span class="nl">timestamp:</span><span class="w"> </span><span class="n">timestampHeader</span><span class="p">,</span>
+</span><span id="__span-23-4"><a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="w">  </span><span class="nl">body:</span><span class="w"> </span><span class="n">rawBodyBytes</span><span class="p">,</span>
+</span><span id="__span-23-5"><a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="w">  </span><span class="nl">signature:</span><span class="w"> </span><span class="n">signatureHeader</span><span class="p">,</span>
+</span><span id="__span-23-6"><a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="p">);</span>
 </span></code></pre></div>
 <p><code>verify</code> also refuses a timestamp that is more than 5 minutes from now. This stops replays.</p>
 <h2 id="custom-channels">Custom channels</h2>
 <p>To send a notification another way, like to an audit table, write a channel. A channel implements <code>NotificationChannel</code> and gets the data from <code>toArray()</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:convert'</span><span class="p">;</span>
-</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>
-</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="kd">class</span><span class="w"> </span><span class="nc">AuditChannel</span><span class="w"> </span><span class="kd">implements</span><span class="w"> </span><span class="n">NotificationChannel</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-19-4"><a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">send</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">notifiable</span><span class="p">,</span><span class="w"> </span><span class="n">Notification</span><span class="w"> </span><span class="n">notification</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-19-6"><a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="w">    </span><span class="c1">// only a user has a row. An Address or an email text has none.</span>
-</span><span id="__span-19-7"><a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">notifiable</span><span class="w"> </span><span class="k">is</span><span class="o">!</span><span class="w"> </span><span class="n">User</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="p">;</span>
-</span><span id="__span-19-8"><a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="w">    </span><span class="n">AuditLog</span><span class="w"> </span><span class="n">row</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AuditLog</span><span class="p">()</span>
-</span><span id="__span-19-9"><a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="w">      </span><span class="p">..</span><span class="n">userId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">notifiable</span><span class="p">.</span><span class="n">id</span>
-</span><span id="__span-19-10"><a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a><span class="w">      </span><span class="p">..</span><span class="n">data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">jsonEncode</span><span class="p">(</span><span class="n">notification</span><span class="p">.</span><span class="n">toArray</span><span class="p">(</span><span class="n">notifiable</span><span class="p">));</span>
-</span><span id="__span-19-11"><a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a><span class="w">    </span><span class="kd">await</span><span class="w"> </span><span class="n">row</span><span class="p">.</span><span class="n">save</span><span class="p">();</span>
-</span><span id="__span-19-12"><a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-19-13"><a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:convert'</span><span class="p">;</span>
+</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>
+</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="kd">class</span><span class="w"> </span><span class="nc">AuditChannel</span><span class="w"> </span><span class="kd">implements</span><span class="w"> </span><span class="n">NotificationChannel</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">send</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">notifiable</span><span class="p">,</span><span class="w"> </span><span class="n">Notification</span><span class="w"> </span><span class="n">notification</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-24-6"><a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a><span class="w">    </span><span class="c1">// only a user has a row. An Address or an email text has none.</span>
+</span><span id="__span-24-7"><a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">notifiable</span><span class="w"> </span><span class="k">is</span><span class="o">!</span><span class="w"> </span><span class="n">User</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="p">;</span>
+</span><span id="__span-24-8"><a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a><span class="w">    </span><span class="n">AuditLog</span><span class="w"> </span><span class="n">row</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AuditLog</span><span class="p">()</span>
+</span><span id="__span-24-9"><a id="__codelineno-24-9" name="__codelineno-24-9" href="#__codelineno-24-9"></a><span class="w">      </span><span class="p">..</span><span class="n">userId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">notifiable</span><span class="p">.</span><span class="n">id</span>
+</span><span id="__span-24-10"><a id="__codelineno-24-10" name="__codelineno-24-10" href="#__codelineno-24-10"></a><span class="w">      </span><span class="p">..</span><span class="n">data</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">jsonEncode</span><span class="p">(</span><span class="n">notification</span><span class="p">.</span><span class="n">toArray</span><span class="p">(</span><span class="n">notifiable</span><span class="p">));</span>
+</span><span id="__span-24-11"><a id="__codelineno-24-11" name="__codelineno-24-11" href="#__codelineno-24-11"></a><span class="w">    </span><span class="kd">await</span><span class="w"> </span><span class="n">row</span><span class="p">.</span><span class="n">save</span><span class="p">();</span>
+</span><span id="__span-24-12"><a id="__codelineno-24-12" name="__codelineno-24-12" href="#__codelineno-24-12"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-24-13"><a id="__codelineno-24-13" name="__codelineno-24-13" href="#__codelineno-24-13"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>Then add the channel to <code>via()</code>, and give the data in <code>toArray()</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">InvoicePaid</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Notification</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="w">  </span><span class="n">List</span><span class="o">&lt;</span><span class="n">NotificationChannel</span><span class="o">&gt;</span><span class="w"> </span><span class="n">via</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">notifiable</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="o">&lt;</span><span class="n">NotificationChannel</span><span class="o">&gt;</span><span class="p">[</span><span class="k">const</span><span class="w"> </span><span class="n">MailChannel</span><span class="p">(),</span><span class="w"> </span><span class="n">AuditChannel</span><span class="p">()];</span>
-</span><span id="__span-20-5"><a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-20-6"><a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>
-</span><span id="__span-20-7"><a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="w">  </span><span class="nd">@override</span>
-</span><span id="__span-20-8"><a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="w">  </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Object</span><span class="o">?&gt;</span><span class="w"> </span><span class="n">toArray</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">notifiable</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-20-9"><a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Object</span><span class="o">?&gt;</span><span class="p">{</span>
-</span><span id="__span-20-10"><a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a><span class="w">      </span><span class="s1">'type'</span><span class="o">:</span><span class="w"> </span><span class="s1">'invoice_paid'</span><span class="p">,</span>
-</span><span id="__span-20-11"><a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a><span class="w">      </span><span class="s1">'invoice_id'</span><span class="o">:</span><span class="w"> </span><span class="n">invoiceId</span><span class="p">,</span>
-</span><span id="__span-20-12"><a id="__codelineno-20-12" name="__codelineno-20-12" href="#__codelineno-20-12"></a><span class="w">    </span><span class="p">};</span>
-</span><span id="__span-20-13"><a id="__codelineno-20-13" name="__codelineno-20-13" href="#__codelineno-20-13"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-20-14"><a id="__codelineno-20-14" name="__codelineno-20-14" href="#__codelineno-20-14"></a>
-</span><span id="__span-20-15"><a id="__codelineno-20-15" name="__codelineno-20-15" href="#__codelineno-20-15"></a><span class="w">  </span><span class="c1">// ...</span>
-</span><span id="__span-20-16"><a id="__codelineno-20-16" name="__codelineno-20-16" href="#__codelineno-20-16"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">InvoicePaid</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Notification</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="w">  </span><span class="n">List</span><span class="o">&lt;</span><span class="n">NotificationChannel</span><span class="o">&gt;</span><span class="w"> </span><span class="n">via</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">notifiable</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="o">&lt;</span><span class="n">NotificationChannel</span><span class="o">&gt;</span><span class="p">[</span><span class="k">const</span><span class="w"> </span><span class="n">MailChannel</span><span class="p">(),</span><span class="w"> </span><span class="n">AuditChannel</span><span class="p">()];</span>
+</span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-25-6"><a id="__codelineno-25-6" name="__codelineno-25-6" href="#__codelineno-25-6"></a>
+</span><span id="__span-25-7"><a id="__codelineno-25-7" name="__codelineno-25-7" href="#__codelineno-25-7"></a><span class="w">  </span><span class="nd">@override</span>
+</span><span id="__span-25-8"><a id="__codelineno-25-8" name="__codelineno-25-8" href="#__codelineno-25-8"></a><span class="w">  </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Object</span><span class="o">?&gt;</span><span class="w"> </span><span class="n">toArray</span><span class="p">(</span><span class="kt">Object</span><span class="w"> </span><span class="n">notifiable</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-25-9"><a id="__codelineno-25-9" name="__codelineno-25-9" href="#__codelineno-25-9"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">Object</span><span class="o">?&gt;</span><span class="p">{</span>
+</span><span id="__span-25-10"><a id="__codelineno-25-10" name="__codelineno-25-10" href="#__codelineno-25-10"></a><span class="w">      </span><span class="s1">'type'</span><span class="o">:</span><span class="w"> </span><span class="s1">'invoice_paid'</span><span class="p">,</span>
+</span><span id="__span-25-11"><a id="__codelineno-25-11" name="__codelineno-25-11" href="#__codelineno-25-11"></a><span class="w">      </span><span class="s1">'invoice_id'</span><span class="o">:</span><span class="w"> </span><span class="n">invoiceId</span><span class="p">,</span>
+</span><span id="__span-25-12"><a id="__codelineno-25-12" name="__codelineno-25-12" href="#__codelineno-25-12"></a><span class="w">    </span><span class="p">};</span>
+</span><span id="__span-25-13"><a id="__codelineno-25-13" name="__codelineno-25-13" href="#__codelineno-25-13"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-25-14"><a id="__codelineno-25-14" name="__codelineno-25-14" href="#__codelineno-25-14"></a>
+</span><span id="__span-25-15"><a id="__codelineno-25-15" name="__codelineno-25-15" href="#__codelineno-25-15"></a><span class="w">  </span><span class="c1">// ...</span>
+</span><span id="__span-25-16"><a id="__codelineno-25-16" name="__codelineno-25-16" href="#__codelineno-25-16"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>To send to a service, use <code>routeFor(notifiable, 'line')</code> to get the route of the notifiable. <code>ApiClient('line').postJson(...)</code> sends the request, and changes a failure into a <code>NotificationChannelException</code>.</p>
 <p>For SMS or push with a different provider, you do not need a new channel. Implement <code>SmsDriver</code> or <code>PushDriver</code>, and give it to the config.</p>
 <h2 id="testing">Testing</h2>
 <p>Use the drivers that keep the data in memory. They send nothing on the network:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">ArraySmsDriver</span><span class="w"> </span><span class="n">sms</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ArraySmsDriver</span><span class="p">();</span>
-</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="n">ArrayNotificationStore</span><span class="w"> </span><span class="n">inbox</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ArrayNotificationStore</span><span class="p">();</span>
-</span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="n">Notifications</span><span class="p">.</span><span class="n">configure</span><span class="p">(</span><span class="n">NotificationConfig</span><span class="p">(</span><span class="nl">sms:</span><span class="w"> </span><span class="n">sms</span><span class="p">,</span><span class="w"> </span><span class="nl">database:</span><span class="w"> </span><span class="n">inbox</span><span class="p">));</span>
-</span><span id="__span-21-4"><a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a>
-</span><span id="__span-21-5"><a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">notify</span><span class="p">(</span><span class="n">InvoicePaid</span><span class="p">(</span><span class="n">invoice</span><span class="p">));</span>
-</span><span id="__span-21-6"><a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a>
-</span><span id="__span-21-7"><a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="n">expect</span><span class="p">(</span><span class="n">sms</span><span class="p">.</span><span class="n">sent</span><span class="p">.</span><span class="n">single</span><span class="p">.</span><span class="n">to</span><span class="p">,</span><span class="w"> </span><span class="s1">'+66812345678'</span><span class="p">);</span>
-</span><span id="__span-21-8"><a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="n">expect</span><span class="p">(</span><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">unreadNotificationCount</span><span class="p">(),</span><span class="w"> </span><span class="m">1</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="n">ArraySmsDriver</span><span class="w"> </span><span class="n">sms</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ArraySmsDriver</span><span class="p">();</span>
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="n">ArrayNotificationStore</span><span class="w"> </span><span class="n">inbox</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ArrayNotificationStore</span><span class="p">();</span>
+</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="n">Notifications</span><span class="p">.</span><span class="n">configure</span><span class="p">(</span><span class="n">NotificationConfig</span><span class="p">(</span><span class="nl">sms:</span><span class="w"> </span><span class="n">sms</span><span class="p">,</span><span class="w"> </span><span class="nl">database:</span><span class="w"> </span><span class="n">inbox</span><span class="p">));</span>
+</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>
+</span><span id="__span-26-5"><a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">notify</span><span class="p">(</span><span class="n">InvoicePaid</span><span class="p">(</span><span class="n">invoice</span><span class="p">));</span>
+</span><span id="__span-26-6"><a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a>
+</span><span id="__span-26-7"><a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a><span class="n">expect</span><span class="p">(</span><span class="n">sms</span><span class="p">.</span><span class="n">sent</span><span class="p">.</span><span class="n">single</span><span class="p">.</span><span class="n">to</span><span class="p">,</span><span class="w"> </span><span class="s1">'+66812345678'</span><span class="p">);</span>
+</span><span id="__span-26-8"><a id="__codelineno-26-8" name="__codelineno-26-8" href="#__codelineno-26-8"></a><span class="n">expect</span><span class="p">(</span><span class="kd">await</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">unreadNotificationCount</span><span class="p">(),</span><span class="w"> </span><span class="m">1</span><span class="p">);</span>
 </span></code></pre></div>
 <p>For mail, use <code>Mail.fake()</code>, as in <a href="../../digging-deeper/notifications/#testing">mail notifications</a>.</p>
 <p>For Slack, Telegram, Discord, push and webhooks, start a local HTTP server in your test, and set its URL in the config: <code>SlackConfig(webhookUrl: ...)</code>, <code>TelegramConfig(apiUrl: ...)</code>, <code>TwilioSmsDriver(baseUrl: ...)</code>, or <code>FcmPushDriver(apiUrl: ...)</code> with <code>GoogleServiceAccount.fromJson(..., tokenUri: ...)</code>. For a webhook, use the local URL as the route.</p>
 <h2 id="without-dox">Without Dox</h2>
 <p>Outside a Dox app, there is no provider. Call <code>Notifications.configure</code> one time when the program starts:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="n">Notifications</span><span class="p">.</span><span class="n">configure</span><span class="p">(</span><span class="n">notificationConfig</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="n">Notifications</span><span class="p">.</span><span class="n">configure</span><span class="p">(</span><span class="n">notificationConfig</span><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="next-steps">Next steps</h2>
 <ul>

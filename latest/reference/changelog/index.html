@@ -6046,7 +6046,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -6968,6 +6968,8 @@
       
         
       
+        
+      
     
     
     
@@ -7148,6 +7150,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -9001,6 +9049,8 @@
 
 <h1 id="changelog">Changelog</h1>
 <p>What changed in <code>dox_core</code>, newest first. Each version lists the changes you may notice in your app. The full list, with every detail, is in <a href="https://github.com/dartondox/dox/blob/main/packages/dox-core/CHANGELOG.md"><code>CHANGELOG.md</code></a>.</p>
+<!-- 3.3.0: write this entry at the release, from the package changelogs. -->
+
 <h2 id="328">3.2.8</h2>
 <h3 id="new">New</h3>
 <ul>
@@ -9038,7 +9088,7 @@
 <ul>
 <li>Dox encodes JSON with its own encoder. A list of 40 rows (6.7 kB) goes from 41 µs to 16.5 µs. The bytes of the response do not change.</li>
 <li>A model in a response makes no <code>Map</code>. A list of 40 rows with two dates each goes from 44 µs to 8 µs.</li>
-<li>A list of <code>@Dto</code> objects encodes in 2.8 µs. On the same data and machine, <code>JSON.stringify</code> of Bun takes 3.3 µs.</li>
+<li>A list of <code>@Dto</code> objects encodes in 2.8 µs.</li>
 <li>A request makes fewer objects: the router reads the path with no <code>Uri</code>, and a plain query is split with no decode.</li>
 </ul>
 <h2 id="326">3.2.6</h2>

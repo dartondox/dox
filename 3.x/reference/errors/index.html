@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="This page lists the messages that Dox shows or throws, so you can search for the text you see.">
+        <meta name="description" content="The messages that Dox shows or throws, so you can search for the text you see.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="Error index | Dox">
-  <meta property="og:description" content="This page lists the messages that Dox shows or throws, so you can search for the text you see.">
+  <meta property="og:description" content="The messages that Dox shows or throws, so you can search for the text you see.">
   <meta property="og:url" content="https://dartondox.dev/latest/reference/errors/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Error index | Dox">
-  <meta name="twitter:description" content="This page lists the messages that Dox shows or throws, so you can search for the text you see.">
+  <meta name="twitter:description" content="The messages that Dox shows or throws, so you can search for the text you see.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -6048,7 +6048,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -6970,6 +6970,8 @@
       
         
       
+        
+      
     
     
     
@@ -7150,6 +7152,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8008,7 +8056,7 @@
 
 
 <h1 id="error-index">Error index</h1>
-<p>This page lists the messages that Dox shows or throws, so you can search for the text you see.</p>
+<p>The messages that Dox shows or throws, so you can search for the text you see.</p>
 <p>A <code>&lt;...&gt;</code> part changes, like a name or a number. Dart puts a prefix in front of some errors, like <code>Bad state:</code> or <code>Invalid argument(s):</code>.</p>
 <h2 id="dox_core-start-of-the-app">dox_core: start of the app</h2>
 <table>
@@ -8256,7 +8304,7 @@
 <tr>
 <td><code>419</code></td>
 <td><code>CSRF token mismatch</code></td>
-<td><code>CsrfMiddleware</code> finds no CSRF token, or a wrong one, on a <code>POST</code>, <code>PUT</code>, <code>PATCH</code> or <code>DELETE</code>.</td>
+<td><code>CsrfMiddleware</code> finds no CSRF token, or a wrong one, on a POST, PUT, PATCH or DELETE.</td>
 <td>Send the token. See <a href="../../security/csrf/">CSRF</a>.</td>
 </tr>
 <tr>
@@ -8360,7 +8408,7 @@
 </tr>
 <tr>
 <td><code>400</code> <code>decrypt_failed</code>, <code>The encrypted value is not valid</code></td>
-<td><code>AESEncryptor.decode</code> got changed text or a wrong key. <code>req.cookie()</code> gives <code>null</code> instead. The <a href="../app-config/#core-flags">core flag</a> <code>decryptServerError</code> makes it a reported <code>500</code>.</td>
+<td><code>AESEncryptor.decode</code> got changed text or a wrong key. <code>req.cookie()</code> gives <code>null</code> instead. The <a href="../app-config/#core-flags">core flag</a> <code>decryptServerError</code> makes it a reported 500.</td>
 <td>Check the key. For a cookie, ask the user to log in again.</td>
 </tr>
 </tbody>
@@ -8656,7 +8704,7 @@
 </tr>
 <tr>
 <td><code>PermissionDeniedException: Permission denied</code></td>
-<td>The OS (local), S3 (<code>403</code>) or Azure (<code>403</code>) refused it.</td>
+<td>The OS (local), S3 (403) or Azure (403) refused it.</td>
 <td>Check file rights, the S3 key and bucket policy, or the Azure account key.</td>
 </tr>
 <tr>
@@ -8701,7 +8749,7 @@
 </tr>
 <tr>
 <td><code>DriverException: &lt;S3 error&gt;</code></td>
-<td>Any other S3 error (network, <code>500</code>, wrong bucket).</td>
+<td>Any other S3 error (network, 500, wrong bucket).</td>
 <td>Read the S3 code in the text.</td>
 </tr>
 <tr>
@@ -8726,7 +8774,7 @@
 </tr>
 <tr>
 <td><code>DriverException: Azure &lt;status&gt; &lt;code&gt;: &lt;Azure message&gt;</code></td>
-<td>Any other Azure error (<code>500</code>, wrong account).</td>
+<td>Any other Azure error (500, wrong account).</td>
 <td>Read the Azure code in the text.</td>
 </tr>
 </tbody>
@@ -8950,7 +8998,7 @@
 </tr>
 <tr>
 <td><code>dox_socketio: request error: &lt;error&gt;</code></td>
-<td>A Socket.IO HTTP request failed. The client gets <code>500</code>.</td>
+<td>A Socket.IO HTTP request failed. The client gets 500.</td>
 <td>Check the client version and transport.</td>
 </tr>
 <tr>

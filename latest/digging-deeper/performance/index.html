@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="This page shows the results of Dox in HttpArena, a public benchmark, and how to keep your app fast in production.">
+        <meta name="description" content="The results of Dox in HttpArena, a public benchmark, and the settings that keep your app fast in production.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="Performance | Dox">
-  <meta property="og:description" content="This page shows the results of Dox in HttpArena, a public benchmark, and how to keep your app fast in production.">
+  <meta property="og:description" content="The results of Dox in HttpArena, a public benchmark, and the settings that keep your app fast in production.">
   <meta property="og:url" content="https://dartondox.dev/latest/digging-deeper/performance/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Performance | Dox">
-  <meta name="twitter:description" content="This page shows the results of Dox in HttpArena, a public benchmark, and how to keep your app fast in production.">
+  <meta name="twitter:description" content="The results of Dox in HttpArena, a public benchmark, and the settings that keep your app fast in production.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -3543,6 +3543,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="gzip">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changing-the-gzip-level" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changing the gzip level
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -6318,7 +6335,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7238,6 +7255,8 @@
       
         
       
+        
+      
     
     
     
@@ -7417,6 +7436,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7963,6 +8028,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="gzip">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changing-the-gzip-level" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changing the gzip level
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -8041,7 +8123,7 @@
 
 
 <h1 id="performance">Performance</h1>
-<p>This page shows the results of Dox in HttpArena, a public benchmark, and how to keep your app fast in production.</p>
+<p>The results of Dox in HttpArena, a public benchmark, and the settings that keep your app fast in production.</p>
 <!-- Numbers: HttpArena (github.com/MDA2AV/HttpArena), files
      site/data/results/<entry>.json at commit 9d5f33d1a (2026-12-22).
      Entries: dox, bun, actix, axum, fiber, gin, fastify, express.
@@ -8102,11 +8184,11 @@
 <li>Dox is second on the baseline test, 0.2% behind Actix Web.</li>
 <li>Dox is second on JSON with compression, 1.2% or less behind Bun.</li>
 <li>On the async delay test and the database tests, Bun and Actix Web are faster than Dox.</li>
-<li>In the fixed-rate tests, Dox holds the rate. Its p99 is higher than that of Bun, Actix Web and Fiber in all four tests, and higher than that of Axum in two of them.</li>
+<li>In the fixed-rate tests, Dox holds the rate. Its p99 is higher than that of Bun, Actix Web and Fiber in all four tests. It is higher than that of Axum in two of them.</li>
 <li>On HTTP/2, Dox is the fastest on the baseline tests, and Bun is the fastest on JSON and static files.</li>
 </ul>
 <h3 id="baseline">Baseline</h3>
-<p>Each request is a <code>GET</code> or a <code>POST</code> with two numbers in the query, and the answer is the sum. The load tool keeps 4,096 connections open.</p>
+<p>Each request is a GET or a POST with two numbers in the query, and the answer is the sum. The load tool keeps 4,096 connections open.</p>
 <table>
 <thead>
 <tr>
@@ -9024,27 +9106,28 @@
 </tbody>
 </table>
 <h2 id="setup">Setup</h2>
-<p>Dox is fast by default. In production, follow these rules:</p>
+<p>Dox is fast with its default settings. In production, obey these rules:</p>
 <ol>
-<li>Build with <code>dox build</code> and run the AOT binary. See <a href="../deployment/#build">Deployment</a>.</li>
+<li>Build with <code>dox build</code> and run the binary. See <a href="../deployment/#build">Deployment</a>.</li>
 <li>Put Caddy or nginx in front, for HTTPS and gzip.</li>
-<li>Keep the default isolates, one per CPU core.</li>
+<li>Keep the default number of isolates, one for each CPU core.</li>
 <li>Keep the body limits on.</li>
 </ol>
 <p>For the code mistakes that slow an app down, see <a href="../performance-mistakes/">Performance mistakes</a>.</p>
 <h2 id="bodies-uploads-and-big-responses">Bodies, uploads and big responses</h2>
 <p>Dox keeps big requests and responses out of the memory by default:</p>
 <ul>
-<li>A body over <code>maxBodySize</code> or <code>maxMultipartSize</code> gets 413 before Dart reads it. Set the same limit in the proxy. See <a href="../../the-basic/request/#size-limits">Size limits</a>.</li>
+<li>A body over <code>maxBodySize</code> or <code>maxMultipartSize</code> gets 413 before your code reads it. Set the same limit in the proxy. See <a href="../../the-basic/request/#size-limits">Size limits</a>.</li>
 <li>An upload over 1 MB streams to a temp file. See <a href="../../the-basic/request/#requestfile">Request</a>.</li>
 <li>A <code>File</code> or <code>Stream</code> response streams. See <a href="../../the-basic/response/#files-and-big-responses">Files and big responses</a>.</li>
 </ul>
 <h2 id="gzip">gzip</h2>
-<p>A proxy does gzip better than Dart, so gzip in Dart is off by default. With no proxy, turn it on:</p>
+<p>Let the proxy do gzip. Thus gzip in Dox is off by default. With no proxy, turn it on:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">AppConfig</span><span class="p">(</span><span class="nl">compress:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
 </span></code></pre></div>
-<p>Dox gzips only a body over 256 bytes, for a client that accepts gzip. A streamed response is not compressed.</p>
-<p><code>compressLevel</code> sets how hard gzip works, from 1 to 12. The default is 1: it is fast, and the body is a little bigger. A higher level takes more CPU for a smaller body:</p>
+<p>Dox does not compress a body of 256 bytes or less, or a streamed response.</p>
+<h3 id="changing-the-gzip-level">Changing the gzip level</h3>
+<p><code>compressLevel</code> is the gzip level, from 1 to 12. The default is 1. A higher level takes more CPU time and makes a smaller body:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">AppConfig</span><span class="p">(</span><span class="nl">compress:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nl">compressLevel:</span><span class="w"> </span><span class="m">6</span><span class="p">);</span>
 </span></code></pre></div>
 <p>For a 6.7 kB JSON body:</p>
@@ -9069,24 +9152,23 @@
 </tr>
 </tbody>
 </table>
-<p>Use a low level when the server CPU is the limit, as for most APIs. Use a higher level when the network is slow and the bodies are big. The client reads every level the same way. Levels 10 to 12 are slow and use 9 MB of memory each. The default server does gzip on the thread of the isolate, so a slow level makes the other answers of that isolate wait.</p>
+<p>Keep level 1 for an API. Use a higher level only for big bodies on a slow network. Levels 10 to 12 are slow and use 9 MB of memory each. On the default server, the other answers of the isolate wait during the gzip work.</p>
 <h2 id="logging">Logging</h2>
-<p><code>LogMiddleware</code> logs one line per request. A new project turns it off when <code>APP_ENV</code> is <code>production</code> or not set, because the proxy writes access logs.</p>
-<p><code>Logger</code> writes its lines every 20 ms in one write. If the process is killed hard, the last 20 ms of logs can be lost.</p>
+<p><code>LogMiddleware</code> writes one line for each request. A new project turns it off when <code>APP_ENV</code> is <code>production</code> or not set, because the proxy writes access logs.</p>
+<p><code>Logger</code> writes its lines every 20 ms. If the system kills the process, the last 20 ms of logs can be lost.</p>
 <h2 id="response-handler">Response handler</h2>
-<p>Leave <code>responseHandler</code> unset if you do not need it. With no handler, Dox sends a plain value (text, map, list) with no <code>DoxResponse</code>.</p>
+<p>Do not set <code>responseHandler</code> if you do not need it. It makes each response slower.</p>
 <h2 id="json">JSON</h2>
 <p>The type that a controller returns sets how fast Dox writes the JSON. From the fastest to the slowest:</p>
 <ol>
-<li>A <a href="../../the-basic/dto/#returning-a-dto"><code>@Dto</code></a> or a <a href="../../the-basic/serializer/#fast-json-with-serialize"><code>@Serialize()</code></a> class. The generated code writes the fields directly into the bytes of the response.</li>
-<li>A <a href="../../database/model/#fast-json-in-a-response">model</a>. Its generated <code>writeJson()</code> also makes no <code>Map</code>.</li>
-<li>A plain <code>Map</code>, or a class with only <code>toJson()</code>. Dox makes or reads a map for each response.</li>
+<li>A <a href="../../the-basic/dto/#returning-a-dto"><code>@Dto</code></a> or a <a href="../../the-basic/serializer/#fast-json-with-serialize"><code>@Serialize()</code></a> class.</li>
+<li>A <a href="../../database/model/#converting-to-a-map-or-json">model</a>.</li>
+<li>A plain <code>Map</code>, or a class with only <code>toJson()</code>.</li>
 </ol>
-<p>Run <code>dart run build_runner build</code> to get the generated code.</p>
-<p><code>CoreFlags.sdkJsonEncoder</code> makes Dox use the slower encoder of the Dart SDK. It is off by default: turn it on only to find out if the Dox encoder causes a wrong response. See <a href="../../reference/app-config/#core-flags">Core flags</a>.</p>
+<p><code>CoreFlags.sdkJsonEncoder</code> makes Dox use the slower JSON encoder of the Dart SDK. It is off by default. Turn it on only to find if the Dox encoder is the cause of an incorrect response. See <a href="../../reference/app-config/#core-flags">Core flags</a>.</p>
 <p>To write the JSON of a class by hand, see <a href="../../the-basic/response/#write-the-json-yourself">Write the JSON yourself</a>.</p>
 <h2 id="database-drivers">Database drivers</h2>
-<p>One find-by-id query, AOT build (<code>dart build cli</code>), database on the same machine (Apple M-series), one isolate:</p>
+<p>These are the times of one find-by-id query with the native database drivers. The test used an AOT build, one isolate and a database on the same machine (Apple M-series):</p>
 <table>
 <thead>
 <tr>
@@ -9117,7 +9199,7 @@
 </tr>
 </tbody>
 </table>
-<p>The CPU time counts the Dart thread and the Rust thread. For MySQL, it is about 75,000 queries per second on one core. Many requests at the same time, like in a web server, get the most out of the driver.</p>
+<p>The CPU time is the time of the app and the driver together. For MySQL, it is approximately 75,000 queries per second on one core. The drivers are fastest with many queries at the same time, as in a web server.</p>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../performance-mistakes/">Performance mistakes</a>: the code that makes an app slow.</li>

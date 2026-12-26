@@ -6185,6 +6185,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#without-dox" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6561,7 +6572,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7481,6 +7492,8 @@
       
         
       
+        
+      
     
     
     
@@ -7660,6 +7673,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8482,6 +8541,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#without-dox" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8526,10 +8596,12 @@
 <h1 id="pdfme">pdfme</h1>
 <p>Make PDF files from <a href="https://pdfme.com">pdfme</a> templates in Dart with <code>dox_pdf_me</code>, and send them from a Dox controller.</p>
 <p>You design the template in the pdfme designer, then fill it with data on the server. The package reads the same template JSON as pdfme, and the PDF looks the same. It is built on <a href="../pdf-lib/">PDF Library</a>.</p>
+<p>This page shows the main options of each schema. For all options, see the <a href="https://pub.dev/documentation/dox_pdf_me/latest/">API docs</a>.</p>
 <h2 id="setup">Setup</h2>
+<p>Add the package:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dart<span class="w"> </span>pub<span class="w"> </span>add<span class="w"> </span>dox_pdf_me
 </span></code></pre></div>
-<p>It uses the native library of <code>dox_pdf_lib</code>, so it runs in Dart programs on macOS, Linux and Windows, not on the web, iOS or Android. On Linux, the ready-built library needs glibc 2.35 or newer. For older Linux or Alpine, see <a href="../pdf-lib/#setup">PDF Library setup</a>.</p>
+<p>The package runs on macOS, Linux and Windows. It does not run on the web, iOS or Android. On Linux, it needs glibc 2.34 or newer. For older Linux or Alpine, see <a href="../pdf-lib/#setup">PDF Library setup</a>.</p>
 <h2 id="filling-a-template">Filling a template</h2>
 <p>Read the template JSON with <code>Template.fromJson</code>, and give one map of inputs for each copy of the template. Return a <code>DownloadableFile</code>, or a <code>StreamFile</code> to show the PDF in the browser tab. See <a href="../../the-basic/response/">Response</a>:</p>
 <div class="language-dart highlight"><span class="filename">lib/app/http/controllers/invoice.controller.dart</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:convert'</span><span class="p">;</span>
@@ -8562,6 +8634,7 @@
 </span><span id="__span-1-28"><a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-1-29"><a id="__codelineno-1-29" name="__codelineno-1-29" href="#__codelineno-1-29"></a><span class="p">}</span>
 </span></code></pre></div>
+<p>Add the route:</p>
 <div class="language-dart highlight"><span class="filename">lib/routes/api.dart</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/invoice.pdf'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">InvoiceController</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">.</span><span class="n">show</span><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="generating-a-pdf">Generating a PDF</h2>
@@ -8614,8 +8687,8 @@
 </tr>
 </tbody>
 </table>
-<p>A schema with <code>required: true</code> and no value makes <code>generate</code> throw.</p>
 <h3 id="options">Options</h3>
+<p><code>GenerateOptions</code> has these options:</p>
 <table>
 <thead>
 <tr>
@@ -8734,7 +8807,7 @@
 </tr>
 <tr>
 <td><code>required</code></td>
-<td><code>generate</code> throws when the input has no value.</td>
+<td><code>generate</code> throws when none of the <code>inputs</code> has a value for the schema.</td>
 </tr>
 <tr>
 <td><code>content</code></td>
@@ -8742,7 +8815,7 @@
 </tr>
 </tbody>
 </table>
-<p>Colors are hex strings, like <code>#ff0000</code>, <code>#f00</code> or <code>#ff000080</code> with alpha. An empty string means no color, and a bad hex value makes <code>generate</code> throw. <code>Sides(top: 1, right: 2, bottom: 1, left: 2)</code> and <code>Sides.all(1)</code> give a size for each side of a box.</p>
+<p>Colors are hex strings, like <code>#ff0000</code>, <code>#f00</code> or <code>#ff000080</code> with alpha. An empty string means no color. <code>Sides(top: 1, right: 2, bottom: 1, left: 2)</code> and <code>Sides.all(1)</code> give a size for each side of a box.</p>
 <h2 id="adding-text">Adding text</h2>
 <p><code>TextSchema</code> draws text in a box. Long text wraps, and Thai, Lao, Khmer and Myanmar text breaks between words:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="k">const</span><span class="w"> </span><span class="n">TextSchema</span><span class="p">(</span>
@@ -8811,11 +8884,15 @@
 </tr>
 <tr>
 <td><code>dynamicFontSize</code></td>
-<td>none. See below.</td>
+<td>none. See <a href="#fitting-text-to-the-box">Fitting text to the box</a>.</td>
 </tr>
 </tbody>
 </table>
-<p><code>TextSchema</code> also has <code>textFormat</code>, <code>overflow</code>, <code>fontVariants</code> and <code>fontVariantFallback</code>. They are kept in the JSON. Inline markdown is drawn as plain text, and <code>TextOverflow.expand</code> is drawn like <code>visible</code>.</p>
+<p>These parts of pdfme are not supported:</p>
+<ul>
+<li>Inline markdown. The package draws it as plain text.</li>
+<li><code>TextOverflow.expand</code>. The package draws it like <code>visible</code>.</li>
+</ul>
 <h3 id="fitting-text-to-the-box">Fitting text to the box</h3>
 <p><code>DynamicFontSize</code> changes the font size between <code>min</code> and <code>max</code>, so the text fits:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="k">const</span><span class="w"> </span><span class="n">TextSchema</span><span class="p">(</span>
@@ -8858,7 +8935,7 @@
 </span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">  </span><span class="nl">format:</span><span class="w"> </span><span class="s1">'MM/dd/yyyy'</span><span class="p">,</span>
 </span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="p">);</span>
 </span></code></pre></div>
-<p>They also take <code>locale</code>, <code>fontName</code>, <code>alignment</code>, <code>fontSize</code>, <code>characterSpacing</code>, <code>fontColor</code> and <code>backgroundColor</code>. Month and day names are English for every locale, and weeks start on Sunday.</p>
+<p>They also take a <code>locale</code> and the main text options. Month and day names are English for every locale, and weeks start on Sunday.</p>
 <h2 id="adding-images-and-svg">Adding images and SVG</h2>
 <h3 id="images">Images</h3>
 <p><code>ImageSchema</code> draws a PNG or JPEG. <code>objectFit</code> is <code>ObjectFit.contain</code> (default) or <code>cover</code>:</p>
@@ -8869,7 +8946,7 @@
 </span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">  </span><span class="nl">objectPosition:</span><span class="w"> </span><span class="n">ObjectPosition</span><span class="p">.</span><span class="n">centerTop</span><span class="p">,</span>
 </span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="p">);</span>
 </span></code></pre></div>
-<p><code>ObjectPosition</code> has <code>leftTop</code>, <code>centerTop</code>, <code>rightTop</code>, <code>leftCenter</code>, <code>centerCenter</code> (default), <code>rightCenter</code>, <code>leftBottom</code>, <code>centerBottom</code> and <code>rightBottom</code>.</p>
+<p><code>objectPosition</code> sets the part of the image that stays in the box. The default is <code>ObjectPosition.centerCenter</code>.</p>
 <h3 id="signatures">Signatures</h3>
 <p><code>SignatureSchema</code> is drawn like an image. Its default size is 62.5 by 37.5 mm:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="k">const</span><span class="w"> </span><span class="n">SignatureSchema</span><span class="p">(</span><span class="nl">name:</span><span class="w"> </span><span class="s1">'sign'</span><span class="p">,</span><span class="w"> </span><span class="nl">position:</span><span class="w"> </span><span class="n">Position</span><span class="p">(</span><span class="m">20</span><span class="p">,</span><span class="w"> </span><span class="m">250</span><span class="p">));</span>
@@ -8896,7 +8973,6 @@
 </span><span id="__span-18-14"><a id="__codelineno-18-14" name="__codelineno-18-14" href="#__codelineno-18-14"></a><span class="p">);</span>
 </span><span id="__span-18-15"><a id="__codelineno-18-15" name="__codelineno-18-15" href="#__codelineno-18-15"></a><span class="k">const</span><span class="w"> </span><span class="n">EllipseSchema</span><span class="p">(</span><span class="nl">name:</span><span class="w"> </span><span class="s1">'dot'</span><span class="p">,</span><span class="w"> </span><span class="nl">position:</span><span class="w"> </span><span class="n">Position</span><span class="p">(</span><span class="m">10</span><span class="p">,</span><span class="w"> </span><span class="m">70</span><span class="p">));</span>
 </span></code></pre></div>
-<p>A rectangle and an ellipse take <code>color</code>, <code>borderColor</code> and <code>borderWidth</code>. A rectangle also takes <code>radius</code>.</p>
 <h3 id="circle-marks">Circle marks</h3>
 <p><code>CircleMarkSchema</code> draws a circle line around the box when the input is <code>'true'</code>. <code>borderWidth</code> is the line width in mm:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="k">const</span><span class="w"> </span><span class="n">CircleMarkSchema</span><span class="p">(</span>
@@ -8951,8 +9027,8 @@
 </tr>
 </tbody>
 </table>
-<p>The types of <code>BarcodeType</code> are <code>qrcode</code>, <code>japanpost</code>, <code>ean13</code>, <code>ean8</code>, <code>code39</code>, <code>code128</code>, <code>nw7</code>, <code>itf14</code>, <code>upca</code>, <code>upce</code>, <code>gs1datamatrix</code> and <code>pdf417</code>. Each has its default <code>width</code> and <code>height</code>, and <code>is2D</code> is true for QR code, Data Matrix and PDF417. <code>barcodeTypes</code> is the list of the type names.</p>
-<p>A value that the barcode check refuses, like a bad EAN-13 check digit, draws nothing. A value that passes the check but can not be encoded makes <code>generate</code> throw a <code>BarcodeInputException</code> with a <code>message</code>.</p>
+<p>The types of <code>BarcodeType</code> are <code>qrcode</code>, <code>japanpost</code>, <code>ean13</code>, <code>ean8</code>, <code>code39</code>, <code>code128</code>, <code>nw7</code>, <code>itf14</code>, <code>upca</code>, <code>upce</code>, <code>gs1datamatrix</code> and <code>pdf417</code>.</p>
+<p>A value that the barcode check refuses, like a bad EAN-13 check digit, draws nothing.</p>
 <h2 id="adding-tables">Adding tables</h2>
 <p><code>TableSchema</code> draws a table. The input is a JSON string of rows:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="k">const</span><span class="w"> </span><span class="n">TableSchema</span><span class="p">(</span>
@@ -9004,9 +9080,9 @@
 </tr>
 </tbody>
 </table>
-<p>On a blank base PDF, a table that is taller than its box goes on over new pages. The schemas below it move down. A row with fewer cells than the head throws.</p>
+<p>On a blank base PDF, a table that is taller than its box goes on over new pages. The schemas below it move down.</p>
 <h3 id="cell-styles">Cell styles</h3>
-<p><code>CellStyle.head()</code> and <code>CellStyle.body()</code> take the text options <code>fontName</code>, <code>alignment</code>, <code>verticalAlignment</code>, <code>fontSize</code>, <code>lineHeight</code>, <code>characterSpacing</code>, <code>fontColor</code> and <code>backgroundColor</code>. They also take <code>borderColor</code>, <code>borderWidth</code> and <code>padding</code>. A body style has <code>alternateBackgroundColor</code> for every second row:</p>
+<p><code>CellStyle.head()</code> and <code>CellStyle.body()</code> take the main text options, a border and a padding. A body style has <code>alternateBackgroundColor</code> for every second row:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="k">const</span><span class="w"> </span><span class="n">CellStyle</span><span class="p">.</span><span class="n">body</span><span class="p">(</span>
 </span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">  </span><span class="nl">fontSize:</span><span class="w"> </span><span class="m">10</span><span class="p">,</span>
 </span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="w">  </span><span class="nl">alternateBackgroundColor:</span><span class="w"> </span><span class="s1">'#f5f5f5'</span><span class="p">,</span>
@@ -9020,7 +9096,6 @@
 </span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="w">  </span><span class="nl">imageHeight:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">int</span><span class="p">,</span><span class="w"> </span><span class="kt">double</span><span class="o">&gt;</span><span class="p">{</span><span class="m">0</span><span class="o">:</span><span class="w"> </span><span class="m">15</span><span class="p">},</span>
 </span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="p">);</span>
 </span></code></pre></div>
-<p><code>ColumnStyles</code> also has <code>verticalAlignment</code>.</p>
 <h2 id="using-other-fonts">Using other fonts</h2>
 <p>Text uses Roboto by default. For other languages, give your fonts in <code>GenerateOptions</code>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="n">Uint8List</span><span class="w"> </span><span class="n">noto</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">File</span><span class="p">(</span><span class="s1">'NotoSansJP-Regular.otf'</span><span class="p">).</span><span class="n">readAsBytesSync</span><span class="p">();</span>
@@ -9041,7 +9116,7 @@
 <p>One font has <code>fallback: true</code>, and schemas with no <code>fontName</code> use it. <code>subset</code> is true by default, so only the used letters go into the file:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="n">FontSource</span><span class="p">(</span><span class="n">noto</span><span class="p">,</span><span class="w"> </span><span class="nl">fallback:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nl">subset:</span><span class="w"> </span><span class="kc">false</span><span class="p">);</span>
 </span></code></pre></div>
-<p>In the options JSON, the font data can also be a base64 string or a data URI. Font URLs throw an <code>ArgumentError</code>.</p>
+<p>In the options JSON, the font data can also be a base64 string or a data URI. A font URL makes <code>GenerateOptions.fromJson</code> throw an <code>ArgumentError</code>.</p>
 <h2 id="plugins">Plugins</h2>
 <p>Each schema type is a plugin. <code>builtInPlugins</code> has all types, and <code>defaultPlugins</code> has only <code>text</code>. Pick only the plugins you need:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">generate</span><span class="p">(</span>
@@ -9152,7 +9227,7 @@
 </span></code></pre></div>
 <p>The package exports the <a href="../pdf-lib/">PDF Library</a> API, so you can use all its drawing methods on the page.</p>
 <h3 id="render-props">Render props</h3>
-<p><code>RenderProps</code> has the input <code>value</code>, the typed <code>schema</code>, the <code>basePdf</code>, the <code>page</code>, the document <code>doc</code>, the <code>options</code>, the <code>fonts</code> and a <code>cache</code>. Draw with a built-in plugin on a changed schema with <code>withSchema</code> or <code>copyWith</code>:</p>
+<p><code>RenderProps</code> has the input <code>value</code>, the typed <code>schema</code>, the <code>page</code>, the document <code>doc</code>, the <code>fonts</code> and a <code>cache</code>. To draw a changed schema with a built-in plugin, use <code>withSchema</code> or <code>copyWith</code>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="kd">await</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">TextPlugin</span><span class="p">().</span><span class="n">pdf</span><span class="p">(</span>
 </span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="w">  </span><span class="n">props</span><span class="p">.</span><span class="n">withSchema</span><span class="p">(</span>
 </span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="w">    </span><span class="n">TextSchema</span><span class="p">(</span>
@@ -9172,13 +9247,65 @@
 </span><span id="__span-31-4"><a id="__codelineno-31-4" name="__codelineno-31-4" href="#__codelineno-31-4"></a><span class="n">PDFImage</span><span class="o">?</span><span class="w"> </span><span class="n">logo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">props</span><span class="p">.</span><span class="n">cache</span><span class="p">.</span><span class="kd">get</span><span class="o">&lt;</span><span class="n">PDFImage</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'logo'</span><span class="p">);</span>
 </span><span id="__span-31-5"><a id="__codelineno-31-5" name="__codelineno-31-5" href="#__codelineno-31-5"></a><span class="n">props</span><span class="p">.</span><span class="n">cache</span><span class="p">.</span><span class="kd">set</span><span class="o">&lt;</span><span class="n">PDFImage</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'logo'</span><span class="p">,</span><span class="w"> </span><span class="n">image</span><span class="p">);</span>
 </span></code></pre></div>
-<p><code>fonts.sources</code> has all fonts, and <code>fonts.fallbackName</code> is the name of the fallback font.</p>
 <h3 id="layout-in-a-plugin">Layout in a plugin</h3>
-<p><code>PdfLayout.of</code> turns the box of a schema into PDF points, with the origin at the bottom left. It has <code>x</code>, <code>y</code>, <code>width</code>, <code>height</code>, <code>rotate</code> and <code>opacity</code>. <code>rotatePoint</code> turns a <code>Point</code> around another one:</p>
+<p><code>PdfLayout.of</code> gives the box of a schema in PDF points, with the origin at the bottom left. <code>rotatePoint</code> turns a <code>Point</code> around another one:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="n">PdfLayout</span><span class="w"> </span><span class="n">box</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">PdfLayout</span><span class="p">.</span><span class="n">of</span><span class="p">(</span><span class="n">props</span><span class="p">.</span><span class="n">schema</span><span class="p">,</span><span class="w"> </span><span class="n">props</span><span class="p">.</span><span class="n">page</span><span class="p">.</span><span class="n">getHeight</span><span class="p">());</span>
 </span><span id="__span-32-2"><a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="n">Point</span><span class="w"> </span><span class="n">corner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rotatePoint</span><span class="p">(</span>
 </span><span id="__span-32-3"><a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="w">    </span><span class="p">(</span><span class="nl">x:</span><span class="w"> </span><span class="n">box</span><span class="p">.</span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="nl">y:</span><span class="w"> </span><span class="n">box</span><span class="p">.</span><span class="n">y</span><span class="p">),</span><span class="w"> </span><span class="p">(</span><span class="nl">x:</span><span class="w"> </span><span class="m">100</span><span class="p">,</span><span class="w"> </span><span class="nl">y:</span><span class="w"> </span><span class="m">100</span><span class="p">),</span><span class="w"> </span><span class="m">90</span><span class="p">);</span>
 </span></code></pre></div>
+<h2 id="errors">Errors</h2>
+<p><code>generate</code> throws these errors:</p>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ArgumentError</code></td>
+<td>A schema with <code>required: true</code> has no value in any of the <code>inputs</code>.</td>
+</tr>
+<tr>
+<td><code>ArgumentError</code></td>
+<td>A schema type has no plugin. With no <code>plugins</code>, only <code>text</code> has one.</td>
+</tr>
+<tr>
+<td><code>ArgumentError</code></td>
+<td>A color is not a valid hex value.</td>
+</tr>
+<tr>
+<td><code>ArgumentError</code></td>
+<td>A table value is not valid JSON, or a row has fewer cells than the head.</td>
+</tr>
+<tr>
+<td><code>ArgumentError</code></td>
+<td>The list of <code>inputs</code> is empty.</td>
+</tr>
+<tr>
+<td><code>ArgumentError</code></td>
+<td>A font name is not in <code>font</code>.</td>
+</tr>
+<tr>
+<td><code>ArgumentError</code></td>
+<td><code>font</code> has no font, or more than one font, with <code>fallback: true</code>.</td>
+</tr>
+<tr>
+<td><code>RangeError</code></td>
+<td>The package can not read a date or time value, like <code>hello</code>. A day such as <code>2026-02-31</code> moves to the next month with no error.</td>
+</tr>
+<tr>
+<td><code>FormatException</code></td>
+<td>The input of a <code>multiVariableText</code> schema is not JSON.</td>
+</tr>
+<tr>
+<td><code>BarcodeInputException</code></td>
+<td>A barcode value passes the check, but the package can not encode it. It has a <code>message</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>When many <code>inputs</code> make a batch, one missing value of a required schema gives no error. A required <code>multiVariableText</code> schema is different: each input must have all its variables, or <code>generate</code> throws an <code>ArgumentError</code>. A color of a circle mark that is not valid also gives no error, and the package draws nothing.</p>
 <h2 id="without-dox">Without Dox</h2>
 <p>The same code works in any Dart program. Write the bytes to a file:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:io'</span><span class="p">;</span>

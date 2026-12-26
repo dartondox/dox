@@ -6235,7 +6235,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7155,6 +7155,8 @@
       
         
       
+        
+      
     
     
     
@@ -7334,6 +7336,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7872,7 +7920,7 @@
 <h1 id="notifications">Notifications</h1>
 <p>A notification tells a user about something, like "your invoice is paid", by email or by a channel you write.</p>
 <p>Each notification is a class that holds the text and the channels. Notifications are in the <code>dox_mailer</code> package, so set up <a href="../mail/">mail</a> first.</p>
-<p>For SMS, Slack, Telegram, Discord, push, a database inbox, webhooks and your own channels, see <a href="../../packages/notification/">Notifications</a> under Packages.</p>
+<p>For SMS, Slack, Telegram, Discord, push, a database inbox, webhooks and your own channels, see <a href="../../packages/notification/">Notification channels</a> under Packages.</p>
 <h2 id="creating-notifications">Creating notifications</h2>
 <p>A notification extends <code>Notification</code>. The <code>via</code> method gives the channels, and <code>toMail</code> makes the email:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kd">class</span><span class="w"> </span><span class="nc">InvoicePaid</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">Notification</span><span class="w"> </span><span class="p">{</span>

@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="This page lists every dox command, with its options and the files it writes.">
+        <meta name="description" content="Every dox command, with its options and the files it writes.">
       
       
       
@@ -16,7 +16,7 @@
         <link rel="prev" href="../app-config/">
       
       
-        <link rel="next" href="../env/">
+        <link rel="next" href="../packages/">
       
       
         
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="CLI | Dox">
-  <meta property="og:description" content="This page lists every dox command, with its options and the files it writes.">
+  <meta property="og:description" content="Every dox command, with its options and the files it writes.">
   <meta property="og:url" content="https://dartondox.dev/latest/reference/cli/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="CLI | Dox">
-  <meta name="twitter:description" content="This page lists every dox command, with its options and the files it writes.">
+  <meta name="twitter:description" content="Every dox command, with its options and the files it writes.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -6048,7 +6048,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -6970,6 +6970,8 @@
       
         
       
+        
+      
     
     
     
@@ -7674,6 +7676,52 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -8539,11 +8587,12 @@
 
 
 <h1 id="cli">CLI</h1>
-<p>This page lists every <code>dox</code> command, with its options and the files it writes.</p>
+<p>Every <code>dox</code> command, with its options and the files it writes.</p>
 <p>Run <code>dox help</code> to list the commands, and <code>dox help &lt;command&gt;</code> to see one. These rules apply to all commands:</p>
 <ul>
 <li>A name becomes snake_case for the file and PascalCase for the class. So <code>BlogPost</code> and <code>blog_post</code> give the same result.</li>
-<li>A <code>make:*</code> command never overwrites a file. If the file exists, it shows <code>&lt;name&gt; already exists</code> and stops.</li>
+<li>Most <code>make:*</code> commands remove a type word at the end of the name, like <code>Controller</code>. So <code>BlogController</code> and <code>Blog</code> give the same result. <code>make:model</code> keeps the whole name.</li>
+<li>A <code>make:*</code> command does not replace a file. If the file exists, it shows <code>&lt;name&gt; already exists</code> and stops.</li>
 <li>Many <code>make:*</code> commands also have a <code>create:*</code> name, like <code>create:model</code>.</li>
 <li>Packages and your app can add commands. See <a href="#package-commands">Package commands</a>.</li>
 </ul>
@@ -8576,7 +8625,7 @@
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>dox s
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>dox server
 </span></code></pre></div>
-<p>Starts the dev server and <code>build_runner watch</code>. A saved change goes live with no restart. To change the port, set <code>APP_PORT</code>, like <code>APP_PORT=9000 dox serve</code>.</p>
+<p>Starts the dev server and <code>build_runner watch</code>. A saved change in <code>lib/</code> goes live with no restart. A request that comes during the change waits for the new code, for a maximum of 5 seconds. To change the port, set <code>APP_PORT</code>, like <code>APP_PORT=9000 dox serve</code>.</p>
 <table>
 <thead>
 <tr>
@@ -8595,41 +8644,14 @@
 </tr>
 </tbody>
 </table>
-<table>
-<thead>
-<tr>
-<th>Changed</th>
-<th>Result</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>A file in <code>lib/</code>: also routes, providers, config and generated files</td>
-<td>The new code goes live in approximately 0.3 to 0.5 seconds, or 1 to 2 seconds when build_runner must run. The old code answers its open requests, then stops.</td>
-</tr>
-<tr>
-<td>Code that does not compile or does not start</td>
-<td>Nothing changes. The old code goes on, and <code>dox serve</code> shows the error.</td>
-</tr>
-<tr>
-<td><code>bin/</code>, <code>db/</code> or a new package</td>
-<td>The server restarts.</td>
-</tr>
-<tr>
-<td>An app that opens a port of its own</td>
-<td>The server restarts at each change.</td>
-</tr>
-<tr>
-<td>A change on Windows</td>
-<td>The server restarts.</td>
-</tr>
-</tbody>
-</table>
+<p>If the new code does not compile, the old code continues and <code>dox serve</code> shows the error. These changes restart the server:</p>
 <ul>
-<li>Data in memory, like a memory cache or a static value, starts empty after each change.</li>
-<li><code>dox serve</code> uses one isolate when the app does not set a number. To use more, set <code>APP_TOTAL_ISOLATE</code> in the starter app, or <code>totalIsolate</code> in <code>AppConfig</code>.</li>
-<li>Under <code>dox serve</code>, <code>Platform.script</code> is not <code>bin/server.dart</code>. To find a file of your project, use <code>Directory.current</code>.</li>
+<li>a change in <code>bin/</code> or <code>db/</code>, or a new package</li>
+<li>each change, when the app opens a port of its own</li>
+<li>each change on Windows</li>
 </ul>
+<p>Data in memory, like a memory cache or a static value, starts empty after each change.</p>
+<p>Under <code>dox serve</code>, <code>Platform.script</code> is not <code>bin/server.dart</code>. To find a file of your project, use <code>Directory.current</code>.</p>
 <p>The server shows a VM service link at start. Open it for DevTools, or attach VS Code with "Dart: Attach to Dart Process".</p>
 <h3 id="dox-build"><code>dox build</code></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>dox build
@@ -8783,21 +8805,8 @@
 </tr>
 </tbody>
 </table>
-<p>The command does these steps:</p>
-<ol>
-<li>It writes the newest versions of the Dox packages that work together in <code>pubspec.yaml</code>. A package from a path or from git stays as it is.</li>
-<li>For an older app with the database queue, it adds <code>dox_queue_database</code>. It then changes the queue provider and the queue migration. It also changes the old builder name in <code>build.yaml</code>.</li>
-<li>It runs build_runner, if your app uses it.</li>
-<li>It runs <code>dart analyze</code>.</li>
-<li>It shows a list with the title <code>Check these by hand:</code>.</li>
-</ol>
-<p>The command does not correct the items of the list. Each item is a change in Dox that can change how your app works. For example:</p>
-<ul>
-<li>The default server changed. To go back to the native server, set <code>DOX_SERVER=native</code>.</li>
-<li>Code that needs the native server, with its file and line.</li>
-<li>A health check that sends no Host header gets 400.</li>
-<li>A queue provider that the command did not find.</li>
-</ul>
+<p>The command writes the newest versions of the Dox packages to <code>pubspec.yaml</code>. A package from a path or from git stays as it is. Then the command runs build_runner and <code>dart analyze</code>.</p>
+<p>At the end, it shows a list with the title <code>Check these by hand:</code>. Each item is a change in Dox that can change how your app works. The command does not correct these items.</p>
 <p>The exit code is 1 in these conditions:</p>
 <table>
 <thead>
@@ -8813,7 +8822,7 @@
 </tr>
 <tr>
 <td>build_runner or <code>dart analyze</code> finds an error.</td>
-<td>The new versions stay. Save the list of step 5, because a second run does not show all of it. Correct the error, then run the command again.</td>
+<td>The new versions stay. Save the <code>Check these by hand:</code> list, because a second run does not show all of it. Correct the error, then run the command again.</td>
 </tr>
 </tbody>
 </table>
@@ -8836,7 +8845,7 @@
 <h3 id="dox-makecontroller"><code>dox make:controller</code></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>dox make:controller &lt;name&gt; [-r|--resource] [--api] [--model=&lt;model&gt;]
 </span></code></pre></div>
-<p>Writes <code>lib/app/http/controllers/&lt;name&gt;.controller.dart</code>. A <code>Controller</code> at the end of the name is removed.</p>
+<p>Writes <code>lib/app/http/controllers/&lt;name&gt;.controller.dart</code>.</p>
 <table>
 <thead>
 <tr>
@@ -8863,23 +8872,37 @@
 <h3 id="dox-makemiddleware"><code>dox make:middleware</code></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>dox make:middleware &lt;name&gt;
 </span></code></pre></div>
-<p>Writes <code>lib/app/http/middleware/&lt;name&gt;.middleware.dart</code>: a class <code>&lt;Name&gt;Middleware implements IDoxMiddleware</code> with a <code>handle</code> method that returns the request. A <code>Middleware</code> at the end of the name is removed.</p>
+<p>Writes <code>lib/app/http/middleware/&lt;name&gt;.middleware.dart</code>: a class <code>&lt;Name&gt;Middleware implements IDoxMiddleware</code> with a <code>handle</code> method that returns the request.</p>
 <h3 id="dox-makedto"><code>dox make:dto</code></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>dox make:dto &lt;name&gt;
 </span></code></pre></div>
-<p>Writes <code>lib/app/dtos/&lt;name&gt;/&lt;name&gt;.dto.dart</code>: a <code>@Dto()</code> class with one name field. A <code>Dto</code> at the end of the name is removed. Run <code>dox build_runner:build</code> after it. See <a href="../../the-basic/dto/">DTOs</a>.</p>
+<p>Writes <code>lib/app/dtos/&lt;name&gt;/&lt;name&gt;.dto.dart</code>: a <code>@Dto()</code> class with one name field. Run <code>dox build_runner:build</code> after it. See <a href="../../the-basic/dto/">DTOs</a>.</p>
 <h3 id="dox-makeserializer"><code>dox make:serializer</code></h3>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>dox make:serializer &lt;name&gt;
+<div class="language-text highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>dox make:serializer &lt;name&gt; [--folder]
 </span></code></pre></div>
-<p>Writes <code>lib/app/serializers/&lt;name&gt;.serializer.dart</code>: a class <code>&lt;Name&gt;Serializer extends Serializer&lt;&lt;Name&gt;&gt;</code> that imports the model. A <code>Serializer</code> at the end of the name is removed.</p>
+<p>Writes <code>lib/app/serializers/&lt;name&gt;.serializer.dart</code>: a class <code>&lt;Name&gt;Serializer extends Serializer&lt;&lt;Name&gt;&gt;</code> that imports the model.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--folder</code></td>
+<td>Write the file in <code>lib/app/serializers/&lt;name&gt;/</code>.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="dox-makeprovider"><code>dox make:provider</code></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>dox make:provider &lt;name&gt;
 </span></code></pre></div>
-<p>Writes <code>lib/providers/&lt;name&gt;_provider.dart</code>: a class <code>&lt;Name&gt;Provider extends DoxProvider</code> with an empty <code>setup()</code> and an optional <code>shutdown()</code>. A <code>Provider</code> at the end of the name is removed. Run <code>dox build_runner:build</code> after it. See <a href="../../digging-deeper/providers/">Providers</a>.</p>
+<p>Writes <code>lib/providers/&lt;name&gt;_provider.dart</code>: a class <code>&lt;Name&gt;Provider extends DoxProvider</code> with an empty <code>setup()</code> and an optional <code>shutdown()</code>. Run <code>dox build_runner:build</code> after it. See <a href="../../digging-deeper/providers/">Providers</a>.</p>
 <h3 id="dox-makecommand"><code>dox make:command</code></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>dox make:command &lt;name&gt;
 </span></code></pre></div>
-<p>Writes <code>lib/app/commands/&lt;name&gt;_command.dart</code>: a class <code>&lt;Name&gt;Command extends Command</code>. A <code>Command</code> at the end of the name is removed. The command name is <code>app:&lt;name&gt;</code>, with <code>-</code> for <code>_</code>: <code>dox make:command send_report</code> makes <code>app:send-report</code>.</p>
+<p>Writes <code>lib/app/commands/&lt;name&gt;_command.dart</code>: a class <code>&lt;Name&gt;Command extends Command</code>. The command name is <code>app:&lt;name&gt;</code>, with <code>-</code> for <code>_</code>: <code>dox make:command send_report</code> makes <code>app:send-report</code>.</p>
 <p>It adds the class to <code>lib/app/commands/commands.dart</code>, and <code>dox: commands:</code> to <code>pubspec.yaml</code>. Then run <code>dart pub get</code>. If a file has a shape that it does not know, it changes nothing and shows what to add. See <a href="../../digging-deeper/package-commands/#add-a-command-to-your-app">Package commands</a>.</p>
 <h3 id="dox-makemail"><code>dox make:mail</code></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>dox make:mail &lt;name&gt; [--no-view]
@@ -8902,7 +8925,7 @@
 </tr>
 </tbody>
 </table>
-<p>The class is <code>&lt;Name&gt;Mail extends Mailable</code>, with the recipient <code>Address</code> in its constructor. A <code>Mail</code> at the end of the name is removed. It tells you when <code>pubspec.yaml</code> needs <code>dox_mailer</code> or <code>dox_view</code>. See <a href="../../digging-deeper/mail/#mailables">Mail</a>.</p>
+<p>The class is <code>&lt;Name&gt;Mail extends Mailable</code>, with the recipient <code>Address</code> in its constructor. It tells you when <code>pubspec.yaml</code> needs <code>dox_mailer</code> or <code>dox_view</code>. See <a href="../../digging-deeper/mail/#mailables">Mail</a>.</p>
 <h3 id="dox-makeview"><code>dox make:view</code></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>dox make:view &lt;name&gt;
 </span></code></pre></div>
@@ -8920,7 +8943,7 @@
 <tbody>
 <tr>
 <td>plain</td>
-<td><code>test/&lt;name&gt;_test.dart</code> that starts the app with <code>DoxTestClient</code> and checks GET <code>/ping</code>.</td>
+<td><code>test/&lt;name&gt;_test.dart</code> that starts the app with <code>DoxTestClient</code> and checks <code>GET /ping</code>.</td>
 </tr>
 <tr>
 <td><code>--unit</code></td>
@@ -8928,7 +8951,7 @@
 </tr>
 </tbody>
 </table>
-<p>A <code>Test</code> at the end of the name is removed. See <a href="../../digging-deeper/testing/">Testing</a>.</p>
+<p>See <a href="../../digging-deeper/testing/">Testing</a>.</p>
 <h3 id="dox-makemodel"><code>dox make:model</code></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>dox make:model &lt;name&gt; [-m] [-c] [-r] [-f] [-s] [-a] [--api]
 </span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>dox create:model &lt;name&gt; [-m] [-c] [-r] [-f] [-s] [-a] [--api]
@@ -9096,13 +9119,22 @@
 <tbody>
 <tr>
 <td><code>--json</code></td>
-<td>Print the same data as one JSON list.</td>
+<td>Print the same data as one JSON list, on one line.</td>
 </tr>
 </tbody>
 </table>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>dox<span class="w"> </span>route:list<span class="w"> </span>--json
 </span></code></pre></div>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="p">[{</span><span class="nt">"method"</span><span class="p">:</span><span class="s2">"GET"</span><span class="p">,</span><span class="nt">"path"</span><span class="p">:</span><span class="s2">"/api/ping"</span><span class="p">,</span><span class="nt">"name"</span><span class="p">:</span><span class="kc">null</span><span class="p">,</span><span class="nt">"handler"</span><span class="p">:</span><span class="s2">"ApiController.pong"</span><span class="p">,</span><span class="nt">"middleware"</span><span class="p">:[</span><span class="s2">"LogMiddleware"</span><span class="p">]}]</span>
+<p>The JSON has line breaks here to make it easy to read:</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="p">[</span>
+</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="w">  </span><span class="p">{</span>
+</span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="w">    </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"GET"</span><span class="p">,</span>
+</span><span id="__span-30-4"><a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="w">    </span><span class="nt">"path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/api/ping"</span><span class="p">,</span>
+</span><span id="__span-30-5"><a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a><span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+</span><span id="__span-30-6"><a id="__codelineno-30-6" name="__codelineno-30-6" href="#__codelineno-30-6"></a><span class="w">    </span><span class="nt">"handler"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ApiController.pong"</span><span class="p">,</span>
+</span><span id="__span-30-7"><a id="__codelineno-30-7" name="__codelineno-30-7" href="#__codelineno-30-7"></a><span class="w">    </span><span class="nt">"middleware"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"LogMiddleware"</span><span class="p">]</span>
+</span><span id="__span-30-8"><a id="__codelineno-30-8" name="__codelineno-30-8" href="#__codelineno-30-8"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-30-9"><a id="__codelineno-30-9" name="__codelineno-30-9" href="#__codelineno-30-9"></a><span class="p">]</span>
 </span></code></pre></div>
 <p>Providers do not run, so a route that a provider adds, like the Socket.IO mount, is not in the list. A function with no name shows as Closure. A fallback route has the method FALLBACK, and a mount has the method MOUNT. A <code>Route.staticFiles</code> folder has the method STATIC.</p>
 <h2 id="app-description">App description</h2>
@@ -9170,25 +9202,30 @@
 </span><span id="__span-33-10"><a id="__codelineno-33-10" name="__codelineno-33-10" href="#__codelineno-33-10"></a><span class="w">      </span><span class="nt">"file"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lib/app/models/post/post.model.dart"</span><span class="p">,</span>
 </span><span id="__span-33-11"><a id="__codelineno-33-11" name="__codelineno-33-11" href="#__codelineno-33-11"></a><span class="w">      </span><span class="nt">"fields"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 </span><span id="__span-33-12"><a id="__codelineno-33-12" name="__codelineno-33-12" href="#__codelineno-33-12"></a><span class="w">        </span><span class="p">{</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"id"</span><span class="p">,</span><span class="w"> </span><span class="nt">"column"</span><span class="p">:</span><span class="w"> </span><span class="s2">"id"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"int"</span><span class="p">,</span><span class="w"> </span><span class="nt">"nullable"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="p">},</span>
-</span><span id="__span-33-13"><a id="__codelineno-33-13" name="__codelineno-33-13" href="#__codelineno-33-13"></a><span class="w">        </span><span class="p">{</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"title"</span><span class="p">,</span><span class="w"> </span><span class="nt">"column"</span><span class="p">:</span><span class="w"> </span><span class="s2">"title"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"String"</span><span class="p">,</span><span class="w"> </span><span class="nt">"nullable"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
-</span><span id="__span-33-14"><a id="__codelineno-33-14" name="__codelineno-33-14" href="#__codelineno-33-14"></a><span class="w">      </span><span class="p">],</span>
-</span><span id="__span-33-15"><a id="__codelineno-33-15" name="__codelineno-33-15" href="#__codelineno-33-15"></a><span class="w">      </span><span class="nt">"relations"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-33-16"><a id="__codelineno-33-16" name="__codelineno-33-16" href="#__codelineno-33-16"></a><span class="w">        </span><span class="p">{</span>
-</span><span id="__span-33-17"><a id="__codelineno-33-17" name="__codelineno-33-17" href="#__codelineno-33-17"></a><span class="w">          </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"author"</span><span class="p">,</span>
-</span><span id="__span-33-18"><a id="__codelineno-33-18" name="__codelineno-33-18" href="#__codelineno-33-18"></a><span class="w">          </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"BelongsTo"</span><span class="p">,</span>
-</span><span id="__span-33-19"><a id="__codelineno-33-19" name="__codelineno-33-19" href="#__codelineno-33-19"></a><span class="w">          </span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"User"</span><span class="p">,</span>
-</span><span id="__span-33-20"><a id="__codelineno-33-20" name="__codelineno-33-20" href="#__codelineno-33-20"></a><span class="w">          </span><span class="nt">"foreign_key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user_id"</span><span class="p">,</span>
-</span><span id="__span-33-21"><a id="__codelineno-33-21" name="__codelineno-33-21" href="#__codelineno-33-21"></a><span class="w">          </span><span class="nt">"local_key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"id"</span><span class="p">,</span>
-</span><span id="__span-33-22"><a id="__codelineno-33-22" name="__codelineno-33-22" href="#__codelineno-33-22"></a><span class="w">          </span><span class="nt">"defaults"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"foreign_key"</span><span class="p">,</span><span class="w"> </span><span class="s2">"local_key"</span><span class="p">]</span>
-</span><span id="__span-33-23"><a id="__codelineno-33-23" name="__codelineno-33-23" href="#__codelineno-33-23"></a><span class="w">        </span><span class="p">}</span>
-</span><span id="__span-33-24"><a id="__codelineno-33-24" name="__codelineno-33-24" href="#__codelineno-33-24"></a><span class="w">      </span><span class="p">],</span>
-</span><span id="__span-33-25"><a id="__codelineno-33-25" name="__codelineno-33-25" href="#__codelineno-33-25"></a><span class="w">      </span><span class="nt">"computed"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-</span><span id="__span-33-26"><a id="__codelineno-33-26" name="__codelineno-33-26" href="#__codelineno-33-26"></a><span class="w">      </span><span class="nt">"scopes"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-</span><span id="__span-33-27"><a id="__codelineno-33-27" name="__codelineno-33-27" href="#__codelineno-33-27"></a><span class="w">      </span><span class="nt">"hidden"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-</span><span id="__span-33-28"><a id="__codelineno-33-28" name="__codelineno-33-28" href="#__codelineno-33-28"></a><span class="w">      </span><span class="nt">"visible"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
-</span><span id="__span-33-29"><a id="__codelineno-33-29" name="__codelineno-33-29" href="#__codelineno-33-29"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-33-30"><a id="__codelineno-33-30" name="__codelineno-33-30" href="#__codelineno-33-30"></a><span class="w">  </span><span class="p">]</span>
-</span><span id="__span-33-31"><a id="__codelineno-33-31" name="__codelineno-33-31" href="#__codelineno-33-31"></a><span class="p">}</span>
+</span><span id="__span-33-13"><a id="__codelineno-33-13" name="__codelineno-33-13" href="#__codelineno-33-13"></a><span class="w">        </span><span class="p">{</span>
+</span><span id="__span-33-14"><a id="__codelineno-33-14" name="__codelineno-33-14" href="#__codelineno-33-14"></a><span class="w">          </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"title"</span><span class="p">,</span>
+</span><span id="__span-33-15"><a id="__codelineno-33-15" name="__codelineno-33-15" href="#__codelineno-33-15"></a><span class="w">          </span><span class="nt">"column"</span><span class="p">:</span><span class="w"> </span><span class="s2">"title"</span><span class="p">,</span>
+</span><span id="__span-33-16"><a id="__codelineno-33-16" name="__codelineno-33-16" href="#__codelineno-33-16"></a><span class="w">          </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"String"</span><span class="p">,</span>
+</span><span id="__span-33-17"><a id="__codelineno-33-17" name="__codelineno-33-17" href="#__codelineno-33-17"></a><span class="w">          </span><span class="nt">"nullable"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
+</span><span id="__span-33-18"><a id="__codelineno-33-18" name="__codelineno-33-18" href="#__codelineno-33-18"></a><span class="w">        </span><span class="p">}</span>
+</span><span id="__span-33-19"><a id="__codelineno-33-19" name="__codelineno-33-19" href="#__codelineno-33-19"></a><span class="w">      </span><span class="p">],</span>
+</span><span id="__span-33-20"><a id="__codelineno-33-20" name="__codelineno-33-20" href="#__codelineno-33-20"></a><span class="w">      </span><span class="nt">"relations"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-33-21"><a id="__codelineno-33-21" name="__codelineno-33-21" href="#__codelineno-33-21"></a><span class="w">        </span><span class="p">{</span>
+</span><span id="__span-33-22"><a id="__codelineno-33-22" name="__codelineno-33-22" href="#__codelineno-33-22"></a><span class="w">          </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"author"</span><span class="p">,</span>
+</span><span id="__span-33-23"><a id="__codelineno-33-23" name="__codelineno-33-23" href="#__codelineno-33-23"></a><span class="w">          </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"BelongsTo"</span><span class="p">,</span>
+</span><span id="__span-33-24"><a id="__codelineno-33-24" name="__codelineno-33-24" href="#__codelineno-33-24"></a><span class="w">          </span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"User"</span><span class="p">,</span>
+</span><span id="__span-33-25"><a id="__codelineno-33-25" name="__codelineno-33-25" href="#__codelineno-33-25"></a><span class="w">          </span><span class="nt">"foreign_key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user_id"</span><span class="p">,</span>
+</span><span id="__span-33-26"><a id="__codelineno-33-26" name="__codelineno-33-26" href="#__codelineno-33-26"></a><span class="w">          </span><span class="nt">"local_key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"id"</span><span class="p">,</span>
+</span><span id="__span-33-27"><a id="__codelineno-33-27" name="__codelineno-33-27" href="#__codelineno-33-27"></a><span class="w">          </span><span class="nt">"defaults"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"foreign_key"</span><span class="p">,</span><span class="w"> </span><span class="s2">"local_key"</span><span class="p">]</span>
+</span><span id="__span-33-28"><a id="__codelineno-33-28" name="__codelineno-33-28" href="#__codelineno-33-28"></a><span class="w">        </span><span class="p">}</span>
+</span><span id="__span-33-29"><a id="__codelineno-33-29" name="__codelineno-33-29" href="#__codelineno-33-29"></a><span class="w">      </span><span class="p">],</span>
+</span><span id="__span-33-30"><a id="__codelineno-33-30" name="__codelineno-33-30" href="#__codelineno-33-30"></a><span class="w">      </span><span class="nt">"computed"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+</span><span id="__span-33-31"><a id="__codelineno-33-31" name="__codelineno-33-31" href="#__codelineno-33-31"></a><span class="w">      </span><span class="nt">"scopes"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+</span><span id="__span-33-32"><a id="__codelineno-33-32" name="__codelineno-33-32" href="#__codelineno-33-32"></a><span class="w">      </span><span class="nt">"hidden"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+</span><span id="__span-33-33"><a id="__codelineno-33-33" name="__codelineno-33-33" href="#__codelineno-33-33"></a><span class="w">      </span><span class="nt">"visible"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
+</span><span id="__span-33-34"><a id="__codelineno-33-34" name="__codelineno-33-34" href="#__codelineno-33-34"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-33-35"><a id="__codelineno-33-35" name="__codelineno-33-35" href="#__codelineno-33-35"></a><span class="w">  </span><span class="p">]</span>
+</span><span id="__span-33-36"><a id="__codelineno-33-36" name="__codelineno-33-36" href="#__codelineno-33-36"></a><span class="p">}</span>
 </span></code></pre></div>
 <ul>
 <li><code>describe</code> is the version of the format.</li>
@@ -9325,9 +9362,15 @@
 <td><code>bin/queue.dart prune-failed [--hours=N]</code></td>
 <td>Delete failed jobs older than N hours. The default is 24.</td>
 </tr>
+<tr>
+<td><code>dox queue:prune-batches [--hours=N] [--unfinished=N]</code></td>
+<td><code>bin/queue.dart prune-batches [flags]</code></td>
+<td>Delete job batches that finished more than N hours ago. The default is 24. <code>--unfinished=N</code> also deletes unfinished batches made more than N hours ago.</td>
+</tr>
 </tbody>
 </table>
-<p>Each queue command takes <code>--connection=NAME</code> for a connection of <code>QueueConfig.connections</code>. Flags of <code>queue:work</code>:</p>
+<p>Each <code>queue:*</code> command takes <code>--connection=NAME</code> for a connection of <code>QueueConfig.connections</code>. <code>queue:restart</code> and <code>queue:prune-batches</code> accept the flag, but they work on all connections.</p>
+<p>Flags of <code>queue:work</code>:</p>
 <table>
 <thead>
 <tr>
@@ -9865,6 +9908,11 @@
 <td>Queue</td>
 </tr>
 <tr>
+<td><code>queue:prune-batches</code></td>
+<td></td>
+<td>Queue</td>
+</tr>
+<tr>
 <td><code>schedule:work</code></td>
 <td></td>
 <td>Schedule</td>
@@ -9980,13 +10028,13 @@
         
         
           
-          <a href="../env/" class="md-footer__link md-footer__link--next" aria-label="Next: Environment variables">
+          <a href="../packages/" class="md-footer__link md-footer__link--next" aria-label="Next: Packages and repos">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Environment variables
+                Packages and repos
               </div>
             </div>
             <div class="md-footer__button md-icon">

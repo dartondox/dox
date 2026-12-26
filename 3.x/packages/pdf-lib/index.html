@@ -6932,7 +6932,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7852,6 +7852,8 @@
       
         
       
+        
+      
     
     
     
@@ -8031,6 +8033,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -9267,12 +9315,15 @@
 
 <h1 id="pdf-library">PDF Library</h1>
 <p>Create, load and edit PDF files in Dart with <code>dox_pdf_lib</code>, and send them from a Dox controller.</p>
-<p>The package draws text, shapes, SVG paths and images, and it does forms, attachments, metadata, custom fonts, and PDF/A and PDF/X. It has the API of the pdf-lib JavaScript library. To fill pdfme templates, see <a href="../pdfme/">pdfme</a>.</p>
+<p>The package draws text, shapes, SVG paths and images. It also does forms, attachments, metadata, custom fonts, PDF/A and PDF/X. It has the API of the pdf-lib JavaScript library. To fill pdfme templates, see <a href="../pdfme/">pdfme</a>.</p>
+<p>This page shows the main options of each method. For all options, see the <a href="https://pub.dev/documentation/dox_pdf_lib/latest/">API docs</a>.</p>
 <h2 id="setup">Setup</h2>
+<p>Add the package:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dart<span class="w"> </span>pub<span class="w"> </span>add<span class="w"> </span>dox_pdf_lib
 </span></code></pre></div>
-<p>The package uses <code>dart:ffi</code> and a small native library. It runs in Dart programs on macOS, Linux and Windows, not on the web, iOS or Android. The package downloads a ready-built library, so you do not need Rust.</p>
-<p>On Linux, the ready-built library needs glibc 2.35 or newer, like Ubuntu 22.04 or Debian 12. On older Linux or on Alpine, build the library with cargo and set its path in your <code>pubspec.yaml</code>:</p>
+<p>The package runs on macOS, Linux and Windows. It does not run on the web, iOS or Android.</p>
+<p>The build downloads a ready-built library from the GitHub releases of the package. On a machine with no access to GitHub, build the library yourself and set <code>lib_path</code>, as shown below.</p>
+<p>On Linux, the package needs glibc 2.34 or newer, like Ubuntu 22.04, Debian 12 or RHEL 9. On older Linux or on Alpine, build the library with cargo and set its path in your <code>pubspec.yaml</code>:</p>
 <div class="language-yaml highlight"><span class="filename">pubspec.yaml</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">hooks</span><span class="p">:</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">user_defines</span><span class="p">:</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">dox_pdf_lib</span><span class="p">:</span>
@@ -9304,6 +9355,7 @@
 </span><span id="__span-2-22"><a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-2-23"><a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a><span class="p">}</span>
 </span></code></pre></div>
+<p>Add the route:</p>
 <div class="language-dart highlight"><span class="filename">lib/routes/api.dart</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">Route</span><span class="p">.</span><span class="kd">get</span><span class="p">(</span><span class="s1">'/report.pdf'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">ReportController</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">c</span><span class="p">.</span><span class="n">show</span><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="creating-and-loading-a-document">Creating and loading a document</h2>
@@ -9313,7 +9365,6 @@
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">PDFDocument</span><span class="w"> </span><span class="n">old</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">PDFDocument</span><span class="p">.</span><span class="n">load</span><span class="p">(</span>
 </span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span><span class="n">File</span><span class="p">(</span><span class="s1">'in.pdf'</span><span class="p">).</span><span class="n">readAsBytesSync</span><span class="p">());</span>
 </span></code></pre></div>
-<p>A broken file throws <code>PDFParsingError</code>. An encrypted file throws <code>EncryptedPDFError</code>.</p>
 <h3 id="loading-an-encrypted-file">Loading an encrypted file</h3>
 <p>Load it with <code>ignoreEncryption: true</code>. A file with only an owner password is decrypted, and <code>save</code> writes it with no encryption. A file with a user password throws <code>PDFParsingError</code>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">PDFDocument</span><span class="w"> </span><span class="n">doc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">PDFDocument</span><span class="p">.</span><span class="n">load</span><span class="p">(</span><span class="n">bytes</span><span class="p">,</span><span class="w"> </span><span class="nl">ignoreEncryption:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
@@ -9366,8 +9417,8 @@
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="n">doc</span><span class="p">.</span><span class="n">insertPage</span><span class="p">(</span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="n">PageSizes</span><span class="p">.</span><span class="n">A5</span><span class="p">);</span>
 </span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="n">doc</span><span class="p">.</span><span class="n">removePage</span><span class="p">(</span><span class="m">1</span><span class="p">);</span>
 </span></code></pre></div>
-<p><code>removePage</code> on a document with no pages throws <code>RemovePageFromEmptyDocumentError</code>.</p>
 <h3 id="reading-pages">Reading pages</h3>
+<p>Get all pages, or one page by its index:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">PDFPage</span><span class="o">&gt;</span><span class="w"> </span><span class="n">pages</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">doc</span><span class="p">.</span><span class="n">getPages</span><span class="p">();</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">PDFPage</span><span class="w"> </span><span class="n">first</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">doc</span><span class="p">.</span><span class="n">getPage</span><span class="p">(</span><span class="m">0</span><span class="p">);</span>
 </span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="kt">int</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">doc</span><span class="p">.</span><span class="n">getPageCount</span><span class="p">();</span>
@@ -9406,6 +9457,7 @@
 </tbody>
 </table>
 <h3 id="changing-the-page-size">Changing the page size</h3>
+<p>Read or set the size of a page:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">print</span><span class="p">(</span><span class="n">page</span><span class="p">.</span><span class="n">getSize</span><span class="p">());</span><span class="w"> </span><span class="c1">// (height: 841.89, width: 595.28)</span>
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="n">page</span><span class="p">.</span><span class="n">setSize</span><span class="p">(</span><span class="m">420</span><span class="p">,</span><span class="w"> </span><span class="m">600</span><span class="p">);</span>
 </span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="n">page</span><span class="p">.</span><span class="n">setWidth</span><span class="p">(</span><span class="m">500</span><span class="p">);</span>
@@ -9417,7 +9469,7 @@
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">page</span><span class="p">.</span><span class="n">setCropBox</span><span class="p">(</span><span class="m">10</span><span class="p">,</span><span class="w"> </span><span class="m">10</span><span class="p">,</span><span class="w"> </span><span class="m">400</span><span class="p">,</span><span class="w"> </span><span class="m">580</span><span class="p">);</span>
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="n">PDFBox</span><span class="w"> </span><span class="n">trim</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">page</span><span class="p">.</span><span class="n">getTrimBox</span><span class="p">();</span>
 </span></code></pre></div>
-<p>The page methods are <code>getMediaBox</code>, <code>getCropBox</code>, <code>getBleedBox</code>, <code>getTrimBox</code> and <code>getArtBox</code>, and the same names with <code>set</code>. A missing crop box reads as the media box. A missing bleed, trim or art box reads as the crop box.</p>
+<p>A missing crop box reads as the media box. A missing bleed, trim or art box reads as the crop box.</p>
 <h3 id="rotating-a-page">Rotating a page</h3>
 <p>The angle must be a multiple of 90 degrees:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">page</span><span class="p">.</span><span class="n">setRotation</span><span class="p">(</span><span class="n">degrees</span><span class="p">(</span><span class="m">90</span><span class="p">));</span>
@@ -9446,6 +9498,7 @@
 </tbody>
 </table>
 <h3 id="moving-and-scaling-the-content">Moving and scaling the content</h3>
+<p>Move or scale what is on the page:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">page</span><span class="p">.</span><span class="n">translateContent</span><span class="p">(</span><span class="m">10</span><span class="p">,</span><span class="w"> </span><span class="m">20</span><span class="p">);</span><span class="w"> </span><span class="c1">// moves what is on the page</span>
 </span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="n">page</span><span class="p">.</span><span class="n">scaleContent</span><span class="p">(</span><span class="m">0.5</span><span class="p">,</span><span class="w"> </span><span class="m">0.5</span><span class="p">);</span><span class="w">   </span><span class="c1">// scales what is on the page</span>
 </span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="n">page</span><span class="p">.</span><span class="n">scaleAnnotations</span><span class="p">(</span><span class="m">0.5</span><span class="p">,</span><span class="w"> </span><span class="m">0.5</span><span class="p">);</span>
@@ -9463,7 +9516,6 @@
 </span><span id="__span-16-7"><a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-16-8"><a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>A page of another document that you did not copy throws <code>ForeignPageError</code>.</p>
 <h2 id="placing-pages-of-another-pdf">Placing pages of another PDF</h2>
 <p>Use a page of another PDF as a background or a template. <code>embedPdf</code> takes bytes, a base64 string or a <code>PDFDocument</code>, and embeds the first page by default:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">PDFEmbeddedPage</span><span class="o">&gt;</span><span class="w"> </span><span class="n">pages</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">out</span><span class="p">.</span><span class="n">embedPdf</span><span class="p">(</span>
@@ -9474,7 +9526,6 @@
 </span><span id="__span-17-6"><a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="n">page</span><span class="p">.</span><span class="n">drawPage</span><span class="p">(</span><span class="n">template</span><span class="p">);</span>
 </span><span id="__span-17-7"><a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="n">page</span><span class="p">.</span><span class="n">drawText</span><span class="p">(</span><span class="s1">'Filled in on top'</span><span class="p">,</span><span class="w"> </span><span class="nl">x:</span><span class="w"> </span><span class="m">50</span><span class="p">,</span><span class="w"> </span><span class="nl">y:</span><span class="w"> </span><span class="m">50</span><span class="p">);</span>
 </span></code></pre></div>
-<p><code>drawPage</code> takes <code>x</code>, <code>y</code>, <code>xScale</code>, <code>yScale</code>, <code>width</code>, <code>height</code>, <code>rotate</code>, <code>xSkew</code>, <code>ySkew</code>, <code>opacity</code> and <code>blendMode</code>. An embedded page has <code>width</code>, <code>height</code>, <code>size()</code> and <code>scale(factor)</code>.</p>
 <h3 id="embedding-loaded-pages">Embedding loaded pages</h3>
 <p><code>embedPage</code> embeds one page. Give a bounding box to clip a part of it, and a matrix <code>[a, b, c, d, e, f]</code> to transform it:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">PDFEmbeddedPage</span><span class="w"> </span><span class="k">part</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">out</span><span class="p">.</span><span class="n">embedPage</span><span class="p">(</span>
@@ -9483,7 +9534,7 @@
 </span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="p">);</span>
 </span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">PDFEmbeddedPage</span><span class="o">&gt;</span><span class="w"> </span><span class="n">all</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">out</span><span class="p">.</span><span class="n">embedPages</span><span class="p">(</span><span class="k">source</span><span class="p">.</span><span class="n">getPages</span><span class="p">());</span>
 </span></code></pre></div>
-<p>All pages of <code>embedPages</code> must come from one document, or it throws <code>PageEmbeddingMismatchedContextError</code>.</p>
+<p>All pages of <code>embedPages</code> must come from one document.</p>
 <h2 id="adding-text">Adding text</h2>
 <p><code>drawText</code> draws text at a point. A newline starts a new line:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">page</span><span class="p">.</span><span class="n">drawText</span><span class="p">(</span>
@@ -9497,7 +9548,7 @@
 </span><span id="__span-19-9"><a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="w">  </span><span class="nl">lineHeight:</span><span class="w"> </span><span class="m">18</span><span class="p">,</span>
 </span><span id="__span-19-10"><a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a><span class="p">);</span>
 </span></code></pre></div>
-<p>The options are <code>color</code>, <code>opacity</code>, <code>blendMode</code>, <code>font</code>, <code>size</code>, <code>rotate</code>, <code>xSkew</code>, <code>ySkew</code>, <code>x</code>, <code>y</code>, <code>lineHeight</code>, <code>maxWidth</code> and <code>wordBreaks</code>. With no font, the page uses Helvetica.</p>
+<p>With no font, the page uses Helvetica.</p>
 <h3 id="setting-the-text-state">Setting the text state</h3>
 <p>Set the font, size, color, line height and position one time. Then <code>drawText</code> uses them:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="n">page</span><span class="p">.</span><span class="n">setFont</span><span class="p">(</span><span class="n">font</span><span class="p">);</span>
@@ -9509,7 +9560,6 @@
 </span><span id="__span-20-7"><a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="n">page</span><span class="p">.</span><span class="n">moveDown</span><span class="p">(</span><span class="m">16</span><span class="p">);</span>
 </span><span id="__span-20-8"><a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="n">page</span><span class="p">.</span><span class="n">drawText</span><span class="p">(</span><span class="s1">'Second line'</span><span class="p">);</span>
 </span></code></pre></div>
-<p>Also: <code>moveUp</code>, <code>moveLeft</code>, <code>moveRight</code>, <code>getPosition</code>, <code>getX</code> and <code>getY</code>. A font of another document throws an <code>ArgumentError</code>.</p>
 <h3 id="word-breaks">Word breaks</h3>
 <p>With <code>maxWidth</code>, a line breaks at a space. Set other break characters for one call with <code>wordBreaks</code>, or for the document with <code>defaultWordBreaks</code>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="n">doc</span><span class="p">.</span><span class="n">defaultWordBreaks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">' '</span><span class="p">,</span><span class="w"> </span><span class="s1">'-'</span><span class="p">];</span>
@@ -9570,21 +9620,22 @@
 </span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="p">);</span>
 </span></code></pre></div>
 <h3 id="measuring-text">Measuring text</h3>
+<p>Get the width of a text and the height of a font:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="kt">double</span><span class="w"> </span><span class="n">width</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">font</span><span class="p">.</span><span class="n">widthOfTextAtSize</span><span class="p">(</span><span class="s1">'Hello'</span><span class="p">,</span><span class="w"> </span><span class="m">12</span><span class="p">);</span>
 </span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="kt">double</span><span class="w"> </span><span class="n">height</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">font</span><span class="p">.</span><span class="n">heightAtSize</span><span class="p">(</span><span class="m">12</span><span class="p">);</span>
 </span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="kt">double</span><span class="w"> </span><span class="n">above</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">font</span><span class="p">.</span><span class="n">heightAtSize</span><span class="p">(</span><span class="m">12</span><span class="p">,</span><span class="w"> </span><span class="nl">descender:</span><span class="w"> </span><span class="kc">false</span><span class="p">);</span>
 </span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="kt">double</span><span class="w"> </span><span class="n">size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">font</span><span class="p">.</span><span class="n">sizeAtHeight</span><span class="p">(</span><span class="m">20</span><span class="p">);</span>
 </span></code></pre></div>
-<p><code>getCharacterSet</code> gives the code points the font has. <code>encodeText</code> gives the text as a <code>PDFHexString</code> for raw operators. <code>name</code> is the PostScript name of the font.</p>
+<p><code>getCharacterSet</code> gives the code points that the font has.</p>
 <h2 id="colors">Colors</h2>
 <p>Each part is a number from 0 to 1:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="n">Color</span><span class="w"> </span><span class="n">red</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rgb</span><span class="p">(</span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="m">0</span><span class="p">);</span>
 </span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="n">Color</span><span class="w"> </span><span class="n">gray</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grayscale</span><span class="p">(</span><span class="m">0.5</span><span class="p">);</span>
 </span><span id="__span-27-3"><a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="n">Color</span><span class="w"> </span><span class="n">black</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cmyk</span><span class="p">(</span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">);</span>
 </span></code></pre></div>
-<p>The functions give an <code>RGB</code>, <code>Grayscale</code> or <code>CMYK</code> object. A part out of range throws a <code>RangeError</code>.</p>
 <h2 id="drawing-shapes">Drawing shapes</h2>
 <h3 id="lines">Lines</h3>
+<p>Draw a line between two points:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="n">page</span><span class="p">.</span><span class="n">drawLine</span><span class="p">(</span>
 </span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="w">  </span><span class="nl">start:</span><span class="w"> </span><span class="p">(</span><span class="nl">x:</span><span class="w"> </span><span class="m">50</span><span class="p">,</span><span class="w"> </span><span class="nl">y:</span><span class="w"> </span><span class="m">650</span><span class="p">),</span>
 </span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="w">  </span><span class="nl">end:</span><span class="w"> </span><span class="p">(</span><span class="nl">x:</span><span class="w"> </span><span class="m">350</span><span class="p">,</span><span class="w"> </span><span class="nl">y:</span><span class="w"> </span><span class="m">650</span><span class="p">),</span>
@@ -9593,7 +9644,6 @@
 </span><span id="__span-28-6"><a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a><span class="w">  </span><span class="nl">dashArray:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">double</span><span class="o">&gt;</span><span class="p">[</span><span class="m">4</span><span class="p">,</span><span class="w"> </span><span class="m">2</span><span class="p">],</span>
 </span><span id="__span-28-7"><a id="__codelineno-28-7" name="__codelineno-28-7" href="#__codelineno-28-7"></a><span class="p">);</span>
 </span></code></pre></div>
-<p>A line also takes <code>opacity</code>, <code>lineCap</code>, <code>dashPhase</code> and <code>blendMode</code>.</p>
 <h3 id="rectangles-and-squares">Rectangles and squares</h3>
 <p>A rectangle is 150 by 100 by default. With no color and no border color, it is filled black:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="n">page</span><span class="p">.</span><span class="n">drawRectangle</span><span class="p">(</span>
@@ -9644,11 +9694,10 @@
 </tr>
 <tr>
 <td><code>blendMode</code></td>
-<td>One of <code>BlendMode</code>, see below.</td>
+<td>A value of <code>BlendMode</code>, like <code>BlendMode.multiply</code>.</td>
 </tr>
 </tbody>
 </table>
-<p><code>BlendMode</code> has <code>normal</code>, <code>multiply</code>, <code>screen</code>, <code>overlay</code>, <code>darken</code>, <code>lighten</code>, <code>colorDodge</code>, <code>colorBurn</code>, <code>hardLight</code>, <code>softLight</code>, <code>difference</code> and <code>exclusion</code>.</p>
 <h2 id="drawing-svg-paths">Drawing SVG paths</h2>
 <p><code>drawSvgPath</code> draws the <code>d</code> attribute of an SVG path. Its y axis points down, as in SVG. With no color and no border color, the border is black:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="n">page</span><span class="p">.</span><span class="n">drawSvgPath</span><span class="p">(</span>
@@ -9667,8 +9716,9 @@
 </span><span id="__span-32-3"><a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a>
 </span><span id="__span-32-4"><a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a><span class="n">page</span><span class="p">.</span><span class="n">drawImage</span><span class="p">(</span><span class="n">png</span><span class="p">,</span><span class="w"> </span><span class="nl">x:</span><span class="w"> </span><span class="m">50</span><span class="p">,</span><span class="w"> </span><span class="nl">y:</span><span class="w"> </span><span class="m">700</span><span class="p">,</span><span class="w"> </span><span class="nl">width:</span><span class="w"> </span><span class="m">100</span><span class="p">,</span><span class="w"> </span><span class="nl">height:</span><span class="w"> </span><span class="m">50</span><span class="p">);</span>
 </span></code></pre></div>
-<p><code>drawImage</code> also takes <code>rotate</code>, <code>xSkew</code>, <code>ySkew</code>, <code>opacity</code> and <code>blendMode</code>. The embed methods also take a base64 string or a data URI.</p>
+<p>The embed methods also take a base64 string or a data URI.</p>
 <h3 id="image-sizes">Image sizes</h3>
+<p>Scale an image to fit a box, or by a factor:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-33-1"><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="p">({</span><span class="kt">double</span><span class="w"> </span><span class="n">width</span><span class="p">,</span><span class="w"> </span><span class="kt">double</span><span class="w"> </span><span class="n">height</span><span class="p">})</span><span class="w"> </span><span class="n">fit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">jpg</span><span class="p">.</span><span class="n">scaleToFit</span><span class="p">(</span><span class="m">200</span><span class="p">,</span><span class="w"> </span><span class="m">200</span><span class="p">);</span>
 </span><span id="__span-33-2"><a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="p">({</span><span class="kt">double</span><span class="w"> </span><span class="n">width</span><span class="p">,</span><span class="w"> </span><span class="kt">double</span><span class="w"> </span><span class="n">height</span><span class="p">})</span><span class="w"> </span><span class="n">half</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">jpg</span><span class="p">.</span><span class="n">scale</span><span class="p">(</span><span class="m">0.5</span><span class="p">);</span>
 </span><span id="__span-33-3"><a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a><span class="p">({</span><span class="kt">double</span><span class="w"> </span><span class="n">width</span><span class="p">,</span><span class="w"> </span><span class="kt">double</span><span class="w"> </span><span class="n">height</span><span class="p">})</span><span class="w"> </span><span class="n">full</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">jpg</span><span class="p">.</span><span class="n">size</span><span class="p">();</span>
@@ -9722,7 +9772,7 @@
 </tr>
 </tbody>
 </table>
-<p><code>LineJoinStyle</code> has <code>miter</code>, <code>round</code> and <code>bevel</code>. <code>TextRenderingMode</code> has <code>fill</code>, <code>outline</code>, <code>fillAndOutline</code>, <code>invisible</code>, <code>fillAndClip</code>, <code>outlineAndClip</code>, <code>fillAndOutlineAndClip</code> and <code>clip</code>. To make your own operator, use <code>PDFOperator(name, args)</code>.</p>
+<p>To make your own operator, use <code>PDFOperator(name, args)</code>.</p>
 <h2 id="filling-a-form">Filling a form</h2>
 <p><code>getForm</code> gives the form of the document. Get a field by its full name, then set its value:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-35-1"><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="n">PDFDocument</span><span class="w"> </span><span class="n">doc</span><span class="w"> </span><span class="o">=</span>
@@ -9736,11 +9786,12 @@
 </span></code></pre></div>
 <p><code>getForm</code> removes XFA data. <code>save</code> draws the changed fields again.</p>
 <h3 id="finding-fields">Finding fields</h3>
+<p>Get all fields, or one field by its name:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-36-1"><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">PDFField</span><span class="o">&gt;</span><span class="w"> </span><span class="n">fields</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">form</span><span class="p">.</span><span class="n">getFields</span><span class="p">();</span>
 </span><span id="__span-36-2"><a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="n">PDFField</span><span class="w"> </span><span class="n">field</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">form</span><span class="p">.</span><span class="n">getField</span><span class="p">(</span><span class="s1">'person.name'</span><span class="p">);</span>
 </span><span id="__span-36-3"><a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a><span class="n">PDFField</span><span class="o">?</span><span class="w"> </span><span class="n">maybe</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">form</span><span class="p">.</span><span class="n">getFieldMaybe</span><span class="p">(</span><span class="s1">'person.age'</span><span class="p">);</span>
 </span></code></pre></div>
-<p>The typed getters are <code>getTextField</code>, <code>getCheckBox</code>, <code>getRadioGroup</code>, <code>getDropdown</code>, <code>getOptionList</code>, <code>getButton</code> and <code>getSignature</code>. A missing name throws <code>NoSuchFieldError</code>, and a field of another type throws <code>UnexpectedFieldTypeError</code>.</p>
+<p>Each field type also has a typed getter, like <code>getTextField</code>, <code>getOptionList</code>, <code>getButton</code> and <code>getSignature</code>.</p>
 <h3 id="field-flags">Field flags</h3>
 <p>Every field has these methods:</p>
 <table>
@@ -9778,6 +9829,7 @@
 </tbody>
 </table>
 <h3 id="text-fields">Text fields</h3>
+<p>Set the text and the look of a text field:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-37-1"><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="n">PDFTextField</span><span class="w"> </span><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">form</span><span class="p">.</span><span class="n">getTextField</span><span class="p">(</span><span class="s1">'name'</span><span class="p">);</span>
 </span><span id="__span-37-2"><a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a><span class="n">name</span><span class="p">.</span><span class="n">setText</span><span class="p">(</span><span class="s1">'Jane'</span><span class="p">);</span>
 </span><span id="__span-37-3"><a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a><span class="n">name</span><span class="p">.</span><span class="n">setAlignment</span><span class="p">(</span><span class="n">TextAlignment</span><span class="p">.</span><span class="n">center</span><span class="p">);</span>
@@ -9802,7 +9854,7 @@
 </tr>
 <tr>
 <td><code>getMaxLength()</code>, <code>setMaxLength(n)</code>, <code>removeMaxLength()</code></td>
-<td>A longer text throws <code>ExceededMaxLengthError</code>.</td>
+<td>The most letters of the text.</td>
 </tr>
 <tr>
 <td><code>setImage(image)</code></td>
@@ -9847,19 +9899,20 @@
 </tbody>
 </table>
 <h3 id="check-boxes">Check boxes</h3>
+<p>Check a box, uncheck it, or read its state:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-38-1"><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="n">PDFCheckBox</span><span class="w"> </span><span class="n">agree</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">form</span><span class="p">.</span><span class="n">getCheckBox</span><span class="p">(</span><span class="s1">'agree'</span><span class="p">);</span>
 </span><span id="__span-38-2"><a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="n">agree</span><span class="p">.</span><span class="n">check</span><span class="p">();</span>
 </span><span id="__span-38-3"><a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a><span class="n">agree</span><span class="p">.</span><span class="n">uncheck</span><span class="p">();</span>
 </span><span id="__span-38-4"><a id="__codelineno-38-4" name="__codelineno-38-4" href="#__codelineno-38-4"></a><span class="kt">bool</span><span class="w"> </span><span class="kd">on</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">agree</span><span class="p">.</span><span class="n">isChecked</span><span class="p">();</span>
 </span></code></pre></div>
 <h3 id="radio-groups">Radio groups</h3>
+<p>Read the options of a radio group and select one:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="n">PDFRadioGroup</span><span class="w"> </span><span class="n">color</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">form</span><span class="p">.</span><span class="n">getRadioGroup</span><span class="p">(</span><span class="s1">'color'</span><span class="p">);</span>
 </span><span id="__span-39-2"><a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">options</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">color</span><span class="p">.</span><span class="n">getOptions</span><span class="p">();</span>
 </span><span id="__span-39-3"><a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a><span class="n">color</span><span class="p">.</span><span class="n">select</span><span class="p">(</span><span class="s1">'green'</span><span class="p">);</span>
 </span><span id="__span-39-4"><a id="__codelineno-39-4" name="__codelineno-39-4" href="#__codelineno-39-4"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">picked</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">color</span><span class="p">.</span><span class="n">getSelected</span><span class="p">();</span>
 </span><span id="__span-39-5"><a id="__codelineno-39-5" name="__codelineno-39-5" href="#__codelineno-39-5"></a><span class="n">color</span><span class="p">.</span><span class="n">clear</span><span class="p">();</span>
 </span></code></pre></div>
-<p>Also: <code>isOffToggleable</code>, <code>enableOffToggling</code>, <code>disableOffToggling</code>, <code>isMutuallyExclusive</code>, <code>enableMutualExclusion</code> and <code>disableMutualExclusion</code>.</p>
 <h3 id="dropdowns-and-option-lists">Dropdowns and option lists</h3>
 <p>A <code>PDFDropdown</code> and a <code>PDFOptionList</code> have the same methods. <code>select</code> takes one option or a list. With <code>merge</code> true, the old selection stays:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-40-1"><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a><span class="n">PDFOptionList</span><span class="w"> </span><span class="n">country</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">form</span><span class="p">.</span><span class="n">getOptionList</span><span class="p">(</span><span class="s1">'country'</span><span class="p">);</span>
@@ -9869,7 +9922,6 @@
 </span><span id="__span-40-5"><a id="__codelineno-40-5" name="__codelineno-40-5" href="#__codelineno-40-5"></a><span class="n">country</span><span class="p">.</span><span class="n">select</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'Myanmar'</span><span class="p">,</span><span class="w"> </span><span class="s1">'Laos'</span><span class="p">],</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
 </span><span id="__span-40-6"><a id="__codelineno-40-6" name="__codelineno-40-6" href="#__codelineno-40-6"></a><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">picked</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">country</span><span class="p">.</span><span class="n">getSelected</span><span class="p">();</span>
 </span></code></pre></div>
-<p>A list of many options on a field with no multiselect throws <code>MultiSelectValueError</code>.</p>
 <table>
 <thead>
 <tr>
@@ -9904,7 +9956,6 @@
 </tr>
 </tbody>
 </table>
-<p>A dropdown also has <code>isEditable</code>, <code>enableEditing</code>, <code>disableEditing</code>, <code>isSpellChecked</code>, <code>enableSpellChecking</code> and <code>disableSpellChecking</code>.</p>
 <h3 id="buttons-and-signatures">Buttons and signatures</h3>
 <p>A button can show an image. A signature field can only be read, flagged and removed:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-41-1"><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a><span class="n">PDFButton</span><span class="w"> </span><span class="n">logo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">form</span><span class="p">.</span><span class="n">getButton</span><span class="p">(</span><span class="s1">'logo'</span><span class="p">);</span>
@@ -9918,6 +9969,7 @@
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-42-1"><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a><span class="n">form</span><span class="p">.</span><span class="n">flatten</span><span class="p">();</span>
 </span></code></pre></div>
 <h3 id="removing-a-field">Removing a field</h3>
+<p>Remove a field from the form and from its page:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-43-1"><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a><span class="n">form</span><span class="p">.</span><span class="n">removeField</span><span class="p">(</span><span class="n">form</span><span class="p">.</span><span class="n">getField</span><span class="p">(</span><span class="s1">'notes'</span><span class="p">));</span>
 </span></code></pre></div>
 <h3 id="drawing-fields-with-your-font">Drawing fields with your font</h3>
@@ -9931,6 +9983,7 @@
 </span><span id="__span-45-3"><a id="__codelineno-45-3" name="__codelineno-45-3" href="#__codelineno-45-3"></a><span class="kt">bool</span><span class="w"> </span><span class="n">dirty</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">form</span><span class="p">.</span><span class="n">fieldIsDirty</span><span class="p">(</span><span class="n">field</span><span class="p">.</span><span class="n">ref</span><span class="p">);</span>
 </span></code></pre></div>
 <h3 id="xfa-data">XFA data</h3>
+<p>Check if the form has XFA data, and delete it:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-46-1"><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">form</span><span class="p">.</span><span class="n">hasXFA</span><span class="p">())</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-46-2"><a id="__codelineno-46-2" name="__codelineno-46-2" href="#__codelineno-46-2"></a><span class="w">  </span><span class="n">form</span><span class="p">.</span><span class="n">deleteXFA</span><span class="p">();</span>
 </span><span id="__span-46-3"><a id="__codelineno-46-3" name="__codelineno-46-3" href="#__codelineno-46-3"></a><span class="p">}</span>
@@ -9942,7 +9995,6 @@
 </span><span id="__span-47-3"><a id="__codelineno-47-3" name="__codelineno-47-3" href="#__codelineno-47-3"></a><span class="w">  </span><span class="n">PDFPage</span><span class="o">?</span><span class="w"> </span><span class="n">page</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">doc</span><span class="p">.</span><span class="n">findPageForAnnotationRef</span><span class="p">(</span><span class="n">w</span><span class="p">.</span><span class="n">ref</span><span class="p">);</span>
 </span><span id="__span-47-4"><a id="__codelineno-47-4" name="__codelineno-47-4" href="#__codelineno-47-4"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>A widget also has <code>P()</code> (the page ref), <code>getFlags()</code>, <code>getOnValue()</code> and <code>getAppearanceState()</code>. <code>acroField.getFullyQualifiedName()</code> gives the full name.</p>
 <h2 id="creating-a-form">Creating a form</h2>
 <p>Create a field by name, then add it to a page. A name can have parents, like <code>a.b.name</code>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-48-1"><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a><span class="n">PDFForm</span><span class="w"> </span><span class="n">form</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">doc</span><span class="p">.</span><span class="n">getForm</span><span class="p">();</span>
@@ -9953,9 +10005,9 @@
 </span><span id="__span-48-6"><a id="__codelineno-48-6" name="__codelineno-48-6" href="#__codelineno-48-6"></a><span class="n">PDFCheckBox</span><span class="w"> </span><span class="n">agree</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">form</span><span class="p">.</span><span class="n">createCheckBox</span><span class="p">(</span><span class="s1">'agree'</span><span class="p">);</span>
 </span><span id="__span-48-7"><a id="__codelineno-48-7" name="__codelineno-48-7" href="#__codelineno-48-7"></a><span class="n">agree</span><span class="p">.</span><span class="n">addToPage</span><span class="p">(</span><span class="n">page</span><span class="p">,</span><span class="w"> </span><span class="nl">x:</span><span class="w"> </span><span class="m">50</span><span class="p">,</span><span class="w"> </span><span class="nl">y:</span><span class="w"> </span><span class="m">650</span><span class="p">,</span><span class="w"> </span><span class="nl">width:</span><span class="w"> </span><span class="m">16</span><span class="p">,</span><span class="w"> </span><span class="nl">height:</span><span class="w"> </span><span class="m">16</span><span class="p">);</span>
 </span></code></pre></div>
-<p>The create methods are <code>createTextField</code>, <code>createCheckBox</code>, <code>createRadioGroup</code>, <code>createDropdown</code>, <code>createOptionList</code> and <code>createButton</code>. A name that is already used throws <code>FieldAlreadyExistsError</code>.</p>
+<p>Each field type has a create method, like <code>createDropdown</code> and <code>createOptionList</code>.</p>
 <h3 id="adding-widgets-to-a-page">Adding widgets to a page</h3>
-<p><code>addToPage</code> takes <code>x</code>, <code>y</code>, <code>width</code>, <code>height</code>, <code>textColor</code>, <code>backgroundColor</code>, <code>borderColor</code>, <code>borderWidth</code>, <code>rotate</code> and <code>hidden</code>. Text fields, dropdowns, option lists and buttons also take <code>font</code>. A radio group adds one button for each option, and a button takes its caption first:</p>
+<p><code>addToPage</code> puts the widget of a field on a page. A radio group adds one button for each option, and a button takes its caption first:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-49-1"><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a><span class="n">PDFRadioGroup</span><span class="w"> </span><span class="n">size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">form</span><span class="p">.</span><span class="n">createRadioGroup</span><span class="p">(</span><span class="s1">'size'</span><span class="p">);</span>
 </span><span id="__span-49-2"><a id="__codelineno-49-2" name="__codelineno-49-2" href="#__codelineno-49-2"></a><span class="n">size</span><span class="p">.</span><span class="n">addOptionToPage</span><span class="p">(</span><span class="s1">'small'</span><span class="p">,</span><span class="w"> </span><span class="n">page</span><span class="p">,</span><span class="w"> </span><span class="nl">x:</span><span class="w"> </span><span class="m">50</span><span class="p">,</span><span class="w"> </span><span class="nl">y:</span><span class="w"> </span><span class="m">600</span><span class="p">);</span>
 </span><span id="__span-49-3"><a id="__codelineno-49-3" name="__codelineno-49-3" href="#__codelineno-49-3"></a><span class="n">size</span><span class="p">.</span><span class="n">addOptionToPage</span><span class="p">(</span><span class="s1">'large'</span><span class="p">,</span><span class="w"> </span><span class="n">page</span><span class="p">,</span><span class="w"> </span><span class="nl">x:</span><span class="w"> </span><span class="m">110</span><span class="p">,</span><span class="w"> </span><span class="nl">y:</span><span class="w"> </span><span class="m">600</span><span class="p">);</span>
@@ -9997,14 +10049,14 @@
 </span><span id="__span-50-5"><a id="__codelineno-50-5" name="__codelineno-50-5" href="#__codelineno-50-5"></a><span class="w">  </span><span class="nl">description:</span><span class="w"> </span><span class="s1">'The raw data'</span><span class="p">,</span>
 </span><span id="__span-50-6"><a id="__codelineno-50-6" name="__codelineno-50-6" href="#__codelineno-50-6"></a><span class="p">);</span>
 </span></code></pre></div>
-<p>It also takes <code>creationDate</code>, <code>modificationDate</code> and <code>afRelationship</code>.</p>
 <h3 id="reading-attachments">Reading attachments</h3>
+<p>Read the name and the bytes of each attached file:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-51-1"><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">PDFAttachment</span><span class="w"> </span><span class="n">file</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">doc</span><span class="p">.</span><span class="n">getAttachments</span><span class="p">())</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-51-2"><a id="__codelineno-51-2" name="__codelineno-51-2" href="#__codelineno-51-2"></a><span class="w">  </span><span class="n">print</span><span class="p">(</span><span class="s1">'</span><span class="si">${</span><span class="n">file</span><span class="p">.</span><span class="n">name</span><span class="si">}</span><span class="s1">: </span><span class="si">${</span><span class="n">file</span><span class="p">.</span><span class="n">data</span><span class="p">.</span><span class="n">length</span><span class="si">}</span><span class="s1"> bytes'</span><span class="p">);</span>
 </span><span id="__span-51-3"><a id="__codelineno-51-3" name="__codelineno-51-3" href="#__codelineno-51-3"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>An attachment also has <code>mimeType</code>, <code>description</code>, <code>creationDate</code>, <code>modificationDate</code> and <code>afRelationship</code>.</p>
 <h2 id="metadata">Metadata</h2>
+<p>Set and read the document info, like the title and the author:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-52-1"><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a><span class="n">doc</span><span class="p">.</span><span class="n">setTitle</span><span class="p">(</span><span class="s1">'Invoice 42'</span><span class="p">,</span><span class="w"> </span><span class="nl">showInWindowTitleBar:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
 </span><span id="__span-52-2"><a id="__codelineno-52-2" name="__codelineno-52-2" href="#__codelineno-52-2"></a><span class="n">doc</span><span class="p">.</span><span class="n">setAuthor</span><span class="p">(</span><span class="s1">'Jane Doe'</span><span class="p">);</span>
 </span><span id="__span-52-3"><a id="__codelineno-52-3" name="__codelineno-52-3" href="#__codelineno-52-3"></a><span class="n">doc</span><span class="p">.</span><span class="n">setKeywords</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'invoice'</span><span class="p">,</span><span class="w"> </span><span class="s1">'paid'</span><span class="p">]);</span>
@@ -10075,7 +10127,7 @@
 </table>
 <p><code>Trapped</code> has <code>yes</code>, <code>no</code> and <code>unknown</code>. <code>setTrapped(null)</code> removes the value.</p>
 <h3 id="custom-metadata">Custom metadata</h3>
-<p>Add your own keys to the document info. A standard key, like <code>Title</code>, throws an <code>ArgumentError</code>:</p>
+<p>Add your own keys to the document info. A standard key, like <code>Title</code>, is not permitted:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-53-1"><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a><span class="n">doc</span><span class="p">.</span><span class="n">setCustomMetadata</span><span class="p">(</span><span class="s1">'Client'</span><span class="p">,</span><span class="w"> </span><span class="s1">'Acme'</span><span class="p">);</span>
 </span><span id="__span-53-2"><a id="__codelineno-53-2" name="__codelineno-53-2" href="#__codelineno-53-2"></a><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">client</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">doc</span><span class="p">.</span><span class="n">getCustomMetadata</span><span class="p">(</span><span class="s1">'Client'</span><span class="p">);</span>
 </span><span id="__span-53-3"><a id="__codelineno-53-3" name="__codelineno-53-3" href="#__codelineno-53-3"></a><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">keys</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">doc</span><span class="p">.</span><span class="n">getCustomMetadataKeys</span><span class="p">();</span>
@@ -10100,7 +10152,7 @@
 </span><span id="__span-54-15"><a id="__codelineno-54-15" name="__codelineno-54-15" href="#__codelineno-54-15"></a><span class="p">);</span>
 </span><span id="__span-54-16"><a id="__codelineno-54-16" name="__codelineno-54-16" href="#__codelineno-54-16"></a><span class="n">doc</span><span class="p">.</span><span class="n">addPage</span><span class="p">().</span><span class="n">drawText</span><span class="p">(</span><span class="s1">'Kept for a long time'</span><span class="p">,</span><span class="w"> </span><span class="nl">x:</span><span class="w"> </span><span class="m">50</span><span class="p">,</span><span class="w"> </span><span class="nl">y:</span><span class="w"> </span><span class="m">750</span><span class="p">,</span><span class="w"> </span><span class="nl">font:</span><span class="w"> </span><span class="n">font</span><span class="p">);</span>
 </span></code></pre></div>
-<p><code>setConformance</code> also takes <code>outputCondition</code>, <code>registryName</code> and <code>info</code>. A bad profile, or one that does not fit the standard, throws a <code>PDFLibError</code>. After <code>load</code>, call <code>setConformance</code> again before you save.</p>
+<p>After <code>load</code>, call <code>setConformance</code> again before you save.</p>
 <table>
 <thead>
 <tr>
@@ -10180,14 +10232,13 @@
 </span><span id="__span-56-5"><a id="__codelineno-56-5" name="__codelineno-56-5" href="#__codelineno-56-5"></a><span class="w">  </span><span class="nl">afRelationship:</span><span class="w"> </span><span class="n">AFRelationship</span><span class="p">.</span><span class="n">data</span><span class="p">,</span>
 </span><span id="__span-56-6"><a id="__codelineno-56-6" name="__codelineno-56-6" href="#__codelineno-56-6"></a><span class="p">);</span>
 </span></code></pre></div>
-<p><code>AFRelationship</code> has <code>source</code>, <code>data</code>, <code>alternative</code>, <code>supplement</code>, <code>encryptedPayload</code>, <code>formData</code>, <code>schema</code> and <code>unspecified</code>.</p>
 <h3 id="checking-a-document">Checking a document</h3>
 <p><code>checkConformance</code> lists what is still wrong, with the page and a message. It is not a full validator:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-57-1"><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">ConformanceIssue</span><span class="w"> </span><span class="n">issue</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">doc</span><span class="p">.</span><span class="n">checkConformance</span><span class="p">(</span><span class="n">PDFStandard</span><span class="p">.</span><span class="n">pdfA2b</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-57-2"><a id="__codelineno-57-2" name="__codelineno-57-2" href="#__codelineno-57-2"></a><span class="w">  </span><span class="n">print</span><span class="p">(</span><span class="s1">'</span><span class="si">${</span><span class="n">issue</span><span class="p">.</span><span class="n">kind</span><span class="p">.</span><span class="n">name</span><span class="si">}</span><span class="s1">: </span><span class="si">$</span><span class="n">issue</span><span class="s1">'</span><span class="p">);</span>
 </span><span id="__span-57-3"><a id="__codelineno-57-3" name="__codelineno-57-3" href="#__codelineno-57-3"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>An issue has <code>kind</code>, <code>pageIndex</code> (null for the whole document) and <code>message</code>. The kinds of <code>ConformanceIssueKind</code> are <code>fontNotEmbedded</code>, <code>fontNoUnicode</code>, <code>transparency</code>, <code>color</code>, <code>pageBox</code>, <code>encryption</code>, <code>embeddedFile</code>, <code>action</code>, <code>fileId</code>, <code>metadata</code>, <code>version</code>, <code>outputIntent</code>, <code>info</code>, <code>annotation</code> and <code>other</code>.</p>
+<p>An issue has <code>kind</code>, <code>pageIndex</code> (null for the whole document) and <code>message</code>.</p>
 <h3 id="your-own-xmp-metadata">Your own XMP metadata</h3>
 <p>Save makes the XMP again from the document info, so extra XMP fields of a loaded file are lost. To keep them, start from <code>createXmpMetadata</code>, add your fields, and set the result:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-58-1"><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a><span class="kt">String</span><span class="w"> </span><span class="n">xmp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">doc</span><span class="p">.</span><span class="n">createXmpMetadata</span><span class="p">(</span><span class="nl">standard:</span><span class="w"> </span><span class="n">PDFStandard</span><span class="p">.</span><span class="n">pdfA2b</span><span class="p">);</span>
@@ -10203,7 +10254,8 @@
 </span><span id="__span-59-5"><a id="__codelineno-59-5" name="__codelineno-59-5" href="#__codelineno-59-5"></a><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="errors">Errors</h2>
-<p>All errors of the package extend <code>PDFLibError</code>, which has a <code>message</code>. Wrong arguments throw an <code>ArgumentError</code> or a <code>RangeError</code>.</p>
+<p>All errors of the package extend <code>PDFLibError</code>, which has a <code>message</code>.</p>
+<p>Wrong arguments throw an <code>ArgumentError</code> or a <code>RangeError</code>. Examples are a font of another document, a standard key in <code>setCustomMetadata</code>, and a color part that is not from 0 to 1.</p>
 <table>
 <thead>
 <tr>
@@ -10213,12 +10265,16 @@
 </thead>
 <tbody>
 <tr>
+<td><code>PDFLibError</code></td>
+<td><code>setConformance</code> got a profile that is bad or does not fit the standard.</td>
+</tr>
+<tr>
 <td><code>PDFParsingError</code></td>
-<td>The file is not a PDF that can be read.</td>
+<td>The file is not a PDF that can be read, or it has a user password.</td>
 </tr>
 <tr>
 <td><code>EncryptedPDFError</code></td>
-<td><code>load</code> got an encrypted file.</td>
+<td><code>load</code> got an encrypted file with no <code>ignoreEncryption</code>.</td>
 </tr>
 <tr>
 <td><code>RemovePageFromEmptyDocumentError</code></td>
@@ -10250,7 +10306,7 @@
 </tr>
 <tr>
 <td><code>ExceededMaxLengthError</code>, <code>InvalidMaxLengthError</code></td>
-<td>A text or max length does not fit.</td>
+<td>A text is longer than the max length of its field, or a max length is not valid.</td>
 </tr>
 <tr>
 <td><code>RichTextFieldReadError</code>, <code>CombedTextLayoutError</code></td>
@@ -10261,8 +10317,12 @@
 <td>A field has no font setting.</td>
 </tr>
 <tr>
-<td><code>InvalidAcroFieldValueError</code>, <code>MultiSelectValueError</code></td>
+<td><code>InvalidAcroFieldValueError</code></td>
 <td>A field value is not valid.</td>
+</tr>
+<tr>
+<td><code>MultiSelectValueError</code></td>
+<td><code>select</code> got many options on a field with no multiselect.</td>
 </tr>
 </tbody>
 </table>

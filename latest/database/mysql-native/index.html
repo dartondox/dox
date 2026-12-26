@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="dox_mysql_native is the MySQL and MariaDB driver of the Dox ORM, written in Rust.">
+        <meta name="description" content="dox_mysql_native is the MySQL and MariaDB driver of the Dox ORM.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="Native MySQL driver | Dox">
-  <meta property="og:description" content="dox_mysql_native is the MySQL and MariaDB driver of the Dox ORM, written in Rust.">
+  <meta property="og:description" content="dox_mysql_native is the MySQL and MariaDB driver of the Dox ORM.">
   <meta property="og:url" content="https://dartondox.dev/latest/database/mysql-native/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Native MySQL driver | Dox">
-  <meta name="twitter:description" content="dox_mysql_native is the MySQL and MariaDB driver of the Dox ORM, written in Rust.">
+  <meta name="twitter:description" content="dox_mysql_native is the MySQL and MariaDB driver of the Dox ORM.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -6297,7 +6297,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7217,6 +7217,8 @@
       
         
       
+        
+      
     
     
     
@@ -7396,6 +7398,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7993,79 +8041,38 @@
 
 
 <h1 id="native-mysql-driver">Native MySQL driver</h1>
-<p><code>dox_mysql_native</code> is the MySQL and MariaDB driver of the Dox ORM, written in Rust.</p>
-<p>You use it through your models and queries. Rust (<a href="https://docs.rs/mysql_async">mysql_async</a>) owns the connections and the pool, and each connection keeps its prepared statements. It works with MySQL 8.4 and MariaDB 11.</p>
+<p><code>dox_mysql_native</code> is the MySQL and MariaDB driver of the Dox ORM.</p>
+<p>You use it through your models and queries. This page is for the types, the errors, and the driver with no ORM. The driver works with MySQL 8.4 and MariaDB 11.</p>
 <h2 id="setup">Setup</h2>
 <p><code>dox_orm</code> already depends on <code>dox_mysql_native</code>. Add it yourself only to use <code>MysqlNativePool</code> without the ORM:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dart<span class="w"> </span>pub<span class="w"> </span>add<span class="w"> </span>dox_mysql_native
 </span></code></pre></div>
-<p>The build hook downloads a ready library for your system, so you do not need Rust. The package has its own repo: <a href="https://github.com/dartondox/dox-mysql-native">dartondox/dox-mysql-native</a>.</p>
+<p>You do not need Rust. The build downloads a ready library for your system.</p>
 <h3 id="options">Options</h3>
-<p>The driver reads <code>host</code>, <code>port</code>, <code>user</code>, <code>password</code>, <code>database</code> and <code>useSSL</code> of the <code>ConnectionConfig</code>, and these keys from <code>extra</code>:</p>
-<table>
-<thead>
-<tr>
-<th>Key</th>
-<th>Default</th>
-<th>What it does</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>maxConnectionCount</code></td>
-<td>10</td>
-<td>Most connections in the pool, for the whole process.</td>
-</tr>
-<tr>
-<td><code>requestTimeout</code></td>
-<td>300 s</td>
-<td>The longest time for one request.</td>
-</tr>
-<tr>
-<td><code>maxConnectionAge</code></td>
-<td>12 hours</td>
-<td>Close a connection older than this, when it has no query.</td>
-</tr>
-<tr>
-<td><code>idleTimeout</code></td>
-<td>12 hours</td>
-<td>Close a connection with no traffic for this long.</td>
-</tr>
-<tr>
-<td><code>serverKill</code></td>
-<td>true</td>
-<td>Stop a cancelled or timed out query on the server with <code>KILL QUERY</code>.</td>
-</tr>
-<tr>
-<td><code>preparedStatementCacheSize</code></td>
-<td>100</td>
-<td>Prepared statements kept per connection.</td>
-</tr>
-<tr>
-<td><code>verifyCertificate</code></td>
-<td>true</td>
-<td>With <code>useSSL</code>, check the server certificate. Set false only for a self-signed certificate in development.</td>
-</tr>
-</tbody>
-</table>
-<p>See <a href="../#pool-settings">Pool settings</a>. The connection uses utf8mb4. A login with sha256_password does not work. The default caching_sha2_password and mysql_native_password work.</p>
+<p>Set the driver options in <code>extra</code> of the <code>ConnectionConfig</code>. See <a href="../#all-extra-options">All extra options</a>.</p>
+<p>The connection uses utf8mb4. A login with sha256_password does not work. The default caching_sha2_password and mysql_native_password work.</p>
 <h3 id="behind-a-proxy">Behind a proxy</h3>
-<p>A cancelled query gets a <code>KILL QUERY</code> on a new connection. Behind a proxy with its own connection ids, like ProxySQL, that connection can reach another server. Turn it off there:</p>
+<p>Behind a proxy like ProxySQL, turn off <code>serverKill</code>. There, the <code>KILL QUERY</code> of a cancelled query can reach another server:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nl">extra:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'serverKill'</span><span class="o">:</span><span class="w"> </span><span class="kc">false</span><span class="p">},</span>
 </span></code></pre></div>
-<p>Then a cancelled query fails in Dart at once, but it runs to its end on the server. In <code>DATABASE_URL</code>, use <code>?serverKill=false</code>.</p>
+<p>A cancelled query then fails in Dart at once, but it runs to its end on the server. In <code>DATABASE_URL</code>, use <code>?serverKill=false</code>.</p>
 <h2 id="when-the-library-does-not-load">When the library does not load</h2>
-<p>If the native library does not load, <code>SqlQueryBuilder.initializeWithDatabaseConfig</code> throws an <code>UnsupportedError</code>:</p>
+<p>If the native library does not load, the app stops at start with an <code>UnsupportedError</code>. A connection that is not the default one throws the error at its first query:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>dox_mysql_native did not load: &lt;reason&gt;.
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>Dox needs it to talk to MySQL. Fix: run the app with `dart run` or `dart build cli`. ...
 </span></code></pre></div>
 <p>To fix it:</p>
 <ul>
-<li>Run the app with <code>dart run</code>, <code>dart test</code> or <code>dart build cli</code>, because they run the build hook. <code>dart compile exe</code> does not.</li>
-<li>Or install <a href="https://rustup.rs">Rust</a>. The build hook then builds the library from source.</li>
-<li>If you set <code>lib_path</code> in <code>pubspec.yaml</code>, check that the file is there and fits your system.</li>
+<li>Remove the <code>skip: true</code> lines of <code>dox_mysql_native</code> from <code>pubspec.yaml</code>, then run <code>dart pub get</code>. A new app has these lines. See <a href="../#skip-unused-drivers">Skip unused drivers</a>.</li>
+<li>Run the app with <code>dox serve</code>, <code>dart run</code> or <code>dart test</code>, and build it with <code>dox build</code>. <code>dart compile exe</code> does not get the library.</li>
+<li>If the build machine can not reach GitHub, install <a href="https://rustup.rs">Rust</a>. The build then makes the library from source.</li>
+<li>Or give the build your own copy of the library, in the root <code>pubspec.yaml</code>:</li>
 </ul>
-<p><code>MysqlNativePool.isAvailable</code> tells you if the library loaded, and <code>MysqlNativePool.loadError</code> gives the reason.</p>
+<div class="language-yaml highlight"><span class="filename">pubspec.yaml</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">hooks</span><span class="p">:</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">user_defines</span><span class="p">:</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">dox_mysql_native</span><span class="p">:</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">      </span><span class="nt">lib_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/libdox_mysql_native.so</span>
+</span></code></pre></div>
+<p>The file name is <code>libdox_mysql_native.so</code> on Linux, <code>libdox_mysql_native.dylib</code> on macOS and <code>dox_mysql_native.dll</code> on Windows. The file must be there and must fit your system.</p>
 <h2 id="types">Types</h2>
 <p>Rows come back with these Dart types:</p>
 <table>
@@ -8117,83 +8124,83 @@
 <p>MariaDB keeps JSON columns as LONGTEXT. So on MariaDB, TEXT that holds a JSON object or array comes back decoded.</p>
 <h2 id="handling-errors">Handling errors</h2>
 <p>Every error throws a <code>MysqlException</code>. For a server error, <code>code</code> is the MySQL error number, like 1062 for a duplicate key:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">table</span><span class="p">(</span><span class="s1">'users'</span><span class="p">)</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">      </span><span class="p">.</span><span class="n">insert</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'email'</span><span class="o">:</span><span class="w"> </span><span class="n">email</span><span class="p">});</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="p">}</span><span class="w"> </span><span class="kd">on</span><span class="w"> </span><span class="n">MysqlException</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">error</span><span class="p">.</span><span class="n">code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">1062</span><span class="p">)</span><span class="w"> </span><span class="n">print</span><span class="p">(</span><span class="s1">'taken'</span><span class="p">);</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="p">}</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">table</span><span class="p">(</span><span class="s1">'users'</span><span class="p">)</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">      </span><span class="p">.</span><span class="n">insert</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'email'</span><span class="o">:</span><span class="w"> </span><span class="n">email</span><span class="p">});</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="p">}</span><span class="w"> </span><span class="kd">on</span><span class="w"> </span><span class="n">MysqlException</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">error</span><span class="p">.</span><span class="n">code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">1062</span><span class="p">)</span><span class="w"> </span><span class="n">print</span><span class="p">(</span><span class="s1">'taken'</span><span class="p">);</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="p">}</span>
 </span></code></pre></div>
 <p><code>sqlState</code> is the 5 letter SQLSTATE. For other errors, like a down server, both are null. A cancelled query throws a <code>MysqlQueryCancelledException</code>. They come from <code>package:dox_orm/dox_orm.dart</code>.</p>
 <h2 id="without-dox">Without Dox</h2>
 <h3 id="opening-a-pool">Opening a pool</h3>
 <p><code>MysqlNativePool.open</code> opens a pool. <code>query</code> returns a <code>MysqlNativeResult</code> with <code>columns</code> and <code>rows</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">MysqlNativePool</span><span class="w"> </span><span class="n">pool</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MysqlNativePool</span><span class="p">.</span><span class="n">open</span><span class="p">(</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nl">host:</span><span class="w"> </span><span class="s1">'localhost'</span><span class="p">,</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nl">user:</span><span class="w"> </span><span class="s1">'root'</span><span class="p">,</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="nl">password:</span><span class="w"> </span><span class="s1">'password'</span><span class="p">,</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="nl">database:</span><span class="w"> </span><span class="s1">'app'</span><span class="p">,</span>
-</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="p">);</span>
-</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>
-</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="n">MysqlNativeResult</span><span class="w"> </span><span class="n">result</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">query</span><span class="p">(</span>
-</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">  </span><span class="s1">'SELECT id, name FROM users WHERE id = ?'</span><span class="p">,</span>
-</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">  </span><span class="nl">parameters:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">Object</span><span class="o">?&gt;</span><span class="p">[</span><span class="m">1</span><span class="p">],</span>
-</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="p">);</span>
-</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="n">print</span><span class="p">(</span><span class="n">result</span><span class="p">.</span><span class="n">rows</span><span class="p">);</span><span class="w"> </span><span class="c1">// [{id: 1, name: Ada}]</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">MysqlNativePool</span><span class="w"> </span><span class="n">pool</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MysqlNativePool</span><span class="p">.</span><span class="n">open</span><span class="p">(</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nl">host:</span><span class="w"> </span><span class="s1">'localhost'</span><span class="p">,</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="nl">user:</span><span class="w"> </span><span class="s1">'root'</span><span class="p">,</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span><span class="nl">password:</span><span class="w"> </span><span class="s1">'password'</span><span class="p">,</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">  </span><span class="nl">database:</span><span class="w"> </span><span class="s1">'app'</span><span class="p">,</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="p">);</span>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="n">MysqlNativeResult</span><span class="w"> </span><span class="n">result</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">query</span><span class="p">(</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">  </span><span class="s1">'SELECT id, name FROM users WHERE id = ?'</span><span class="p">,</span>
+</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">  </span><span class="nl">parameters:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">Object</span><span class="o">?&gt;</span><span class="p">[</span><span class="m">1</span><span class="p">],</span>
+</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="p">);</span>
+</span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="n">print</span><span class="p">(</span><span class="n">result</span><span class="p">.</span><span class="n">rows</span><span class="p">);</span><span class="w"> </span><span class="c1">// [{id: 1, name: Ada}]</span>
 </span></code></pre></div>
 <p><code>parameters</code> is a list for <code>?</code>, or a map for <code>@name</code>. A write also gives the new id and the changed row count:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">MysqlNativeResult</span><span class="w"> </span><span class="n">insert</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">query</span><span class="p">(</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="s1">'INSERT INTO users (name) VALUES (@name)'</span><span class="p">,</span>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="nl">parameters:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'name'</span><span class="o">:</span><span class="w"> </span><span class="s1">'Bob'</span><span class="p">},</span>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="p">);</span>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">print</span><span class="p">(</span><span class="n">insert</span><span class="p">.</span><span class="n">insertId</span><span class="p">);</span><span class="w">     </span><span class="c1">// the new AUTO_INCREMENT id</span>
-</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="n">print</span><span class="p">(</span><span class="n">insert</span><span class="p">.</span><span class="n">affectedRows</span><span class="p">);</span><span class="w"> </span><span class="c1">// 1</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">MysqlNativeResult</span><span class="w"> </span><span class="n">insert</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">query</span><span class="p">(</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="s1">'INSERT INTO users (name) VALUES (@name)'</span><span class="p">,</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="nl">parameters:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">{</span><span class="s1">'name'</span><span class="o">:</span><span class="w"> </span><span class="s1">'Bob'</span><span class="p">},</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="p">);</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="n">print</span><span class="p">(</span><span class="n">insert</span><span class="p">.</span><span class="n">insertId</span><span class="p">);</span><span class="w">     </span><span class="c1">// the new AUTO_INCREMENT id</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="n">print</span><span class="p">(</span><span class="n">insert</span><span class="p">.</span><span class="n">affectedRows</span><span class="p">);</span><span class="w"> </span><span class="c1">// 1</span>
 </span></code></pre></div>
 <h3 id="pool-settings">Pool settings</h3>
 <p><code>open</code> also takes <code>port</code> (3306), <code>maxConnections</code> (10), <code>secure</code> (TLS), <code>verifyCertificate</code>, <code>sslRootCert</code>, <code>statementCacheSize</code> (32), <code>requestTimeout</code>, <code>maxConnectionAge</code>, <code>idleTimeout</code> and <code>serverKill</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">MysqlNativePool</span><span class="w"> </span><span class="n">pool</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MysqlNativePool</span><span class="p">.</span><span class="n">open</span><span class="p">(</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="nl">host:</span><span class="w"> </span><span class="s1">'localhost'</span><span class="p">,</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="nl">user:</span><span class="w"> </span><span class="s1">'root'</span><span class="p">,</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span><span class="nl">password:</span><span class="w"> </span><span class="s1">'password'</span><span class="p">,</span>
-</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">  </span><span class="nl">database:</span><span class="w"> </span><span class="s1">'app'</span><span class="p">,</span>
-</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="nl">secure:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">  </span><span class="nl">sslRootCert:</span><span class="w"> </span><span class="s1">'/etc/ssl/certs/db-ca.pem'</span><span class="p">,</span>
-</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">  </span><span class="nl">requestTimeout:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">seconds:</span><span class="w"> </span><span class="m">30</span><span class="p">),</span>
-</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">MysqlNativePool</span><span class="w"> </span><span class="n">pool</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MysqlNativePool</span><span class="p">.</span><span class="n">open</span><span class="p">(</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="nl">host:</span><span class="w"> </span><span class="s1">'localhost'</span><span class="p">,</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span><span class="nl">user:</span><span class="w"> </span><span class="s1">'root'</span><span class="p">,</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span><span class="nl">password:</span><span class="w"> </span><span class="s1">'password'</span><span class="p">,</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span><span class="nl">database:</span><span class="w"> </span><span class="s1">'app'</span><span class="p">,</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">  </span><span class="nl">secure:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">  </span><span class="nl">sslRootCert:</span><span class="w"> </span><span class="s1">'/etc/ssl/certs/db-ca.pem'</span><span class="p">,</span>
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">  </span><span class="nl">requestTimeout:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">seconds:</span><span class="w"> </span><span class="m">30</span><span class="p">),</span>
+</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="p">);</span>
 </span></code></pre></div>
 <p>A host that starts with <code>/</code> is a Unix socket file. Here <code>maxConnectionAge</code> has no limit by default.</p>
 <h3 id="pool-from-a-url">Pool from a url</h3>
 <p><code>MysqlNativePool.fromUrl</code> takes a url with the mysql_async options, like <code>?pool_max=20</code>. The kill option there is <code>server_kill</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">MysqlNativePool</span><span class="w"> </span><span class="n">pool</span><span class="w"> </span><span class="o">=</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="n">MysqlNativePool</span><span class="p">.</span><span class="n">fromUrl</span><span class="p">(</span><span class="s1">'mysql://root:password@localhost:3306/app'</span><span class="p">);</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">MysqlNativePool</span><span class="w"> </span><span class="n">pool</span><span class="w"> </span><span class="o">=</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">    </span><span class="n">MysqlNativePool</span><span class="p">.</span><span class="n">fromUrl</span><span class="p">(</span><span class="s1">'mysql://root:password@localhost:3306/app'</span><span class="p">);</span>
 </span></code></pre></div>
 <h3 id="transactions">Transactions</h3>
 <p><code>begin</code> gives a transaction id. <code>execute</code> is like <code>query</code>, but it sends no rows back:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">tx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">begin</span><span class="p">();</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">execute</span><span class="p">(</span><span class="s1">'UPDATE users SET name = ?'</span><span class="p">,</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">    </span><span class="nl">parameters:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">Object</span><span class="o">?&gt;</span><span class="p">[</span><span class="s1">'Cy'</span><span class="p">],</span><span class="w"> </span><span class="nl">transaction:</span><span class="w"> </span><span class="n">tx</span><span class="p">);</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="kd">await</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">commit</span><span class="p">(</span><span class="n">tx</span><span class="p">);</span><span class="w"> </span><span class="c1">// or pool.rollback(tx)</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">tx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">begin</span><span class="p">();</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">execute</span><span class="p">(</span><span class="s1">'UPDATE users SET name = ?'</span><span class="p">,</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="nl">parameters:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">Object</span><span class="o">?&gt;</span><span class="p">[</span><span class="s1">'Cy'</span><span class="p">],</span><span class="w"> </span><span class="nl">transaction:</span><span class="w"> </span><span class="n">tx</span><span class="p">);</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="kd">await</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">commit</span><span class="p">(</span><span class="n">tx</span><span class="p">);</span><span class="w"> </span><span class="c1">// or pool.rollback(tx)</span>
 </span></code></pre></div>
 <h3 id="cancelling-a-query">Cancelling a query</h3>
 <p>Pass a <code>MysqlCancelToken</code> to <code>query</code>, <code>execute</code> or <code>stream</code>, and call <code>cancel()</code>. <code>isCancelled</code> is true after it:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">MysqlCancelToken</span><span class="w"> </span><span class="n">token</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MysqlCancelToken</span><span class="p">();</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">MysqlNativeResult</span><span class="o">&gt;</span><span class="w"> </span><span class="n">slow</span><span class="w"> </span><span class="o">=</span>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="n">pool</span><span class="p">.</span><span class="n">query</span><span class="p">(</span><span class="s1">'SELECT SLEEP(10)'</span><span class="p">,</span><span class="w"> </span><span class="nl">cancelToken:</span><span class="w"> </span><span class="n">token</span><span class="p">);</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="n">token</span><span class="p">.</span><span class="n">cancel</span><span class="p">();</span><span class="w"> </span><span class="c1">// slow fails with MysqlQueryCancelledException</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">MysqlCancelToken</span><span class="w"> </span><span class="n">token</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MysqlCancelToken</span><span class="p">();</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">MysqlNativeResult</span><span class="o">&gt;</span><span class="w"> </span><span class="n">slow</span><span class="w"> </span><span class="o">=</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span><span class="n">pool</span><span class="p">.</span><span class="n">query</span><span class="p">(</span><span class="s1">'SELECT SLEEP(10)'</span><span class="p">,</span><span class="w"> </span><span class="nl">cancelToken:</span><span class="w"> </span><span class="n">token</span><span class="p">);</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="n">token</span><span class="p">.</span><span class="n">cancel</span><span class="p">();</span><span class="w"> </span><span class="c1">// slow fails with MysqlQueryCancelledException</span>
 </span></code></pre></div>
 <p>In the ORM, use <a href="../query-builder/#cancelling-a-query"><code>cancelWith()</code></a>.</p>
 <h3 id="streaming-rows">Streaming rows</h3>
-<p><code>stream</code> gives the rows in chunks of up to <code>chunkSize</code> rows. Rust reads at most 2 chunks ahead:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kd">await</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">MysqlNativeResult</span><span class="w"> </span><span class="n">chunk</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">    </span><span class="k">in</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">stream</span><span class="p">(</span><span class="s1">'SELECT * FROM logs'</span><span class="p">,</span><span class="w"> </span><span class="nl">chunkSize:</span><span class="w"> </span><span class="m">1000</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="n">print</span><span class="p">(</span><span class="n">chunk</span><span class="p">.</span><span class="n">rows</span><span class="p">.</span><span class="n">length</span><span class="p">);</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="p">}</span>
+<p><code>stream</code> gives the rows in chunks of up to <code>chunkSize</code> rows, 1000 by default, so a large result does not fill the memory:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kd">await</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">MysqlNativeResult</span><span class="w"> </span><span class="n">chunk</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">    </span><span class="k">in</span><span class="w"> </span><span class="n">pool</span><span class="p">.</span><span class="n">stream</span><span class="p">(</span><span class="s1">'SELECT * FROM logs'</span><span class="p">,</span><span class="w"> </span><span class="nl">chunkSize:</span><span class="w"> </span><span class="m">1000</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">  </span><span class="n">print</span><span class="p">(</span><span class="n">chunk</span><span class="p">.</span><span class="n">rows</span><span class="p">.</span><span class="n">length</span><span class="p">);</span>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>Stop the loop with <code>break</code> to stop the query. Do not pause a stream for longer than the <code>net_write_timeout</code> of the server (60 s by default). In the ORM, use <a href="../query-builder/#streaming-results"><code>cursor()</code></a>.</p>
 <h3 id="sharing-and-closing-a-pool">Sharing and closing a pool</h3>
-<p><code>pool.handle</code> works in every isolate of the process. Open the same pool there with <code>MysqlNativePool.fromHandle(handle)</code>. <code>close()</code> gives back one open, and the last close closes the pool:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">MysqlNativePool</span><span class="w"> </span><span class="n">other</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MysqlNativePool</span><span class="p">.</span><span class="n">fromHandle</span><span class="p">(</span><span class="n">pool</span><span class="p">.</span><span class="n">handle</span><span class="p">);</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">pool</span><span class="p">.</span><span class="n">close</span><span class="p">();</span>
+<p><code>pool.handle</code> works in every isolate of the process. Open the same pool there with <code>MysqlNativePool.fromHandle(handle)</code>. Call <code>close()</code> one time for each <code>open</code>. Do not close a pool from <code>fromHandle</code>:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">MysqlNativePool</span><span class="w"> </span><span class="n">other</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MysqlNativePool</span><span class="p">.</span><span class="n">fromHandle</span><span class="p">(</span><span class="n">pool</span><span class="p">.</span><span class="n">handle</span><span class="p">);</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="n">pool</span><span class="p">.</span><span class="n">close</span><span class="p">();</span>
 </span></code></pre></div>
 <h2 id="next-steps">Next steps</h2>
 <ul>

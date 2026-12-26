@@ -6500,7 +6500,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7420,6 +7420,8 @@
       
         
       
+        
+      
     
     
     
@@ -7599,6 +7601,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8404,10 +8452,10 @@
 <p><code>dox_scheduler</code> runs your tasks on a schedule, so you do not need a cron line for each task.</p>
 <p>You write the full schedule in Dart, in one file, and each task is a plain function. A task runs one time for each tick, also when many isolates or servers run the schedule.</p>
 <h2 id="setup">Setup</h2>
-<p>A new app already has the scheduler. In an older app, run this command:</p>
+<p>In an app that has no scheduler, run this command:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dox<span class="w"> </span>add<span class="w"> </span>scheduler
 </span></code></pre></div>
-<p>It adds the package and writes these files. It never overwrites a file:</p>
+<p>It adds the package and writes these files:</p>
 <ul>
 <li><code>lib/config/schedule.dart</code>: your tasks and the <code>ScheduleConfig</code>. See <a href="#defining-tasks">Defining tasks</a>.</li>
 <li><code>bin/schedule.dart</code>: the program that runs the schedule. See <a href="#running-the-scheduler">Running the scheduler</a>.</li>
@@ -8445,7 +8493,7 @@
 </span></code></pre></div>
 <h3 id="scheduling-dox-commands">Scheduling dox commands</h3>
 <p>Use <code>command</code> to run <code>dox &lt;command&gt; &lt;args&gt;</code>:</p>
-<div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">s</span><span class="p">.</span><span class="n">command</span><span class="p">(</span><span class="s1">'queue:prune'</span><span class="p">,</span><span class="w"> </span><span class="nl">args:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'--hours=48'</span><span class="p">]).</span><span class="n">hourly</span><span class="p">();</span>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">s</span><span class="p">.</span><span class="n">command</span><span class="p">(</span><span class="s1">'queue:prune-failed'</span><span class="p">,</span><span class="w"> </span><span class="nl">args:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'--hours=48'</span><span class="p">]).</span><span class="n">hourly</span><span class="p">();</span>
 </span></code></pre></div>
 <p>The task name is the command line, and the logs show it. If <code>args</code> has a secret, give your own name:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">s</span><span class="p">.</span><span class="n">command</span><span class="p">(</span><span class="s1">'sync'</span><span class="p">,</span><span class="w"> </span><span class="nl">args:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'--token=</span><span class="si">$</span><span class="n">token</span><span class="s1">'</span><span class="p">],</span><span class="w"> </span><span class="nl">name:</span><span class="w"> </span><span class="s1">'sync'</span><span class="p">);</span>
@@ -8672,7 +8720,7 @@
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="n">s</span><span class="p">.</span><span class="n">exec</span><span class="p">(</span><span class="s1">'pg_dump'</span><span class="p">,</span><span class="w"> </span><span class="nl">args:</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'mydb'</span><span class="p">]).</span><span class="n">daily</span><span class="p">()</span>
 </span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">    </span><span class="p">.</span><span class="n">timeout</span><span class="p">(</span><span class="n">Duration</span><span class="p">(</span><span class="nl">minutes:</span><span class="w"> </span><span class="m">5</span><span class="p">));</span>
 </span></code></pre></div>
-<p>An <code>exec()</code> or <code>command()</code> process gets SIGTERM, then SIGKILL after <code>Schedule.processGrace</code> (5 seconds). A Dart function cannot be stopped, so its work can continue.</p>
+<p>On a timeout, an <code>exec()</code> or <code>command()</code> process gets SIGTERM, then SIGKILL after <code>Schedule.processGrace</code> (5 seconds). A Dart function is not stopped, so its work can continue.</p>
 <h2 id="running-the-scheduler">Running the scheduler</h2>
 <p><code>bin/schedule.dart</code> runs your schedule. With <code>app</code>, it starts your app providers first, like the database:</p>
 <div class="language-dart highlight"><span class="filename">bin/schedule.dart</span><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'dart:io'</span><span class="p">;</span>
@@ -8858,7 +8906,7 @@
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../queue/">Queue</a>: jobs that must not get lost.</li>
-<li><a href="../../guides/background-work/">Background work</a>: pick the right tool for work after the response.</li>
+<li><a href="../../guides/background-work/">Background work</a>: select the right tool for work after the response.</li>
 <li><a href="../../reference/cli/">CLI</a>: the <code>schedule:*</code> commands.</li>
 </ul>
 

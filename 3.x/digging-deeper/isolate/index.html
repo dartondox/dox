@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Dox runs your app on many isolates (threads) at once, so it can use every CPU core.">
+        <meta name="description" content="Dox runs your app on many isolates (threads) at the same time, so it uses each CPU core.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="Isolate | Dox">
-  <meta property="og:description" content="Dox runs your app on many isolates (threads) at once, so it can use every CPU core.">
+  <meta property="og:description" content="Dox runs your app on many isolates (threads) at the same time, so it uses each CPU core.">
   <meta property="og:url" content="https://dartondox.dev/latest/digging-deeper/isolate/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Isolate | Dox">
-  <meta name="twitter:description" content="Dox runs your app on many isolates (threads) at once, so it can use every CPU core.">
+  <meta name="twitter:description" content="Dox runs your app on many isolates (threads) at the same time, so it uses each CPU core.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -3050,17 +3050,18 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#setup" class="md-nav__link">
+  <a href="#setting-the-number-of-isolates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Setup
+        Setting the number of isolates
       
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
+    <nav class="md-nav" aria-label="Setting the number of isolates">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#setting-the-number-in-code" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3068,6 +3069,11 @@
       
     </span>
   </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -3108,7 +3114,7 @@
   <a href="#what-each-isolate-does-at-start" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What each isolate does at start
+        Opening connections
       
     </span>
   </a>
@@ -3123,6 +3129,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Heavy CPU work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changing-the-number-of-workers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changing the number of workers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -6225,7 +6248,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7145,6 +7168,8 @@
       
         
       
+        
+      
     
     
     
@@ -7324,6 +7349,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7724,17 +7795,18 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#setup" class="md-nav__link">
+  <a href="#setting-the-number-of-isolates" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Setup
+        Setting the number of isolates
       
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
+    <nav class="md-nav" aria-label="Setting the number of isolates">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#setting-the-number-in-code" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7742,6 +7814,11 @@
       
     </span>
   </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -7782,7 +7859,7 @@
   <a href="#what-each-isolate-does-at-start" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What each isolate does at start
+        Opening connections
       
     </span>
   </a>
@@ -7797,6 +7874,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Heavy CPU work">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changing-the-number-of-workers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changing the number of workers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -7843,8 +7937,8 @@
 
 
 <h1 id="isolate">Isolate</h1>
-<p>Dox runs your app on many isolates (threads) at once, so it can use every CPU core.</p>
-<p>Each isolate runs its own <a href="../http-server/">HTTP server</a> on the same port, and the connections go to the different isolates:</p>
+<p>Dox runs your app on many isolates (threads) at the same time, so it uses each CPU core.</p>
+<p>Each isolate runs the full app and its own <a href="../http-server/">HTTP server</a> on the same port:</p>
 <div class="dox-fan" role="group" aria-label="One port, one HTTP server and one isolate per CPU">
   <div class="dox-fan__top"><strong>Port 3000</strong><span>each connection goes to one isolate</span></div>
   <div class="dox-fan__cols">
@@ -7864,23 +7958,22 @@
   </div>
 </div>
 
-<h2 id="setup">Setup</h2>
-<p>Dox starts one isolate per CPU the process may use. In a container, it uses the CPU limit, and a quota rounds up: 1.5 CPUs gives 2 isolates. With <code>DOX_SERVER=native</code> on Windows, only one isolate serves HTTP.</p>
-<p>To change the number, set <code>totalIsolate</code> in the app config. A new app reads it from <code>APP_TOTAL_ISOLATE</code>:</p>
+<h2 id="setting-the-number-of-isolates">Setting the number of isolates</h2>
+<p>Dox starts one isolate for each CPU. In a container, it uses the CPU limit. To change the number, set <code>totalIsolate</code> in the app config. A new app reads it from <code>APP_TOTAL_ISOLATE</code>:</p>
 <div class="language-dart highlight"><span class="filename">lib/config/app.dart</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">AppConfig</span><span class="w"> </span><span class="n">appConfig</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppConfig</span><span class="p">(</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="c1">// ...</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nl">totalIsolate:</span><span class="w"> </span><span class="n">env</span><span class="p">.</span><span class="n">appTotalIsolate</span><span class="p">,</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">);</span>
 </span></code></pre></div>
-<h2 id="setting-the-number-in-code">Setting the number in code</h2>
-<p>Call <code>Dox().totalIsolate()</code> before <code>startServer()</code>. It wins over the config:</p>
+<h3 id="setting-the-number-in-code">Setting the number in code</h3>
+<p>Call <code>Dox().totalIsolate()</code> before <code>startServer()</code>. It has priority over the config:</p>
 <div class="language-dart highlight"><span class="filename">bin/server.dart</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">Dox</span><span class="p">().</span><span class="n">initialize</span><span class="p">(</span><span class="n">appConfig</span><span class="p">);</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">Dox</span><span class="p">().</span><span class="n">totalIsolate</span><span class="p">(</span><span class="m">2</span><span class="p">);</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="kd">await</span><span class="w"> </span><span class="n">Dox</span><span class="p">().</span><span class="n">startServer</span><span class="p">();</span>
 </span></code></pre></div>
 <h2 id="each-isolate-has-its-own-memory">Each isolate has its own memory</h2>
-<p>A static value, a singleton and the <code>memory</code> cache store exist one time per isolate. To share data between isolates or servers, use a database, Redis or files.</p>
-<p>To give each isolate its own heap and garbage collector too, see <a href="../deployment/#give-each-isolate-its-own-memory">Give each isolate its own memory</a>.</p>
+<p>A static value, a singleton and the memory cache store exist one time in each isolate. To share data between isolates or servers, use a database, Redis or files.</p>
+<p>For a server with more than 8 cores, see <a href="../deployment/#give-each-isolate-its-own-memory">Servers with more than 8 cores</a>.</p>
 <h2 id="finding-the-current-isolate">Finding the current isolate</h2>
 <p><code>Dox().isolateId</code> is the id of the isolate that runs your code. The first isolate is 1. <code>Dox().isolateCount</code> is the number of running isolates:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Dox</span><span class="p">().</span><span class="n">isolateId</span><span class="p">;</span>
@@ -7892,39 +7985,31 @@
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="p">}</span>
 </span></code></pre></div>
 <h2 id="sending-a-message-to-the-other-isolates">Sending a message to the other isolates</h2>
-<p><code>IsolateBus</code> sends a message from one isolate to all the other isolates in the same process. Listen in the <code>setup()</code> of a provider, and publish from anywhere:</p>
+<p><code>IsolateBus</code> sends a message from one isolate to all the other isolates of the same process. Listen in the <code>setup()</code> of a provider, and publish from any code:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">IsolateBus</span><span class="p">.</span><span class="n">instance</span><span class="p">.</span><span class="kd">on</span><span class="p">(</span><span class="s1">'users'</span><span class="p">).</span><span class="n">listen</span><span class="p">(</span><span class="n">onMessage</span><span class="p">);</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">IsolateBus</span><span class="p">.</span><span class="n">instance</span><span class="p">.</span><span class="n">publish</span><span class="p">(</span><span class="s1">'users'</span><span class="p">,</span><span class="w"> </span><span class="o">&lt;</span><span class="kt">Object</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'changed'</span><span class="p">,</span><span class="w"> </span><span class="m">42</span><span class="p">]);</span>
 </span></code></pre></div>
-<p>An isolate never gets its own message, and a listener gets only the messages sent after it started to listen. A message must be a value a <code>SendPort</code> can send, or <code>publish</code> throws an <code>ArgumentError</code>.</p>
-<p><code>IsolateBus.instance.size</code> is the number of isolates that listen, this one included. For many servers, use Redis. <a href="../../packages/socketio/#many-isolates">Socket.IO</a> uses the bus to share broadcasts.</p>
-<h2 id="what-each-isolate-does-at-start">What each isolate does at start</h2>
-<p>Dox copies the <code>AppConfig</code>, the providers and the routes to each new isolate. Then every isolate:</p>
-<ol>
-<li>runs <code>setup()</code> of each provider,</li>
-<li>registers the routes of your routers,</li>
-<li>reads the parameter types of each controller one time,</li>
-<li>runs <code>boot()</code> of each provider,</li>
-<li>starts its HTTP server.</li>
-</ol>
-<p>So the config and the providers must not hold open sockets or database pools. Open them in <code>setup()</code>. See <a href="../providers/">Providers</a>.</p>
+<p>An isolate does not get its own message. <code>publish</code> can throw an <code>ArgumentError</code> for a value that can not go to a different isolate. For many servers, use Redis.</p>
+<h2 id="what-each-isolate-does-at-start">Opening connections</h2>
+<p>Each isolate gets a copy of the config and the providers, and an open socket or a database pool can not be copied. Open them in <code>setup()</code> of a provider, not in the config. See <a href="../providers/">Providers</a>.</p>
 <h2 id="heavy-cpu-work">Heavy CPU work</h2>
 <p>Heavy CPU work in a request blocks every other request on the same isolate. Run it on a worker isolate with <code>Dox().compute</code>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">Future</span><span class="o">&lt;</span><span class="n">List</span><span class="o">&lt;</span><span class="kt">int</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">renderPdf</span><span class="p">(</span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">data</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">Dox</span><span class="p">().</span><span class="n">compute</span><span class="p">(()</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">buildPdf</span><span class="p">(</span><span class="n">data</span><span class="p">));</span>
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>The task can use only values that can go between isolates: numbers, strings, lists, maps and plain objects. It can not use the container, a database connection or a cache store, so read the data first and pass it in. Make the task in a small top-level or static function.</p>
+<p>The task can use only values that can go between isolates, and a closure also takes the variables around it. So make the task in a small top-level or static function. The task can not use the container, a database connection or a cache store. Read the data first and pass it in.</p>
+<h3 id="changing-the-number-of-workers">Changing the number of workers</h3>
 <p>The tasks run on a pool of 4 workers, and more tasks wait in line. Set <code>computeWorkers</code> to change the number:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">AppConfig</span><span class="p">(</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="c1">// ...</span>
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="nl">computeWorkers:</span><span class="w"> </span><span class="m">8</span><span class="p">,</span>
 </span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="p">);</span>
 </span></code></pre></div>
-<p>An error of the task is thrown at the <code>await</code>. <code>compute</code> also works with no server, like in a command, a test or a queue job.</p>
+<p><code>compute</code> also works with no server, for example in a command, a test or a queue job.</p>
 <h2 id="when-an-isolate-crashes">When an isolate crashes</h2>
-<p>An error in a request gives a 500, and an async error outside a request goes to the <a href="../../the-basic/errors/">exception handler</a>. If a worker isolate dies, Dox starts a new one after 1 second.</p>
-<p>If the first isolate dies, the process exits with a non-zero code. Let a supervisor start it again, like Docker <code>restart:</code> or systemd <code>Restart=always</code>. See <a href="../deployment/#keep-it-running">Deployment</a>.</p>
+<p>An error in a request gives a 500, and an async error outside a request goes to the <a href="../../the-basic/errors/">exception handler</a>. The isolate continues. If an isolate other than the first one stops, Dox starts a new one after 1 second.</p>
+<p>If the first isolate stops, the process exits with an error code. Let a supervisor start the process again, like Docker <code>restart:</code> or systemd <code>Restart=always</code>. See <a href="../deployment/#keep-it-running">Deployment</a>.</p>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../providers/">Providers</a>: code that runs in each isolate at start.</li>

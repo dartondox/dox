@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="This page lists what to check before you deploy a Dox app.">
+        <meta name="description" content="What to check before you deploy a Dox app.">
       
       
       
@@ -83,7 +83,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Dox">
   <meta property="og:title" content="Production checklist | Dox">
-  <meta property="og:description" content="This page lists what to check before you deploy a Dox app.">
+  <meta property="og:description" content="What to check before you deploy a Dox app.">
   <meta property="og:url" content="https://dartondox.dev/latest/reference/production-checklist/">
   <meta property="og:image" content="https://dartondox.dev/latest/assets/social-card.png">
   <meta property="og:image:width" content="1200">
@@ -92,7 +92,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Production checklist | Dox">
-  <meta name="twitter:description" content="This page lists what to check before you deploy a Dox app.">
+  <meta name="twitter:description" content="What to check before you deploy a Dox app.">
   <meta name="twitter:image" content="https://dartondox.dev/latest/assets/social-card.png">
   
   <script type="application/ld+json">
@@ -6048,7 +6048,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -6970,6 +6970,8 @@
       
         
       
+        
+      
     
     
     
@@ -7150,6 +7152,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7832,7 +7880,7 @@
 
 
 <h1 id="production-checklist">Production checklist</h1>
-<p>This page lists what to check before you deploy a Dox app.</p>
+<p>What to check before you deploy a Dox app.</p>
 <p>Go through each table one time before your first deploy. An item marked "Dox limit" is a task that you do outside Dox.</p>
 <h2 id="secrets-and-config">Secrets and config</h2>
 <table>
@@ -7954,6 +8002,21 @@
 <td><a href="../../security/security-headers/">Security headers</a></td>
 </tr>
 <tr>
+<td><code>maxConnections</code> is set on a public port</td>
+<td>Set <code>AppConfig(maxConnections: ...)</code> when the app port is open to the internet with no proxy.</td>
+<td><a href="../app-config/">App config</a></td>
+</tr>
+<tr>
+<td>No file path from the request path</td>
+<td>Do not make a file path from the path of the request. Use the storage helpers.</td>
+<td><a href="../../digging-deeper/file-storage/">File storage</a></td>
+</tr>
+<tr>
+<td>No untrusted code as the app user</td>
+<td>Another process of the same OS user can bind the same port. Do not run untrusted code as the user of the app.</td>
+<td><a href="../../digging-deeper/deployment/">Deployment</a></td>
+</tr>
+<tr>
 <td>gzip at the proxy</td>
 <td>Keep <code>compress: false</code>. Turn on gzip in Caddy (<code>encode gzip</code>) or nginx (<code>gzip on;</code>).</td>
 <td><a href="../../digging-deeper/performance/">Performance</a></td>
@@ -7987,7 +8050,7 @@
 </tr>
 <tr>
 <td>Health check sends <code>Host</code></td>
-<td>The server gives <code>400</code> to an HTTP/1.1 request with no <code>Host</code> header.</td>
+<td>The server gives 400 to an HTTP/1.1 request with no <code>Host</code> header.</td>
 <td><a href="../../digging-deeper/http-server/#limits">HTTP server</a></td>
 </tr>
 <tr>

@@ -6230,7 +6230,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7150,6 +7150,8 @@
       
         
       
+        
+      
     
     
     
@@ -7329,6 +7331,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -7909,29 +7957,7 @@
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="p">},</span><span class="w"> </span><span class="nl">attempts:</span><span class="w"> </span><span class="m">3</span><span class="p">);</span>
 </span></code></pre></div>
 <p>Other errors throw at once. The function runs again from the start, so put a mail or a call to another service in <a href="#run-code-after-the-commit"><code>afterCommit()</code></a>.</p>
-<p><code>DatabaseTransaction.isConcurrencyError(error)</code> tells you if an error counts:</p>
-<table>
-<thead>
-<tr>
-<th>Database</th>
-<th>Errors</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Postgres</td>
-<td>SQLSTATE 40001 (serialization failure), 40P01 (deadlock)</td>
-</tr>
-<tr>
-<td>MySQL, MariaDB</td>
-<td>error 1213 (deadlock), 1205 (lock wait timeout), 1020 (record changed), SQLSTATE 40001</td>
-</tr>
-<tr>
-<td>SQLite</td>
-<td>SQLITE_BUSY and SQLITE_LOCKED</td>
-</tr>
-</tbody>
-</table>
+<p><code>DatabaseTransaction.isConcurrencyError(error)</code> tells you if an error is a deadlock or a lock failure.</p>
 <h2 id="begin-and-commit-by-hand">Begin and commit by hand</h2>
 <p>If the work can not fit in one function, use <code>QueryBuilder.beginTransaction()</code>. Only code inside <code>run()</code> uses the transaction:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">DatabaseTransaction</span><span class="w"> </span><span class="n">tx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">beginTransaction</span><span class="p">();</span>
@@ -7947,12 +7973,7 @@
 </span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">tx</span><span class="p">.</span><span class="n">rollBack</span><span class="p">();</span><span class="w"> </span><span class="c1">// does nothing after commit</span>
 </span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="p">}</span>
 </span></code></pre></div>
-<ul>
-<li>Await each <code>run()</code> before <code>commit()</code>.</li>
-<li><code>commit()</code> saves the work, then runs the <code>afterCommit()</code> functions.</li>
-<li><code>rollBack()</code> undoes the work. It does nothing on a closed transaction.</li>
-<li><code>tx.isOpen</code> is true until <code>commit()</code>, <code>rollBack()</code> or the timeout.</li>
-</ul>
+<p>Await each <code>run()</code> before <code>commit()</code>.</p>
 <h3 id="timeout">Timeout</h3>
 <p>A transaction that is still open after the timeout (1 minute by default) is rolled back, and its work is lost. Set your own timeout:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">beginTransaction</span><span class="p">(</span><span class="nl">timeout:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">seconds:</span><span class="w"> </span><span class="m">10</span><span class="p">))</span>

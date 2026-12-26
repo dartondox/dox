@@ -6346,7 +6346,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7266,6 +7266,8 @@
       
         
       
+        
+      
     
     
     
@@ -7445,6 +7447,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8120,13 +8168,14 @@
 </span><span id="__span-0-27"><a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a><span class="c1">/// The env of the app. Read and checked one time, on first use.</span>
 </span><span id="__span-0-28"><a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a><span class="kd">final</span><span class="w"> </span><span class="n">AppEnv</span><span class="w"> </span><span class="n">env</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AppEnv</span><span class="p">.</span><span class="n">load</span><span class="p">();</span>
 </span></code></pre></div>
-<p>Run <code>dart run build_runner build</code> after each change to the class. It writes <code>env.g.dart</code>. The builder reads only the getters of the class itself, not getters of a superclass or a mixin.</p>
+<p>Run <code>dart run build_runner build</code> after each change to the class.</p>
 <h3 id="key-names">Key names</h3>
 <p>The key is the getter name in UPPER_SNAKE case. So <code>appName</code> reads <code>APP_NAME</code>, and <code>dbURL</code> reads <code>DB_URL</code>. To use another name, add <code>@EnvKey('X')</code>.</p>
 <h3 id="default-values">Default values</h3>
-<p>The getter body is the default. It runs only when the key is missing. A default can use another getter. Write the getter directly, not <code>env.appPort</code>, or the app stops with a StateError:</p>
+<p>The getter body is the default. It can use another getter:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kt">String</span><span class="w"> </span><span class="kd">get</span><span class="w"> </span><span class="n">appUrl</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="s1">'http://localhost:</span><span class="si">$</span><span class="n">appPort</span><span class="s1">'</span><span class="p">;</span>
 </span></code></pre></div>
+<p>Write <code>appPort</code>, not <code>env.appPort</code>, or the app stops with a StateError.</p>
 <h3 id="required-and-optional-keys">Required and optional keys</h3>
 <ul>
 <li>A getter with no body is required. A missing key stops the app.</li>
@@ -8208,10 +8257,8 @@
 <ul>
 <li>Quotes around a value are removed: <code>APP_NAME="My app"</code> gives <code>My app</code>.</li>
 <li>A line that starts with <code>#</code> is a comment. A <code>#</code> after a space also starts a comment: <code>APP_PORT=3000 # dev</code> gives <code>3000</code>.</li>
-<li><code>COLOR=#fff</code> gives <code>#fff</code>, because no space comes before the <code>#</code>.</li>
 <li><code>KEY=</code> gives the default value.</li>
-<li><code>export KEY=value</code> also works.</li>
-<li>A value is on one line only. For a PEM key, put the file path in the env, or use <code>\n</code> with <code>envExpand</code>.</li>
+<li>A value is on one line only. For a PEM key, put the file path in the env, or use <code>\n</code> with <a href="#use-one-value-in-another"><code>envExpand</code></a>.</li>
 </ul>
 <h2 id="use-one-value-in-another">Use one value in another</h2>
 <p>Turn on <code>CoreFlags.envExpand</code> to build a value from other values:</p>
@@ -8222,7 +8269,7 @@
 </span></code></pre></div>
 <p><code>${OTHER}</code> works in an unquoted value and in a <code>"..."</code> value. A name that Dox cannot find stays as <code>${OTHER}</code>. In a <code>"..."</code> value, <code>\n</code>, <code>\t</code>, <code>\"</code>, <code>\\</code> and <code>\$</code> are escapes.</p>
 <h3 id="turning-on-envexpand">Turning on envExpand</h3>
-<p>The <code>.env</code> file is read before <code>AppConfig</code> exists. So set the flags in <code>AppConfig</code> and in <code>Env.flags</code>, at the top of <code>main()</code>:</p>
+<p>Set the flag in <code>AppConfig</code>. Then give the same flags to <code>Env.flags</code> at the top of <code>main()</code>, in <code>bin/server.dart</code> and in each test file:</p>
 <div class="language-dart highlight"><span class="filename">lib/config/app.dart</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_core/dox_core.dart'</span><span class="p">;</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="k">const</span><span class="w"> </span><span class="n">CoreFlags</span><span class="w"> </span><span class="n">flags</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">CoreFlags</span><span class="p">(</span><span class="nl">envExpand:</span><span class="w"> </span><span class="kc">true</span><span class="p">);</span>
@@ -8242,7 +8289,6 @@
 </span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">  </span><span class="kd">await</span><span class="w"> </span><span class="n">Dox</span><span class="p">().</span><span class="n">startServer</span><span class="p">();</span>
 </span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>A test does not run <code>bin/server.dart</code>. So also set <code>Env.flags = flags;</code> at the top of <code>main()</code> in each test file:</p>
 <div class="language-dart highlight"><span class="filename">test/http_test.dart</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kt">void</span><span class="w"> </span><span class="n">main</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="n">Env</span><span class="p">.</span><span class="n">flags</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">flags</span><span class="p">;</span>
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span><span class="kd">late</span><span class="w"> </span><span class="n">DoxTestClient</span><span class="w"> </span><span class="n">client</span><span class="p">;</span>
@@ -8253,18 +8299,18 @@
 </span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">  </span><span class="c1">// ...</span>
 </span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>If you forget it, <code>${OTHER}</code> stays as it is, and Dox prints a warning.</p>
+<p>Without <code>Env.flags</code>, <code>${OTHER}</code> stays as it is, and Dox prints a warning.</p>
 <h2 id="generating-the-env-class">Generating the env class</h2>
 <p>Make <code>lib/config/env.dart</code> from your <code>.env.example</code>:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>dox<span class="w"> </span>env:generate
 </span></code></pre></div>
-<p>Digits become an <code>int</code> default, and true or false become a <code>bool</code> default. An empty value becomes an optional <code>String?</code>. Any other value becomes a required <code>String</code>, so a secret in the example never goes into the code. The command does not overwrite an existing file.</p>
+<p>The command does not overwrite an existing file. <code>.env.example</code> is in git, so never put a real secret in it.</p>
 <h2 id="checking-the-env">Checking the env</h2>
 <p>Print every missing or bad key. The command exits with code 1 when a key is wrong, so you can use it in CI:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>dox<span class="w"> </span>env:check
 </span></code></pre></div>
 <h2 id="the-app-key">The app key</h2>
-<p>Dox uses <code>APP_KEY</code> to encrypt and sign data. Make one with <code>dox key:generate</code>. A missing, short or sample key stops <code>Dox().startServer()</code>. In development and test environments, it only logs a warning.</p>
+<p>Dox uses <code>APP_KEY</code> to encrypt and sign data. Make one with <code>dox key:generate</code>. See <a href="../../security/encryption/#setup">Encryption</a>.</p>
 <h2 id="reading-a-key-by-name">Reading a key by name</h2>
 <p>Use <code>Env.get()</code> when you know the key name only at run time:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'APP_KEY'</span><span class="p">);</span><span class="w">               </span><span class="c1">// '' when missing</span>
@@ -8273,7 +8319,7 @@
 </span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="o">&lt;</span><span class="kt">bool</span><span class="o">&gt;</span><span class="p">(</span><span class="s1">'SOCKETIO_ENABLED'</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">);</span><span class="w"> </span><span class="c1">// true, 1, yes, on</span>
 </span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="n">Env</span><span class="p">.</span><span class="kd">get</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">?&gt;</span><span class="p">(</span><span class="s1">'AWS_BUCKET'</span><span class="p">);</span><span class="w">           </span><span class="c1">// null when not set</span>
 </span></code></pre></div>
-<p>A missing or empty key gives the default. With no default, <code>int</code>, <code>num</code>, <code>double</code> and <code>bool</code> throw an ArgumentError. <code>Env.get()</code> reads the value again on each call, so do not use it on a hot path.</p>
+<p>With no default, a missing <code>int</code>, <code>num</code>, <code>double</code> or <code>bool</code> key throws an ArgumentError. <code>Env.get()</code> reads the value again on each call. In a request, use <code>env</code>.</p>
 <h3 id="the-environment-name">The environment name</h3>
 <p><code>Env.appEnv</code> gives <code>APP_ENV</code> in lower case. <code>Env.isTesting</code> is true under <code>dart test</code>, or when <code>APP_ENV=testing</code> is a real environment variable:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">Env</span><span class="p">.</span><span class="n">appEnv</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s1">'staging'</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>

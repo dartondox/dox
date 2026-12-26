@@ -5820,23 +5820,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Setup">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#server-options" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Server options
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -6234,6 +6217,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#server-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Server options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6551,7 +6545,7 @@
   <span class="md-ellipsis">
     
   
-    Notifications
+    Notification channels
   
 
     
@@ -7471,6 +7465,8 @@
       
         
       
+        
+      
     
     
     
@@ -7650,6 +7646,52 @@
     
   
     CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/packages/" class="md-nav__link">
+        
+  
+  
+    <svg
+  class="lucide lucide-package"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages and repos
   
 
     
@@ -8058,23 +8100,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Setup">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#server-options" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Server options
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -8472,6 +8497,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#server-options" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Server options
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8504,75 +8540,14 @@
 
 <h1 id="mcp-server">MCP server</h1>
 <p><code>dox_mcp</code> lets AI clients like Claude, ChatGPT and IDE agents call tools in your app, with the <a href="https://modelcontextprotocol.io">Model Context Protocol</a> (MCP).</p>
-<p>A <strong>tool</strong> is an action the AI can call, like "add an expense". You write the tool in Dart and serve it from a normal Dox route. The server follows the MCP standard <code>2026-07-28</code>: each request stands alone and gets a plain JSON reply, so every isolate and every server can answer any request. Older clients work on the same route. The server has tools only, no MCP resources, prompts or streams.</p>
+<p>A <strong>tool</strong> is an action that the AI can call, like "add an expense". You write the tool in Dart and serve it from a normal Dox route. The server has tools only. It has no MCP resources, prompts or streams.</p>
+<p>The server follows MCP <code>2026-07-28</code>. Older clients work on the same route. Any isolate or server can answer any request.</p>
 <h2 id="setup">Setup</h2>
-<p>Run:</p>
+<p>Add the package:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dox<span class="w"> </span>add<span class="w"> </span>mcp
 </span></code></pre></div>
-<p>It adds the package and writes <code>lib/config/mcp.dart</code> with an <code>McpServer</code>, and a sample tool in <code>lib/app/mcp/echo.tool.dart</code>. It never overwrites a file. To set it up by hand, run <code>dart pub add dox_mcp</code> and write those two files yourself.</p>
+<p>It writes <code>lib/config/mcp.dart</code> and a sample tool in <code>lib/app/mcp/echo.tool.dart</code>. Then <a href="#adding-the-route">add the route</a>.</p>
 <p><code>APP_KEY</code> must be set in <code>.env</code>, because the server signs data with it.</p>
-<h3 id="server-options">Server options</h3>
-<table>
-<thead>
-<tr>
-<th>Option</th>
-<th>Default</th>
-<th>What it does</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>name</code></td>
-<td>required</td>
-<td>the name of the server, for the client</td>
-</tr>
-<tr>
-<td><code>version</code></td>
-<td>required</td>
-<td>the version of your server, for the client</td>
-</tr>
-<tr>
-<td><code>tools</code></td>
-<td>required</td>
-<td>the tools. Two tools with the same name throw an <code>ArgumentError</code></td>
-</tr>
-<tr>
-<td><code>title</code></td>
-<td>none</td>
-<td>a name for people</td>
-</tr>
-<tr>
-<td><code>instructions</code></td>
-<td>none</td>
-<td>text for the model about how to use the server</td>
-</tr>
-<tr>
-<td><code>allowedOrigins</code></td>
-<td>none</td>
-<td>see <a href="#checking-the-origin">Checking the origin</a></td>
-</tr>
-<tr>
-<td><code>onToolError</code></td>
-<td>none</td>
-<td>see <a href="#errors-in-your-code">Errors in your code</a></td>
-</tr>
-<tr>
-<td><code>sessions</code></td>
-<td><code>SignedMcpSessions()</code></td>
-<td>sessions of older clients, see <a href="#sessions">Sessions</a></td>
-</tr>
-<tr>
-<td><code>requestStateTtl</code></td>
-<td>5 minutes</td>
-<td>how long the answers of a question work</td>
-</tr>
-<tr>
-<td><code>requestStateKey</code></td>
-<td>from <code>APP_KEY</code></td>
-<td>the key that signs the answers</td>
-</tr>
-</tbody>
-</table>
 <h2 id="making-a-tool">Making a tool</h2>
 <p>A tool extends <code>McpTool</code>. It has a <code>name</code>, a <code>description</code> for the model, an <code>input</code> schema and a <code>call</code> method that does the work:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_core/dox_core.dart'</span><span class="p">;</span>
@@ -8672,10 +8647,12 @@
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">return</span><span class="w"> </span><span class="n">McpToolResult</span><span class="p">.</span><span class="n">error</span><span class="p">(</span><span class="s1">'No expense has id 7.'</span><span class="p">);</span>
 </span></code></pre></div>
 <p>Bad arguments work the same way, with no code. The model gets one line with each problem:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>Input validation error: Invalid arguments for tool create_category: name: The name is required; color: The color must be a hex color like #1a2b3c
+<div class="language-text highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>Input validation error: Invalid arguments for tool create_category:
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>name: The name is required; color: The color must be a hex color like #1a2b3c
 </span></code></pre></div>
+<p>The sample shows the line in two parts.</p>
 <h3 id="errors-in-your-code">Errors in your code</h3>
-<p>If a tool throws, the client gets only <code>Tool failed</code>, because the real error can hold SQL or host names. The real error is shown only when <code>APP_ENV</code> is <code>development</code> or <code>local</code>. Set <code>onToolError</code> to log it:</p>
+<p>If a tool throws, the client gets only <code>Tool failed</code>, because the real error can hold SQL or host names. The client gets the real error only when <code>APP_ENV</code> is development or local. Set <code>onToolError</code> to log it:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">McpServer</span><span class="p">(</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nl">name:</span><span class="w"> </span><span class="s1">'my-app'</span><span class="p">,</span>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span><span class="nl">version:</span><span class="w"> </span><span class="s1">'1.0.0'</span><span class="p">,</span>
@@ -8686,7 +8663,7 @@
 </span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="adding-the-route">Adding the route</h2>
-<p>Make one <code>McpServer</code> with your tools, and call <code>handle</code> from a route:</p>
+<p>Make one <code>McpServer</code> with your tools in <code>lib/config/mcp.dart</code>, and call <code>handle</code> from a route. For all options, see <a href="#server-options">Server options</a>:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kd">final</span><span class="w"> </span><span class="n">McpServer</span><span class="w"> </span><span class="n">mcp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">McpServer</span><span class="p">(</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nl">name:</span><span class="w"> </span><span class="s1">'my-app'</span><span class="p">,</span>
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nl">version:</span><span class="w"> </span><span class="s1">'1.0.0'</span><span class="p">,</span>
@@ -8698,9 +8675,9 @@
 </span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">mcp</span><span class="p">.</span><span class="n">handle</span><span class="p">(</span><span class="n">req</span><span class="p">);</span>
 </span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="p">});</span>
 </span></code></pre></div>
-<p>This route is open to everyone. That is fine only for a public server with no users.</p>
+<p>This route has no auth. Use it only for a public server with no users.</p>
 <h3 id="checking-who-calls">Checking who calls</h3>
-<p>The MCP route has no auth. Find the user before <code>handle</code>, then give <code>auth</code> (the user) and <code>scope</code> (a text that names the user):</p>
+<p>Find the user before <code>handle</code>, then give <code>auth</code> (the user) and <code>scope</code> (a text that names the user):</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">Route</span><span class="p">.</span><span class="n">match</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">[</span><span class="s1">'GET'</span><span class="p">,</span><span class="w"> </span><span class="s1">'POST'</span><span class="p">,</span><span class="w"> </span><span class="s1">'DELETE'</span><span class="p">],</span><span class="w"> </span><span class="s1">'/mcp'</span><span class="p">,</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">    </span><span class="p">(</span><span class="n">DoxRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="kd">async</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">  </span><span class="n">User</span><span class="o">?</span><span class="w"> </span><span class="n">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">findUser</span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="n">header</span><span class="p">(</span><span class="s1">'authorization'</span><span class="p">));</span>
@@ -8724,7 +8701,7 @@
 </span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span><span class="c1">// the client can show a form to the user</span>
 </span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>It has <code>elicitation</code>, <code>elicitationForm</code>, <code>elicitationUrl</code>, <code>sampling</code>, <code>roots</code> and <code>extensions</code>. For other paths, <code>has</code> checks one, like <code>client.has(&lt;String&gt;['sampling', 'tools'])</code>. It is null for older clients.</p>
+<p>It is null for older clients. For a capability with no getter, use <code>has</code>, like <code>client.has(&lt;String&gt;['sampling', 'tools'])</code>.</p>
 <h3 id="which-client-it-is">Which client it is</h3>
 <p><code>context.clientInfo</code> gives the name and version of the client, or null:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kt">String</span><span class="w"> </span><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">context</span><span class="p">.</span><span class="n">clientInfo</span><span class="o">?</span><span class="p">.</span><span class="n">name</span><span class="w"> </span><span class="o">??</span><span class="w"> </span><span class="s1">'unknown'</span><span class="p">;</span>
@@ -8761,10 +8738,10 @@
 </span><span id="__span-15-24"><a id="__codelineno-15-24" name="__codelineno-15-24" href="#__codelineno-15-24"></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-15-25"><a id="__codelineno-15-25" name="__codelineno-15-25" href="#__codelineno-15-25"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>The tool runs two times: first it asks, then <code>context.answer</code> gives the answer. It works the same in <code>McpDtoTool.handle</code>. The answers are signed, work only for the same user, tool and arguments, and expire after <code>requestStateTtl</code>.</p>
+<p>The tool runs two times: first it asks, then <code>context.answer</code> gives the answer.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p>The answers can be sent again until they expire. A tool that must run only one time, like a payment, must check that itself.</p>
+<p>A client can send the answers again until they expire (<code>requestStateTtl</code>). A tool that must run only one time, like a payment, must check that itself.</p>
 </div>
 <p>A question the client can not show gets an error that names the missing capability. An older client can not answer a question.</p>
 <h3 id="reading-the-answer">Reading the answer</h3>
@@ -8805,10 +8782,7 @@
 </span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="p">);</span>
 </span></code></pre></div>
 <p>A form has flat fields only: text, numbers, booleans, enums and lists of enum values. The DTO can not have a nested object or async rules like <code>@Unique</code>.</p>
-<div class="admonition warning">
-<p class="admonition-title">Warning</p>
-<p>Never ask for a password or a key in a form. Use a URL for that.</p>
-</div>
+<p>Do not ask for a password or a key in a form. Use a <a href="#url">URL</a> for that.</p>
 <h3 id="url">URL</h3>
 <p><code>McpInput.url</code> sends the user to a page, like a sign-in to another service. Use it for data that must not go through the client:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="kd">static</span><span class="w"> </span><span class="kd">final</span><span class="w"> </span><span class="n">McpInput</span><span class="o">&lt;</span><span class="kt">void</span><span class="o">&gt;</span><span class="w"> </span><span class="n">connectBank</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">McpInput</span><span class="p">.</span><span class="n">url</span><span class="p">(</span>
@@ -8941,10 +8915,7 @@
 </span><span id="__span-24-13"><a id="__codelineno-24-13" name="__codelineno-24-13" href="#__codelineno-24-13"></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-24-14"><a id="__codelineno-24-14" name="__codelineno-24-14" href="#__codelineno-24-14"></a><span class="p">}</span>
 </span></code></pre></div>
-<div class="admonition warning">
-<p class="admonition-title">Warning</p>
-<p>Keep MCP tokens apart from your other tokens, like in their own table. <code>verify</code> must accept only a token that <code>issue</code> made, so an API token does not work on the MCP route.</p>
-</div>
+<p>Keep MCP tokens apart from your other tokens, for example in their own table. <code>verify</code> must accept only a token that <code>issue</code> made. Then an API token does not work on the MCP route.</p>
 <p>There is no refresh token. To revoke a client, delete its token.</p>
 <h3 id="routes">Routes</h3>
 <p>Make an <code>McpOAuth</code> and call <code>routes</code> in a router with no prefix, because clients look for <code>/.well-known/...</code> at the root of the host. Then check the token on the MCP route:</p>
@@ -8969,7 +8940,7 @@
 </span><span id="__span-25-19"><a id="__codelineno-25-19" name="__codelineno-25-19" href="#__codelineno-25-19"></a><span class="p">}</span>
 </span></code></pre></div>
 <p><code>authenticate</code> reads the <code>Authorization: Bearer</code> header and calls your <code>verify</code>. <code>unauthorized</code> answers 401 and tells the client where to sign in. All isolates must share the <code>codes</code> <a href="../../digging-deeper/cache/">cache store</a>, so use <code>file</code> on one server, or <code>redis</code> on many. The OAuth routes answer any origin and read no cookie.</p>
-<p>Add a <a href="../../security/rate-limiting/">rate limit</a> to the OAuth routes and the MCP route, because anyone can call <code>/oauth/token</code>, and each new <code>client_id</code> address makes the server load a file:</p>
+<p>Add a <a href="../../security/rate-limiting/">rate limit</a> to the OAuth routes and the MCP route. Anyone can call <code>/oauth/token</code>, and each new <code>client_id</code> address makes the server load a file:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="n">Route</span><span class="p">.</span><span class="n">middleware</span><span class="p">(</span><span class="o">&lt;</span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="p">[</span><span class="n">RateLimit</span><span class="p">(</span><span class="nl">max:</span><span class="w"> </span><span class="m">30</span><span class="p">)],</span><span class="w"> </span><span class="n">oauth</span><span class="p">.</span><span class="n">routes</span><span class="p">);</span>
 </span></code></pre></div>
 <h3 id="the-consent-page">The consent page</h3>
@@ -8978,7 +8949,7 @@
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="n">McpOAuthClient</span><span class="w"> </span><span class="n">client</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">oauth</span><span class="p">.</span><span class="n">verifyClient</span><span class="p">(</span><span class="n">clientId</span><span class="p">,</span><span class="w"> </span><span class="n">redirectUri</span><span class="p">);</span>
 </span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="c1">// show client.name next to client.host, and the host of redirectUri</span>
 </span></code></pre></div>
-<p><code>client.host</code> is the host of the client address, like <code>claude.ai</code>. It is null for an older client that registered. <code>findClient</code> gives the client with no redirect check. The older <code>checkClient</code> and <code>deny</code> are not async: when the client document is not loaded yet, they start the load and throw <code>invalid_client</code>. Use <code>verifyClient</code> and <code>denyClient</code> in new code.</p>
+<p><code>client.host</code> is the host of the client address, like <code>claude.ai</code>. It is null for an older client that registered. <code>findClient</code> gives the client with no redirect check.</p>
 <p>On yes, call <code>approve</code>. It gives the address to send the browser to:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="kt">String</span><span class="w"> </span><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">oauth</span><span class="p">.</span><span class="n">approve</span><span class="p">(</span>
 </span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="w">  </span><span class="nl">subject:</span><span class="w"> </span><span class="s1">'</span><span class="si">${</span><span class="n">user</span><span class="p">.</span><span class="n">id</span><span class="si">}</span><span class="s1">'</span><span class="p">,</span>
@@ -9042,6 +9013,69 @@
 </span><span id="__span-32-6"><a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a><span class="p">);</span>
 </span></code></pre></div>
 <p>For another kind of session, implement <code>McpSessions</code>. A batch from an older client can have at most 50 messages.</p>
+<h2 id="server-options">Server options</h2>
+<p><code>McpServer</code> has these options:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>required</td>
+<td>the name of the server, for the client</td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>required</td>
+<td>the version of your server, for the client</td>
+</tr>
+<tr>
+<td><code>tools</code></td>
+<td>required</td>
+<td>the tools. Two tools with the same name throw an <code>ArgumentError</code></td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>none</td>
+<td>a name for people</td>
+</tr>
+<tr>
+<td><code>instructions</code></td>
+<td>none</td>
+<td>text for the model about how to use the server</td>
+</tr>
+<tr>
+<td><code>allowedOrigins</code></td>
+<td>none</td>
+<td>see <a href="#checking-the-origin">Checking the origin</a></td>
+</tr>
+<tr>
+<td><code>onToolError</code></td>
+<td>none</td>
+<td>see <a href="#errors-in-your-code">Errors in your code</a></td>
+</tr>
+<tr>
+<td><code>sessions</code></td>
+<td><code>SignedMcpSessions()</code></td>
+<td>sessions of older clients, see <a href="#sessions">Sessions</a></td>
+</tr>
+<tr>
+<td><code>requestStateTtl</code></td>
+<td>5 minutes</td>
+<td>how long the answers of a question work</td>
+</tr>
+<tr>
+<td><code>requestStateKey</code></td>
+<td>from <code>APP_KEY</code></td>
+<td>the key that signs the answers</td>
+</tr>
+</tbody>
+</table>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="../../security/authentication/">Authentication</a>: users, tokens and login in a Dox app.</li>
