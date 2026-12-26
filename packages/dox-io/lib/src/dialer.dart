@@ -116,6 +116,11 @@ final class Dialer {
   /// addresses with no socket yet
   final Queue<InternetAddress> _waiting = Queue<InternetAddress>();
 
+  /// All addresses so far. A lookup can give one two times, for example with two
+  /// lines for `localhost` in the hosts file. A second connect to it has no use,
+  /// and the server gets a client that leaves at once.
+  final Set<String> _known = <String>{};
+
   /// lookups with no answer yet
   int _lookups = 0;
   bool _looked = false;
@@ -153,7 +158,9 @@ final class Dialer {
         type: type,
       );
       _looked = true;
-      _waiting.addAll(found);
+      for (InternetAddress address in found) {
+        if (_known.add(address.address)) _waiting.add(address);
+      }
     } on Object catch (error) {
       _lookupError ??= error;
     }

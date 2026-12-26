@@ -6,11 +6,19 @@ import 'package:dox_io/libc.dart' as c;
 
 /// Turns an [InternetAddress] and a port into the `struct sockaddr` of the OS,
 /// and back.
+///
+/// ```dart
+/// // also a Unix socket, and an address with a scope (fe80::1%eth0)
+/// int fd = c.streamSocket(c.SocketAddress.familyOf(address));
+/// int error = c.connectTo(fd, c.SocketAddress.encode(address, port));
+/// if (error != 0) print(c.errorText(error));
+/// ```
 abstract final class SocketAddress {
   /// `sizeof(sun_path)`
   static final int _maxPath = c.isMac ? 104 : 108;
 
-  /// An [OSError] when the path of a Unix socket is too long.
+  /// The bytes for `connectTo` and `bindTo`. A Unix socket has no port. An
+  /// [OSError] when the path of a Unix socket is too long.
   static Uint8List encode(InternetAddress address, int port) {
     if (address.type == InternetAddressType.unix) {
       return _encodePath(address.address);
@@ -51,17 +59,20 @@ abstract final class SocketAddress {
     return out;
   }
 
+  /// The family for a new socket.
   static int familyOf(InternetAddress address) => switch (address.type) {
     InternetAddressType.IPv4 => c.afInet,
     InternetAddressType.unix => c.afUnix,
     _ => c.afInet6,
   };
 
+  /// The port of [sockaddr], 0 for a Unix socket.
   static int portOf(Uint8List sockaddr) =>
       sockaddr.length < 16 || c.familyOf(sockaddr) == c.afUnix
       ? 0
       : sockaddr[2] << 8 | sockaddr[3];
 
+  /// The address of [sockaddr], eg. from `localName`.
   static InternetAddress decode(Uint8List sockaddr) {
     // a Unix client with no name: only the family, or nothing
     if (sockaddr.length < 16 || c.familyOf(sockaddr) == c.afUnix) {

@@ -12,7 +12,8 @@
 // Threads: a Tls and its Pipe belong to one isolate, and so does a Context.
 // A finalizer can run on another thread, so their counts are atomic. No
 // function leaves an error in the queue of the thread: the isolate can be on
-// another thread at the next call.
+// another thread at the next call. dox_tls_lend moves a Tls to another
+// isolate. A handshake there reads the Context, so nothing may change it then.
 #ifdef _WIN32
 // no winsock.h, and no macros `min` and `max`
 #ifndef WIN32_LEAN_AND_MEAN
@@ -50,6 +51,7 @@
 #include <string.h>
 
 #include <atomic>
+#include <mutex>
 
 #include <openssl/base64.h>
 #include <openssl/bio.h>
@@ -59,11 +61,12 @@
 #include <openssl/mem.h>
 #include <openssl/pem.h>
 #include <openssl/pkcs8.h>
+#include <openssl/rsa.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
 
 /// Must match `tlsVersion` in lib/tls.dart.
-EXPORT int32_t dox_tls_version() { return 1; }
+EXPORT int32_t dox_tls_version() { return 3; }
 
 // Results of the calls when they give no count. The same numbers are in
 // lib/tls.dart.
@@ -253,7 +256,7 @@ static bool NamesEndWith(const X509 *cert, const char *suffix) {
 struct Kept {
   SSL_SESSION *session;
   // the name or address that the certificate was checked for, and the port
-  // (with bit 16 for an address)
+  // (with bit 16 for an address, and bit 17 when the name was not checked)
   uint8_t *name;
   size_t length;
   int32_t port;
@@ -775,6 +778,8 @@ EXPORT int32_t dox_tls_context_name(Context *c, const uint8_t *name,
 
 // ---- the pipe ----
 
+struct Tls;
+
 /// The records of one TLS call, in and out. All connections of an isolate use
 /// one: the caller takes the output before the next call. The BIO of the
 /// connections reads and writes it.
@@ -792,6 +797,10 @@ struct Pipe {
   const uint8_t *in;
   int64_t in_end;
   BIO *bio;
+  // what this isolate borrowed and did not give back, see dox_tls_borrow
+  Tls **loans;
+  size_t loan_count;
+  size_t loan_room;
   // the records of a handshake: that call lets the garbage collector run, so
   // they can not be in Dart memory
   uint8_t shake[16 * 1024];
@@ -871,9 +880,16 @@ EXPORT Pipe *dox_tls_pipe_new() {
   return p;
 }
 
-/// Also the finalizer. The pipe goes with its last connection.
-EXPORT void dox_tls_pipe_free(void *p) {
-  BIO_free(static_cast<Pipe *>(p)->bio);
+static void Drop(Tls *t);
+
+/// Also the finalizer: an isolate that ends gives back all that it borrowed.
+/// The pipe goes with its last connection.
+EXPORT void dox_tls_pipe_free(void *memory) {
+  Pipe *p = static_cast<Pipe *>(memory);
+  while (p->loan_count > 0) Drop(p->loans[--p->loan_count]);
+  free(p->loans);
+  p->loans = nullptr;
+  BIO_free(p->bio);
 }
 
 /// Where the records for dox_tls_handshake go, and how many bytes fit.
@@ -919,6 +935,8 @@ enum {
   kKeyLog = 16,
   /// a client uses the sessions of the context
   kSessions = 32,
+  /// a client takes a certificate for any name, when its chain is good
+  kAnyName = 64,
 };
 
 #ifdef __APPLE__
@@ -930,6 +948,13 @@ typedef void *Job;
 struct Tls {
   Failure failure;
   uint64_t id;
+  // the owner, and each isolate that borrowed it and did not give it back
+  std::atomic<int> users;
+  // the owner lent it at least once
+  bool lent;
+  // The next borrow must give this number, 0 for none. With LentLock().
+  int64_t ticket;
+  Tls *next_ticket;
   SSL *ssl;
   Context *context;
   Pipe *pipe;
@@ -1105,7 +1130,7 @@ static bool AddTo(CFMutableArrayRef list, const X509 *cert) {
 /// The name that the certificate must have, as text also for an address: the
 /// system takes only text, and the bytes of an address can be a DNS name.
 static CFStringRef NameOf(const Tls *t) {
-  if (t->name == nullptr) return nullptr;
+  if (t->name == nullptr || (t->flags & kAnyName) != 0) return nullptr;
   char text[INET6_ADDRSTRLEN];
   const void *bytes = t->name;
   size_t n = t->name_length;
@@ -1130,9 +1155,9 @@ static Job NewJob(Tls *t, const STACK_OF(X509) *chain) {
       CFArrayCreateMutable(nullptr, 0, &kCFTypeArrayCallBacks);
   CFStringRef name = NameOf(t);
   bool server = (t->flags & kServer) != 0;
-  // no name for a client: the policy would not check it
+  // With no name, the policy checks none. For a client that must be its wish.
   bool ok = certs != nullptr && anchors != nullptr &&
-            (server || name != nullptr);
+            (server || name != nullptr || (t->flags & kAnyName) != 0);
   for (size_t i = 0; ok && i < sk_X509_num(chain); i++) {
     ok = AddTo(certs, sk_X509_value(chain, i));
   }
@@ -1268,9 +1293,9 @@ EXPORT int32_t dox_tls_verify_error(const Tls *t) {
   return static_cast<int32_t>(t->verify_error);
 }
 
-/// Also the finalizer.
-EXPORT void dox_tls_free(void *p) {
-  Tls *t = static_cast<Tls *>(p);
+/// Frees `t` when no other isolate has it.
+static void Drop(Tls *t) {
+  if (--t->users > 0) return;
   SSL_free(t->ssl);
   X509_free(t->leaf);
   FreeJob(t->job);
@@ -1279,6 +1304,109 @@ EXPORT void dox_tls_free(void *p) {
   free(t->name);
   dox_tls_context_free(t->context);
   free(t);
+}
+
+// ---- connections that move to another isolate ----
+
+/// For the list of tickets. Never freed: at the end of the process, isolates
+/// still run after the destructors.
+static std::mutex &LentLock() {
+  static std::mutex *lock = new std::mutex();
+  return *lock;
+}
+
+/// The connections with a ticket that no one used yet: only a few.
+static Tls *first_ticket = nullptr;
+
+/// Takes the connection with this ticket from the list, or nullptr.
+static Tls *TakeTicket(int64_t ticket) {
+  Tls **at = &first_ticket;
+  while (*at != nullptr && (*at)->ticket != ticket) at = &(*at)->next_ticket;
+  Tls *t = *at;
+  if (t == nullptr) return nullptr;
+  *at = t->next_ticket;
+  t->ticket = 0;
+  return t;
+}
+
+/// The owner lets one other isolate borrow `t`: the ticket for it. A ticket
+/// from before is void. 0 when `p`, the pipe of the owner, has records that no
+/// one took.
+///
+/// A ticket and not the address: one that comes too late, or two times, finds
+/// nothing in the list. An address would be of freed memory.
+EXPORT int64_t dox_tls_lend(Tls *t, const Pipe *p) {
+  if (t->pipe == p && p->owner == t->id && p->out_end > 0) return 0;
+  // the list of sessions has no lock
+  t->flags &= ~kSessions;
+  t->lent = true;
+  std::lock_guard<std::mutex> lock(LentLock());
+  if (t->ticket != 0) TakeTicket(t->ticket);
+  int64_t ticket = static_cast<int64_t>(NewId());
+  t->ticket = ticket;
+  t->next_ticket = first_ticket;
+  first_ticket = t;
+  return ticket;
+}
+
+/// The connection of `ticket`, now on `pipe`, which counts as one more user of
+/// it. nullptr: someone used the ticket, the owner freed the connection, or
+/// there is no memory.
+EXPORT Tls *dox_tls_borrow(int64_t ticket, Pipe *pipe) {
+  if (pipe->loan_count == pipe->loan_room) {
+    size_t room = pipe->loan_room == 0 ? 8 : pipe->loan_room * 2;
+    void *grown = realloc(pipe->loans, room * sizeof(Tls *));
+    if (grown == nullptr) return nullptr;
+    pipe->loans = static_cast<Tls **>(grown);
+    pipe->loan_room = room;
+  }
+  Tls *t;
+  {
+    std::lock_guard<std::mutex> lock(LentLock());
+    t = TakeTicket(ticket);
+    if (t == nullptr) return nullptr;
+    // with the lock: the owner can free it at the same time
+    t->users++;
+  }
+  // the pipe and not a finalizer of the Dart object: a kill right after this
+  // call leaks nothing
+  pipe->loans[pipe->loan_count++] = t;
+  if (t->pipe != pipe) {
+    BIO_up_ref(pipe->bio);
+    // lets go of the old pipe, whose isolate can be gone
+    SSL_set_bio(t->ssl, pipe->bio, pipe->bio);
+    t->pipe = pipe;
+  }
+  return t;
+}
+
+/// The isolate of `p` does not use `t` any more.
+EXPORT void dox_tls_give_back(Tls *t, Pipe *p) {
+  for (size_t i = 0; i < p->loan_count; i++) {
+    if (p->loans[i] != t) continue;
+    p->loans[i] = p->loans[--p->loan_count];
+    Drop(t);
+    return;
+  }
+}
+
+/// 1 when `t` is open and has nothing in it: no part of a record, no data to
+/// read, and no records in the pipe that the caller must send.
+EXPORT int32_t dox_tls_idle(const Tls *t) {
+  const Pipe *p = t->pipe;
+  return t->ready && t->failure.length == 0 && !SSL_in_init(t->ssl) &&
+         SSL_get_shutdown(t->ssl) == 0 && !SSL_has_pending(t->ssl) &&
+         (p->owner != t->id || p->out_end == 0);
+}
+
+/// For the owner, also the finalizer. An isolate that borrowed `p` can go on.
+EXPORT void dox_tls_free(void *p) {
+  Tls *t = static_cast<Tls *>(p);
+  if (t->lent) {
+    std::lock_guard<std::mutex> lock(LentLock());
+    if (t->ticket != 0) TakeTicket(t->ticket);
+  }
+  Drop(t);
 }
 
 /// A name that can be in a ClientHello: a DNS name with no dot at the end.
@@ -1311,6 +1439,11 @@ static bool SetName(Tls *t, const uint8_t *name, int64_t n, bool is_ip) {
   }
   if (t->context->strict && !is_ip && !IsDnsName(t->name, size)) return false;
   const char *text = reinterpret_cast<const char *>(t->name);
+  if (t->flags & kAnyName) {
+    // the server still hears the name
+    return is_ip || !IsDnsName(t->name, size) ||
+           SSL_set_tlsext_host_name(t->ssl, text) == 1;
+  }
   X509_VERIFY_PARAM *param = SSL_get0_param(t->ssl);
   X509_VERIFY_PARAM_set_hostflags(
       param, t->context->strict ? X509_CHECK_FLAG_NEVER_CHECK_SUBJECT : 0);
@@ -1332,12 +1465,16 @@ EXPORT Tls *dox_tls_new(Context *c, Pipe *pipe, int32_t flags,
   Tls *t = static_cast<Tls *>(calloc(1, sizeof(Tls)));
   if (t == nullptr) return nullptr;
   t->id = NewId();
+  t->users = 1;
   t->context = c;
   c->users++;
   t->pipe = pipe;
   t->flags = flags;
   // the bytes of an address can be a name too: they must not be mixed
   t->port = is_ip ? port | 1 << 16 : port;
+  // A session skips the check. So one of a connection that took any name is
+  // not for one that checks it.
+  if (flags & kAnyName) t->port |= 1 << 17;
   t->ssl = SSL_new(c->ctx);
   bool ok = t->ssl != nullptr && SSL_set_app_data(t->ssl, t) == 1;
   if (ok) {
@@ -1550,4 +1687,64 @@ EXPORT int64_t dox_tls_certificate(const Tls *t, uint8_t *out, int64_t room) {
   X509_free(cert);
   ERR_clear_error();
   return size;
+}
+
+// ---- RSA ----
+
+/// The key of a PEM text: `PUBLIC KEY`, or `RSA PUBLIC KEY`. nullptr for none.
+static EVP_PKEY *PublicKey(const uint8_t *pem, int64_t n) {
+  BIO *bio = BIO_new_mem_buf(pem, static_cast<ossl_ssize_t>(n));
+  if (bio == nullptr) return nullptr;
+  EVP_PKEY *key = PEM_read_bio_PUBKEY(bio, nullptr, nullptr, nullptr);
+  BIO_free(bio);
+  if (key != nullptr) return key;
+  bio = BIO_new_mem_buf(pem, static_cast<ossl_ssize_t>(n));
+  if (bio == nullptr) return nullptr;
+  RSA *rsa = PEM_read_bio_RSAPublicKey(bio, nullptr, nullptr, nullptr);
+  BIO_free(bio);
+  if (rsa == nullptr) return nullptr;
+  key = EVP_PKEY_new();
+  if (key != nullptr && !EVP_PKEY_set1_RSA(key, rsa)) {
+    EVP_PKEY_free(key);
+    key = nullptr;
+  }
+  RSA_free(rsa);
+  return key;
+}
+
+/// Encrypts data[0, size) with the key of pem[0, n), with OAEP and SHA-1
+/// (`hash` 1) or SHA-256 (256), into out[0, room). The size, or -1: no public
+/// key that BoringSSL takes, -2: not an RSA key, -3: too much data (`most` is the limit of the key,
+/// less than 0 when it is too small for this hash), -4: another failure.
+EXPORT int64_t dox_tls_rsa_encrypt(const uint8_t *pem, int64_t n,
+                                   const uint8_t *data, int64_t size,
+                                   int32_t hash, uint8_t *out, int64_t room,
+                                   int64_t *most) {
+  EVP_PKEY *key = PublicKey(pem, n);
+  int64_t result = -1;
+  if (key != nullptr) {
+    const EVP_MD *md = hash == 256 ? EVP_sha256() : EVP_sha1();
+    size_t length = static_cast<size_t>(room);
+    most[0] = static_cast<int64_t>(EVP_PKEY_size(key)) -
+              2 * static_cast<int64_t>(EVP_MD_size(md)) - 2;
+    if (EVP_PKEY_id(key) != EVP_PKEY_RSA) {
+      result = -2;
+    } else if (size > most[0]) {
+      result = -3;
+    } else {
+      EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new(key, nullptr);
+      // the hash of the mask (MGF1) is the same one
+      bool ok = ctx != nullptr && EVP_PKEY_encrypt_init(ctx) == 1 &&
+                EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_OAEP_PADDING) == 1 &&
+                EVP_PKEY_CTX_set_rsa_oaep_md(ctx, md) == 1 &&
+                EVP_PKEY_CTX_set_rsa_mgf1_md(ctx, md) == 1 &&
+                EVP_PKEY_encrypt(ctx, out, &length, data,
+                                 static_cast<size_t>(size)) == 1;
+      EVP_PKEY_CTX_free(ctx);
+      result = ok ? static_cast<int64_t>(length) : -4;
+    }
+    EVP_PKEY_free(key);
+  }
+  ERR_clear_error();
+  return result;
 }

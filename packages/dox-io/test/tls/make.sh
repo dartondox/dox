@@ -32,7 +32,12 @@ cert self /CN=self '' $now $end basicConstraints=critical,CA:FALSE $local
 cert plain /CN=localhost ca $now $end "${leaf[@]}"
 cert client /CN=client ca $now $end basicConstraints=critical,CA:FALSE \
   extendedKeyUsage=clientAuth
+# Signed by another authority that has the name of the first one. No key
+# identifier: only the signature is wrong.
+cert other '/CN=dox ca' '' $now $end keyUsage=critical,keyCertSign
+cert forged /CN=server other $now $end "${leaf[@]}" $local \
+  authorityKeyIdentifier=none
 cat middle.pem >>server.pem
 openssl pkcs12 -export -in server.pem -inkey server.key -passout pass:secret \
   -out server.p12
-rm middle.pem middle.key ca.key
+rm middle.pem middle.key ca.key other.pem other.key

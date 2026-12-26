@@ -44,6 +44,7 @@ final class Poller implements Finalizable {
   /// The fd, or minus the error.
   static int _make(Pointer<Int32> to) {
     int fd = -1;
+    int error = 0;
     // the second call says the same error, see [c.callError]
     for (int i = 0; fd < 0 && i < 2; i++) {
       if (c.isMac) {
@@ -54,9 +55,9 @@ final class Poller implements Finalizable {
         fd = c.epollCreate1(flags);
         c.keep(to, fd, 1);
       }
+      if (fd < 0) error = c.callError();
     }
     if (fd >= 0) return fd;
-    int error = c.callError();
     return error > 0 ? -error : -1;
   }
 

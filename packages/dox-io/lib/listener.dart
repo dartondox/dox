@@ -152,8 +152,19 @@ final class SharedListener {
         // socket (they inherit the event select), so a handle that a
         // closed server closed broke the accepts of the others.
         int own = c.namedEvent('${key}_accept');
-        if (own == 0 || c.wsaEventSelect(made.fd, own, 8) != 0) {
-          int err = c.errno();
+        int err = 0;
+        bool selected = false;
+        // each failed call two times, see [c.callError]
+        if (own == 0) {
+          c.callError();
+          own = c.namedEvent('${key}_accept');
+          if (own == 0) err = c.callError();
+        }
+        for (int i = 0; own != 0 && !selected && i < 2; i++) {
+          selected = c.wsaEventSelect(made.fd, own, 8) == 0;
+          if (!selected) err = c.callError();
+        }
+        if (!selected) {
           if (own != 0) c.close(own);
           throw SocketException(
             'dox_io: WSAEventSelect failed',
@@ -267,7 +278,7 @@ final Uint32List _size = Uint32List(1);
 
 bool _hasAddress(int fd, Uint8List address) {
   _size[0] = _name.length;
-  if (c.getsockname(fd, _name, _size) < 0) return false;
+  if (c.trySockname(fd, _name, _size) < 0) return false;
   int same = 0;
   while (same < _size[0] &&
       same < address.length &&

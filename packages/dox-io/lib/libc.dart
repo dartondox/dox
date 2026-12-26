@@ -24,6 +24,8 @@ import 'dart:typed_data';
 
 import 'package:dox_io/open_fds.dart';
 
+export 'package:dox_io/src/address.dart' show SocketAddress;
+
 /// true on Windows (Winsock, WSAPoll, Win32 files)
 ///
 /// [isWindows] and [isMac] come from `Platform`, and not from `Abi.current()`:
@@ -277,13 +279,16 @@ external int _socketPair(int family, int type, int protocol, Pointer<Int32> to);
 /// moment keeps a copy of them.
 int socketPair(Pointer<Int32> ends, Pointer<Int32> made) {
   int type = sockStream | sockNonBlock | sockCloExec;
+  int error = 0;
   // the second call says the same error, see [callError]
   for (int i = 0; i < 2; i++) {
-    if (_socketPair(afUnix, type, 0, ends) != 0) continue;
-    keep(made, 1, 1);
-    return 0;
+    if (_socketPair(afUnix, type, 0, ends) == 0) {
+      keep(made, 1, 1);
+      return 0;
+    }
+    error = callError();
   }
-  return callError();
+  return error;
 }
 
 /// SO_RCVTIMEO
@@ -435,8 +440,10 @@ final Uint8List _one = Uint8List(4)..[0] = 1;
 int accept(int fd, Uint8List address, Uint32List len) {
   if (isWindows) {
     // non-blocking like the listen socket it came from
+    int room = len[0];
     int conn = _wsAccept(fd, address.address, len.address);
     if (conn == _invalidSocket && _wsLost()) {
+      len[0] = room; // see [getsockopt]
       conn = _wsAccept(fd, address.address, len.address);
       if (conn == _invalidSocket && _wsLost()) _wsAsk(fd);
     }
@@ -445,20 +452,23 @@ int accept(int fd, Uint8List address, Uint32List len) {
     return conn;
   }
   Pointer<Int32> fresh = OpenFds.fresh;
-  int conn;
-  if (isMac) {
-    conn = _accept(fd, address.address, len.address);
+  int flags = sockNonBlock | sockCloExec;
+  for (int i = 0; ; i++) {
+    int conn = isMac
+        ? _accept(fd, address.address, len.address)
+        : _accept4(fd, address.address, len.address, flags);
     keep(fresh, conn, 1);
-    if (conn < 0) return conn;
+    if (conn < 0) {
+      if (_odd(again: i > 0, full: true)) continue;
+      return conn;
+    }
     OpenFds.add(conn);
-    nonBlocking(conn);
-    _noSigPipe(conn);
+    if (isMac) {
+      nonBlocking(conn);
+      _noSigPipe(conn);
+    }
     return conn;
   }
-  conn = _accept4(fd, address.address, len.address, sockNonBlock | sockCloExec);
-  keep(fresh, conn, 1);
-  if (conn >= 0) OpenFds.add(conn);
-  return conn;
 }
 
 @Native<Int32 Function(Int32)>(symbol: 'epoll_create1', isLeaf: true)
@@ -495,12 +505,10 @@ external Pointer<Int32> _errnoLocation();
 @Native<Pointer<Int32> Function()>(symbol: '__error', isLeaf: true)
 external Pointer<Int32> _errorMac();
 
-/// errno of the last failed call. Read it right after the call. The error
-/// of a failed [recv], [send], [sendNative] or [sendfile] (Windows: also
-/// [accept] and [peek]) was read and checked by that call (see [_odd] and
-/// [_wsLost]). For the other calls VM code between the call and the read
-/// can change it, so use it only for a message, or where a wrong value
-/// does no harm.
+/// The error of the last call that failed, of those whose text here names
+/// [errno]. That call read and checked it already (see [_odd], [_checked] and
+/// [_wsLost]): VM code between a call and a later read can change the one of
+/// the OS. For another call, see [callError].
 int errno() {
   int saved = _saved;
   if (saved < 0) return isWindows ? _wsaGetLastError() : _errnoNow();
@@ -521,11 +529,25 @@ int _errnoNow() => (isMac ? _errorMac() : _errnoLocation()).value;
 /// call and the read can change it. A socket that had only nothing to read
 /// then looked broken (EAGAIN read as EINVAL). A second call gives the same
 /// answer: "not now", or the socket is still broken.
-bool _odd({bool again = false}) {
+///
+/// [full]: no free file is an answer too. macOS drops the client that it can
+/// not give, so a second accept would drop the next one.
+bool _odd({bool again = false, bool full = false}) {
   int err = _errnoNow();
-  if (!again && err != eAgain && err != eIntr) return true;
+  if (!again && err != eAgain && err != eIntr) {
+    if (!full || err != eMFile && err != eNFile) return true;
+  }
   _saved = err;
   return false;
+}
+
+/// A call that never says "not now" failed, after [tries] others. False: do it
+/// again, see [callError]. True: [errno] has the error.
+bool _checked(int tries) {
+  int err = callError();
+  if (tries == 0) return false;
+  _saved = err;
+  return true;
 }
 
 /// WSAPOLLFD for [_wsAsk]
@@ -727,43 +749,91 @@ void startup() {
   if (isWindows) _wsStartup();
 }
 
-/// A new TCP socket, non-blocking: its fd (a SOCKET on Windows), or -1. On
-/// Linux and macOS it is in [OpenFds].
+/// A new TCP socket, non-blocking: its fd (a SOCKET on Windows), or -1 and
+/// [errno]. On Linux and macOS it is in [OpenFds].
 int socket(int family) {
   if (isWindows) {
     _wsStartup();
-    int fd = _wsSocket(family, sockStream, 0);
-    if (fd == _invalidSocket) return -1;
-    _wsNonBlocking(fd);
-    return fd;
+    for (int i = 0; ; i++) {
+      int fd = _wsSocket(family, sockStream, 0);
+      if (fd == _invalidSocket) {
+        if (_checked(i)) return -1;
+        continue;
+      }
+      _wsNonBlocking(fd);
+      return fd;
+    }
   }
   Pointer<Int32> fresh = OpenFds.fresh;
   int type = sockStream | sockNonBlock | sockCloExec;
-  int fd = _socket(family, type, 0);
-  keep(fresh, fd, 1);
-  if (fd < 0) return -1;
-  OpenFds.add(fd);
-  nonBlocking(fd);
-  return fd;
+  for (int i = 0; ; i++) {
+    int fd = _socket(family, type, 0);
+    keep(fresh, fd, 1);
+    if (fd < 0) {
+      if (_checked(i)) return -1;
+      continue;
+    }
+    OpenFds.add(fd);
+    nonBlocking(fd);
+    return fd;
+  }
 }
 
-int setsockopt(int fd, int level, int name, Uint8List value) => isWindows
-    ? _wsSetsockopt(fd, level, name, value.address, value.length)
-    : _setsockopt(fd, level, name, value.address, value.length);
+/// 0, or -1 and [errno]
+int setsockopt(int fd, int level, int name, Uint8List value) {
+  for (int i = 0; ; i++) {
+    int rc = isWindows
+        ? _wsSetsockopt(fd, level, name, value.address, value.length)
+        : _setsockopt(fd, level, name, value.address, value.length);
+    if (rc == 0 || _checked(i)) return rc;
+  }
+}
 
-int bind(int fd, Uint8List address, int length) => isWindows
-    ? _wsBind(fd, address.address, length)
-    : _bind(fd, address.address, length);
+/// 0, or -1 and [errno]
+int bind(int fd, Uint8List address, int length) {
+  for (int i = 0; ; i++) {
+    int rc = isWindows
+        ? _wsBind(fd, address.address, length)
+        : _bind(fd, address.address, length);
+    if (rc == 0 || _checked(i)) return rc;
+  }
+}
 
-int listen(int fd, int backlog) =>
-    isWindows ? _wsListen(fd, backlog) : _listen(fd, backlog);
+/// 0, or -1 and [errno]
+int listen(int fd, int backlog) {
+  for (int i = 0; ; i++) {
+    int rc = isWindows ? _wsListen(fd, backlog) : _listen(fd, backlog);
+    if (rc == 0 || _checked(i)) return rc;
+  }
+}
 
-int getsockopt(int fd, int level, int name, Uint8List value, Uint32List len) =>
-    isWindows
-    ? _wsGetsockopt(fd, level, name, value.address, len.address)
-    : _getsockopt(fd, level, name, value.address, len.address);
+/// 0, or -1 and [errno]
+int getsockopt(int fd, int level, int name, Uint8List value, Uint32List len) {
+  int room = len[0];
+  for (int i = 0; ; i++) {
+    // Windows can change it when the call fails. The second call then failed
+    // with the error of a bad length.
+    len[0] = room;
+    int rc = isWindows
+        ? _wsGetsockopt(fd, level, name, value.address, len.address)
+        : _getsockopt(fd, level, name, value.address, len.address);
+    if (rc == 0 || _checked(i)) return rc;
+  }
+}
 
-int getsockname(int fd, Uint8List address, Uint32List len) => isWindows
+/// 0, or -1 and [errno]
+int getsockname(int fd, Uint8List address, Uint32List len) {
+  int room = len[0];
+  for (int i = 0; ; i++) {
+    len[0] = room; // see [getsockopt]
+    int rc = trySockname(fd, address, len);
+    if (rc == 0 || _checked(i)) return rc;
+  }
+}
+
+/// [getsockname] with one call and no [errno]: for a [fd] that most often is no
+/// socket.
+int trySockname(int fd, Uint8List address, Uint32List len) => isWindows
     ? _wsGetsockname(fd, address.address, len.address)
     : _getsockname(fd, address.address, len.address);
 
@@ -780,6 +850,26 @@ int recv(int fd, Uint8List buf, int n) {
   int got = _wsRecv(fd, buf.address, n, 0);
   if (got < 0 && _wsLost()) {
     got = _wsRecv(fd, buf.address, n, 0);
+    if (got < 0 && _wsLost()) _wsAsk(fd);
+  }
+  return got;
+}
+
+/// [recv] into buf[at, at + n), with no view of [buf] for the call.
+int recvAt(int fd, Uint8List buf, int at, int n) {
+  RangeError.checkValidRange(at, at + n, buf.length);
+  if (n == 0) return 0;
+  if (!isWindows) {
+    int got = _recv(fd, buf[at].address, n, 0);
+    if (got < 0 && _odd()) {
+      got = _recv(fd, buf[at].address, n, 0);
+      if (got < 0) _odd(again: true);
+    }
+    return got;
+  }
+  int got = _wsRecv(fd, buf[at].address, n, 0);
+  if (got < 0 && _wsLost()) {
+    got = _wsRecv(fd, buf[at].address, n, 0);
     if (got < 0 && _wsLost()) _wsAsk(fd);
   }
   return got;
@@ -819,6 +909,27 @@ int sendPart(int fd, Uint8List data) => send(
 );
 
 const int _partMax = 64 * 1024;
+
+/// [sendPart] of data[at, at + n), with no view of [data] for the call.
+int sendPartAt(int fd, Uint8List data, int at, int n) {
+  RangeError.checkValidRange(at, at + n, data.length);
+  if (n == 0) return 0;
+  if (!isWindows) {
+    int sent = _send(fd, data[at].address, n, msgNoSignal);
+    if (sent < 0 && _odd()) {
+      sent = _send(fd, data[at].address, n, msgNoSignal);
+      if (sent < 0) _odd(again: true);
+    }
+    return sent;
+  }
+  if (n > _partMax) n = _partMax;
+  int sent = _wsSend(fd, data[at].address, n, 0);
+  if (sent < 0 && _wsLost()) {
+    sent = _wsSend(fd, data[at].address, n, 0);
+    if (sent < 0 && _wsLost()) _wsAsk(fd);
+  }
+  return sent;
+}
 
 /// [send] of native memory
 int sendNative(int fd, Pointer<Uint8> data, int n) {
@@ -959,7 +1070,7 @@ void _noSigPipe(int fd) =>
     _setsockopt(fd, solSocket, 0x1022, _one.address, 4); // SO_NOSIGPIPE
 
 /// Starts a connect to [raw] (the 4 or 16 bytes of an address) at [port].
-/// False: it failed at once.
+/// False: it failed at once. [connectTo] says why.
 bool connect(int fd, Uint8List raw, int port) {
   bool v6 = raw.length == 16;
   int size = v6 ? 28 : 16;
@@ -967,24 +1078,7 @@ bool connect(int fd, Uint8List raw, int port) {
   ByteData d = ByteData.sublistView(a);
   setFamily(d, v6 ? afInet6 : afInet, size);
   d.setUint16(2, port);
-  // VM code between the call and the read can change the error. A second
-  // call says the same.
-  if (isWindows) {
-    // Only a Winsock code is an answer. With none after some calls, the
-    // connect goes on: [dialState] finds one that failed.
-    for (int i = 0; i < 4; i++) {
-      if (_wsConnect(fd, a.address, size) == 0) return true;
-      int error = _wsaGetLastError();
-      if (_dialing.contains(error)) return true;
-      if (error >= 10000 && error <= 11999) return false;
-    }
-    return true;
-  }
-  for (int i = 0; i < 2; i++) {
-    if (_connect(fd, a.address, size) == 0) return true;
-    if (_dialing.contains(_errnoNow())) return true;
-  }
-  return false;
+  return connectTo(fd, a) == 0;
 }
 
 final Uint8List _name = Uint8List(128);
@@ -1043,9 +1137,14 @@ int shutdownWrite(int fd) =>
     isWindows ? _wsShutdown(fd, 1) : _shutdown(fd, shutWr);
 
 /// [count] bytes of file [fd] from [offset] into buf: the count read (0:
-/// end of file), or -1
+/// end of file), or -1 and [errno]
 int pread(int fd, Uint8List buf, int count, int offset) {
-  if (!isWindows) return _pread(fd, buf.address, count, offset);
+  if (!isWindows) {
+    for (int i = 0; ; i++) {
+      int got = _pread(fd, buf.address, count, offset);
+      if (got >= 0 || _checked(i)) return got;
+    }
+  }
   // an OVERLAPPED gives the position of a synchronous read
   _overlapped.fillRange(0, _overlapped.length, 0);
   ByteData o = ByteData.sublistView(_overlapped);
@@ -1059,7 +1158,10 @@ int pread(int fd, Uint8List buf, int count, int offset) {
     _overlapped.address,
   );
   if (ok != 0) return _read[0];
-  return _getLastError() == 38 ? 0 : -1; // ERROR_HANDLE_EOF
+  int error = _getLastError();
+  if (error == 38) return 0; // ERROR_HANDLE_EOF
+  _saved = error;
+  return -1;
 }
 
 final Uint8List _overlapped = Uint8List(32);
@@ -1076,11 +1178,22 @@ final Uint32List _read = Uint32List(1);
   Uint8List name = Uint8List(bytes.length + 1)..setAll(0, bytes);
   Pointer<Int32> fresh = OpenFds.fresh;
   int flags = oRdOnly | oCloExec;
-  int fd = _open(name.address, flags);
-  keep(fresh, fd, 1);
+  int fd = -1;
+  int err = 0;
+  bool missing = false;
+  // Two calls, see [callError]. But a missing file is a normal answer: after the
+  // first failed open of the isolate, it gets one.
+  for (int i = 0; i < 2; i++) {
+    fd = _open(name.address, flags);
+    keep(fresh, fd, 1);
+    if (fd >= 0) break;
+    err = callError();
+    missing = err == eNoEnt || err == eNotDir;
+    if (missing && _openFailed) break;
+  }
   if (fd < 0) {
-    int err = errno();
-    if (err != eNoEnt && err != eNotDir) openFileError = err;
+    _openFailed = true;
+    if (!missing) openFileError = err;
     return null;
   }
   OpenFds.add(fd);
@@ -1142,6 +1255,9 @@ FileVersion? _version() {
 /// missing file (0: none)
 int openFileError = 0;
 
+/// an [openFile] of this isolate failed before
+bool _openFailed = false;
+
 final Uint8List _stat = Uint8List(statSize);
 
 ({int fd, int size, int ms})? _openWindows(String path) {
@@ -1199,9 +1315,11 @@ int streamSocket(int family) {
   return fd;
 }
 
-/// The error of the call that just failed. The callers below do a failed call
-/// two times: it says the same, and no symbol lookup is between the second
-/// call and this read.
+/// The error of the OS for the call that just failed. Do a failed call two times
+/// and call this after each of them, or use a call that names [errno]. The
+/// first time, the VM looks up the symbols of the call and of this read, and
+/// that can change the error. The second time it does not, and the call says
+/// the same.
 int callError() => isWindows ? _wsaGetLastError() : _errnoNow();
 
 /// The error for a [what] of this package that the OS did not make.
@@ -1213,27 +1331,36 @@ SocketException noFile(String what, int error) => SocketException(
 );
 
 /// Binds [fd] to [sockaddr]: 0, or the error.
-int bindTo(int fd, Uint8List sockaddr) {
-  if (bind(fd, sockaddr, sockaddr.length) == 0) return 0;
-  return bind(fd, sockaddr, sockaddr.length) == 0 ? 0 : callError();
-}
+int bindTo(int fd, Uint8List sockaddr) =>
+    bind(fd, sockaddr, sockaddr.length) == 0 ? 0 : errno();
 
 /// Starts to listen: 0, or the error.
-int listenOn(int fd, int backlog) {
-  if (listen(fd, backlog) == 0) return 0;
-  return listen(fd, backlog) == 0 ? 0 : callError();
-}
+int listenOn(int fd, int backlog) => listen(fd, backlog) == 0 ? 0 : errno();
 
-/// Starts a connect to [sockaddr]: 0 when it is up or goes on, or the error.
+/// Starts a connect to [sockaddr], see [SocketAddress.encode]: 0 when it is up
+/// or goes on, or the error. [dialState] says how it goes on. The OS decides
+/// which errors come at once: Windows gives most of them later.
 int connectTo(int fd, Uint8List sockaddr) {
+  // VM code between the call and the read can change the error. A second
+  // call says the same.
+  if (isWindows) {
+    // Only a Winsock code is an answer. With none after some calls, the
+    // connect goes on: [dialState] finds one that failed.
+    for (int i = 0; i < 4; i++) {
+      if (_wsConnect(fd, sockaddr.address, sockaddr.length) == 0) return 0;
+      int error = _wsaGetLastError();
+      if (_dialing.contains(error)) return 0;
+      if (error >= 10000 && error <= 11999) return error;
+    }
+    return 0;
+  }
+  // Linux: a Unix socket whose server has a full queue. No connect goes on.
+  bool full = isLinux && familyOf(sockaddr) == afUnix;
   int error = 0;
   for (int i = 0; i < 2; i++) {
-    int rc = isWindows
-        ? _wsConnect(fd, sockaddr.address, sockaddr.length)
-        : _connect(fd, sockaddr.address, sockaddr.length);
-    if (rc == 0) return 0;
-    error = callError();
-    if (_dialing.contains(error)) return 0;
+    if (_connect(fd, sockaddr.address, sockaddr.length) == 0) return 0;
+    error = _errnoNow();
+    if (_dialing.contains(error) && !(full && error == eAgain)) return 0;
   }
   return error;
 }
@@ -1246,17 +1373,13 @@ int socketError(int fd) {
 }
 
 /// Sets a socket option: 0, or the error.
-int setOption(int fd, int level, int name, Uint8List value) {
-  if (setsockopt(fd, level, name, value) == 0) return 0;
-  return setsockopt(fd, level, name, value) == 0 ? 0 : callError();
-}
+int setOption(int fd, int level, int name, Uint8List value) =>
+    setsockopt(fd, level, name, value) == 0 ? 0 : errno();
 
 /// Reads a socket option into [value]: 0, or the error.
 int getOption(int fd, int level, int name, Uint8List value) {
   _size[0] = value.length;
-  if (getsockopt(fd, level, name, value, _size) == 0) return 0;
-  _size[0] = value.length;
-  return getsockopt(fd, level, name, value, _size) == 0 ? 0 : callError();
+  return getsockopt(fd, level, name, value, _size) == 0 ? 0 : errno();
 }
 
 /// The address of our side of [fd] as a sockaddr, or null and [errno].
@@ -1268,12 +1391,14 @@ Uint8List? localName(int fd) {
 
 /// The address of the other side of [fd] as a sockaddr, or null and [errno].
 Uint8List? peerName(int fd) {
-  _size[0] = _name.length;
-  int rc = isWindows
-      ? _wsGetpeername(fd, _name.address, _size.address)
-      : _getpeername(fd, _name.address, _size.address);
-  if (rc != 0) return null;
-  return Uint8List.sublistView(_name, 0, _size[0]).sublist(0);
+  for (int i = 0; ; i++) {
+    _size[0] = _name.length;
+    int rc = isWindows
+        ? _wsGetpeername(fd, _name.address, _size.address)
+        : _getpeername(fd, _name.address, _size.address);
+    if (rc == 0) return Uint8List.sublistView(_name, 0, _size[0]).sublist(0);
+    if (_checked(i)) return null;
+  }
 }
 
 /// FIONREAD: the bytes that [fd] has to read now

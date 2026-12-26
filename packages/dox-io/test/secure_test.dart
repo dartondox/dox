@@ -5,7 +5,10 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dox_io/dox_io.dart';
+import 'package:dox_io/tls.dart';
 import 'package:test/test.dart';
+
+import 'tls/openssl.dart';
 
 typedef BadCertificate = bool Function(X509Certificate certificate);
 typedef SecureListener = ({
@@ -1265,6 +1268,50 @@ void opensslTests() {
     }
   });
 
+  test('the system checks the chain for a client of any name', () async {
+    io.Directory dir = await makeCertificates(<String, String>{
+      'name4': 'DNS:a.co',
+    });
+    Uint8List read(String name) =>
+        io.File('${dir.path}/$name').readAsBytesSync();
+    TlsContext identity = TlsContext()
+      ..useChain(read('name4.pem'))
+      ..useKey(read('name4.key'));
+    // 1 when the client takes the certificate
+    Future<int> shake(TlsContext trust, {required bool anyName}) async {
+      Tls client = Tls.client(
+        trust..trustSystem(),
+        ascii.encode('b.co'),
+        anyName: anyName,
+      );
+      Tls server = Tls.server(identity);
+      addTearDown(client.close);
+      addTearDown(server.close);
+      Uint8List take() {
+        Uint8List out = Uint8List.fromList(Tls.outBytes);
+        Tls.outClear();
+        return out;
+      }
+
+      client.handshake(Uint8List(0), 0, 0);
+      Uint8List records = take();
+      server.handshake(records, 0, records.length);
+      records = take();
+      int result = client.handshake(records, 0, records.length);
+      if (result == Tls.evaluate) {
+        client.judge(await client.evaluated());
+        result = client.handshake(Uint8List(0), 0, 0);
+      }
+      Tls.outClear();
+      return result;
+    }
+
+    TlsContext own() => TlsContext()..trust(read('ca.pem'));
+    expect(await shake(own(), anyName: true), 1);
+    expect(await shake(own(), anyName: false), Tls.failed);
+    expect(await shake(TlsContext(), anyName: true), Tls.failed);
+  });
+
   for (String version in <String>['-tls1_2', '-tls1_3']) {
     test('s_client $version', () async {
       SecureListener listener = await dox.bind(
@@ -1298,23 +1345,7 @@ void opensslTests() {
     });
 
     test('s_server $version', () async {
-      io.ServerSocket free = await io.ServerSocket.bind('127.0.0.1', 0);
-      int port = free.port;
-      await free.close();
-      io.Process openssl = await io.Process.start('openssl', <String>[
-        ...<String>['s_server', '-accept', '127.0.0.1:$port', version, '-rev'],
-        ...<String>['-cert', file('server.pem'), '-key', file('server.key')],
-        ...<String>['-cert_chain', file('server.pem')],
-      ]);
-      addTearDown(openssl.kill);
-      Completer<void> ready = Completer<void>();
-      openssl.stdout.listen((List<int> data) {
-        if (utf8.decode(data).contains('ACCEPT') && !ready.isCompleted) {
-          ready.complete();
-        }
-      });
-      unawaited(openssl.stderr.drain<void>());
-      await ready.future.timeout(limit);
+      int port = await startOpenssl(version);
       io.SecureSocket client = await dox.connect(port, clientContext());
       client.write('abc\n');
       expect(utf8.decode(await client.first.timeout(limit)), 'cba\n');
