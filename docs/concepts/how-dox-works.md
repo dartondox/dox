@@ -67,15 +67,15 @@ An **isolate** is like a thread with its own memory. Dox starts one isolate for 
 
 ## Where the database pools live
 
-Each isolate runs `setup()` of the ORM provider, so each isolate asks for a pool. The native drivers give isolates with the same settings the same pool:
+Each isolate runs `setup()` of the ORM provider, so each isolate asks for a pool. The Postgres and MySQL drivers give isolates with the same settings the same pool:
 
 | Driver | Per isolate | Per process |
 | --- | --- | --- |
-| Postgres native (`dox_postgres_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
-| MySQL native (`dox_mysql_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
+| Postgres (`dox_postgres_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
+| MySQL (`dox_mysql_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
 | SQLite | one connection | nothing shared |
 
-So for Postgres and MySQL, the app opens at most `maxConnectionCount` connections for all isolates. Set it below the max_connections of the database. See [Native Postgres driver](../database/postgres-native.md#options).
+So for Postgres and MySQL, the app opens at most `maxConnectionCount` connections for all isolates. An idle connection moves to an isolate that waits for one. Set the number below the max_connections of the database. See [Pool settings](../database/index.md#pool-settings).
 
 ## The layout of a Dox app
 

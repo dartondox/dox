@@ -41,8 +41,8 @@ Each package has its own version, and some packages are in their own repos. See 
 | [`dox_pulse`](../packages/pulse.md) | Queue dashboard and supervisor for production: pending, completed and failed jobs, retries, metrics, tags, balanced worker processes and long-wait alerts | New |
 | `dox_http_server` | The default HTTP server: HTTP/1.1, HTTP/2 and WebSocket. See [HTTP server](../digging-deeper/http-server.md). | New |
 | `dox_http_native` | The HTTP/1.1 and WebSocket server that `DOX_SERVER=native` selects. See [Native server](../digging-deeper/native-server.md). | New |
-| `dox_postgres_native` | The Postgres driver. Has TLS (`sslmode`, `sslRootCert`). | New |
-| `dox_mysql_native` | The MySQL and MariaDB driver. Has TLS. | New |
+| `dox_postgres_native` | The Postgres driver, written in Dart. Has TLS (`sslmode`, `sslRootCert`). | New |
+| `dox_mysql_native` | The MySQL and MariaDB driver, written in Dart. Has TLS. | New |
 
 ## What Dox does not have yet
 
