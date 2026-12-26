@@ -211,6 +211,8 @@ final class _Link {
         _engine._peers.relayed(tag, key)?.more();
       case [Say.cancel, int tag, int key, bool soft]:
         _engine._peers.relayed(tag, key)?.cancel(soft: soft);
+      case [Say.isThere]:
+        send(Say.here, const <Object>[]);
       case [Say.shut, int id]:
         Pool? pool = pools.remove(id);
         if (pool != null) _engine.drop(pool);

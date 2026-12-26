@@ -96,6 +96,12 @@ final class Pool {
   /// The closed handles that the keeper does not know of yet, see [leave].
   List<int> _leaving = <int>[];
 
+  /// the transactions that were open at one of these closes
+  final Set<int> _before = <int>{};
+
+  /// when a connection left this isolate
+  int _left = -1;
+
   /// Another value after each schema change, for all isolates: see
   /// [StatementLog]. Set when the keeper knows the pool, so before the first
   /// connection.
@@ -265,23 +271,37 @@ final class Pool {
   }
 
   /// Tells the keeper of the closes. A request that came before a close still
-  /// runs, so the close waits for a connection: one with no transaction is free
-  /// soon, or a new one comes. When neither is so at the time of the close, the
-  /// requests could wait for a transaction that nobody ends, so they fail now.
-  /// Later only a transaction that waited too can be before them.
+  /// runs, so the close waits until the queue is empty. The time of the requests
+  /// is the limit. When this isolate ends first, the keeper does the close.
   void leave([int? handle]) {
-    if (handle != null) _leaving.add(handle);
-    bool comes = handle == null
-        ? !full || conns.isNotEmpty
-        : !full && conns.length < max ||
-              conns.any((PoolConnection conn) => conn.tx == 0);
-    if (queue.isNotEmpty && comes && !closed) return;
+    if (handle != null) {
+      _leaving.add(handle);
+      for (PoolConnection conn in conns) {
+        if (conn.tx != 0) _before.add(conn.tx);
+      }
+    }
+    if (queue.isNotEmpty && !closed && !_isBlocked) {
+      if (handle != null) engine._link.post(Say.leaving, <Object>[handle]);
+      return;
+    }
     List<int> handles = _leaving;
     _leaving = <int>[];
+    _before.clear();
     for (int handle in handles) {
       engine._link.post(Say.close, <Object>[handle]);
     }
   }
+
+  /// The queue could wait for transactions that nobody ends. No slot is free,
+  /// and the ones that were open before the close have all connections of this
+  /// isolate. (One that waited too ends soon.) Or this isolate has none, and got
+  /// none in the time of its first request: then the other isolates keep them.
+  // ponytail: only the others know if they are in transactions. Ask the keeper
+  // when requests that could run fail here.
+  bool get _isBlocked => conns.isEmpty
+      ? full && queue.first.at > _left
+      : (full || conns.length >= max) &&
+            conns.every((PoolConnection conn) => _before.contains(conn.tx));
 
   /// No request any more, only the running ones finish.
   void shut([Object? why]) {
@@ -302,6 +322,7 @@ final class Pool {
     known.queue.addAll(queue);
     queue.clear();
     known._leaving.addAll(_leaving);
+    known._before.addAll(_before);
   }
 
   /// The error of a request with no answer within [timeout].
@@ -387,10 +408,17 @@ final class Engine {
     return pool.handle;
   }
 
-  /// Only the isolate that opened [handle] can close it: a copy of the pool
-  /// object in another isolate must not take the pool from its owner.
+  /// Gives back one [open] of [handle]. The pool closes with the last one.
+  ///
+  /// While the isolate that opened [handle] lives, only that one can close it: a
+  /// copy of the pool object in another isolate must not take the pool from its
+  /// owner. The keeper drops such a close. But when the owner ends without a return to
+  /// its event loop after such a close was sent (it was busy in synchronous
+  /// code and never answered), the keeper does the close then. When the owner ended with no close,
+  /// the pool stays open and [handle] still works in all isolates, and then each
+  /// of them can close it.
   void close(int handle, Pool pool) {
-    if (pool.closed || !owns(handle)) return;
+    if (pool.closed) return;
     if (pool.users > 0 && handle == pool.handle && --pool.users == 0) {
       // the next open with these settings is another pool, or gets this one
       // with a new handle when other isolates have it
