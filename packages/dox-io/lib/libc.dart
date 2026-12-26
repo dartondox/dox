@@ -24,6 +24,8 @@ import 'dart:typed_data';
 
 import 'package:dox_io/open_fds.dart';
 
+export 'package:dox_io/src/address.dart' show SocketAddress;
+
 /// true on Windows (Winsock, WSAPoll, Win32 files)
 ///
 /// [isWindows] and [isMac] come from `Platform`, and not from `Abi.current()`:
@@ -785,6 +787,26 @@ int recv(int fd, Uint8List buf, int n) {
   return got;
 }
 
+/// [recv] into buf[at, at + n), with no view of [buf] for the call.
+int recvAt(int fd, Uint8List buf, int at, int n) {
+  RangeError.checkValidRange(at, at + n, buf.length);
+  if (n == 0) return 0;
+  if (!isWindows) {
+    int got = _recv(fd, buf[at].address, n, 0);
+    if (got < 0 && _odd()) {
+      got = _recv(fd, buf[at].address, n, 0);
+      if (got < 0) _odd(again: true);
+    }
+    return got;
+  }
+  int got = _wsRecv(fd, buf[at].address, n, 0);
+  if (got < 0 && _wsLost()) {
+    got = _wsRecv(fd, buf[at].address, n, 0);
+    if (got < 0 && _wsLost()) _wsAsk(fd);
+  }
+  return got;
+}
+
 /// bytes of [data] sent, or -1 and [errno]
 int send(int fd, Uint8List data) {
   if (!isWindows) {
@@ -819,6 +841,27 @@ int sendPart(int fd, Uint8List data) => send(
 );
 
 const int _partMax = 64 * 1024;
+
+/// [sendPart] of data[at, at + n), with no view of [data] for the call.
+int sendPartAt(int fd, Uint8List data, int at, int n) {
+  RangeError.checkValidRange(at, at + n, data.length);
+  if (n == 0) return 0;
+  if (!isWindows) {
+    int sent = _send(fd, data[at].address, n, msgNoSignal);
+    if (sent < 0 && _odd()) {
+      sent = _send(fd, data[at].address, n, msgNoSignal);
+      if (sent < 0) _odd(again: true);
+    }
+    return sent;
+  }
+  if (n > _partMax) n = _partMax;
+  int sent = _wsSend(fd, data[at].address, n, 0);
+  if (sent < 0 && _wsLost()) {
+    sent = _wsSend(fd, data[at].address, n, 0);
+    if (sent < 0 && _wsLost()) _wsAsk(fd);
+  }
+  return sent;
+}
 
 /// [send] of native memory
 int sendNative(int fd, Pointer<Uint8> data, int n) {
@@ -959,7 +1002,7 @@ void _noSigPipe(int fd) =>
     _setsockopt(fd, solSocket, 0x1022, _one.address, 4); // SO_NOSIGPIPE
 
 /// Starts a connect to [raw] (the 4 or 16 bytes of an address) at [port].
-/// False: it failed at once.
+/// False: it failed at once. [connectTo] says why.
 bool connect(int fd, Uint8List raw, int port) {
   bool v6 = raw.length == 16;
   int size = v6 ? 28 : 16;
@@ -967,24 +1010,7 @@ bool connect(int fd, Uint8List raw, int port) {
   ByteData d = ByteData.sublistView(a);
   setFamily(d, v6 ? afInet6 : afInet, size);
   d.setUint16(2, port);
-  // VM code between the call and the read can change the error. A second
-  // call says the same.
-  if (isWindows) {
-    // Only a Winsock code is an answer. With none after some calls, the
-    // connect goes on: [dialState] finds one that failed.
-    for (int i = 0; i < 4; i++) {
-      if (_wsConnect(fd, a.address, size) == 0) return true;
-      int error = _wsaGetLastError();
-      if (_dialing.contains(error)) return true;
-      if (error >= 10000 && error <= 11999) return false;
-    }
-    return true;
-  }
-  for (int i = 0; i < 2; i++) {
-    if (_connect(fd, a.address, size) == 0) return true;
-    if (_dialing.contains(_errnoNow())) return true;
-  }
-  return false;
+  return connectTo(fd, a) == 0;
 }
 
 final Uint8List _name = Uint8List(128);
@@ -1224,15 +1250,26 @@ int listenOn(int fd, int backlog) {
   return listen(fd, backlog) == 0 ? 0 : callError();
 }
 
-/// Starts a connect to [sockaddr]: 0 when it is up or goes on, or the error.
+/// Starts a connect to [sockaddr], see [SocketAddress.encode]: 0 when it is up
+/// or goes on, or the error. [dialState] says how it goes on.
 int connectTo(int fd, Uint8List sockaddr) {
+  // VM code between the call and the read can change the error. A second
+  // call says the same.
+  if (isWindows) {
+    // Only a Winsock code is an answer. With none after some calls, the
+    // connect goes on: [dialState] finds one that failed.
+    for (int i = 0; i < 4; i++) {
+      if (_wsConnect(fd, sockaddr.address, sockaddr.length) == 0) return 0;
+      int error = _wsaGetLastError();
+      if (_dialing.contains(error)) return 0;
+      if (error >= 10000 && error <= 11999) return error;
+    }
+    return 0;
+  }
   int error = 0;
   for (int i = 0; i < 2; i++) {
-    int rc = isWindows
-        ? _wsConnect(fd, sockaddr.address, sockaddr.length)
-        : _connect(fd, sockaddr.address, sockaddr.length);
-    if (rc == 0) return 0;
-    error = callError();
+    if (_connect(fd, sockaddr.address, sockaddr.length) == 0) return 0;
+    error = _errnoNow();
     if (_dialing.contains(error)) return 0;
   }
   return error;

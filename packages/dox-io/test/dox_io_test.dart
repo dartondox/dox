@@ -1098,6 +1098,106 @@ Future<void> _holdSockets(SendPort ready) async {
     }, testOn: '!windows');
   });
 
+  group('libc: a socket with no class around it', () {
+    Future<int> dial(io.InternetAddress address, int port) async {
+      int fd = c.streamSocket(c.SocketAddress.familyOf(address));
+      expect(fd, isNonNegative);
+      addTearDown(() => c.closeSocket(fd));
+      int error = c.connectTo(fd, c.SocketAddress.encode(address, port));
+      expect(error, 0, reason: c.errorText(error));
+      while (c.dialState(fd, c.isWindows ? c.epollOut : 0) == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      return fd;
+    }
+
+    /// sends and gets parts of a list through [address]
+    Future<void> talk(io.InternetAddress address) async {
+      ServerSocket server = await ServerSocket.bind(address, 0);
+      addTearDown(server.close);
+      server.listen((Socket client) => client.listen(client.add));
+      int fd = await dial(address, server.port);
+      Uint8List data = Uint8List.fromList(<int>[1, 2, 3, 4, 5, 6]);
+      expect(c.sendPartAt(fd, data, 2, 3), 3);
+      expect(c.sendPartAt(fd, data, 5, 1), 1);
+      expect(c.sendPartAt(fd, data, 6, 0), 0);
+      Uint8List buf = Uint8List(8);
+      int got = 0;
+      while (got < 4) {
+        int n = c.recvAt(fd, buf, 1 + got, 4 - got);
+        if (n > 0) got += n;
+        if (n > 0) continue;
+        expect(n, -1);
+        expect(c.isWait(c.errno()), isTrue);
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(buf, <int>[0, 3, 4, 5, 6, 0, 0, 0]);
+      for ((int, int) bad in <(int, int)>[(9, 0), (-1, 2), (7, 2), (3, -1)]) {
+        expect(() => c.recvAt(fd, buf, bad.$1, bad.$2), throwsRangeError);
+        expect(() => c.sendPartAt(fd, buf, bad.$1, bad.$2), throwsRangeError);
+      }
+    }
+
+    test('IPv4', () => talk(io.InternetAddress.loopbackIPv4));
+
+    test('IPv6', () => talk(io.InternetAddress.loopbackIPv6));
+
+    test('a Unix socket', () {
+      io.Directory dir = io.Directory.systemTemp.createTempSync('dox_io');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      return talk(
+        io.InternetAddress('${dir.path}/s', type: io.InternetAddressType.unix),
+      );
+    }, testOn: '!windows');
+
+    test('a link-local address with its scope', () async {
+      await talk(io.InternetAddress('fe80::1%lo0'));
+    }, testOn: 'mac-os');
+
+    test('the scope is in the bytes', () {
+      String name = c.isMac ? 'lo0' : 'lo';
+      Uint8List bytes = c.SocketAddress.encode(
+        io.InternetAddress('fe80::1%$name'),
+        5432,
+      );
+      int scope = ByteData.sublistView(bytes).getUint32(24, Endian.host);
+      expect(scope, c.interfaceIndex(name));
+      expect(scope, isPositive);
+      expect(c.SocketAddress.portOf(bytes), 5432);
+      expect(c.SocketAddress.decode(bytes).address, startsWith('fe80::1%'));
+    }, testOn: '!windows');
+
+    test('the error of a connect that fails at once', () {
+      int fd = c.streamSocket(c.afUnix);
+      addTearDown(() => c.closeSocket(fd));
+      io.InternetAddress none = io.InternetAddress(
+        '/no/such/socket',
+        type: io.InternetAddressType.unix,
+      );
+      // ENOENT
+      expect(c.connectTo(fd, c.SocketAddress.encode(none, 0)), 2);
+      io.InternetAddress long = io.InternetAddress(
+        '/${'x' * 200}',
+        type: io.InternetAddressType.unix,
+      );
+      expect(() => c.SocketAddress.encode(long, 0), throwsA(isA<io.OSError>()));
+    }, testOn: '!windows');
+
+    test('the error of a broadcast address', () {
+      int fd = c.dialSocket(io.InternetAddress('255.255.255.255').rawAddress);
+      addTearDown(() => c.closeSocket(fd));
+      Uint8List to = c.SocketAddress.encode(
+        io.InternetAddress('255.255.255.255'),
+        80,
+      );
+      int error = c.connectTo(fd, to);
+      expect(error, isNot(0));
+      expect(c.errorText(error), isNotEmpty);
+      // the short form says it too
+      expect(c.connect(fd, Uint8List(4)..fillRange(0, 4, 255), 80), isFalse);
+    });
+  });
+
   group('isolates', () {
     // `Isolate.immediate` also stops code between two lines with no await
     test('an isolate that is killed in its bind leaves no open port', () async {
