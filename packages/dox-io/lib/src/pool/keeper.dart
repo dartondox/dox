@@ -342,8 +342,9 @@ final class _Slot {
   bool gone = false;
 
   /// When it started, and when a parked one was used last. On the clock of
-  /// [Timeline.now], which is the same in all isolates.
-  final int born = Timeline.now;
+  /// [Timeline.now], which is the same in all isolates. The start is later by
+  /// [PoolSettings.agePart], so [PoolSettings.maxAge] is the same for all.
+  late final int born = Timeline.now + pool.settings.agePart();
   int last = 0;
 
   /// of a parked one, see [Say.give]
@@ -376,6 +377,9 @@ final class _Pool {
 
   /// how many slots there are, also the parked ones
   int open = 0;
+
+  /// how many of [open] wait for their end, see [Keeper._leave]
+  int leaving = 0;
   bool closed = false;
 
   /// by the id of the link
@@ -749,10 +753,19 @@ final class Keeper {
 
   static const int _never = 0x7fffffffffffffff;
 
-  /// When a parked connection is too old, or free for too long.
+  /// When a parked connection is too old, or free for too long. The links give
+  /// theirs back after [PoolSettings.inactive]: only here it is known how many
+  /// connections all of them have. That number grows only while none is parked,
+  /// so a time that is due needs no new look at the others.
   static int _dueOf(_Pool pool, _Slot slot) {
     int maxAge = pool.settings.maxAge;
     int idle = pool.settings.idle;
+    int inactive = pool.settings.inactive;
+    if (inactive != 0 &&
+        (idle == 0 || inactive < idle) &&
+        pool.open - pool.leaving > pool.settings.min) {
+      idle = inactive;
+    }
     return min(
       maxAge == 0 ? _never : slot.born + maxAge,
       idle == 0 ? _never : slot.last + idle,
@@ -867,9 +880,9 @@ final class Keeper {
     } on Object {
       // broken too
     }
-    ended
-        ? _free(slot)
-        : _waitForEnd(slot, running ? Duration.zero : _graceTime);
+    if (ended) return _free(slot);
+    slot.pool.leaving++;
+    _waitForEnd(slot, running ? Duration.zero : _graceTime);
   }
 
   // ponytail: looks each 2 ms. After 5 s with no answer of the server the place
@@ -893,6 +906,7 @@ final class Keeper {
     } on Object {
       // the place must not stay taken
     }
+    slot.pool.leaving--;
     _free(slot);
     _balance(slot.pool);
   }
@@ -974,7 +988,7 @@ final class Keeper {
         continue;
       }
       slot.fd = fd;
-      if (address.type != InternetAddressType.unix) _keepAlive(fd);
+      if (address.type != InternetAddressType.unix) settings.tune(fd);
       int error;
       try {
         error = c.connectTo(fd, c.SocketAddress.encode(address, settings.port));
@@ -1012,23 +1026,6 @@ final class Keeper {
     // the name can have another address by now
     pool.hosts.stale();
     _fail(slot, settings.connectError(why));
-  }
-
-  static Uint8List _int(int value) => Uint8List(4)..[0] = value;
-  static final Uint8List _one = _int(1);
-  static final Uint8List _idle = _int(60);
-  static final Uint8List _between = _int(10);
-  static final Uint8List _probes = _int(6);
-
-  /// After 60 s with no traffic the OS asks if the server is still there. 6
-  /// probes with no answer, 10 s apart, end the connection. Else only the
-  /// timeout of a request finds a server that is gone without a word. An error
-  /// only means no keep-alive.
-  static void _keepAlive(int fd) {
-    c.setOption(fd, c.solSocket, c.soKeepAlive, _one);
-    c.setOption(fd, c.ipprotoTcp, c.tcpKeepIdle, _idle);
-    c.setOption(fd, c.ipprotoTcp, c.tcpKeepInterval, _between);
-    c.setOption(fd, c.ipprotoTcp, c.tcpKeepCount, _probes);
   }
 
   /// [slot] gets no connection.

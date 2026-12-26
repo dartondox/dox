@@ -1,6 +1,7 @@
 /// What a database driver tells the pools of this package.
 library;
 
+import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:dox_io/libc.dart' as c;
@@ -34,6 +35,20 @@ abstract base class PoolSettings {
   final int maxAge;
   final int idle;
 
+  /// Each connection gets a random part of this on top of [maxAge], so those
+  /// that started together do not all end together. In microseconds.
+  int get maxAgeJitter => 0;
+
+  /// The random part of one connection.
+  int agePart() =>
+      maxAgeJitter == 0 ? 0 : (Random().nextDouble() * maxAgeJitter).floor();
+
+  /// While all isolates have more than [min] connections, one that is free for
+  /// this long closes. In microseconds, 0: never. [idle] closes also the last
+  /// ones.
+  int get inactive => 0;
+  int get min => 0;
+
   /// All of it as text, so it is also the form that goes to other isolates, see
   /// [PoolDriver.parse]. It must have no zero byte.
   String get key;
@@ -51,6 +66,26 @@ abstract base class PoolSettings {
   /// The certificate can have another name than [host]. Only safe with the own
   /// authorities of the app: anyone can get a certificate of a public one.
   bool get anyName => false;
+
+  static Uint8List _int(int value) => Uint8List(4)..[0] = value;
+  static final Uint8List _one = _int(1);
+  static final Uint8List _wait = _int(60);
+  static final Uint8List _between = _int(10);
+  static final Uint8List _probes = _int(6);
+
+  /// In the keeper: sets the options of the new TCP socket [fd], before its
+  /// connect.
+  ///
+  /// This one: after 60 s with no traffic the OS asks if the server is still
+  /// there. 6 probes with no answer, 10 s apart, end the connection. Else only
+  /// the timeout of a request finds a server that is gone without a word. An
+  /// error only means no keep-alive.
+  void tune(int fd) {
+    c.setOption(fd, c.solSocket, c.soKeepAlive, _one);
+    c.setOption(fd, c.ipprotoTcp, c.tcpKeepIdle, _wait);
+    c.setOption(fd, c.ipprotoTcp, c.tcpKeepInterval, _between);
+    c.setOption(fd, c.ipprotoTcp, c.tcpKeepCount, _probes);
+  }
 
   /// The text of a connection that did not work. Never with the password.
   String connectError(Object why);

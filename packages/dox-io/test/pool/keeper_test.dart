@@ -147,6 +147,19 @@ void main() {
     to.send(<Object>[Say.close, me, 1]);
     await next(Say.shut);
 
+    // the driver sets the options of the socket
+    PoolSettings tuned = FakeSettings(server.port, keepAlive: 33);
+    to.send(<Object>[Say.open, me, 3, tuned.key]);
+    pool = (await next(Say.pool))[2] as int;
+    want();
+    grant = await next(Say.grant);
+    await clients.moveNext();
+    clients.current.listen(null, onDone: clients.current.destroy);
+    expect(option(c.solSocket, c.soKeepAlive), isNot(0));
+    expect(option(c.ipprotoTcp, c.tcpKeepIdle), 33);
+    to.send(<Object>[Say.close, me, 3]);
+    await next(Say.shut);
+
     // over its idle time: it closes with no message
     to.send(<Object>[Say.open, me, 2, settings(200000).key]);
     pool = (await next(Say.pool))[2] as int;

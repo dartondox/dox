@@ -19,6 +19,12 @@ final class LineServer {
   final List<String> lines = <String>[];
   int connections = 0;
 
+  /// when the connections ended, since the start
+  final List<int> ends = <int>[];
+  final Stopwatch _time = Stopwatch()..start();
+
+  int get open => connections - ends.length;
+
   int get port => _server.port;
 
   static Future<LineServer> start() async =>
@@ -50,6 +56,7 @@ final class LineServer {
     } on SocketException {
       // the client left
     }
+    ends.add(_time.elapsedMilliseconds);
     client.destroy();
   }
 
@@ -116,8 +123,25 @@ void main() {
   late int handle;
   late Pool pool;
 
-  void open({int max = 1, int timeout = 5000000}) {
-    handle = engine.open(FakeSettings(server.port, max: max, timeout: timeout));
+  void open({
+    int max = 1,
+    int timeout = 5000000,
+    int min = 0,
+    int inactive = 0,
+    int maxAge = 0,
+    int jitter = 0,
+  }) {
+    handle = engine.open(
+      FakeSettings(
+        server.port,
+        max: max,
+        timeout: timeout,
+        min: min,
+        inactive: inactive,
+        maxAge: maxAge,
+        maxAgeJitter: jitter,
+      ),
+    );
     pool = engine.find(handle);
   }
 
@@ -261,6 +285,53 @@ void main() {
       await ask(pool, 'q');
     }
     expect(engine.sent, before);
+  });
+
+  test('free connections over the minimum close, the others stay', () async {
+    open(max: 4, min: 2, inactive: 200000);
+    await Future.wait(<Future<Object?>>[
+      for (int i = 0; i < 4; i++) ask(pool, 'slow'),
+    ]);
+    expect(server.open, 4);
+    await Future<void>.delayed(const Duration(milliseconds: 1000));
+    expect(server.open, 2);
+    // it is one of those that stayed
+    expect(await ask(pool, 'next'), 'next 2');
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(server.open, 2);
+    expect(server.connections, 4);
+  });
+
+  test('the minimum is for the connections of all isolates', () async {
+    open(max: 2, min: 1, inactive: 300000);
+    Future<Object?> here = ask(pool, 'slow');
+    // it has its own connection, and lives on
+    await there(handle, 'slow');
+    await here;
+    expect(server.connections, 2);
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(server.open, 1);
+    expect(await ask(pool, 'next'), 'next 2');
+    expect(server.connections, 2);
+  });
+
+  test('connections that start together do not end together', () async {
+    open(max: 4, maxAge: 300000, jitter: 1000000);
+    int start = server._time.elapsedMilliseconds;
+    await Future.wait(<Future<Object?>>[
+      for (int i = 0; i < 4; i++) ask(pool, 'q'),
+    ]);
+    await Future<void>.delayed(const Duration(milliseconds: 1800));
+    expect(server.connections, 4);
+    expect(server.open, 0);
+    expect(server.ends.first - start, greaterThanOrEqualTo(299));
+    expect(server.ends.last - server.ends.first, greaterThan(20));
+
+    FakeSettings settings = FakeSettings(1, maxAgeJitter: 7200000000);
+    List<int> parts = <int>[for (int i = 0; i < 100; i++) settings.agePart()];
+    expect(parts, everyElement(inInclusiveRange(0, 7199999999)));
+    expect(parts.toSet().length, greaterThan(90));
+    expect(FakeSettings(1).agePart(), 0);
   });
 
   test('a closed pool finishes its requests and refuses new ones', () async {

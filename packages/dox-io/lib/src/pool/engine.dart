@@ -57,6 +57,9 @@ final class Pool {
   /// microseconds. 0: no limit.
   int maxAge = 0;
   int idle = 0;
+
+  /// see [PoolSettings.inactive]
+  int inactive = 0;
   bool retires = false;
 
   /// how many opens of this isolate use it
@@ -112,7 +115,8 @@ final class Pool {
     timeout = settings.timeout;
     maxAge = settings.maxAge;
     idle = settings.idle;
-    retires = maxAge != 0 || idle != 0;
+    inactive = settings.inactive;
+    retires = maxAge != 0 || idle != 0 || inactive != 0;
   }
 
   /// The connection for a new request, or null when it must wait. This is

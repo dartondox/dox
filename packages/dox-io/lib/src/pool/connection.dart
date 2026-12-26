@@ -19,9 +19,9 @@ abstract base class PoolConnection extends OutBuffer {
   /// [born]: null for a new one. Else another isolate had it, see [restore].
   PoolConnection(this.pool, this.slot, int? born, this.last)
     : engine = pool.engine,
-      _born = born ?? Timeline.now {
+      _born = born ?? Timeline.now + pool.settings!.agePart() {
     if (born != null) return;
-    _until = _born + _connectTime;
+    _until = Timeline.now + _connectTime;
     engine.dueAt(_until);
   }
 
@@ -85,6 +85,7 @@ abstract base class PoolConnection extends OutBuffer {
   /// the time of the last answer
   int last;
 
+  /// The start, later by [PoolSettings.agePart].
   final int _born;
 
   /// Over the greatest age: it takes no new request, and closes when it is free.
@@ -188,7 +189,7 @@ abstract base class PoolConnection extends OutBuffer {
       // the first request has not more time than [Pool.timeout]
       int now = Timeline.now;
       int whole = min(_connectTime, pool.timeout);
-      int left = max(0, _born + whole - now);
+      int left = max(0, _until - _connectTime + whole - now);
       _dialUntil = now + left ~/ (more + 1);
       engine.dueAt(_dialUntil);
     }
@@ -225,6 +226,7 @@ abstract base class PoolConnection extends OutBuffer {
     _update();
     if (pool.maxAge != 0) engine.dueAt(_born + pool.maxAge);
     if (pool.idle != 0) engine.dueAt(last + pool.idle);
+    if (pool.inactive != 0) engine.dueAt(last + pool.inactive);
     engine.poller.set(fd, c.epollIn, add: true, use: use);
     engine.watch();
   }
@@ -398,6 +400,7 @@ abstract base class PoolConnection extends OutBuffer {
     if (state != ready || _cancelling) return;
     if (_old) return close();
     if (pool.idle != 0) engine.dueAt(last + pool.idle);
+    if (pool.inactive != 0) engine.dueAt(last + pool.inactive);
   }
 
   // ---- cancels ----
@@ -709,8 +712,18 @@ abstract base class PoolConnection extends OutBuffer {
       return next;
     }
     int rested = pool.idle == 0 ? Engine._never : last + pool.idle;
-    if (!_old && now < rested) return min(next, rested);
-    close();
+    if (_old || now >= rested) {
+      close();
+      return Engine._never;
+    }
+    next = min(next, rested);
+    if (pool.inactive == 0) return next;
+    int unused = last + pool.inactive;
+    if (now < unused) return min(next, unused);
+    // with a part of a message it is not free yet
+    if (!isFree) return min(next, now + pool.inactive);
+    // the keeper knows if it is one of the last ones
+    give();
     return Engine._never;
   }
 

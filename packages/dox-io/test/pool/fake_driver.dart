@@ -4,6 +4,7 @@ import 'dart:ffi' show NativePort;
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/pool.dart';
 import 'package:dox_io/tls.dart';
 
@@ -208,10 +209,34 @@ final class FakeSettings extends PoolSettings {
     super.timeout = 5000000,
     super.maxAge = 0,
     super.idle = 0,
+    this.min = 0,
+    this.inactive = 0,
+    this.maxAgeJitter = 0,
+    this.keepAlive = 0,
   }) : super(port: port);
 
   @override
-  late final String key = '$host $port $max $timeout $maxAge $idle';
+  final int min;
+  @override
+  final int inactive;
+  @override
+  final int maxAgeJitter;
+
+  /// 0: as [PoolSettings.tune] does it
+  final int keepAlive;
+
+  @override
+  void tune(int fd) {
+    if (keepAlive == 0) return super.tune(fd);
+    Uint8List value = Uint8List(4);
+    c.setOption(fd, c.solSocket, c.soKeepAlive, value..[0] = 1);
+    c.setOption(fd, c.ipprotoTcp, c.tcpKeepIdle, value..[0] = keepAlive);
+  }
+
+  @override
+  late final String key =
+      '$host $port $max $timeout $maxAge $idle '
+      '$min $inactive $maxAgeJitter $keepAlive';
 
   static FakeSettings parse(String key) {
     List<String> parts = key.split(' ');
@@ -223,6 +248,10 @@ final class FakeSettings extends PoolSettings {
       timeout: n[2],
       maxAge: n[3],
       idle: n[4],
+      min: n[5],
+      inactive: n[6],
+      maxAgeJitter: n[7],
+      keepAlive: n[8],
     );
   }
 
