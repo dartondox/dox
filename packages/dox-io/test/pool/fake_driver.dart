@@ -189,8 +189,10 @@ final class FakeStop extends FakeRequest with StopRequest {
   final bool byKeeper;
 
   @override
-  bool get wantsCancel =>
-      super.wantsCancel && FakeConnection.stopWorked == null;
+  bool get wantsCancel {
+    if (FakeConnection.isBroken) throw FakeException('broken');
+    return super.wantsCancel && FakeConnection.stopWorked == null;
+  }
 
   @override
   void enter() {}
@@ -280,9 +282,14 @@ final class FakeConnection extends PoolConnection {
   /// null: a stop works
   static String? badStop;
 
+  /// The driver throws after a stop that worked.
+  static bool breaks = false;
+  static bool isBroken = false;
+
   @override
   Future<void> stop() async {
     stops++;
+    isBroken = breaks;
     String? bad = badStop;
     // from work that is not in the zone of the app, like a real one
     if (bad != null) await Zone.root.run(() async => throw FakeException(bad));

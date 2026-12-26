@@ -492,7 +492,11 @@ abstract base class PoolConnection extends OutBuffer {
     // Not in the zone of the app, which can be the caller: an error does not
     // go from one error zone to another, so nobody would hear of a failed stop.
     Zone.root.run(
-      () => Future<void>.sync(stop).then(_cancelSent, onError: _cancelFailed),
+      () => Future<void>.sync(stop)
+          .then(_cancelSent)
+          .catchError(_cancelFailed)
+          // an error that nobody hears here would end the process
+          .ignore(),
     );
   }
 
@@ -954,7 +958,9 @@ abstract base class PoolConnection extends OutBuffer {
     if (state == ready && load == 0 && slot != 0) _sayGoodbye();
     state = closed;
     _leaveSocket();
-    pool.conns.remove(this);
+    pool
+      ..conns.remove(this)
+      .._left = engine.now;
     engine.forget(this);
     head = _newest = null;
     _early = Queue<PoolRequest>();

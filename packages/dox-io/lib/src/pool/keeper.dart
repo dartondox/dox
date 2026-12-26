@@ -566,7 +566,8 @@ final class Keeper {
         _links[id]?.slots[slot]?.key = key;
       case [Say.stop, int id, int slot]:
         _Slot? known = _links[id]?.slots[slot];
-        if (known != null) _stop(known);
+        // one that waits for its turn is enough
+        if (known != null && known.turn == null) _stop(known);
       case [Say.unstop, int id, int slot]:
         _Slot? known = _links[id]?.slots[slot];
         if (known != null) _dropStop(known);
@@ -618,7 +619,10 @@ final class Keeper {
     for (_Slot slot in link.slots.values.toList()) {
       _leave(slot);
     }
-    pools.forEach(_balance);
+    for (_Pool pool in pools) {
+      // only dead isolates can have an open now, and nobody would close it
+      pool.seats.isEmpty ? _shut(pool) : _balance(pool);
+    }
     // its transactions are over, or roll back when their statement ends
     for (_Link asker in link.askers.values) {
       asker.port.send(<Object>[Say.left, link.tag]);
@@ -695,14 +699,18 @@ final class Keeper {
         _handles.remove(pool.oldHandles.removeFirst());
       }
     }
-    if (--pool.refs > 0) return;
+    if (--pool.refs == 0) _shut(pool);
+  }
+
+  /// Closes [pool] for all isolates.
+  void _shut(_Pool pool) {
     pool.closed = true;
     pool.timer?.cancel();
     pool.ssl?.close();
     pool.ssl = null;
     _pools.remove(pool.id);
     _byKey.remove(pool.settings.key);
-    pool.oldHandles.forEach(_handles.remove);
+    _handles.removeWhere((int _, _Handle known) => known.pool == pool);
     for (_Slot slot in pool.parked.toList()) {
       _unpark(pool, slot);
     }
@@ -943,16 +951,18 @@ final class Keeper {
   }
 
   // ponytail: looks each 2 ms. The place is free after 5 s with no answer of the
-  // server, and after 15 s when its stop had no turn yet: a server that is not
-  // there must not block the pool. That stop still comes.
+  // server. A stop can wait for its turn until 15 s, and the server gets 5 s
+  // after each turn, so the place is free after 20 s at the latest: a server that
+  // is not there must not block the pool. A stop that still waits comes later.
   Future<void> _waitForEnd(_Slot slot, Duration cancelAt, bool? schema) async {
     bool cancelling = slot.key == null;
     bool over = false;
-    bool isFirst = true;
+    Duration end = _leaveTime;
     Stopwatch time = Stopwatch()..start();
     try {
-      while (time.elapsed < (slot.turn == null ? _leaveTime : _turnTime) &&
-          !over) {
+      while (!over &&
+          (time.elapsed < end ||
+              slot.turn != null && time.elapsed < _turnTime)) {
         await Future<void>.delayed(_leaveStep);
         if (_isEnded(slot.fd)) {
           _dropStop(slot);
@@ -962,9 +972,7 @@ final class Keeper {
         cancelling = true;
         // something ran for all of the grace time
         schema ??= true;
-        // the server gets all of [_leaveTime] after its first stop
-        void Function()? onTurn = isFirst ? time.reset : null;
-        isFirst = false;
+        void onTurn() => end = time.elapsed + _leaveTime;
         _stopNow(slot, gone: true, onTurn: onTurn).then((Stopped how) {
           // its place is not worth a wait
           over = how == Stopped.never;
