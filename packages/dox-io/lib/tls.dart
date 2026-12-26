@@ -21,7 +21,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart' show malloc;
 
 /// Must match `dox_tls_version` in tool/native/dox_tls.cc.
-const int tlsVersion = 2;
+const int tlsVersion = 3;
 
 /// What a server uses for its clients, or a client for its servers: the own
 /// certificate, and the certificates that it trusts.
@@ -745,7 +745,7 @@ abstract final class Rsa {
     );
     if (size >= 0) return Uint8List.sublistView(out, 0, size);
     throw TlsException(switch (size) {
-      -1 => 'dox_io: no public key in the PEM text',
+      -1 => 'dox_io: no usable public key in the PEM text',
       -2 => 'dox_io: the public key is not an RSA key',
       -3 when most[0] < 0 => 'dox_io: the RSA key is too small for this hash',
       -3 =>

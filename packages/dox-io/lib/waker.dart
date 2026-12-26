@@ -504,7 +504,7 @@ void _serve(_Args args, Pointer<Int64> words, Pointer<Int64> endMark) {
       if (n < 0) {
         // EINTR: a signal (the JIT profiler sends ~1000 a second). Another
         // error would come each time: then it must not spin.
-        if (c.errno() != c.eIntr && ++errors > 1000) {
+        if (c.callError() != c.eIntr && ++errors > 1000) {
           sleep(const Duration(milliseconds: 50));
         }
         continue;

@@ -141,10 +141,20 @@ void main() {
       ascii.encode(text.replaceAll('PUBLIC KEY', 'CERTIFICATE')),
       ascii.encode('-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----\n'),
       keys.read('2048.key'),
+      // good PEM, but the exponent is 1
+      utf8.encode(
+        '-----BEGIN RSA PUBLIC KEY-----\n'
+        '${base64.encode(<int>[
+          ...<int>[0x30, 0x81, 0x87, 0x02, 0x81, 0x81, 0x00],
+          for (int i = 0; i < 128; i++) 0xff,
+          ...<int>[0x02, 0x01, 0x01],
+        ])}\n'
+        '-----END RSA PUBLIC KEY-----\n',
+      ),
     ]) {
       expect(
         () => Rsa.encrypt(Uint8List.fromList(bad), bytes(8)),
-        fails('no public key in the PEM text'),
+        fails('no usable public key in the PEM text'),
       );
     }
     // the error goes, and the next call is good

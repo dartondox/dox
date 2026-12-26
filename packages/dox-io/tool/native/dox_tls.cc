@@ -66,7 +66,7 @@
 #include <openssl/x509.h>
 
 /// Must match `tlsVersion` in lib/tls.dart.
-EXPORT int32_t dox_tls_version() { return 2; }
+EXPORT int32_t dox_tls_version() { return 3; }
 
 // Results of the calls when they give no count. The same numbers are in
 // lib/tls.dart.
@@ -1714,7 +1714,7 @@ static EVP_PKEY *PublicKey(const uint8_t *pem, int64_t n) {
 
 /// Encrypts data[0, size) with the key of pem[0, n), with OAEP and SHA-1
 /// (`hash` 1) or SHA-256 (256), into out[0, room). The size, or -1: no public
-/// key, -2: not an RSA key, -3: too much data (`most` is the limit of the key,
+/// key that BoringSSL takes, -2: not an RSA key, -3: too much data (`most` is the limit of the key,
 /// less than 0 when it is too small for this hash), -4: another failure.
 EXPORT int64_t dox_tls_rsa_encrypt(const uint8_t *pem, int64_t n,
                                    const uint8_t *data, int64_t size,
