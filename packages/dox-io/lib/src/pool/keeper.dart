@@ -56,7 +56,7 @@ abstract final class Say {
   /// handle, settings
   static const int open = 4;
 
-  /// handle: gives back one [open] of it
+  /// handle: gives back one [open] of it. Only from its owner while that lives.
   static const int close = 5;
 
   /// handle: wants to use the pool of another isolate
@@ -507,7 +507,7 @@ final class Keeper {
         _Link? link = _links[id];
         if (link != null) _open(link, handle, key);
       case [Say.close, int id, int handle]:
-        if (_links.containsKey(id)) _close(handle);
+        if (_links.containsKey(id)) _close(id, handle);
       case [Say.ready, int id]:
         _Link? link = _links[id];
         if (link != null) _ready(link);
@@ -619,10 +619,7 @@ final class Keeper {
     for (_Slot slot in link.slots.values.toList()) {
       _leave(slot);
     }
-    for (_Pool pool in pools) {
-      // only dead isolates can have an open now, and nobody would close it
-      pool.seats.isEmpty ? _shut(pool) : _balance(pool);
-    }
+    pools.forEach(_balance);
     // its transactions are over, or roll back when their statement ends
     for (_Link asker in link.askers.values) {
       asker.port.send(<Object>[Say.left, link.tag]);
@@ -687,9 +684,13 @@ final class Keeper {
   /// How many handles with no open a pool still knows.
   static const int _maxOldHandles = 1024;
 
-  void _close(int handle) {
+  /// See [Engine.close]. [id]: of the link that asks.
+  void _close(int id, int handle) {
     _Handle? known = _handles[handle];
     if (known == null || known.refs == 0) return;
+    // Not with [_links]: the message of its end can come after this one. Its
+    // ports are closed by then.
+    if (known.owner != id && KeeperPort.post(known.owner, 0)) return;
     _Pool pool = known.pool;
     if (--known.refs == 0) {
       // Another isolate can have it, and use it later. A limit: a program can
@@ -699,18 +700,14 @@ final class Keeper {
         _handles.remove(pool.oldHandles.removeFirst());
       }
     }
-    if (--pool.refs == 0) _shut(pool);
-  }
-
-  /// Closes [pool] for all isolates.
-  void _shut(_Pool pool) {
+    if (--pool.refs > 0) return;
     pool.closed = true;
     pool.timer?.cancel();
     pool.ssl?.close();
     pool.ssl = null;
     _pools.remove(pool.id);
     _byKey.remove(pool.settings.key);
-    _handles.removeWhere((int _, _Handle known) => known.pool == pool);
+    pool.oldHandles.forEach(_handles.remove);
     for (_Slot slot in pool.parked.toList()) {
       _unpark(pool, slot);
     }

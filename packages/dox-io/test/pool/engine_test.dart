@@ -252,12 +252,6 @@ Future<int> Function() _openThere(int port) => () async {
   return handle;
 };
 
-/// `[port, port of the server]`: like [_openThere], until it is killed.
-Future<void> _openAndStay(List<Object> args) async {
-  (args[0] as SendPort).send(await _openThere(args[1] as int)());
-  RawReceivePort();
-}
-
 Future<Object?> there(int handle, String line, [int tx = 0]) async {
   ReceivePort port = ReceivePort();
   Isolate child = await Isolate.spawn(_ask, <Object>[
@@ -954,35 +948,43 @@ void main() {
     );
   });
 
-  test('a pool of a dead isolate closes with its last user', () async {
+  test('the pool of a dead isolate works until somebody closes it', () async {
     // for the end of the test only
     open();
-    int gone = await Isolate.run(_openThere(server.port));
-    await until(() => server.connections == 1 && server.open == 0);
+    int left = await Isolate.run(_openThere(server.port));
+    expect(await ask(engine.find(left), 'here'), startsWith('here'));
+    // this isolate stays, with a connection
+    expect(await there(left, 'user'), startsWith('user'));
+    expect(server.open, greaterThan(0));
+    expect(await Isolate.run(_closeThere(left)), startsWith('there'));
+    await until(() => server.open == 0);
     await expectLater(
-      ask(engine.find(gone), 'late'),
+      ask(engine.find(left), 'late'),
       fails('the pool is closed'),
     );
-    // another isolate uses the pool: it stays until that one ends too
-    ReceivePort port = ReceivePort();
-    Isolate opener = await Isolate.spawn(_openAndStay, <Object>[
-      port.sendPort,
-      server.port,
-    ]);
-    int left = await port.first as int;
-    ReceivePort answer = ReceivePort();
-    Isolate user = await Isolate.spawn(_ask, <Object>[
-      left,
-      0,
-      'user',
-      answer.sendPort,
-    ]);
-    addTearDown(user.kill);
-    expect(await answer.first, startsWith('user'));
-    opener.kill(priority: Isolate.immediate);
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    expect(server.open, greaterThan(0));
-    user.kill(priority: Isolate.immediate);
+  });
+
+  test('a close right after the end of the opener, with no use', () async {
+    open();
+    for (int i = 0; i < 20; i++) {
+      int left = await Isolate.run(_openThere(server.port));
+      engine.close(left, engine.find(left));
+      await expectLater(
+        ask(engine.find(left), 'late'),
+        fails('the pool is closed'),
+      );
+    }
+  });
+
+  test('an open with no close stays when another open is closed', () async {
+    open();
+    int left = await Isolate.run(_openThere(server.port));
+    int own = engine.open(FakeSettings(server.port, max: 3));
+    Pool same = engine.find(own);
+    expect(await ask(same, 'own'), startsWith('own'));
+    engine.close(own, same);
+    expect(await there(left, 'user'), startsWith('user'));
+    engine.close(left, engine.find(left));
     await until(() => server.open == 0);
   });
 

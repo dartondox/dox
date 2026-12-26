@@ -405,12 +405,15 @@ final class Engine {
     return pool.handle;
   }
 
-  /// Only the isolate that opened [handle] can close it: a copy of the pool
-  /// object in another isolate must not take the pool from its owner. When that
-  /// isolate ended with no close, the pool closes with the last isolate that
-  /// uses it.
+  /// Gives back one [open] of [handle]. The pool closes with the last one.
+  ///
+  /// While the isolate that opened [handle] lives, only that one can close it: a
+  /// copy of the pool object in another isolate must not take the pool from its
+  /// owner. The keeper drops such a close. When the owner ended with no close,
+  /// the pool stays open and [handle] still works in all isolates, and then each
+  /// of them can close it.
   void close(int handle, Pool pool) {
-    if (pool.closed || !owns(handle)) return;
+    if (pool.closed) return;
     if (pool.users > 0 && handle == pool.handle && --pool.users == 0) {
       // the next open with these settings is another pool, or gets this one
       // with a new handle when other isolates have it
