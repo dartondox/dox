@@ -8,6 +8,8 @@ import 'package:dox_io/dox_io.dart';
 import 'package:dox_io/tls.dart';
 import 'package:test/test.dart';
 
+import 'tls/openssl.dart';
+
 typedef BadCertificate = bool Function(X509Certificate certificate);
 typedef SecureListener = ({
   int port,
@@ -1343,23 +1345,7 @@ void opensslTests() {
     });
 
     test('s_server $version', () async {
-      io.ServerSocket free = await io.ServerSocket.bind('127.0.0.1', 0);
-      int port = free.port;
-      await free.close();
-      io.Process openssl = await io.Process.start('openssl', <String>[
-        ...<String>['s_server', '-accept', '127.0.0.1:$port', version, '-rev'],
-        ...<String>['-cert', file('server.pem'), '-key', file('server.key')],
-        ...<String>['-cert_chain', file('server.pem')],
-      ]);
-      addTearDown(openssl.kill);
-      Completer<void> ready = Completer<void>();
-      openssl.stdout.listen((List<int> data) {
-        if (utf8.decode(data).contains('ACCEPT') && !ready.isCompleted) {
-          ready.complete();
-        }
-      });
-      unawaited(openssl.stderr.drain<void>());
-      await ready.future.timeout(limit);
+      int port = await startOpenssl(version);
       io.SecureSocket client = await dox.connect(port, clientContext());
       client.write('abc\n');
       expect(utf8.decode(await client.first.timeout(limit)), 'cba\n');

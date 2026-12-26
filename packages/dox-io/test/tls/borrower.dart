@@ -10,6 +10,8 @@ import 'package:dox_io/tls.dart';
 /// What an isolate must do with a connection that it borrows.
 typedef Task = ({
   SendPort reply,
+  // hears when the isolate is about to borrow
+  SendPort? ready,
   int ticket,
   int fd,
   bool shake,
@@ -105,6 +107,11 @@ class Line {
     String result = 'ok';
     try {
       c.startup();
+      // It makes the output of this isolate, with its finalizer. A kill while a
+      // finalizer is made can crash the VM: `Isolate.kill` can stop
+      // `List.add` in the SDK between its two steps.
+      Tls.outClear();
+      task.ready?.send(null);
       Tls tls = Tls.borrow(task.ticket);
       Line line = Line(tls, task.fd);
       if (task.shake) await line.shake();
@@ -123,13 +130,14 @@ class Line {
 }
 
 /// For `Isolate.spawnUri`, whose messages have only simple types.
-Future<void> main(List<String> args, List<Object> task) => Line.run((
+Future<void> main(List<String> args, List<Object?> task) => Line.run((
   reply: task[0] as SendPort,
-  ticket: task[1] as int,
-  fd: task[2] as int,
-  shake: task[3] as bool,
-  rounds: task[4] as int,
-  size: task[5] as int,
-  reversed: task[6] as bool,
-  stay: task[7] as bool,
+  ready: task[1] as SendPort?,
+  ticket: task[2] as int,
+  fd: task[3] as int,
+  shake: task[4] as bool,
+  rounds: task[5] as int,
+  size: task[6] as int,
+  reversed: task[7] as bool,
+  stay: task[8] as bool,
 )).whenComplete(() => stdout.flush());

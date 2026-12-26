@@ -16,6 +16,7 @@ import 'package:dox_io/tls.dart';
 import 'package:test/test.dart';
 
 import 'tls/borrower.dart';
+import 'tls/openssl.dart';
 
 const Duration limit = Duration(seconds: 20);
 
@@ -41,29 +42,6 @@ Future<int> startEcho() async {
   }, onError: (Object _) {});
   addTearDown(server.close);
   return server.port;
-}
-
-/// The same with OpenSSL, for TLS 1.2: it turns each line around.
-Future<int> startOpenssl(String version) async {
-  io.ServerSocket free = await io.ServerSocket.bind('127.0.0.1', 0);
-  int port = free.port;
-  await free.close();
-  io.Process process = await io.Process.start('openssl', <String>[
-    ...<String>['s_server', '-accept', '127.0.0.1:$port', version, '-rev'],
-    ...<String>['-cert', 'test/tls/server.pem', '-key', 'test/tls/server.key'],
-    ...<String>['-cert_chain', 'test/tls/server.pem'],
-  ]);
-  addTearDown(process.kill);
-  Completer<void> ready = Completer<void>();
-  process.stdout.listen((List<int> data) {
-    if (utf8.decode(data, allowMalformed: true).contains('ACCEPT') &&
-        !ready.isCompleted) {
-      ready.complete();
-    }
-  });
-  unawaited(process.stderr.drain<void>());
-  await ready.future.timeout(limit);
-  return port;
 }
 
 /// The owner of one connection: the socket and the [Tls].
@@ -96,6 +74,7 @@ class Owner {
 
   Task task(
     SendPort reply, {
+    SendPort? ready,
     bool shake = false,
     int rounds = 4,
     int size = 1000,
@@ -103,6 +82,7 @@ class Owner {
     bool stay = false,
   }) => (
     reply: reply,
+    ready: ready,
     ticket: tls.lend(),
     fd: fd,
     shake: shake,
@@ -132,8 +112,8 @@ class Owner {
       ? Isolate.spawnUri(
           Uri.file(io.File('test/tls/borrower.dart').absolute.path),
           <String>[],
-          <Object>[
-            ...<Object>[t.reply, t.ticket, t.fd, t.shake, t.rounds],
+          <Object?>[
+            ...<Object?>[t.reply, t.ready, t.ticket, t.fd, t.shake, t.rounds],
             ...<Object>[t.size, t.reversed, t.stay],
           ],
           onExit: ended,
@@ -272,17 +252,27 @@ void main() {
       tickets.sendPort,
       onExit: ended.sendPort,
     );
-    (int, int) sent = await tickets.first.timeout(limit) as (int, int);
-    Tls own = Tls.borrow(sent.$1);
+    List<int> sent = await tickets.first.timeout(limit) as List<int>;
+    Tls own = Tls.borrow(sent.first);
     isolate.kill(priority: Isolate.immediate);
     await ended.first.timeout(limit);
-    // its finalizers can come after the message
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+    // The finalizers of the isolate can come after the message. They ran when a
+    // ticket that no one used has no connection. Each try takes another one.
+    bool gone = false;
+    for (int ticket in sent.skip(1)) {
+      try {
+        Tls.borrow(ticket).close();
+      } on io.TlsException {
+        gone = true;
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(gone, isTrue);
     Line line = Line(own, socket.fd);
     await line.shake();
     await line.echo(50000, reversed: false);
     own.close();
-    expect(() => Tls.borrow(sent.$2), throwsA(isA<io.TlsException>()));
     socket.close();
   });
 
@@ -433,21 +423,33 @@ void main() {
 
     Future<void> round(int i, {bool group = false}) async {
       Owner owner = await Owner.dial(port, context);
-      // only an error gives an answer
-      ReceivePort reply = ReceivePort()..listen(wrong.add);
+      // the owner can also be the first
+      bool early = i % 4 == 1;
+      // Only an error gives an answer. A borrower that comes after the owner
+      // must get one.
+      ReceivePort reply = ReceivePort()
+        ..listen((Object? answer) {
+          if (early &&
+              '$answer'.contains('no TLS connection for this ticket')) {
+            return;
+          }
+          wrong.add(answer);
+        });
+      ReceivePort ready = ReceivePort();
       ReceivePort ended = ReceivePort();
       Task task = owner.task(
         reply.sendPort,
+        ready: ready.sendPort,
         shake: true,
         rounds: 1 << 40,
         size: i % 3 == 0 ? 200000 : 2000,
       );
       Isolate isolate = await Owner.start(task, ended.sendPort, group: group);
+      // not before that, see [Line.run]
+      await ready.first.timeout(limit);
       await Future<void>.delayed(
-        Duration(microseconds: random.nextInt(group ? 400000 : 12000)),
+        Duration(microseconds: random.nextInt(group ? 100000 : 12000)),
       );
-      // the owner can also be the first
-      bool early = i % 4 == 1;
       if (early) owner.tls.close();
       isolate.kill(priority: Isolate.immediate);
       await ended.first.timeout(limit);
@@ -475,10 +477,11 @@ final List<Tls> _owned = <Tls>[];
 
 Future<void> _own(SendPort tickets) async {
   TlsContext context = Owner.trusting();
-  for (int i = 0; i < 2; i++) {
+  // one to use, and the others for 10 s of tries
+  for (int i = 0; i < 101; i++) {
     _owned.add(Tls.client(context, ascii.encode('localhost')));
   }
-  tickets.send((_owned[0].lend(), _owned[1].lend()));
+  tickets.send(<int>[for (Tls tls in _owned) tls.lend()]);
   // an open port keeps the isolate alive
   await ReceivePort().first;
 }
