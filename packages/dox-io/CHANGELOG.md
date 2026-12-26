@@ -8,6 +8,7 @@
 - New: an isolate can lend a TLS connection to a different isolate of the same process. The owner calls `Tls.lend` and sends the ticket. The other isolate calls `Tls.borrow` with the ticket. `Tls.idle` tells if data or records stay in the connection. The two isolates can be in different isolate groups.
 - New: `Tls.client` has the option `anyName`. With it, the client examines the full certificate chain, but not the name. This is the same as `sslmode=verify-ca` of Postgres. The default did not change.
 - New: `Rsa.encrypt` in `tls.dart` encrypts a short secret with an RSA public key (PEM) and OAEP padding. The hash is SHA-1 or SHA-256. The login of MySQL without TLS (`caching_sha2_password`) uses it.
+- New: `package:dox_io/pool.dart`, a pool of database connections that all isolates of a process share. It is only for the Dox database drivers. It contains no database code: a driver adds the messages of its server. A program that does not import it gets no more code.
 - New: `recvAt` and `sendPartAt` in `libc.dart` read and send a part of a list. They do not make a view of the list.
 - New: `libc.dart` exports `SocketAddress`. It makes the address for `connectTo` and `bindTo`, also for a Unix socket and for an IPv6 address with a scope. `connectTo` gives the error code of a connect that fails immediately.
 - Fixed: on Linux, a connect to a Unix socket with a full queue did not fail immediately, and `dialState` could then wait with no end. Now `connectTo` gives the error 11 (EAGAIN), and `Socket.connect` gives a `SocketException` with that error.
