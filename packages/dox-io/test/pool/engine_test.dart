@@ -185,13 +185,8 @@ void main() {
     Future<Object?> good = ask(pool, 'good');
     await expectLater(
       bad,
-      throwsA(
-        isA<FakeException>().having(
-          (FakeException e) => e.message,
-          'text',
-          startsWith('fake: can not read the result:'),
-        ),
-      ),
+      // with no offset: the one of the exception is a place in the buffer
+      fails('fake: can not read the result: FormatException: a zero'),
     );
     expect(await good, 'good 2');
   });

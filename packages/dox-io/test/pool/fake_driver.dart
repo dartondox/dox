@@ -153,7 +153,7 @@ final class FakeConnection extends PoolConnection {
       at = next;
       FakeRequest? request = head as FakeRequest?;
       if (request == null) engine.driver.badMessage();
-      if (b[start] == 0) throw const FormatException('a zero');
+      if (b[start] == 0) throw FormatException('a zero', null, start);
       pop(request);
       request.answer = '${utf8.decode(b.sublist(start, next - 1))} ${++_uses}';
       Object? error = request.error;

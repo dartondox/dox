@@ -153,8 +153,14 @@ abstract base class PoolDriver {
   Object cancelled();
 
   /// An answer has a value that can not be read. The connection goes on.
-  Object unreadable(Object why) =>
-      error('$name: can not read the result: $why');
+  Object unreadable(Object why) {
+    // Its offset is a place in the read buffer: it says nothing to the app, and
+    // changes with the parts in which the answer came.
+    String text = why is FormatException
+        ? 'FormatException: ${why.message}'
+        : '$why';
+    return error('$name: can not read the result: $text');
+  }
 
   /// A `send` or a `recv` failed with the number [error] of the OS.
   Object talkError(int error) =>
