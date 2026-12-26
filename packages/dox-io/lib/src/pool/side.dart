@@ -158,7 +158,7 @@ final class SideConnection {
           c.recv(_fd, _buffer, _buffer.length);
       if (count > 0) return _buffer.sublist(0, count);
       if (count == 0) {
-        throw Broken(_job.driver.error('connection closed'));
+        throw Broken(_job.driver.hungUp());
       }
       if (count != Secure.wait) {
         int error = c.errno();

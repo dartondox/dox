@@ -174,6 +174,9 @@ abstract base class PoolDriver {
     return error('$name: can not read the result: $text');
   }
 
+  /// The server closed the connection, and nobody asked for it.
+  Object hungUp() => error('connection closed');
+
   /// A `send` or a `recv` failed with the number [error] of the OS.
   Object talkError(int error) =>
       this.error('error communicating with the server: ${c.errorText(error)}');

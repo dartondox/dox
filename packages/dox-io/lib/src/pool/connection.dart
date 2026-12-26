@@ -700,7 +700,7 @@ abstract base class PoolConnection extends OutBuffer {
         if (c.isWait(error)) break;
         return lost(engine.driver.talkError(error));
       }
-      if (count == 0) return lost(_error('connection closed'));
+      if (count == 0) return lost(engine.driver.hungUp());
       filled += count;
       at = 0;
       if (!_messages(b, d, filled)) return;
