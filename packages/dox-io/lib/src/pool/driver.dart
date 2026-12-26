@@ -4,6 +4,7 @@ library;
 import 'dart:typed_data';
 
 import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/src/pool/engine.dart';
 import 'package:dox_io/tls.dart';
 
 /// All that makes a pool. The same settings share one pool.
@@ -77,6 +78,29 @@ abstract base class PoolDriver {
   /// Reads a [PoolSettings.key]. Throws when it is not one.
   PoolSettings parse(String key);
 
+  /// Throws the error of the driver when [settings] can not work, eg. a missing
+  /// file. Runs in the first open of an isolate with these settings.
+  void check(PoolSettings settings);
+
+  /// A connection of [pool]. The arguments are for the constructor of
+  /// [PoolConnection].
+  PoolConnection connection(Pool pool, int slot, int? born, int last);
+
+  /// A request of another isolate for a transaction of this one: its
+  /// [PoolRequest.kind], [PoolRequest.statement], [PoolRequest.binary] and
+  /// [PoolRequest.tail]. At its end it calls [Asker.answer] one time, also when
+  /// it is refused.
+  PoolRequest relay(
+    Asker asker,
+    int kind,
+    Uint8List statement,
+    Uint8List? binary,
+    Uint8List? tail,
+  );
+
+  /// A [PoolRequest.isRollback] that nobody waits for.
+  PoolRequest rollback();
+
   /// In the keeper: what the connections of a pool trust. Runs once for a pool,
   /// before its first connection with TLS. A `TlsException` fails the request.
   void trust(TlsContext context, PoolSettings settings);
@@ -89,6 +113,13 @@ abstract base class PoolDriver {
 
   /// The error of the driver with [text].
   Object error(String text);
+
+  /// The error of a request that the app cancelled.
+  Object cancelled();
+
+  /// An answer has a value that can not be read. The connection goes on.
+  Object unreadable(Object why) =>
+      error('$name: can not read the result: $why');
 
   /// A `send` or a `recv` failed with the number [error] of the OS.
   Object talkError(int error) =>

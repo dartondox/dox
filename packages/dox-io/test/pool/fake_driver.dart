@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' show NativePort;
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:dox_io/pool.dart';
 import 'package:dox_io/tls.dart';
@@ -28,6 +30,165 @@ final class FakeDriver extends PoolDriver {
 
   @override
   Object error(String text) => FakeException(text);
+
+  @override
+  Object cancelled() => FakeException('cancelled');
+
+  @override
+  void check(PoolSettings settings) {}
+
+  @override
+  PoolConnection connection(Pool pool, int slot, int? born, int last) =>
+      FakeConnection(pool, slot, born, last);
+
+  @override
+  PoolRequest relay(
+    Asker asker,
+    int kind,
+    Uint8List statement,
+    Uint8List? binary,
+    Uint8List? tail,
+  ) => FakeRequest(kind, utf8.decode(tail ?? statement), asker)..tail = tail;
+
+  @override
+  PoolRequest rollback() => FakeRequest(PoolRequest.isRollback, 'ROLLBACK');
+}
+
+final Engine engine = Engine(const FakeDriver());
+
+/// Sends a line. The answer is the next line of the server.
+base class FakeRequest extends PoolRequest {
+  FakeRequest(super.kind, this.line, [this._asker]) {
+    _done.future.ignore();
+  }
+
+  final String line;
+
+  /// null: it is of this isolate
+  final Asker? _asker;
+  final Completer<Object?> _done = Completer<Object?>();
+  String? answer;
+
+  Future<Object?> get done => _done.future;
+
+  @override
+  Uint8List get statement => utf8.encode(line);
+
+  @override
+  void encode(List<Object?> values) => tail = utf8.encode(line);
+
+  @override
+  void refuse(Object error) {
+    _asker?.answer(<Object?>[null, '$error']);
+    _done.completeError(error);
+  }
+
+  @override
+  void fail(Object error, [StackTrace? stack]) {
+    refuse(error);
+    engine.less();
+  }
+
+  @override
+  void complete() {
+    _asker?.answer(<Object?>[answer, null]);
+    _done.complete(kind == PoolRequest.isBegin ? tx : answer);
+    engine.less();
+  }
+
+  @override
+  void answered(List<Object?> answer) {
+    if (answer[1] case String error) return fail(FakeException(error));
+    this.answer = answer[0] as String?;
+    complete();
+  }
+}
+
+/// [alone] false: it shares its connection, and can still be cancelled.
+final class FakeStop extends FakeRequest with StopRequest {
+  FakeStop(this.pool, String line, {this.alone = true})
+    : super(PoolRequest.isQuery, line);
+
+  @override
+  Pool pool;
+
+  @override
+  final bool alone;
+
+  @override
+  void enter() {}
+}
+
+/// The server says a line first. Then it answers each line with one line.
+final class FakeConnection extends PoolConnection {
+  FakeConnection(super.pool, super.slot, super.born, super.last);
+
+  int _uses = 0;
+
+  @override
+  void connected() => state = PoolConnection.greeting;
+
+  @override
+  void asked() {}
+
+  @override
+  void secured() {}
+
+  @override
+  void greet(Uint8List b, ByteData d, int end) {
+    int next = b.indexOf(10, at) + 1;
+    if (next == 0 || next > end) return;
+    tellKey(b.sublist(at, next - 1));
+    at = next;
+    opened();
+  }
+
+  @override
+  void replies(Uint8List b, ByteData d, int end) {
+    while (at < end) {
+      int start = at;
+      int next = b.indexOf(10, start) + 1;
+      if (next == 0 || next > end) return;
+      at = next;
+      FakeRequest? request = head as FakeRequest?;
+      if (request == null) engine.driver.badMessage();
+      if (b[start] == 0) throw const FormatException('a zero');
+      pop(request);
+      request.answer = '${utf8.decode(b.sublist(start, next - 1))} ${++_uses}';
+      Object? error = request.error;
+      if (error != null) {
+        request.fail(error);
+      } else if (request is FakeStop && request.cancelled) {
+        request.fail(engine.driver.cancelled());
+      } else {
+        request.complete();
+      }
+      if (holds && head == null) proceed();
+    }
+  }
+
+  @override
+  int needOf(ByteData d, int rest) => rest + 1;
+
+  @override
+  void put(PoolRequest request, List<Object?> values) {
+    bytes(utf8.encode((request as FakeRequest).line));
+    bytes(const <int>[10]);
+  }
+
+  @override
+  void stopping(StopRequest request) => sendCancel();
+
+  int stops = 0;
+
+  @override
+  Future<void> stop() async => stops++;
+
+  @override
+  List<Object?> save(BytesBuilder fresh) => <Object?>[_uses];
+
+  @override
+  void restore(List<Object?> state) => _uses = state[0]! as int;
 }
 
 final class FakeException implements Exception {

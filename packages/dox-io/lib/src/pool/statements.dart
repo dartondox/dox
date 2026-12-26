@@ -7,8 +7,8 @@
 ///
 /// A record has 7 numbers of 64 bits: its size, the key, the last use (-1: the
 /// server does not have it any more), and the lengths of the SQL, `binary`
-/// (-1: null), the name and the RowDescription. Then these bytes. The size is a
-/// multiple of 8.
+/// (-1: null), the name and the head (what the driver keeps of the result
+/// columns). Then these bytes. The size is a multiple of 8.
 library;
 
 import 'dart:ffi';
