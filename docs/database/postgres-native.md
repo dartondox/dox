@@ -6,7 +6,7 @@ icon: lucide/database-zap
 
 `dox_postgres_native` is the Postgres driver of the Dox ORM.
 
-You use it through your models and queries. This page is for TLS, the types, the errors, and the driver with no ORM.
+You use it through your models and queries. This page is for the connections, TLS, the types, the errors, and the driver with no ORM.
 
 ## Setup
 
@@ -16,35 +16,57 @@ You use it through your models and queries. This page is for TLS, the types, the
 dart pub add dox_postgres_native
 ```
 
-You do not need Rust. The build downloads a ready library for your system.
+The driver is Dart code. It has no library of its own, so the build downloads nothing for it. It runs on Linux, macOS and Windows.
 
 ### Options
 
 Set the driver options in `extra` of the `ConnectionConfig`. See [All extra options](index.md#all-extra-options).
 
-## When the library does not load
+## Connections
 
-If the native library does not load, the app stops at start with an `UnsupportedError`. A connection that is not the default one throws the error at its first query:
+All isolates that use the same settings share one pool. For the pool size, see [Pool settings](index.md#pool-settings).
 
-```text
-dox_postgres_native did not load: <reason>.
+### Request timeout
+
+A request must not wait for a database that does not answer. `requestTimeout` is the longest time for one request, 300 seconds by default:
+
+```dart
+extra: <String, dynamic>{
+  'requestTimeout': const Duration(seconds: 30),
+},
 ```
 
-To fix it:
+The time includes the wait for a free connection, the start of a connection and the query. The start of a connection is the connect, TLS and the login. After this time, the request fails with a `PgException` that says `timeout`. The driver stops the query on the server and closes its connection. A transaction with no request for this time is rolled back.
 
-- Remove the `skip: true` lines of `dox_postgres_native` from `pubspec.yaml`, then run `dart pub get`. A new app has these lines. See [Skip unused drivers](index.md#skip-unused-drivers).
-- Run the app with `dox serve`, `dart run` or `dart test`, and build it with `dox build`. `dart compile exe` does not get the library.
-- If the build machine can not reach GitHub, install [Rust](https://rustup.rs). The build then makes the library from source.
-- Or give the build your own copy of the library, in the root `pubspec.yaml`:
+### Connection age
 
-```yaml title="pubspec.yaml"
-hooks:
-  user_defines:
-    dox_postgres_native:
-      lib_path: /path/to/libdox_postgres_native.so
+After a failover, the host name of the database can point to a new address. `maxConnectionAge` closes each connection that is older than the limit:
+
+```dart
+extra: <String, dynamic>{
+  'maxConnectionAge': const Duration(minutes: 30),
+},
 ```
 
-The file name is `libdox_postgres_native.so` on Linux, `libdox_postgres_native.dylib` on macOS and `dox_postgres_native.dll` on Windows. The file must be there and must fit your system.
+- The driver closes an old connection only when no query and no transaction uses it.
+- The driver looks up the host name again for the next connection. Thus the pool goes to the new address.
+- The driver also looks up the host name again after a connect that failed.
+- If the lookup fails, the driver uses the last good addresses.
+
+### Lost connections
+
+A server can stop without a message, for example when its machine loses power. TCP keepalive finds such a connection, and it is always on:
+
+- After 60 seconds with no data, the operating system sends a probe each 10 seconds.
+- After 6 probes with no answer, the connection ends. The pool opens a new one when it is necessary.
+- A Unix socket has no keepalive.
+
+### Connections and isolates
+
+The pool moves an idle connection to an isolate that waits for one. Two cases are special:
+
+- An isolate that runs long synchronous code keeps its idle connections until it returns to its event loop. Other isolates can not get these connections during that time.
+- When an isolate is killed during a query, the driver cancels the query on the server. Thus Postgres rolls back a write that was not complete.
 
 ## TLS
 
@@ -64,7 +86,7 @@ ConnectionConfig(
 | disable | No TLS. The default. |
 | prefer | TLS when the server has it. No certificate check. |
 | require | TLS. No certificate check, like libpq. `useSSL: true` gives this mode. |
-| verify-ca | TLS. The certificate is checked, the host name is not. |
+| verify-ca | TLS. The certificate is checked. With `sslRootCert`, the host name is not checked. Without `sslRootCert`, the host name is checked too, like verify-full. |
 | verify-full | TLS. The certificate and the host name are checked. |
 
 !!! warning
@@ -87,7 +109,7 @@ In the url, use `sslrootcert`:
 DATABASE_URL=postgres://app:secret@db.example.com/blog?sslmode=verify-full&sslrootcert=/etc/ssl/certs/db-ca.pem
 ```
 
-Then only the certificates in that file are trusted. A missing or bad file throws a `PgException` when the pool opens.
+Then only the certificates in that file are trusted. A missing or bad file throws a `PgException` when the pool opens. The driver does not read the `SSL_CERT_FILE` environment variable.
 
 ## Values and types
 
@@ -168,7 +190,7 @@ PgNativePool pool = PgNativePool.open(
 );
 ```
 
-A request over `requestTimeout` fails with a timeout `PgException`.
+A request over `requestTimeout` fails with a timeout `PgException`. See [Request timeout](#request-timeout).
 
 ### Pool from a url
 
@@ -228,12 +250,24 @@ Stop the loop with `break` to stop the query. In the ORM, use [`cursor()`](query
 
 ### Sharing and closing a pool
 
+Isolates that call `open` with the same settings get the same pool, so `maxConnections` is the limit for the process.
+
 `pool.handle` is an `int` that works in every isolate of the process. Open the same pool there with `PgNativePool.fromHandle(handle)`. Call `close()` one time for each `open`. Do not close a pool from `fromHandle`:
 
 ```dart
 PgNativePool other = PgNativePool.fromHandle(pool.handle);
 pool.close();
 ```
+
+### Building your program
+
+The driver uses the sockets and the TLS library of the `dox_io` package, and `dox_io` has a build hook. Thus build a release with `dart build cli`:
+
+```bash
+dart build cli
+```
+
+The program is in `build/cli/<system>/bundle/bin/`, and the TLS library is in `build/cli/<system>/bundle/lib/`. Keep the two folders together. `dart compile exe` does not build a program that has a build hook.
 
 ## Next steps
 

@@ -27,7 +27,7 @@ The driver is sqlite (the default), postgres or mysql. The command writes the da
 | MySQL 8+ and MariaDB | `Driver.mysql` | [`dox_mysql_native`](mysql-native.md) | yes | production |
 | SQLite | `Driver.sqlite` | `sqlite3` | no, one connection per isolate | development, tests, small apps |
 
-Postgres and MySQL use a native driver. If its library does not load, the app stops with an error. See [Postgres](postgres-native.md#when-the-library-does-not-load) and [MySQL](mysql-native.md#when-the-library-does-not-load).
+The Postgres and MySQL drivers are Dart code. They have no library of their own to download or build. See [Postgres](postgres-native.md) and [MySQL](mysql-native.md).
 
 ## Configuration
 
@@ -194,7 +194,11 @@ extra: <String, dynamic>{
 },
 ```
 
-`maxConnectionCount` is for the whole process, not for each isolate.
+`maxConnectionCount` is for the whole process, not for each isolate. All isolates share one pool, and an idle connection moves to an isolate that waits for one.
+
+A larger pool does not make the app faster. Start with the default of 10. On a large server, approximately 4 to 8 connections for each CPU core is a good range. Increase the number when slow queries make other requests wait. Keep the total of all app instances below the `max_connections` of the database.
+
+For the timeouts and the connection age of Postgres, see [Connections](postgres-native.md#connections).
 
 ### All extra options
 
@@ -219,22 +223,18 @@ To stop one query, see [Cancelling a query](query-builder.md#cancelling-a-query)
 
 ## Skip unused drivers
 
-`dox_orm` brings all three drivers, and the build downloads a native library for each. To skip the drivers you do not use, add this block to the root `pubspec.yaml`. Keep only the lines of the databases that your app does not open:
+`dox_orm` brings all three drivers. The Postgres and MySQL drivers are Dart code, so the build gets no library for them. Only SQLite has a library. If your app does not open SQLite, add this block to the root `pubspec.yaml`. The build then uses the `libsqlite3` of the system and does not bring its own:
 
 ```yaml title="pubspec.yaml"
 hooks:
   user_defines:
-    dox_postgres_native:
-      skip: true        # no Postgres
-    dox_mysql_native:
-      skip: true        # no MySQL or MariaDB
     sqlite3:
       source: system    # no SQLite: use the libsqlite3 of the system
 ```
 
-A new app uses SQLite and already has the Postgres and MySQL lines. Do not add the `sqlite3` lines if your app opens SQLite, because an image without `libsqlite3` fails.
+Do not add these lines if your app opens SQLite, because an image without `libsqlite3` fails.
 
-When you change the database, remove the skip line of the new driver and run `dart pub get`.
+A `skip: true` line of `dox_postgres_native` or `dox_mysql_native` in `pubspec.yaml` has no effect. You can remove it.
 
 ## Running raw queries
 

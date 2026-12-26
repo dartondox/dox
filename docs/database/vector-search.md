@@ -64,7 +64,7 @@ docker run -d --name my_app_db -p 5432:5432 \
   pgvector/pgvector:pg18
 ```
 
-If your app uses SQLite, change it to Postgres first. Set the `DB_*` keys of [Environment values](index.md#environment-values), and remove the skip lines of `dox_postgres_native` from `pubspec.yaml`. See [Skip unused drivers](index.md#skip-unused-drivers).
+If your app uses SQLite, change it to Postgres first. Set the `DB_*` keys of [Environment values](index.md#environment-values).
 
 On a hosted database, turn on the pgvector extension in the settings of your provider.
 

@@ -16,7 +16,7 @@ You use it through your models and queries. This page is for the types, the erro
 dart pub add dox_mysql_native
 ```
 
-You do not need Rust. The build downloads a ready library for your system.
+The driver is Dart code. It has no library of its own, so the build downloads nothing for it. It runs on Linux, macOS and Windows.
 
 ### Options
 
@@ -33,30 +33,6 @@ extra: <String, dynamic>{'serverKill': false},
 ```
 
 A cancelled query then fails in Dart at once, but it runs to its end on the server. In `DATABASE_URL`, use `?serverKill=false`.
-
-## When the library does not load
-
-If the native library does not load, the app stops at start with an `UnsupportedError`. A connection that is not the default one throws the error at its first query:
-
-```text
-dox_mysql_native did not load: <reason>.
-```
-
-To fix it:
-
-- Remove the `skip: true` lines of `dox_mysql_native` from `pubspec.yaml`, then run `dart pub get`. A new app has these lines. See [Skip unused drivers](index.md#skip-unused-drivers).
-- Run the app with `dox serve`, `dart run` or `dart test`, and build it with `dox build`. `dart compile exe` does not get the library.
-- If the build machine can not reach GitHub, install [Rust](https://rustup.rs). The build then makes the library from source.
-- Or give the build your own copy of the library, in the root `pubspec.yaml`:
-
-```yaml title="pubspec.yaml"
-hooks:
-  user_defines:
-    dox_mysql_native:
-      lib_path: /path/to/libdox_mysql_native.so
-```
-
-The file name is `libdox_mysql_native.so` on Linux, `libdox_mysql_native.dylib` on macOS and `dox_mysql_native.dll` on Windows. The file must be there and must fit your system.
 
 ## Types
 
@@ -189,12 +165,24 @@ Stop the loop with `break` to stop the query. Do not pause a stream for longer t
 
 ### Sharing and closing a pool
 
+Isolates that call `open` with the same settings get the same pool, so `maxConnections` is the limit for the process.
+
 `pool.handle` works in every isolate of the process. Open the same pool there with `MysqlNativePool.fromHandle(handle)`. Call `close()` one time for each `open`. Do not close a pool from `fromHandle`:
 
 ```dart
 MysqlNativePool other = MysqlNativePool.fromHandle(pool.handle);
 pool.close();
 ```
+
+### Building your program
+
+The driver uses the sockets and the TLS library of the `dox_io` package, and `dox_io` has a build hook. Thus build a release with `dart build cli`:
+
+```bash
+dart build cli
+```
+
+The program is in `build/cli/<system>/bundle/bin/`, and the TLS library is in `build/cli/<system>/bundle/lib/`. Keep the two folders together. `dart compile exe` does not build a program that has a build hook.
 
 ## Next steps
 
