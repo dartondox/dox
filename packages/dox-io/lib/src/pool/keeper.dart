@@ -984,7 +984,7 @@ final class Keeper {
           ? c.streamSocket(c.afUnix)
           : c.dialSocket(address.rawAddress);
       if (fd < 0) {
-        why = c.errorText(c.callError());
+        why = c.errorText(c.errno());
         continue;
       }
       slot.fd = fd;
