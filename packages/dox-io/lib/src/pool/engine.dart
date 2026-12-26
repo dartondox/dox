@@ -249,6 +249,8 @@ final class Pool {
   /// It has little to do: the slots that get free are for others.
   void calm() {
     if (!full) return;
+    // first that it wants no slot, else the keeper still gives it the next one
+    if (queue.isEmpty) askNow();
     full = false;
     engine._link.send(Say.calm, <Object>[id]);
   }

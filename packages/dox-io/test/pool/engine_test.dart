@@ -92,6 +92,13 @@ Future<void> _ask(List<Object> args) async {
   RawReceivePort();
 }
 
+/// `[handle, port]`: has a transaction until it is killed.
+Future<void> _busy(List<Object> args) async {
+  await begin(engine.find(args[0] as int));
+  (args[1] as SendPort).send(null);
+  RawReceivePort();
+}
+
 Future<Object?> there(int handle, String line, [int tx = 0]) async {
   ReceivePort port = ReceivePort();
   Isolate child = await Isolate.spawn(_ask, <Object>[
@@ -208,6 +215,24 @@ void main() {
     expect(conn.stops, greaterThan(1), reason: 'again while it runs');
     expect(server.lines, isNot(contains('waiting')));
     expect(await ask(pool, 'next'), startsWith('next'));
+  });
+
+  test('a cancelled request that waits asks for no slot any more', () async {
+    open();
+    ReceivePort port = ReceivePort();
+    Isolate child = await Isolate.spawn(_busy, <Object>[handle, port.sendPort]);
+    addTearDown(child.kill);
+    await port.first;
+    FakeStop waiting = FakeStop(pool, 'waiting');
+    engine.query(pool, waiting, const <Object?>[], 0);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    int before = engine.sent;
+    waiting.cancel();
+    await expectLater(waiting.done, fails('cancelled'));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    // It wants nothing, and then it is calm. In the other order the keeper
+    // still gives it the next free slot, until a second calm.
+    expect(engine.sent - before, 2);
   });
 
   test('one that can be cancelled can share its connection', () async {
