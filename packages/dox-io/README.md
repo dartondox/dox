@@ -55,7 +55,7 @@ These libraries are only for the Dox packages. Their API can change in each vers
 - `package:dox_io/listener.dart`: one listening socket for some isolates of a process.
 - `package:dox_io/open_fds.dart`: `OpenFds` lists the sockets that the helper must close when an isolate stops with an error.
 - `package:dox_io/libc.dart`: the socket and file calls of the operating system.
-- `package:dox_io/tls.dart`: TLS for servers and clients. It does not use a socket: you give it the received records, and it gives you the records to send.
+- `package:dox_io/tls.dart`: TLS for servers and clients. It does not use a socket: you give it the received records, and it gives you the records to send. `Rsa.encrypt` encrypts a short secret with an RSA public key.
 - `package:dox_io/hpack.dart`: HPACK, the header compression of HTTP/2. The other libraries do not use it.
 
 The socket code is Dart code that calls the operating system through `dart:ffi`. Only TLS uses a native library.

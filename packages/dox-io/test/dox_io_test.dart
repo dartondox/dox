@@ -139,12 +139,11 @@ $body
           <String>[file.path],
           environment: <String, String>{'LD_PRELOAD': ?preload},
         )
-      : io.Process.run('/bin/sh', <String>[
-          '-c',
-          'ulimit -n $files; exec "\$0" "\$1"',
-          dart,
-          file.path,
-        ]);
+      : io.Process.run(
+          '/bin/sh',
+          <String>['-c', 'ulimit -n $files; exec "\$0" "\$1"', dart, file.path],
+          environment: <String, String>{'LD_PRELOAD': ?preload},
+        );
   io.ProcessResult result;
   int runs = 0;
   // A bug of the Dart VM (3.14, JIT): a kill can stop `List.add` of the SDK
@@ -157,6 +156,28 @@ $body
   } while (runs < 3 &&
       '${result.stderr}'.contains('RunAndCleanupFinalizersOnShutdown'));
   return result;
+}
+
+/// Builds a library from C [code] for the `preload` of [runProgram]. Null when
+/// there is no C compiler; the test is then skipped.
+Future<String?> buildPreload(String code) async {
+  io.Directory dir = io.Directory.systemTemp.createTempSync('dox_io_preload');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  io.File('${dir.path}/code.c').writeAsStringSync(code);
+  try {
+    io.ProcessResult built = await io.Process.run('cc', <String>[
+      '-shared',
+      '-fPIC',
+      '-o',
+      '${dir.path}/code.so',
+      '${dir.path}/code.c',
+    ]);
+    expect(built.exitCode, 0, reason: '${built.stderr}');
+  } on io.ProcessException {
+    markTestSkipped('no C compiler');
+    return null;
+  }
+  return '${dir.path}/code.so';
 }
 
 /// [body] prints `ok`.
@@ -1248,51 +1269,82 @@ Future<void> _holdSockets(SendPort ready) async {
   });
 
   group('isolates', () {
-    // `Isolate.immediate` also stops code between two lines with no await
+    // `Isolate.immediate` also stops code between two lines with no await.
+    // The kills come while the isolate makes its pipe, so these are programs:
+    // see [runProgram] for the crash of the VM.
     test('an isolate that is killed in its bind leaves no open port', () async {
-      Set<int> ports = <int>{};
-      for (int i = 0; i < 100; i++) {
-        ServerSocket free = await ServerSocket.bind('127.0.0.1', 0);
-        int port = free.port;
-        await free.close();
-        ports.add(port);
-        ReceivePort started = ReceivePort();
-        ReceivePort ended = ReceivePort();
-        Isolate isolate = await Isolate.spawn(_bindAndClose, (
-          port,
-          started.sendPort,
-        ), onExit: ended.sendPort);
-        await started.first;
-        // the kill comes 0 to 6 ms after the isolate starts
-        Stopwatch wait = Stopwatch()..start();
-        while (wait.elapsedMicroseconds < i * 60) {}
-        isolate.kill(priority: Isolate.immediate);
-        await ended.first;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-      for (int port in ports) {
-        await expectLater(
-          Socket.connect('127.0.0.1', port),
-          throwsA(isA<SocketException>()),
-        );
-      }
+      await expectOk('''
+Future<void> bindAndClose((int, SendPort) start) async {
+  start.\$2.send(null);
+  while (true) {
+    await (await ServerSocket.bind('127.0.0.1', start.\$1)).close();
+  }
+}
+Future<void> main() async {
+  Set<int> ports = <int>{};
+  for (int i = 0; i < 100; i++) {
+    ServerSocket free = await ServerSocket.bind('127.0.0.1', 0);
+    int port = free.port;
+    await free.close();
+    ports.add(port);
+    ReceivePort started = ReceivePort();
+    ReceivePort ended = ReceivePort();
+    Isolate isolate = await Isolate.spawn(bindAndClose, (
+      port,
+      started.sendPort,
+    ), onExit: ended.sendPort);
+    await started.first;
+    // the kill comes 0 to 6 ms after the isolate starts
+    Stopwatch wait = Stopwatch()..start();
+    while (wait.elapsedMicroseconds < i * 60) {}
+    isolate.kill(priority: Isolate.immediate);
+    await ended.first;
+  }
+  await Future<void>.delayed(const Duration(milliseconds: 500));
+  int open = 0;
+  for (int port in ports) {
+    try {
+      (await Socket.connect('127.0.0.1', port)).destroy();
+      open++;
+    } on SocketException {
+      // closed
+    }
+  }
+  print(open == 0 ? 'ok' : '\$open ports are open');
+}
+''');
     }, testOn: '!windows');
 
     test('a kill in a shared bind does not stop the next ones', () async {
-      ServerSocket first = await ServerSocket.bind('127.0.0.1', 0);
-      for (int i = 0; i < 60; i++) {
-        ReceivePort started = ReceivePort();
-        ReceivePort ended = ReceivePort();
-        Isolate isolate = await Isolate.spawn(_bindShared, (
-          first.port,
-          started.sendPort,
-        ), onExit: ended.sendPort);
-        await started.first;
-        await Future<void>.delayed(Duration(milliseconds: i % 20));
-        isolate.kill(priority: Isolate.immediate);
-        await ended.first.timeout(const Duration(seconds: 10));
-      }
-      await first.close();
+      await expectOk('''
+// The port is taken and not shared: the bind looks at each fd while it has the
+// lock, and then fails.
+Future<void> bindShared((int, SendPort) start) async {
+  start.\$2.send(null);
+  await ServerSocket.bind(
+    '127.0.0.1',
+    start.\$1,
+    shared: true,
+  ).then((ServerSocket _) {}, onError: (Object _) {});
+}
+Future<void> main() async {
+  ServerSocket first = await ServerSocket.bind('127.0.0.1', 0);
+  for (int i = 0; i < 60; i++) {
+    ReceivePort started = ReceivePort();
+    ReceivePort ended = ReceivePort();
+    Isolate isolate = await Isolate.spawn(bindShared, (
+      first.port,
+      started.sendPort,
+    ), onExit: ended.sendPort);
+    await started.first;
+    await Future<void>.delayed(Duration(milliseconds: i % 20));
+    isolate.kill(priority: Isolate.immediate);
+    await ended.first.timeout(const Duration(seconds: 10));
+  }
+  await first.close();
+  print('ok');
+}
+''');
     }, testOn: '!windows');
 
     test('isolates that are killed leave no file open', () async {
@@ -1449,9 +1501,7 @@ Future<void> main() async {
     // Linux writes the two numbers before it makes the sockets, which can fail.
     // A library before libc does the same here.
     test('a socket pair that fails closes no file of others', () async {
-      io.Directory dir = io.Directory.systemTemp.createTempSync('dox_io_pair');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      io.File('${dir.path}/fail.c').writeAsStringSync('''
+      String? library = await buildPreload('''
 #include <errno.h>
 #include <unistd.h>
 int socketpair(int family, int type, int protocol, int ends[2]) {
@@ -1463,19 +1513,7 @@ int socketpair(int family, int type, int protocol, int ends[2]) {
   return -1;
 }
 ''');
-      try {
-        io.ProcessResult built = await io.Process.run('cc', <String>[
-          '-shared',
-          '-fPIC',
-          '-o',
-          '${dir.path}/fail.so',
-          '${dir.path}/fail.c',
-        ]);
-        expect(built.exitCode, 0, reason: '${built.stderr}');
-      } on io.ProcessException {
-        markTestSkipped('no C compiler');
-        return;
-      }
+      if (library == null) return;
       io.ProcessResult result = await runProgram('''
 import 'dart:io' as io;
 import 'package:dox_io/open_fds.dart';
@@ -1506,7 +1544,7 @@ Future<void> main() async {
   print('failed \$failed, closed \$closed');
   io.exit(0);
 }
-''', preload: '${dir.path}/fail.so');
+''', preload: library);
       expect(result.stdout, 'failed 20, closed 0\n');
     }, testOn: 'linux');
 
@@ -1546,6 +1584,130 @@ Future<void> main() async {
 }
 ''');
     }, testOn: '!windows');
+
+    // A hosts file with two lines for `localhost` does this. When the isolate
+    // was busy, the server got a second client that left at once.
+    test(
+      'an address that the lookup gives two times gets one connect',
+      () async {
+        String? library = await buildPreload('''
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <netdb.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+// each address two times, in the memory that freeaddrinfo expects
+int getaddrinfo(const char *host, const char *service,
+                const struct addrinfo *hints, struct addrinfo **list) {
+  int (*next)(const char *, const char *, const struct addrinfo *,
+              struct addrinfo **) = dlsym(RTLD_NEXT, "getaddrinfo");
+  int result = next(host, service, hints, list);
+  if (result != 0) return result;
+  struct addrinfo *copy = calloc(1, sizeof(*copy) + (*list)->ai_addrlen);
+  *copy = **list;
+  copy->ai_canonname = NULL;
+  copy->ai_addr = (struct sockaddr *)(copy + 1);
+  memcpy(copy->ai_addr, (*list)->ai_addr, copy->ai_addrlen);
+  (*list)->ai_next = copy;
+  return 0;
+}
+int connect(int fd, const struct sockaddr *address, socklen_t size) {
+  if (address->sa_family == AF_INET && write(1, "connect ", 8) < 0) abort();
+  errno = ECONNREFUSED;
+  return -1;
+}
+''');
+        if (library == null) return;
+        io.ProcessResult result = await runProgram('''
+Future<void> main() async {
+  List<InternetAddress> found = await InternetAddress.lookup(
+    'localhost',
+    type: InternetAddressType.IPv4,
+  );
+  print(found.length > 1);
+  try {
+    await Socket.connect('localhost', 9);
+  } on SocketException {
+    print('failed');
+  }
+}
+''', preload: library);
+        expect(result.stderr, '');
+        // one connect: the package does each failed call two times
+        expect(result.stdout, 'true\nconnect connect failed\n');
+      },
+      testOn: 'linux',
+    );
+
+    // The VM looks up a symbol at its first call, and that can change errno.
+    // A library before libc does it here at each lookup.
+    test('the first error of a process is the right one', () async {
+      String? library = await buildPreload('''
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <stddef.h>
+typedef void *(*Lookup)(void *, const char *);
+void *dlsym(void *library, const char *name) {
+  static Lookup next;
+  static const char *const versions[] = {"GLIBC_2.34", "GLIBC_2.17",
+                                         "GLIBC_2.2.5"};
+  for (int i = 0; next == NULL && i < 3; i++) {
+    next = (Lookup)dlvsym(RTLD_NEXT, "dlsym", versions[i]);
+  }
+  void *symbol = next(library, name);
+  errno = EINVAL;
+  return symbol;
+}
+''');
+      if (library == null) return;
+      // each call is the first one of its process; 24 is EMFILE, 9 is EBADF
+      for (var (String call, int want) in <(String, int)>[
+        ('poller()', 24),
+        ('c.socketPair(ints, ints + 2)', 24),
+        ('c.bindTo(-1, address)', 9),
+        ('c.listenOn(-1, 1)', 9),
+        ('c.setOption(-1, 1, 1, value)', 9),
+        ('c.getOption(-1, 1, 1, value)', 9),
+        ('c.connectTo(-1, address)', 9),
+      ]) {
+        io.ProcessResult result = await runProgram(
+          '''
+import 'dart:ffi';
+import 'dart:io' as io;
+import 'dart:typed_data';
+import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/poller.dart';
+import 'package:ffi/ffi.dart';
+int poller() {
+  try {
+    Poller();
+    return 0;
+  } on io.SocketException catch (error) {
+    return error.osError!.errorCode;
+  }
+}
+void main() {
+  Uint8List address = Uint8List(16)..[0] = 2;
+  Uint8List value = Uint8List(4);
+  Pointer<Int32> ints = calloc<Int32>(3);
+  List<int> held = <int>[];
+  for (int fd; (fd = c.fcntl(0, 0, 0)) >= 0;) held.add(fd);
+  int error = $call;
+  held.forEach(c.close);
+  print(error);
+  io.exit(0);
+}
+''',
+          files: 200,
+          preload: library,
+        );
+        expect('${result.stdout}${result.stderr}', '$want\n', reason: call);
+      }
+    }, testOn: 'linux');
 
     test('with no file left, the error says it and nothing leaks', () async {
       io.ProcessResult result = await runProgram('''
@@ -1705,24 +1867,6 @@ Future<void> connectLater(int port) async {
       expect(result.exitCode, 0);
     });
   });
-}
-
-Future<void> _bindAndClose((int, SendPort) start) async {
-  start.$2.send(null);
-  while (true) {
-    await (await ServerSocket.bind('127.0.0.1', start.$1)).close();
-  }
-}
-
-/// The port is taken and not shared: the bind looks at each fd while it has the
-/// lock, and then fails.
-Future<void> _bindShared((int, SendPort) start) async {
-  start.$2.send(null);
-  await ServerSocket.bind(
-    '127.0.0.1',
-    start.$1,
-    shared: true,
-  ).then((ServerSocket _) {}, onError: (Object _) {});
 }
 
 /// The next close of [socket] sends a reset.
