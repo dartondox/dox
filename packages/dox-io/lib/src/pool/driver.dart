@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/src/pool/engine.dart';
+import 'package:dox_io/src/pool/side.dart';
+import 'package:dox_io/src/pool/ssl.dart';
 import 'package:dox_io/tls.dart';
 
 /// All that makes a pool. The same settings share one pool.
@@ -122,15 +124,20 @@ abstract base class PoolDriver {
   PoolConnection connection(Pool pool, int slot, int? born, int last);
 
   /// A request of another isolate for a transaction of this one: its
-  /// [PoolRequest.kind], [PoolRequest.statement], [PoolRequest.binary] and
-  /// [PoolRequest.tail]. At its end it calls [Asker.answer] one time, also when
-  /// it is refused.
+  /// [PoolRequest.kind], [PoolRequest.statement], [PoolRequest.binary],
+  /// [PoolRequest.tail] and [PoolRequest.extra]. At its end it calls
+  /// [Asker.answer] one time, also when it is refused.
+  ///
+  /// One that the app can cancel, or a stream, must be a [StopRequest]. It gets
+  /// its pool from the engine. A stream gives each part to [Asker.part], and its
+  /// next one after [StopRequest.more].
   PoolRequest relay(
     Asker asker,
     int kind,
     Uint8List statement,
     Uint8List? binary,
     Uint8List? tail,
+    List<Object?> extra,
   );
 
   /// A [PoolRequest.isRollback] that nobody waits for.
@@ -140,11 +147,16 @@ abstract base class PoolDriver {
   /// before its first connection with TLS. A `TlsException` fails the request.
   void trust(TlsContext context, PoolSettings settings);
 
-  /// In the keeper: the link of a connection is gone, but the server still
-  /// works on its last command. Stops that. Done when the server got it, or
-  /// when that is not possible: the keeper asks again while the connection is
-  /// open. It must have an end, and not throw.
-  Future<void> stop(StopJob job);
+  /// In the keeper: stops the command that the server runs for a connection. For
+  /// a [PoolConnection.stopByKeeper], or when its link is gone or gave it up
+  /// ([StopJob.gone]). It must have an end, and not throw.
+  Future<Stopped> stop(StopJob job);
+
+  /// What a client sends before it closes a free connection, or null. Else some
+  /// servers count each close as an error of the client.
+  // ponytail: not on a connection with TLS that no isolate has now, as the
+  // keeper only lends its [Tls]
+  Uint8List? get goodbye => null;
 
   /// The error of the driver with [text].
   Object error(String text);
@@ -171,9 +183,31 @@ abstract base class PoolDriver {
       throw Broken(error('$name: bad message from the server'));
 }
 
+/// The result of a [PoolDriver.stop].
+enum Stopped {
+  /// It is not possible. The command runs to its end.
+  never,
+
+  /// The server ignores it when the command did not start yet. So the keeper
+  /// asks again while the command runs.
+  maybe,
+
+  /// It ends soon.
+  surely,
+}
+
 /// What [PoolDriver.stop] knows of the connection.
 final class StopJob {
-  StopJob(this.settings, this.address, this.key);
+  StopJob(
+    this.driver,
+    this.settings,
+    this.address,
+    this.key, {
+    required this.gone,
+    this.ssl,
+  });
+
+  final PoolDriver driver;
 
   final PoolSettings settings;
 
@@ -183,6 +217,17 @@ final class StopJob {
 
   /// what the connection gave to the keeper after its login
   final Uint8List key;
+
+  /// Nobody waits for the connection any more, so it can end too.
+  final bool gone;
+
+  /// The TLS of the pool, null when it has none any more.
+  final Ssl? ssl;
+
+  /// A connection of its own to the same server. All work on it must be done in
+  /// [limit].
+  Future<SideConnection> connect(Duration limit) =>
+      SideConnection.open(this, limit);
 }
 
 /// The connection can not go on. The engine ends it, and its requests fail with

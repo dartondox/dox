@@ -40,7 +40,7 @@ abstract final class Say {
   /// same number share a keeper. So a change of all that goes between isolates
   /// needs a new one: the messages here, the bytes of the [StatementLog], and the
   /// native object behind the ticket of a [Tls.lend].
-  static const int version = 1;
+  static const int version = 2;
 
   // ---- from a link. The second item is always its id. ----
 
@@ -88,6 +88,9 @@ abstract final class Say {
   /// slot, bytes: the login is done, and [PoolDriver.stop] needs these bytes
   static const int key = 13;
 
+  /// slot: stop the query that runs there, see [PoolDriver.stop]
+  static const int stop = 14;
+
   // ---- to a link ----
 
   /// port of the keeper
@@ -133,17 +136,30 @@ abstract final class Say {
   /// tag, port: the answer to [find]
   static const int found = 31;
 
-  /// tag: the link that has it is not there, or ended after a [found]
+  /// tag: The link that has it is not there, or ended after a [found]. Also for
+  /// the link that was found: the one that asked ended.
   static const int left = 32;
+
+  /// slot, was it possible: the answer to [stop]
+  static const int stopped = 33;
 
   // ---- from link to link, with no id ----
 
-  /// port of the one that asks, its number for the request, transaction, kind,
-  /// sql, binary, tail: see `PoolRequest`
+  /// port and tag of the one that asks, its number for the request, transaction,
+  /// kind, sql, binary, tail, extra: see `PoolRequest`
   static const int run = 40;
 
-  /// the number, columns, rows, error of the server, other error: the answer
+  /// the number, the answer: see `Asker.answer`
   static const int done = 41;
+
+  /// the number, a part of a stream: see `Asker.part`
+  static const int part = 42;
+
+  /// tag, number: the listener of the stream is ready for the next [part]
+  static const int more = 43;
+
+  /// tag, number, did only the listener of the stream leave: a cancel
+  static const int cancel = 44;
 }
 
 /// Finds the keeper of the process, with no wait for the event loop:
@@ -528,6 +544,9 @@ final class Keeper {
         if (known != null) _park(known, last, secure, state, fresh);
       case [Say.key, int id, int slot, Uint8List key]:
         _links[id]?.slots[slot]?.key = key;
+      case [Say.stop, int id, int slot]:
+        _Slot? known = _links[id]?.slots[slot];
+        if (known != null) _stop(known);
     }
   }
 
@@ -582,7 +601,9 @@ final class Keeper {
       asker.port.send(<Object>[Say.left, link.tag]);
     }
     for (_Link other in _links.values) {
-      other.askers.remove(link.id);
+      if (other.askers.remove(link.id) == null) continue;
+      // nobody reads its streams any more
+      other.port.send(<Object>[Say.left, link.tag]);
     }
   }
 
@@ -812,6 +833,10 @@ final class Keeper {
   void _unpark(_Pool pool, _Slot slot) {
     pool.hosts.stale();
     pool.parked.remove(slot);
+    Uint8List? goodbye = _driver.goodbye;
+    if (goodbye != null && slot.tls == null) {
+      c.sendPartAt(slot.fd, goodbye, 0, goodbye.length);
+    }
     _leave(slot);
   }
 
@@ -893,27 +918,59 @@ final class Keeper {
   // ponytail: looks each 2 ms. After 5 s with no answer of the server the place
   // is free: a server that is not there must not block the pool.
   Future<void> _waitForEnd(_Slot slot, Duration cancelAt) async {
-    Uint8List? key = slot.key;
-    bool cancelling = key == null;
+    bool cancelling = slot.key == null;
+    bool over = false;
+    bool stopped = false;
     Stopwatch time = Stopwatch()..start();
     try {
-      while (time.elapsed < _leaveTime) {
+      while (time.elapsed < _leaveTime && !over) {
         await Future<void>.delayed(_leaveStep);
         if (_isEnded(slot.fd)) break;
         if (cancelling || time.elapsed < cancelAt) continue;
         cancelling = true;
-        StopJob job = StopJob(slot.pool.settings, slot.address, key!);
-        _driver.stop(job).whenComplete(() {
-          cancelling = false;
+        stopped = true;
+        _driver.stop(_jobOf(slot, gone: true)).then((Stopped how) {
+          // its place is not worth a wait
+          over = how == Stopped.never;
+          cancelling = how != Stopped.maybe;
           cancelAt = time.elapsed + _cancelAgain;
         }).ignore();
       }
+      // It can have ended a schema change after its link told of it.
+      if (stopped) slot.pool.schema.value = --_lastSchema;
     } on Object {
       // the place must not stay taken
     }
     slot.pool.leaving--;
     _free(slot);
     _balance(slot.pool);
+  }
+
+  /// For the schema words: below 0, so no id of a link.
+  int _lastSchema = 0;
+
+  StopJob _jobOf(_Slot slot, {required bool gone}) => StopJob(
+    _driver,
+    slot.pool.settings,
+    slot.address,
+    slot.key!,
+    gone: gone,
+    ssl: slot.pool.ssl,
+  );
+
+  /// The link of [slot] waits for the answer.
+  Future<void> _stop(_Slot slot) async {
+    SendPort port = slot.seat!.link.port;
+    int id = slot.id;
+    Stopped stopped = Stopped.never;
+    try {
+      if (slot.key != null) {
+        stopped = await _driver.stop(_jobOf(slot, gone: false));
+      }
+    } on Object {
+      // it could not
+    }
+    port.send(<Object>[Say.stopped, id, stopped != Stopped.never]);
   }
 
   /// what nobody reads any more

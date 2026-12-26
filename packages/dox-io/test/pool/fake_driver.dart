@@ -26,10 +26,32 @@ final class FakeDriver extends PoolDriver {
   void trust(TlsContext context, PoolSettings settings) =>
       context.trust(File('test/tls/ca.pem').readAsBytesSync());
 
-  /// Tells the port that the connection gave as its key.
+  /// With a number as the key: tells that port. Else the server gets a line on
+  /// a connection of its own, and says if it can.
   @override
-  Future<void> stop(StopJob job) async =>
-      KeeperPort.post(int.parse(utf8.decode(job.key)), job.address);
+  Future<Stopped> stop(StopJob job) async {
+    String key = utf8.decode(job.key);
+    int? port = int.tryParse(key);
+    if (port != null && port > 0) {
+      KeeperPort.post(port, job.address);
+      return Stopped.maybe;
+    }
+    SideConnection side = await job.connect(const Duration(seconds: 5));
+    try {
+      if (job.settings.usesTls) await side.secure();
+      await side.send(utf8.encode('stop $key ${job.gone}\n'));
+      String answer = '';
+      while (answer.split('\n').length < 3) {
+        answer += utf8.decode(await side.receive());
+      }
+      return answer.contains('yes') ? Stopped.surely : Stopped.never;
+    } finally {
+      side.close();
+    }
+  }
+
+  @override
+  Uint8List get goodbye => utf8.encode('bye\n');
 
   @override
   Object error(String text) => FakeException(text);
@@ -51,7 +73,14 @@ final class FakeDriver extends PoolDriver {
     Uint8List statement,
     Uint8List? binary,
     Uint8List? tail,
-  ) => FakeRequest(kind, utf8.decode(tail ?? statement), asker)..tail = tail;
+    List<Object?> extra,
+  ) {
+    String line = utf8.decode(tail ?? statement);
+    FakeRequest request = extra.isEmpty
+        ? FakeRequest(kind, line, asker)
+        : FakeStop(null, line, asker: asker);
+    return request..tail = tail;
+  }
 
   @override
   PoolRequest rollback() => FakeRequest(PoolRequest.isRollback, 'ROLLBACK');
@@ -109,14 +138,40 @@ base class FakeRequest extends PoolRequest {
 
 /// [alone] false: it shares its connection, and can still be cancelled.
 final class FakeStop extends FakeRequest with StopRequest {
-  FakeStop(this.pool, String line, {this.alone = true})
-    : super(PoolRequest.isQuery, line);
+  FakeStop(
+    Pool? pool,
+    String line, {
+    this.alone = true,
+    this.byKeeper = false,
+    Asker? asker,
+  }) : super(PoolRequest.isQuery, line, asker) {
+    if (pool != null) this.pool = pool;
+  }
 
   @override
-  Pool pool;
+  late Pool pool;
+
+  /// the lines `part N` before the answer. The next one comes after [more].
+  final List<String> parts = <String>[];
+
+  @override
+  List<Object?> get extra => const <Object?>[true];
+
+  @override
+  void part(List<Object?> part) {
+    parts.add(part[0]! as String);
+    _asker?.part(part);
+  }
 
   @override
   final bool alone;
+
+  /// The keeper stops it, one time.
+  final bool byKeeper;
+
+  @override
+  bool get wantsCancel =>
+      super.wantsCancel && FakeConnection.stopWorked == null;
 
   @override
   void enter() {}
@@ -156,8 +211,15 @@ final class FakeConnection extends PoolConnection {
       FakeRequest? request = head as FakeRequest?;
       if (request == null) engine.driver.badMessage();
       if (b[start] == 0) throw FormatException('a zero', null, start);
+      String line = utf8.decode(b.sublist(start, next - 1));
+      if (request is FakeStop && line.startsWith('part ')) {
+        if (request.cancelled) continue;
+        request.part(<Object?>[line]);
+        pause();
+        return;
+      }
       pop(request);
-      request.answer = '${utf8.decode(b.sublist(start, next - 1))} ${++_uses}';
+      request.answer = '$line ${++_uses}';
       Object? error = request.error;
       if (error != null) {
         request.fail(error);
@@ -171,7 +233,7 @@ final class FakeConnection extends PoolConnection {
   }
 
   @override
-  int needOf(ByteData d, int rest) => rest + 1;
+  int needOf(ByteData d, int rest) => 2 * rest + 1;
 
   @override
   void put(PoolRequest request, List<Object?> values) {
@@ -181,7 +243,16 @@ final class FakeConnection extends PoolConnection {
   }
 
   @override
-  void stopping(StopRequest request) => sendCancel();
+  void stopping(StopRequest request) {
+    resume();
+    if (request.wantsCancel) sendCancel();
+  }
+
+  @override
+  void more(StopRequest request) => resume();
+
+  /// what the keeper answered
+  static bool? stopWorked;
 
   int stops = 0;
 
@@ -193,6 +264,9 @@ final class FakeConnection extends PoolConnection {
     stops++;
     String? bad = badStop;
     if (bad != null) throw FakeException(bad);
+    if (head is FakeStop && (head! as FakeStop).byKeeper) {
+      stopWorked = await stopByKeeper();
+    }
   }
 
   @override

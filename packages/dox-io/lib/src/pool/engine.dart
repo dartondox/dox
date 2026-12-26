@@ -552,14 +552,6 @@ final class Engine {
       return request.refuse(driver.error('no transaction to end'));
     }
     if (owns(transaction)) return request.refuse(closedTx());
-    if (request is StopRequest) {
-      return request.refuse(
-        driver.error(
-          'a stream or a query with a cancel token works only in the isolate '
-          'that started the transaction',
-        ),
-      );
-    }
     if (request.kind == PoolRequest.isQuery) request.encode(values);
     try {
       _peers.send(request, transaction, pool);

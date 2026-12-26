@@ -151,6 +151,11 @@ final class _Link {
       case [Say.dial, int slot, int fd, String address, int ticket, int more]:
         // null: it is lost already, and the keeper gets that message next
         _slots[slot]?.dial(fd, address, ticket, more);
+      case [Say.stopped, int slot, bool works]:
+        PoolConnection? conn = _slots[slot];
+        Completer<bool>? stopped = conn?._stopped;
+        conn?._stopped = null;
+        stopped?.complete(works);
       case [Say.failed, int id, int slot, String why]:
         _failed(pools[id], _slots.remove(slot), why);
       case [Say.full, int id]:
@@ -164,22 +169,32 @@ final class _Link {
       case [
             Say.run,
             SendPort from,
+            int tag,
             int key,
             int transaction,
             int kind,
             Uint8List sql,
             Uint8List? binary,
             Uint8List? tail,
+            List<Object?> extra,
           ]
           when kind == PoolRequest.isQuery && tail != null ||
               kind == PoolRequest.isCommit ||
               kind == PoolRequest.isRollback:
+        Asker asker = Asker._(_engine._peers, from, tag, key);
         _engine._peers.run(
-          _engine.driver.relay(Asker._(from, key), kind, sql, binary, tail),
+          asker,
+          _engine.driver.relay(asker, kind, sql, binary, tail, extra),
           transaction,
         );
       case [Say.done, int key, List<Object?> answer]:
         _engine._peers.done(key, answer);
+      case [Say.part, int key, List<Object?> part]:
+        _engine._peers.part(key, part);
+      case [Say.more, int tag, int key]:
+        _engine._peers.relayed(tag, key)?.more();
+      case [Say.cancel, int tag, int key, bool soft]:
+        _engine._peers.relayed(tag, key)?.cancel(soft: soft);
       case [Say.shut, int id]:
         Pool? pool = pools.remove(id);
         if (pool != null) _engine.drop(pool);

@@ -9,5 +9,6 @@ export 'src/pool/hosts.dart';
 export 'src/pool/keeper.dart';
 export 'src/pool/out_buffer.dart';
 export 'src/pool/share.dart';
+export 'src/pool/side.dart';
 export 'src/pool/ssl.dart';
 export 'src/pool/statements.dart';

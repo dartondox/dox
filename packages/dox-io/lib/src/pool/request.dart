@@ -42,6 +42,10 @@ abstract base class PoolRequest {
   /// its SQL, for another isolate
   Uint8List get statement;
 
+  /// What else [PoolDriver.relay] must know, eg. that it is a stream. For what
+  /// can go there, see [Asker.answer].
+  List<Object?> get extra => const <Object?>[];
+
   /// Sets [tail]: the request waits, and the app can change its [values] until
   /// it is sent. A bad value throws.
   void encode(List<Object?> values);
@@ -70,8 +74,12 @@ base mixin StopRequest on PoolRequest {
   /// before it, and the ones after it wait for its end.
   bool get alone;
 
-  /// where it runs or waits. Null while it waits in the queue of the pool.
+  /// Where it runs or waits. Null while it waits in the queue of the pool, and
+  /// when another isolate runs it.
   PoolConnection? conn;
+
+  /// its number in [_Peers], 0 when it runs in this isolate
+  int _asked = 0;
   bool cancelled = false;
 
   /// Cancelled with no [PoolConnection.stop]: the listener of a stream in a
@@ -85,11 +93,30 @@ base mixin StopRequest on PoolRequest {
   /// The engine took it: it can be cancelled from now on.
   void enter();
 
+  /// The listener of a stream is ready for the next part, see
+  /// [PoolConnection.more].
+  void more() {
+    // the time counts again from here
+    at = Timeline.now;
+    PoolConnection? conn = this.conn;
+    if (conn != null) {
+      conn.more(this);
+    } else if (_asked != 0) {
+      pool.engine._peers.more(this);
+    }
+  }
+
+  /// Another isolate runs this stream: what its [PoolDriver.relay] gave to
+  /// [Asker.part].
+  void part(List<Object?> part) {}
+
   /// [soft]: the listener of the stream left, see [quiet].
   void cancel({bool soft = false}) {
     PoolConnection? conn = this.conn;
     if (conn != null) {
       conn.cancel(this, soft);
+    } else if (_asked != 0) {
+      pool.engine._peers.cancel(this, soft);
     } else if (pool.queue.remove(this)) {
       fail(pool.engine.driver.cancelled());
       pool.settle();

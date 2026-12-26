@@ -93,8 +93,14 @@ abstract base class PoolConnection extends OutBuffer {
   /// The start, later by [PoolSettings.agePart].
   final int _born;
 
-  /// Over the greatest age: it takes no new request, and closes when it is free.
+  /// See [retire].
   bool _old = false;
+
+  /// see [reserve]
+  bool _reserved = false;
+
+  /// see [pause]
+  bool paused = false;
 
   /// in the list of connections to flush
   bool dirty = false;
@@ -172,6 +178,10 @@ abstract base class PoolConnection extends OutBuffer {
   /// The app cancelled [request], which runs here. The driver ends it, eg. with
   /// [sendCancel].
   void stopping(StopRequest request);
+
+  /// The listener of the stream [request], which runs here, is ready for more.
+  /// After a [pause] the driver calls [resume].
+  void more(StopRequest request) {}
 
   /// Tells the server to stop the query that runs now. Done when no late stop
   /// can hit another query. An error ends the connection.
@@ -375,7 +385,25 @@ abstract base class PoolConnection extends OutBuffer {
   void _update() {
     bool busy = _cancelling || _solo != null;
     holds = state != ready || busy || _early.isNotEmpty;
-    alone = _old || busy || _early.isNotEmpty && _isAlone(_early.first);
+    alone =
+        _old ||
+        _reserved ||
+        busy ||
+        _early.isNotEmpty && _isAlone(_early.first);
+  }
+
+  /// It takes no new request, and closes when it is free. For the driver: after
+  /// something that the next request must not see.
+  void retire() {
+    _old = true;
+    _update();
+  }
+
+  /// With [on] it takes no new request of the pool, eg. until the server said
+  /// that a transaction is over.
+  void reserve(bool on) {
+    _reserved = on;
+    _update();
   }
 
   /// Writes the requests that wait, as far as they can go now.
@@ -414,12 +442,12 @@ abstract base class PoolConnection extends OutBuffer {
 
   /// After a request left it with no message of the server.
   void _freed() {
-    if (pool.retires && load == 0 && tx == 0) _rest();
+    if ((pool.retires || _old) && load == 0 && tx == 0) _rest();
     pool.settle();
     if (pool.tight) pool.release();
   }
 
-  /// It is free, and the pool has a limit for its time.
+  /// It is free, and [_old], or the pool has a limit for its time.
   void _rest() {
     if (state != ready || _cancelling) return;
     if (_old) return close();
@@ -457,6 +485,22 @@ abstract base class PoolConnection extends OutBuffer {
     Future<void>.sync(stop).then(_cancelSent, onError: _cancelFailed);
   }
 
+  /// The server must stop the request that runs now.
+  bool get _wantsCancel {
+    PoolRequest? first = head;
+    return first is StopRequest && first.wantsCancel;
+  }
+
+  /// null: no answer is on the way
+  Completer<bool>? _stopped;
+
+  /// For a [stop] that needs more than one message: the keeper does it, with
+  /// [PoolDriver.stop]. False: it could not.
+  Future<bool> stopByKeeper() {
+    engine._link.send(Say.stop, <Object>[slot]);
+    return (_stopped = Completer<bool>()).future;
+  }
+
   /// Nobody knows if a stop still comes. It must not hit the next query.
   void _cancelFailed(Object e) => lost(
     e is Broken ? e.error : _error('${engine.driver.name}: cancel failed: $e'),
@@ -465,7 +509,7 @@ abstract base class PoolConnection extends OutBuffer {
   void _cancelSent(void _) {
     _cancelling = false;
     if (state == closed) return;
-    if (_solo?.wantsCancel ?? false) {
+    if (_wantsCancel) {
       return engine.dueAt(_cancelAt + _cancelAgain);
     }
     proceed();
@@ -544,6 +588,8 @@ abstract base class PoolConnection extends OutBuffer {
 
   void _setBlocked(bool blocked) {
     _blocked = blocked;
+    // the poller has no such file now, see [_goOn]
+    if (paused) return;
     int events = blocked ? c.epollIn | c.epollOut : c.epollIn;
     engine.poller.set(fd, events, use: use);
   }
@@ -569,6 +615,54 @@ abstract base class PoolConnection extends OutBuffer {
 
   /// where the next message starts, see [greet]
   int at = 0;
+
+  /// No more bytes: the listener of a stream is behind, so the server must wait.
+  /// Call it in [replies], which then returns, with [at] at the first byte that
+  /// it did not use.
+  void pause() {
+    if (paused || state != ready) return;
+    paused = true;
+    // an end of the connection is not read either, and its event would come
+    // again and again
+    engine.poller.ignore(fd);
+  }
+
+  /// Goes on after a [pause]. Not here: the caller can be in the [replies] of
+  /// another connection, and they share the buffer.
+  void resume() {
+    if (!paused) return;
+    paused = false;
+    scheduleMicrotask(_goOn);
+  }
+
+  void _goOn() {
+    if (paused || state != ready) return;
+    engine.now = Timeline.now;
+    int filled = _heldLen;
+    if (filled > 0) {
+      Uint8List b = engine.buffer..setRange(0, filled, _held!);
+      at = 0;
+      if (!_messages(b, engine.data, filled)) return;
+      _keep(b, at, filled);
+      if (paused) return;
+    }
+    int events = _blocked ? c.epollIn | c.epollOut : c.epollIn;
+    engine.poller.set(fd, events, add: true, use: use);
+    engine.watch();
+    // no event says it
+    if (_tls?.pending ?? false) _read();
+  }
+
+  /// Keeps `b[from..to]`, the start of a message, for the next read.
+  void _keep(Uint8List b, int from, int to) {
+    int size = _heldLen = to - from;
+    if (size == 0) return;
+    Uint8List? held = _held;
+    if (held == null || held.length < size) {
+      held = _held = Uint8List(max(1024, 2 * size));
+    }
+    held.setRange(0, size, b, from);
+  }
 
   void onEvents(int events) {
     if (state < greeting) {
@@ -610,6 +704,11 @@ abstract base class PoolConnection extends OutBuffer {
       filled += count;
       at = 0;
       if (!_messages(b, d, filled)) return;
+      if (paused) {
+        // whole messages can be left, see [_goOn]
+        _held = _own = null;
+        return _keep(b, at, filled);
+      }
       int rest = filled - at;
       if (rest > 0 && at > 0) b.setRange(0, rest, b, at);
       filled = rest;
@@ -633,14 +732,7 @@ abstract base class PoolConnection extends OutBuffer {
       // a short read took all there was
       if (count < room && (tls == null || !tls.pending)) break;
     }
-    _heldLen = filled;
-    if (_own == null && filled > 0) {
-      Uint8List? held = _held;
-      if (held == null || held.length < filled) {
-        held = _held = Uint8List(max(1024, 2 * filled));
-      }
-      held.setRange(0, filled, b);
-    }
+    _own == null ? _keep(b, 0, filled) : _heldLen = filled;
   }
 
   /// Reads the whole messages in `b[at..end]`. False: the connection is
@@ -670,7 +762,7 @@ abstract base class PoolConnection extends OutBuffer {
     }
     // [isFree] needs it now: a part of a message must stay with this isolate
     _heldLen = end - at;
-    if (pool.retires && load == 0 && tx == 0) _rest();
+    if (load == 0 && tx == 0 && (pool.retires || _old)) _rest();
     if (pool.queue.isNotEmpty || pool.closed) pool.settle();
     if (pool.tight && load == 0 && tx == 0) pool.release();
     return state != closed;
@@ -725,7 +817,7 @@ abstract base class PoolConnection extends OutBuffer {
         lost(pool.timedOut());
         return Engine._never;
       }
-      if (!_cancelling && (_solo?.wantsCancel ?? false)) {
+      if (!_cancelling && _wantsCancel) {
         if (now >= _cancelAt + _cancelAgain) {
           sendCancel();
         } else {
@@ -815,6 +907,8 @@ abstract base class PoolConnection extends OutBuffer {
   void close() {
     bool young = state < ready;
     bool running = head != null;
+    // nothing is on the way, and it does not go to another isolate
+    if (state == ready && load == 0 && slot != 0) _sayGoodbye();
     state = closed;
     _leaveSocket();
     pool.conns.remove(this);
@@ -827,6 +921,24 @@ abstract base class PoolConnection extends OutBuffer {
     load = 0;
     if (slot != 0) {
       engine._link.lost(this, stale: _stale, young: young, running: running);
+    }
+  }
+
+  void _sayGoodbye() {
+    Uint8List? goodbye = engine.driver.goodbye;
+    if (goodbye == null) return;
+    bytes(goodbye);
+    // so an error ends nothing two times
+    state = closed;
+    Secure? tls = _tls;
+    try {
+      if (tls == null) {
+        c.sendPartAt(fd, out, _sent, len - _sent);
+      } else {
+        tls.write(Uint8List.sublistView(out, 0, len));
+      }
+    } on Broken {
+      // it is broken already
     }
   }
 
