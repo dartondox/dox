@@ -279,13 +279,16 @@ external int _socketPair(int family, int type, int protocol, Pointer<Int32> to);
 /// moment keeps a copy of them.
 int socketPair(Pointer<Int32> ends, Pointer<Int32> made) {
   int type = sockStream | sockNonBlock | sockCloExec;
+  int error = 0;
   // the second call says the same error, see [callError]
   for (int i = 0; i < 2; i++) {
-    if (_socketPair(afUnix, type, 0, ends) != 0) continue;
-    keep(made, 1, 1);
-    return 0;
+    if (_socketPair(afUnix, type, 0, ends) == 0) {
+      keep(made, 1, 1);
+      return 0;
+    }
+    error = callError();
   }
-  return callError();
+  return error;
 }
 
 /// SO_RCVTIMEO
@@ -1225,9 +1228,10 @@ int streamSocket(int family) {
   return fd;
 }
 
-/// The error of the call that just failed. The callers below do a failed call
-/// two times: it says the same, and no symbol lookup is between the second
-/// call and this read.
+/// The error of the call that just failed. The callers do a failed call two
+/// times, and call this after each of them. The first time, the VM looks up the
+/// symbols of the call and of this read, and that can change the error. The
+/// second time it does not, and the call says the same.
 int callError() => isWindows ? _wsaGetLastError() : _errnoNow();
 
 /// The error for a [what] of this package that the OS did not make.
@@ -1241,12 +1245,14 @@ SocketException noFile(String what, int error) => SocketException(
 /// Binds [fd] to [sockaddr]: 0, or the error.
 int bindTo(int fd, Uint8List sockaddr) {
   if (bind(fd, sockaddr, sockaddr.length) == 0) return 0;
+  callError();
   return bind(fd, sockaddr, sockaddr.length) == 0 ? 0 : callError();
 }
 
 /// Starts to listen: 0, or the error.
 int listenOn(int fd, int backlog) {
   if (listen(fd, backlog) == 0) return 0;
+  callError();
   return listen(fd, backlog) == 0 ? 0 : callError();
 }
 
@@ -1288,6 +1294,7 @@ int socketError(int fd) {
 /// Sets a socket option: 0, or the error.
 int setOption(int fd, int level, int name, Uint8List value) {
   if (setsockopt(fd, level, name, value) == 0) return 0;
+  callError();
   return setsockopt(fd, level, name, value) == 0 ? 0 : callError();
 }
 
@@ -1295,6 +1302,7 @@ int setOption(int fd, int level, int name, Uint8List value) {
 int getOption(int fd, int level, int name, Uint8List value) {
   _size[0] = value.length;
   if (getsockopt(fd, level, name, value, _size) == 0) return 0;
+  callError();
   _size[0] = value.length;
   return getsockopt(fd, level, name, value, _size) == 0 ? 0 : callError();
 }
