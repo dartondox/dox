@@ -185,8 +185,6 @@ DB_USERNAME=postgres
 DB_PASSWORD=<a real password>
 ```
 
-A new app skips the Postgres driver in `pubspec.yaml`. Remove the `dox_postgres_native` skip lines. See [Skip unused drivers](../database/index.md#skip-unused-drivers).
-
 ## 6. Build and run
 
 Build the image and start both services:
