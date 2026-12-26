@@ -61,6 +61,7 @@
 #include <openssl/mem.h>
 #include <openssl/pem.h>
 #include <openssl/pkcs8.h>
+#include <openssl/rsa.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
 
@@ -1686,4 +1687,64 @@ EXPORT int64_t dox_tls_certificate(const Tls *t, uint8_t *out, int64_t room) {
   X509_free(cert);
   ERR_clear_error();
   return size;
+}
+
+// ---- RSA ----
+
+/// The key of a PEM text: `PUBLIC KEY`, or `RSA PUBLIC KEY`. nullptr for none.
+static EVP_PKEY *PublicKey(const uint8_t *pem, int64_t n) {
+  BIO *bio = BIO_new_mem_buf(pem, static_cast<ossl_ssize_t>(n));
+  if (bio == nullptr) return nullptr;
+  EVP_PKEY *key = PEM_read_bio_PUBKEY(bio, nullptr, nullptr, nullptr);
+  BIO_free(bio);
+  if (key != nullptr) return key;
+  bio = BIO_new_mem_buf(pem, static_cast<ossl_ssize_t>(n));
+  if (bio == nullptr) return nullptr;
+  RSA *rsa = PEM_read_bio_RSAPublicKey(bio, nullptr, nullptr, nullptr);
+  BIO_free(bio);
+  if (rsa == nullptr) return nullptr;
+  key = EVP_PKEY_new();
+  if (key != nullptr && !EVP_PKEY_set1_RSA(key, rsa)) {
+    EVP_PKEY_free(key);
+    key = nullptr;
+  }
+  RSA_free(rsa);
+  return key;
+}
+
+/// Encrypts data[0, size) with the key of pem[0, n), with OAEP and SHA-1
+/// (`hash` 1) or SHA-256 (256), into out[0, room). The size, or -1: no public
+/// key, -2: not an RSA key, -3: too much data (`most` is the limit of the key,
+/// less than 0 when it is too small for this hash), -4: another failure.
+EXPORT int64_t dox_tls_rsa_encrypt(const uint8_t *pem, int64_t n,
+                                   const uint8_t *data, int64_t size,
+                                   int32_t hash, uint8_t *out, int64_t room,
+                                   int64_t *most) {
+  EVP_PKEY *key = PublicKey(pem, n);
+  int64_t result = -1;
+  if (key != nullptr) {
+    const EVP_MD *md = hash == 256 ? EVP_sha256() : EVP_sha1();
+    size_t length = static_cast<size_t>(room);
+    most[0] = static_cast<int64_t>(EVP_PKEY_size(key)) -
+              2 * static_cast<int64_t>(EVP_MD_size(md)) - 2;
+    if (EVP_PKEY_id(key) != EVP_PKEY_RSA) {
+      result = -2;
+    } else if (size > most[0]) {
+      result = -3;
+    } else {
+      EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new(key, nullptr);
+      // the hash of the mask (MGF1) is the same one
+      bool ok = ctx != nullptr && EVP_PKEY_encrypt_init(ctx) == 1 &&
+                EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_OAEP_PADDING) == 1 &&
+                EVP_PKEY_CTX_set_rsa_oaep_md(ctx, md) == 1 &&
+                EVP_PKEY_CTX_set_rsa_mgf1_md(ctx, md) == 1 &&
+                EVP_PKEY_encrypt(ctx, out, &length, data,
+                                 static_cast<size_t>(size)) == 1;
+      EVP_PKEY_CTX_free(ctx);
+      result = ok ? static_cast<int64_t>(length) : -4;
+    }
+    EVP_PKEY_free(key);
+  }
+  ERR_clear_error();
+  return result;
 }

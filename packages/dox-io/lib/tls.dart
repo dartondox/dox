@@ -694,6 +694,68 @@ typedef _NewC = Pointer<Void> Function(
   Int32,
 );
 
+/// The hash of [Rsa.encrypt], for the data and for the mask (MGF1).
+enum OaepHash {
+  /// What MySQL uses. SHA-1 is weak for signatures, but not in OAEP.
+  sha1(1),
+  sha256(256);
+
+  const OaepHash(this._code);
+
+  final int _code;
+}
+
+/// RSA with a public key.
+abstract final class Rsa {
+  /// [data] encrypted for the owner of [publicKey], with OAEP padding and no
+  /// label. The key is PEM: `BEGIN PUBLIC KEY` or `BEGIN RSA PUBLIC KEY`. Bytes
+  /// after its end do no harm.
+  ///
+  /// It is for a short secret. The most bytes: the size of the key, minus two
+  /// times the hash, minus 2. That is 214 for 2048 bits and SHA-1.
+  ///
+  /// A [TlsException] for a bad key, for a key that is not RSA, for too much
+  /// data, and when there is no library.
+  ///
+  /// It does not say whose key it is. A [publicKey] that came over a connection
+  /// with no TLS can be the key of an attacker.
+  ///
+  /// ```dart
+  /// // MySQL, caching_sha2_password: the password and a 0, XOR the nonce
+  /// Uint8List answer = Rsa.encrypt(keyOfServer, secret);
+  /// ```
+  static Uint8List encrypt(
+    Uint8List publicKey,
+    Uint8List data, {
+    OaepHash hash = OaepHash.sha1,
+  }) {
+    Tls.ensureLibrary();
+    // the largest key that BoringSSL takes has 16384 bits
+    Uint8List out = Uint8List(2048);
+    Int64List most = Int64List(1);
+    int size = _rsaEncrypt(
+      publicKey.address,
+      publicKey.length,
+      data.address,
+      data.length,
+      hash._code,
+      out.address,
+      out.length,
+      most.address,
+    );
+    if (size >= 0) return Uint8List.sublistView(out, 0, size);
+    throw TlsException(switch (size) {
+      -1 => 'dox_io: no public key in the PEM text',
+      -2 => 'dox_io: the public key is not an RSA key',
+      -3 when most[0] < 0 => 'dox_io: the RSA key is too small for this hash',
+      -3 =>
+        'dox_io: ${data.length} bytes are too many for this RSA key, '
+            'the most is ${most[0]}',
+      _ => 'dox_io: the RSA encryption failed',
+    });
+  }
+}
+
 @Native<Int32 Function()>(symbol: 'dox_tls_version', isLeaf: true)
 external int _version();
 
@@ -917,3 +979,27 @@ external int _tlsCertificate(Pointer<Void> tls, Pointer<Uint8> out, int room);
 
 @Native<_GiveC>(symbol: 'dox_tls_key_log')
 external int _tlsKeyLog(Pointer<Void> tls, Pointer<Uint8> out, int room);
+
+/// A leaf call, also for the crypto: the public part of RSA is short.
+@Native<
+  Int64 Function(
+    Pointer<Uint8>,
+    Int64,
+    Pointer<Uint8>,
+    Int64,
+    Int32,
+    Pointer<Uint8>,
+    Int64,
+    Pointer<Int64>,
+  )
+>(symbol: 'dox_tls_rsa_encrypt', isLeaf: true)
+external int _rsaEncrypt(
+  Pointer<Uint8> pem,
+  int n,
+  Pointer<Uint8> data,
+  int size,
+  int hash,
+  Pointer<Uint8> out,
+  int room,
+  Pointer<Int64> most,
+);
