@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi' show Int64Pointer;
+import 'dart:ffi' show Int64Pointer, NativePort;
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' show max;
@@ -25,6 +25,17 @@ final class LineServer {
 
   /// The stop works later, and its connection ends with no answer.
   bool stopsLate = false;
+
+  /// The driver never ends a stop.
+  bool hangs = false;
+
+  /// A `never` works until its stop, and does not see the end of its client.
+  bool isBusy = false;
+  final Map<String, Completer<void>> _held = <String, Completer<void>>{};
+
+  /// The connections with a request, and the most at one time.
+  int _working = 0;
+  int mostWorking = 0;
 
   /// It answers a stop without an end.
   bool floods = false;
@@ -66,6 +77,7 @@ final class LineServer {
     _clients['c$number'] = client;
     await Future<void>.delayed(const Duration(milliseconds: 20));
     client.write('$number\n');
+    bool works = false;
     try {
       await for (String line
           in client
@@ -73,6 +85,14 @@ final class LineServer {
               .transform(utf8.decoder)
               .transform(const LineSplitter())) {
         lines.add(line);
+        if (!works && !line.startsWith('stop ')) {
+          works = true;
+          mostWorking = max(++_working, mostWorking);
+        }
+        if (line == 'never' && isBusy) {
+          await (_held['c$number'] = Completer<void>()).future;
+          break;
+        }
         if (line == 'never') {
           // a server at work does not see the end of the client
           if (!canStop) await Future<void>.delayed(const Duration(seconds: 2));
@@ -97,16 +117,24 @@ final class LineServer {
           stops++;
           mostStops = max(stops, mostStops);
           await Future<void>.delayed(stopTime);
+          _held.remove(line.split(' ')[1])?.complete();
+          if (hangs) client.write('hang\n');
           try {
-            while (floods) {
+            // the flush to a client that left can have no end
+            bool isThere = true;
+            while (floods && isThere) {
               client.write('.' * 65536);
-              await client.flush();
+              await client.flush().timeout(
+                const Duration(milliseconds: 300),
+                onTimeout: () => isThere = false,
+              );
               await Future<void>.delayed(const Duration(milliseconds: 1));
             }
+            if (!isThere) break;
           } finally {
             stops--;
           }
-          if (canStop) target.destroy();
+          if (canStop && !isBusy) target.destroy();
           client.write(canStop ? 'yes\n' : 'no\n');
         }
         if (line.startsWith('parts ')) {
@@ -121,6 +149,7 @@ final class LineServer {
     } on SocketException {
       // the client left
     }
+    if (works) _working--;
     ends.add(_time.elapsedMilliseconds);
     client.destroy();
   }
@@ -149,6 +178,14 @@ Future<Object?> commit(Pool pool, int tx) {
   engine.finish(pool, request, tx);
   return request.done;
 }
+
+/// Asks in another isolate, and closes the pool there.
+Future<Object?> Function() _closeThere(int handle) => () async {
+  Pool pool = engine.find(handle);
+  Object? answer = await ask(pool, 'there');
+  engine.close(handle, pool);
+  return answer;
+};
 
 /// `[handle, transaction, line, port]`: asks in another isolate.
 Future<void> _ask(List<Object> args) async {
@@ -331,7 +368,7 @@ void main() {
       engine.query(pool, running, const <Object?>[], 0);
       await Future<void>.delayed(const Duration(milliseconds: 100));
       running.cancel();
-      await expectLater(running.done, fails('fake: cancel failed: no stop'));
+      await expectLater(running.done, fails('cancelled'));
       expect(await ask(pool, 'next'), 'next 1');
       // the keeper can have one more, for its own stop
       expect(server.connections, inInclusiveRange(2, 3));
@@ -696,6 +733,156 @@ void main() {
       await expectLater(request.done, fails('connection closed'));
     }
     expect(server.mostStops, 4);
+  });
+
+  test('stops with no answer do not hold up another pool', () async {
+    open(max: 4);
+    server.stopTime = const Duration(seconds: 4);
+    LineServer other = await LineServer.start();
+    int otherHandle = engine.open(FakeSettings(other.port));
+    Pool good = engine.find(otherHandle);
+    List<FakeStop> all = <FakeStop>[
+      for (int i = 0; i < 4; i++) FakeStop(pool, 'never', byKeeper: true),
+    ];
+    for (FakeStop request in all) {
+      engine.query(pool, request, const <Object?>[], 0);
+    }
+    FakeStop one = FakeStop(good, 'never', byKeeper: true);
+    engine.query(good, one, const <Object?>[], 0);
+    await until(
+      () => server.lines.length == 4 && other.lines.contains('never'),
+    );
+    for (FakeStop request in all) {
+      request
+        ..done.ignore()
+        ..cancel();
+    }
+    await until(() => server.stops == 4);
+    one.cancel();
+    await expectLater(
+      one.done.timeout(const Duration(seconds: 1)),
+      fails('connection closed'),
+    );
+    engine.close(otherHandle, good);
+    await other.stop();
+  });
+
+  test('many timeouts: a place is not free before its stop', () async {
+    open(max: 24, timeout: 1500000);
+    server
+      ..isBusy = true
+      ..stopTime = const Duration(milliseconds: 1100);
+    await Future.wait(<Future<void>>[
+      for (int i = 0; i < 24; i++)
+        expectLater(ask(pool, 'never'), throwsA(isA<FakeException>())),
+    ]);
+    // more than 5 s
+    while (server._held.isNotEmpty) {
+      await Future.wait(<Future<void>>[
+        for (int i = 0; i < 24; i++)
+          ask(pool, 'slow').then((_) {}, onError: (_) {}),
+      ]);
+    }
+    expect(server.mostWorking, 24);
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  test('no turn for the stop of a query that ended', () async {
+    open(max: 5);
+    server.stopTime = const Duration(seconds: 3);
+    List<FakeStop> all = <FakeStop>[
+      for (int i = 0; i < 4; i++) FakeStop(pool, 'never', byKeeper: true),
+    ];
+    for (FakeStop request in all) {
+      engine.query(pool, request, const <Object?>[], 0);
+    }
+    await until(() => server.lines.length == 4);
+    FakeStop last = FakeStop(pool, 'slow', byKeeper: true);
+    engine.query(pool, last, const <Object?>[], 0);
+    for (FakeStop request in all) {
+      request
+        ..done.ignore()
+        ..cancel();
+    }
+    await until(() => server.stops == 4 && server.lines.contains('slow'));
+    last.cancel();
+    await expectLater(last.done, fails('cancelled'));
+    // its connection is free at once
+    expect(
+      await ask(pool, 'next').timeout(const Duration(seconds: 1)),
+      'next 2',
+    );
+    await Future.wait(<Future<void>>[
+      for (FakeStop request in all) request.done.then((_) {}, onError: (_) {}),
+    ]);
+    expect(
+      server.lines.where((String line) => line.startsWith('stop ')),
+      hasLength(4),
+    );
+  });
+
+  test('a stop of a driver that never ends', () async {
+    open(timeout: 600000);
+    server
+      ..hangs = true
+      ..canStop = false;
+    FakeStop first = FakeStop(pool, 'slow', byKeeper: true);
+    engine.query(pool, first, const <Object?>[], 0);
+    await until(() => server.lines.contains('slow'));
+    first.cancel();
+    await expectLater(first.done, fails('cancelled'));
+    await ask(pool, 'x').then((_) {}, onError: (_) {});
+    expect(await ask(pool, 'next'), startsWith('next'));
+  });
+
+  test(
+    'a close waits for requests that a connection can still serve',
+    () async {
+      open();
+      await ask(pool, 'here');
+      Future<Object?> slow = ask(pool, 'slow');
+      Future<Object?> committed = begin(pool)
+          .then((int tx) => commit(pool, tx));
+      FakeStop stream = FakeStop(pool, 'alone');
+      engine
+        ..query(pool, stream, const <Object?>[], 0)
+        ..close(handle, pool);
+      expect(await slow, 'slow 2');
+      expect(await committed, 'COMMIT 4');
+      expect(await stream.done, 'alone 5');
+      await until(() => server.open == 0);
+    },
+  );
+
+  test('only its owner can close a pool', () async {
+    open();
+    expect(await Isolate.run(_closeThere(handle)), 'there 1');
+    expect(await ask(pool, 'here'), 'here 1');
+  });
+
+  test('a slot of a pool that is not here any more goes back', () async {
+    const FakeDriver driver = FakeDriver('DOX_IOTEST_LOST');
+    ReceivePort keeper = ReceivePort();
+    KeeperPort.publish(
+      KeeperPort.variableOf(driver),
+      0,
+      keeper.sendPort.nativePort,
+    );
+    Engine(driver).open(FakeSettings(server.port));
+    open();
+    Object? lost;
+    await for (Object? message in keeper.timeout(const Duration(seconds: 5))) {
+      if (message case [Say.hello, int _, int _, SendPort link]) {
+        link
+          ..send(<Object>[Say.welcome, keeper.sendPort])
+          ..send(<Object>[Say.refused])
+          ..send(<Object>[Say.grant, 1, 7, -1, '127.0.0.1', 0, 0]);
+      } else if (message case [Say.lost, ...]) {
+        lost = message.skip(2).toList();
+        break;
+      }
+    }
+    // see the pattern in the keeper
+    expect(lost, <Object>[7, false, false, false, false]);
   });
 
   test('a cancel, and then the close of a pool with TLS', () async {

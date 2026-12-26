@@ -39,7 +39,7 @@ abstract final class Say {
   /// Two versions of the package can be in one process, and only those with the
   /// same number share a keeper. So a change of all that goes between isolates
   /// needs a new one: the messages here, the bytes of the [StatementLog], and the
-  /// native object behind the ticket of a [Tls.lend].
+  /// native object behind the ticket of a [Tls.lend]. (2 is not released yet.)
   static const int version = 2;
 
   // ---- from a link. The second item is always its id. ----
@@ -92,6 +92,9 @@ abstract final class Say {
   /// slot: stop the query that runs there, see [PoolDriver.stop]
   static const int stop = 14;
 
+  /// slot: the query of the last [stop] ended
+  static const int unstop = 15;
+
   // ---- to a link ----
 
   /// port of the keeper
@@ -141,7 +144,7 @@ abstract final class Say {
   /// the link that was found: the one that asked ended.
   static const int left = 32;
 
-  /// slot, was it possible: the answer to [stop]
+  /// slot, the index of the [Stopped]: the answer to [stop]
   static const int stopped = 33;
 
   // ---- from link to link, with no id ----
@@ -363,6 +366,9 @@ final class _Slot {
   Uint8List? key;
   bool gone = false;
 
+  /// Its stop waits, see [_Pool.turns]. False: it is not needed any more.
+  Completer<bool>? turn;
+
   /// When it started, and when a parked one was used last. On the clock of
   /// [Timeline.now], which is the same in all isolates. The start is later by
   /// [PoolSettings.agePart], so [PoolSettings.maxAge] is the same for all.
@@ -403,6 +409,11 @@ final class _Pool {
   /// how many of [open] wait for their end, see [Keeper._leave]
   int leaving = 0;
   bool closed = false;
+
+  /// The stops that run, at most [Keeper._maxStops], and the ones that wait. For
+  /// each pool: a server with no answer must not block the stops of another one.
+  int stops = 0;
+  final Queue<_Slot> turns = Queue<_Slot>();
 
   /// by the id of the link
   final Map<int, _LinkSeat> seats = <int, _LinkSeat>{};
@@ -556,6 +567,9 @@ final class Keeper {
       case [Say.stop, int id, int slot]:
         _Slot? known = _links[id]?.slots[slot];
         if (known != null) _stop(known);
+      case [Say.unstop, int id, int slot]:
+        _Slot? known = _links[id]?.slots[slot];
+        if (known != null) _dropStop(known);
     }
   }
 
@@ -899,6 +913,7 @@ final class Keeper {
 
   /// How long the place of an ended connection waits for the server.
   static const Duration _leaveTime = Duration(seconds: 5);
+  static const Duration _turnTime = Duration(seconds: 15);
   static const Duration _leaveStep = Duration(milliseconds: 2);
 
   /// A statement of a dead link can go on for this long.
@@ -913,6 +928,7 @@ final class Keeper {
   /// [schema]: it can change the schema. Null: the link is dead, so nobody
   /// knows what ran.
   void _leave(_Slot slot, {bool running = false, bool? schema}) {
+    _dropStop(slot);
     _detach(slot);
     // an error: the connect did not end, or the connection is broken
     bool ended = true;
@@ -926,21 +942,30 @@ final class Keeper {
     _waitForEnd(slot, running ? Duration.zero : _graceTime, schema);
   }
 
-  // ponytail: looks each 2 ms. After 5 s with no answer of the server the place
-  // is free: a server that is not there must not block the pool.
+  // ponytail: looks each 2 ms. The place is free after 5 s with no answer of the
+  // server, and after 15 s when its stop had no turn yet: a server that is not
+  // there must not block the pool. That stop still comes.
   Future<void> _waitForEnd(_Slot slot, Duration cancelAt, bool? schema) async {
     bool cancelling = slot.key == null;
     bool over = false;
+    bool isFirst = true;
     Stopwatch time = Stopwatch()..start();
     try {
-      while (time.elapsed < _leaveTime && !over) {
+      while (time.elapsed < (slot.turn == null ? _leaveTime : _turnTime) &&
+          !over) {
         await Future<void>.delayed(_leaveStep);
-        if (_isEnded(slot.fd)) break;
+        if (_isEnded(slot.fd)) {
+          _dropStop(slot);
+          break;
+        }
         if (cancelling || time.elapsed < cancelAt) continue;
         cancelling = true;
         // something ran for all of the grace time
         schema ??= true;
-        _stopNow(_jobOf(slot, gone: true)).then((Stopped how) {
+        // the server gets all of [_leaveTime] after its first stop
+        void Function()? onTurn = isFirst ? time.reset : null;
+        isFirst = false;
+        _stopNow(slot, gone: true, onTurn: onTurn).then((Stopped how) {
           // its place is not worth a wait
           over = how == Stopped.never;
           cancelling = how != Stopped.maybe;
@@ -975,38 +1000,56 @@ final class Keeper {
     int id = slot.id;
     Stopped how = slot.key == null
         ? Stopped.never
-        : await _stopNow(_jobOf(slot, gone: false));
+        : await _stopNow(slot, gone: false);
     port.send(<Object>[Say.stopped, id, how.index]);
   }
 
-  /// The most stops at one time. Each can be a connection and a login, and many
-  /// queries can go over their time together, when the server is busy already.
+  /// The most stops of a pool at one time. Each can be a connection and a login,
+  /// and many queries can go over their time together, when the server is busy
+  /// already.
   static const int _maxStops = 4;
-  int _stops = 0;
 
-  /// the ones that wait
-  final Queue<Completer<void>> _turns = Queue<Completer<void>>();
-
-  /// Never an error, and it has an end: at most 2 times [StopJob.limit].
-  Future<Stopped> _stopNow(StopJob job) async {
-    Stopwatch time = Stopwatch()..start();
-    if (_stops == _maxStops) {
-      Completer<void> turn = Completer<void>();
-      _turns.add(turn);
-      await turn.future;
+  /// Never an error. It waits for its turn as long as it takes: a stop that did
+  /// not come would leave a query on the server, and nobody would know. Only
+  /// [_dropStop] ends the wait, and then [Stopped.never] is right.
+  Future<Stopped> _stopNow(
+    _Slot slot, {
+    required bool gone,
+    void Function()? onTurn,
+  }) async {
+    _Pool pool = slot.pool;
+    if (pool.stops < _maxStops) {
+      pool.stops++;
     } else {
-      _stops++;
+      pool.turns.add(slot);
+      if (!await (slot.turn = Completer<bool>()).future) return Stopped.never;
+      onTurn?.call();
     }
     try {
-      if (time.elapsed >= job.limit) return Stopped.never;
+      StopJob job = _jobOf(slot, gone: gone);
       return await _driver
           .stop(job)
           .timeout(job.limit, onTimeout: () => Stopped.unknown);
     } on Object {
       return Stopped.unknown;
     } finally {
-      _turns.isEmpty ? _stops-- : _turns.removeFirst().complete();
+      if (pool.turns.isEmpty) {
+        pool.stops--;
+      } else {
+        _Slot next = pool.turns.removeFirst();
+        next.turn!.complete(true);
+        next.turn = null;
+      }
     }
+  }
+
+  /// Nothing runs on [slot] any more: a stop that still waits is not needed.
+  void _dropStop(_Slot slot) {
+    Completer<bool>? turn = slot.turn;
+    if (turn == null) return;
+    slot.turn = null;
+    slot.pool.turns.remove(slot);
+    turn.complete(false);
   }
 
   /// what nobody reads any more

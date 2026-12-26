@@ -11,13 +11,14 @@ import 'package:dox_io/tls.dart';
 
 /// A driver of a server that is only in the tests.
 final class FakeDriver extends PoolDriver {
-  const FakeDriver();
+  /// Another [variable] has a keeper of its own.
+  const FakeDriver([this.variable = 'DOX_IOTEST']);
 
   @override
   String get name => 'fake';
 
   @override
-  String get variable => 'DOX_IOTEST';
+  final String variable;
 
   @override
   PoolSettings parse(String key) => FakeSettings.parse(key);
@@ -49,6 +50,8 @@ final class FakeDriver extends PoolDriver {
       bool isYes = false;
       while (lines < 2) {
         String part = utf8.decode(await side.receive());
+        // a driver with a bug: it does not keep to the limit
+        if (part.contains('hang')) await Completer<void>().future;
         lines += '\n'.allMatches(part).length;
         isYes = isYes || part.contains('yes');
       }
@@ -281,7 +284,8 @@ final class FakeConnection extends PoolConnection {
   Future<void> stop() async {
     stops++;
     String? bad = badStop;
-    if (bad != null) throw FakeException(bad);
+    // from work that is not in the zone of the app, like a real one
+    if (bad != null) await Zone.root.run(() async => throw FakeException(bad));
     if (head is FakeStop && (head! as FakeStop).byKeeper) {
       stopWorked = await stopByKeeper();
     }

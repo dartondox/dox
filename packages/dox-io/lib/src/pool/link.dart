@@ -82,8 +82,23 @@ final class _Link {
     _slots.remove(conn.slot);
     // the keeper does the same, see [Say.full]
     if (young) conn.pool.full = false;
-    send(Say.lost, <Object>[conn.slot, stale, young, running, schema]);
+    _tellLost(
+      conn.slot,
+      stale: stale,
+      young: young,
+      running: running,
+      schema: schema,
+    );
   }
+
+  /// See [Say.lost].
+  void _tellLost(
+    int slot, {
+    bool stale = false,
+    bool young = false,
+    bool running = false,
+    bool schema = false,
+  }) => send(Say.lost, <Object>[slot, stale, young, running, schema]);
 
   /// The connection of [slot] is for others now. See [PoolConnection.give].
   void give(
@@ -243,7 +258,7 @@ final class _Link {
   PoolConnection? _granted(Pool? pool, int slot, [int? born, int last = 0]) {
     if (pool == null) {
       // not after a [Say.shut], but a socket must never be lost
-      send(Say.lost, <Object>[slot, false, false, false]);
+      _tellLost(slot);
       return null;
     }
     pool.got(works: true);

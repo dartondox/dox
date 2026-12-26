@@ -265,11 +265,16 @@ final class Pool {
   }
 
   /// Tells the keeper of the closes. A request that came before a close still
-  /// gets its new connection, so the close waits for the slots on the way. None
-  /// comes when this isolate has all of them.
+  /// runs, so the close waits for a connection: one with no transaction is free
+  /// soon, or a new one comes. When neither is so at the time of the close, the
+  /// requests could wait for a transaction that nobody ends, so they fail now.
+  /// Later only a transaction that waited too can be before them.
   void leave([int? handle]) {
     if (handle != null) _leaving.add(handle);
-    bool comes = !full && conns.length < max;
+    bool comes = handle == null
+        ? !full || conns.isNotEmpty
+        : !full && conns.length < max ||
+              conns.any((PoolConnection conn) => conn.tx == 0);
     if (queue.isNotEmpty && comes && !closed) return;
     List<int> handles = _leaving;
     _leaving = <int>[];
@@ -382,8 +387,10 @@ final class Engine {
     return pool.handle;
   }
 
+  /// Only the isolate that opened [handle] can close it: a copy of the pool
+  /// object in another isolate must not take the pool from its owner.
   void close(int handle, Pool pool) {
-    if (pool.closed) return;
+    if (pool.closed || !owns(handle)) return;
     if (pool.users > 0 && handle == pool.handle && --pool.users == 0) {
       // the next open with these settings is another pool, or gets this one
       // with a new handle when other isolates have it

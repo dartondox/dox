@@ -412,6 +412,10 @@ abstract base class PoolConnection extends OutBuffer {
   /// Writes the requests that wait, as far as they can go now.
   void proceed() {
     if (state != ready) return;
+    if (_stopped != null && head == null) {
+      // it ended by itself: no need to wait for the turn of its stop
+      engine._link.send(Say.unstop, <Object>[slot]);
+    }
     while (_early.isNotEmpty && _solo == null && !_cancelling) {
       PoolRequest request = _early.first;
       if (_isAlone(request) && head != null) break;
@@ -485,7 +489,11 @@ abstract base class PoolConnection extends OutBuffer {
     _cancelling = true;
     _cancelAt = Timeline.now;
     _update();
-    Future<void>.sync(stop).then(_cancelSent, onError: _cancelFailed);
+    // Not in the zone of the app, which can be the caller: an error does not
+    // go from one error zone to another, so nobody would hear of a failed stop.
+    Zone.root.run(
+      () => Future<void>.sync(stop).then(_cancelSent, onError: _cancelFailed),
+    );
   }
 
   /// The server must stop the request that runs now.
@@ -512,9 +520,18 @@ abstract base class PoolConnection extends OutBuffer {
   }
 
   /// Nobody knows if a stop still comes. It must not hit the next query.
-  void _cancelFailed(Object e) => lost(
-    e is Broken ? e.error : _error('${engine.driver.name}: cancel failed: $e'),
-  );
+  void _cancelFailed(Object e) {
+    PoolRequest? first = head;
+    // what the app asked for, and only its connection ends
+    if (first is StopRequest && first.cancelled) {
+      first.error ??= engine.driver.cancelled();
+    }
+    lost(
+      e is Broken
+          ? e.error
+          : _error('${engine.driver.name}: cancel failed: $e'),
+    );
+  }
 
   void _cancelSent(void _) {
     _cancelling = false;
