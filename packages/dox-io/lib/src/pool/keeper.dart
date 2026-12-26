@@ -100,11 +100,12 @@ abstract final class Say {
   /// handle: the answer to [join] for a pool that is closed
   static const int gone = 23;
 
-  /// pool, slot, socket, address, ticket: a new connection. The ticket is for
-  /// its [Tls] object, 0 for plain text.
+  /// pool, slot, socket, address, ticket, how many addresses come after this
+  /// one: a new connection. The ticket is for its [Tls] object, 0 for plain
+  /// text.
   static const int grant = 24;
 
-  /// slot, socket, address, ticket: the answer to [redial]
+  /// slot, socket, address, ticket, addresses after it: the answer to [redial]
   static const int dial = 25;
 
   /// pool, slot, text of the error: no address of the host works. The slot is
@@ -170,7 +171,7 @@ abstract final class KeeperPort {
     // Not freed when this isolate dies in here: the keeper writes to it later.
     Pointer<Int64> word = calloc<Int64>();
     Isolate.spawn(
-      Keeper._run,
+      Keeper.run,
       (word.address, name, driver),
       errorsAreFatal: false,
       debugName: '${driver.name} pool',
@@ -435,7 +436,9 @@ final class Keeper {
   int _lastPool = 0;
   int _lastSlot = 0;
 
-  static void _run((int, String, PoolDriver) start) {
+  /// The start of its isolate. [start]: where the port goes, the name for
+  /// [KeeperPort.find], and the driver.
+  static void run((int, String, PoolDriver) start) {
     Keeper keeper = Keeper._(start.$3);
     int port = keeper._port.sendPort.nativePort;
     int found = 0;
@@ -786,8 +789,10 @@ final class Keeper {
     _retire(pool);
   }
 
-  /// A parked connection ends.
+  /// A parked connection ends: over its time, or the server closed it. The host
+  /// can have another address by now.
   void _unpark(_Pool pool, _Slot slot) {
+    pool.hosts.stale();
     pool.parked.remove(slot);
     _leave(slot);
   }
@@ -937,7 +942,7 @@ final class Keeper {
     InternetAddress? address = InternetAddress.tryParse(host);
     return address != null
         ? <InternetAddress>[address]
-        : await InternetAddress.lookup(host).timeout(_lookupTime);
+        : await Hosts.resolve(host).timeout(_lookupTime);
   }
 
   void _redial(_Slot slot, String why) {
@@ -969,6 +974,7 @@ final class Keeper {
         continue;
       }
       slot.fd = fd;
+      if (address.type != InternetAddressType.unix) _keepAlive(fd);
       int error;
       try {
         error = c.connectTo(fd, c.SocketAddress.encode(address, settings.port));
@@ -993,15 +999,36 @@ final class Keeper {
           return _fail(slot, settings.tlsError(text));
         }
       }
-      return seat.link.port.send(
-        first
-            ? <Object>[Say.grant, pool.id, slot.id, fd, slot.address, ticket]
-            : <Object>[Say.dial, slot.id, fd, slot.address, ticket],
-      );
+      return seat.link.port.send(<Object>[
+        first ? Say.grant : Say.dial,
+        if (first) pool.id,
+        slot.id,
+        fd,
+        slot.address,
+        ticket,
+        slot.addresses.length - slot.at,
+      ]);
     }
     // the name can have another address by now
     pool.hosts.stale();
     _fail(slot, settings.connectError(why));
+  }
+
+  static Uint8List _int(int value) => Uint8List(4)..[0] = value;
+  static final Uint8List _one = _int(1);
+  static final Uint8List _idle = _int(60);
+  static final Uint8List _between = _int(10);
+  static final Uint8List _probes = _int(6);
+
+  /// After 60 s with no traffic the OS asks if the server is still there. 6
+  /// probes with no answer, 10 s apart, end the connection. Else only the
+  /// timeout of a request finds a server that is gone without a word. An error
+  /// only means no keep-alive.
+  static void _keepAlive(int fd) {
+    c.setOption(fd, c.solSocket, c.soKeepAlive, _one);
+    c.setOption(fd, c.ipprotoTcp, c.tcpKeepIdle, _idle);
+    c.setOption(fd, c.ipprotoTcp, c.tcpKeepInterval, _between);
+    c.setOption(fd, c.ipprotoTcp, c.tcpKeepCount, _probes);
   }
 
   /// [slot] gets no connection.

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/pool.dart';
 import 'package:test/test.dart';
 
@@ -97,6 +98,16 @@ void main() {
     List<Object?> grant = await next(Say.grant);
     await clients.moveNext();
     Socket client = clients.current;
+    int option(int level, int name) {
+      Uint8List value = Uint8List(4);
+      expect(c.getOption(grant[3]! as int, level, name, value), 0);
+      return ByteData.sublistView(value).getInt32(0, Endian.host);
+    }
+
+    expect(option(c.solSocket, c.soKeepAlive), isNot(0));
+    expect(option(c.ipprotoTcp, c.tcpKeepIdle), 60);
+    expect(option(c.ipprotoTcp, c.tcpKeepInterval), 10);
+    expect(option(c.ipprotoTcp, c.tcpKeepCount), 6);
     give(grant[2]);
     want();
     List<Object?> take = await next(Say.take);
