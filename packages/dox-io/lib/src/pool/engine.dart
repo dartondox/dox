@@ -40,10 +40,6 @@ final class Pool {
   /// the number that the keeper gave it, 0 before its answer
   int id = 0;
 
-  /// The object that this isolate had for the same pool already: the keeper
-  /// said that this one is no other.
-  Pool? same;
-
   // the settings, see [use]
   PoolSettings? settings;
 
@@ -269,10 +265,12 @@ final class Pool {
   }
 
   /// Tells the keeper of the closes. A request that came before a close still
-  /// gets its new connection, so the close waits for the slots on the way.
+  /// gets its new connection, so the close waits for the slots on the way. None
+  /// comes when this isolate has all of them.
   void leave([int? handle]) {
     if (handle != null) _leaving.add(handle);
-    if (queue.isNotEmpty && !full && !closed) return;
+    bool comes = !full && conns.length < max;
+    if (queue.isNotEmpty && comes && !closed) return;
     List<int> handles = _leaving;
     _leaving = <int>[];
     for (int handle in handles) {
@@ -291,7 +289,6 @@ final class Pool {
   /// This isolate has [known] for the same pool. No slot was asked for this
   /// one yet, so it has only requests.
   void merge(Pool known) {
-    same = known;
     known.users += users;
     for (PoolRequest request in queue) {
       if (request is StopRequest) request.pool = known;
@@ -366,7 +363,8 @@ final class Engine {
 
   // ---- pools ----
 
-  /// The pool of another isolate asks the keeper at its first request.
+  /// The pool of another isolate asks the keeper at its first request. Ask each
+  /// time: the keeper can say that a handle is of a pool that is here already.
   Pool find(int handle) => _pools[handle] ??= Pool(this, handle);
 
   int open(PoolSettings settings) {

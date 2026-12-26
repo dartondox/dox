@@ -606,6 +606,23 @@ void main() {
     expect(server.lines.last, 'bye');
   });
 
+  test(
+    'a close with all connections in transactions fails what waits',
+    () async {
+      open();
+      int tx = await begin(pool);
+      Future<Object?> waits = ask(pool, 'x');
+      // before the keeper can say that it has no other connection
+      engine.close(handle, pool);
+      await expectLater(
+        waits.timeout(const Duration(seconds: 2)),
+        fails('the pool is closed'),
+      );
+      expect(await ask(pool, 'y', tx), 'y 2');
+      await commit(pool, tx);
+    },
+  );
+
   test('a closed pool finishes its requests and refuses new ones', () async {
     open();
     Future<Object?> last = ask(pool, 'slow');
