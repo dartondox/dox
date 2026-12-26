@@ -1,6 +1,6 @@
 name: dox_io
 description: The sockets of dart:io on epoll, kqueue and WSAPoll, through dart:ffi. Also TLS and HPACK. For Dox packages.
-version: 0.0.1-dev.3
+version: 0.1.0-dev.1
 repository: https://github.com/dartondox/dox
 
 environment:
