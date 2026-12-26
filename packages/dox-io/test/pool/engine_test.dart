@@ -11,9 +11,7 @@ import 'fake_driver.dart';
 /// Answers each line. `slow` takes 300 ms, `never` has no answer, `zero` gives
 /// a line that nobody can read before its answer, `end` closes the connection.
 final class LineServer {
-  LineServer._(this._server) {
-    _server.listen(_serve);
-  }
+  LineServer._(this._server);
 
   final ServerSocket _server;
   final List<String> lines = <String>[];
@@ -27,8 +25,18 @@ final class LineServer {
 
   int get port => _server.port;
 
-  static Future<LineServer> start() async =>
-      LineServer._(await ServerSocket.bind('127.0.0.1', 0));
+  static Future<LineServer> start({bool tls = false}) async {
+    LineServer server = LineServer._(await ServerSocket.bind('127.0.0.1', 0));
+    server._server.listen(tls ? server._secure : server._serve);
+    return server;
+  }
+
+  static final SecurityContext _identity = SecurityContext()
+    ..useCertificateChain('test/tls/server.pem')
+    ..usePrivateKey('test/tls/server.key');
+
+  Future<void> _secure(Socket client) async =>
+      _serve(await SecureSocket.secureServer(client, _identity));
 
   Future<void> _serve(Socket client) async {
     connections++;
@@ -130,10 +138,13 @@ void main() {
     int inactive = 0,
     int maxAge = 0,
     int jitter = 0,
+    bool tls = false,
   }) {
     handle = engine.open(
       FakeSettings(
         server.port,
+        host: tls ? 'localhost' : '127.0.0.1',
+        usesTls: tls,
         max: max,
         timeout: timeout,
         min: min,
@@ -167,6 +178,71 @@ void main() {
     expect(await ask(pool, 'c'), 'c 3');
     expect(server.connections, 1);
   });
+
+  test('a connection with TLS moves too, and goes on', () async {
+    await server.stop();
+    server = await LineServer.start(tls: true);
+    open(tls: true);
+    // more than one record
+    String big = 'x' * 100000;
+    expect(await ask(pool, big), '$big 1');
+    expect(await there(handle, big), '$big 2');
+    expect(await ask(pool, 'c'), 'c 3');
+    expect(await there(handle, 'd'), 'd 4');
+    expect(server.connections, 1);
+    expect(server.ends, isEmpty);
+  });
+
+  test('the age of a connection counts from its start, not a move', () async {
+    open(maxAge: 1000000);
+    int start = server._time.elapsedMilliseconds;
+    expect(await ask(pool, 'a'), 'a 1');
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(await there(handle, 'b'), 'b 2');
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(server.connections, 1);
+    expect(server.ends, hasLength(1));
+    expect(server.ends.single - start, inInclusiveRange(990, 1350));
+  });
+
+  test('a request that can not be written fails alone, once', () async {
+    open();
+    // all of them wait for the login
+    Future<Object?> first = ask(pool, 'first');
+    Future<Object?> bad = ask(pool, 'bad');
+    Future<Object?> last = ask(pool, 'last');
+    await expectLater(bad, fails('bad'));
+    expect(await first, 'first 1');
+    expect(await last, 'last 2');
+    // from the end of a turn, and it is the only one: others get the place
+    FakeStop alone = FakeStop(pool, 'bad');
+    engine.query(pool, alone, const <Object?>[], 0);
+    await expectLater(alone.done, fails('bad'));
+    expect(await there(handle, 'there'), 'there 3');
+    // a begin: the connection is in no transaction
+    FakeRequest begin = FakeRequest(PoolRequest.isBegin, 'bad');
+    engine.begin(pool, begin);
+    await expectLater(begin.done, fails('bad'));
+    expect(await ask(pool, 'next'), 'next 4');
+    expect(server.lines, <String>['first', 'last', 'there', 'next']);
+    expect(server.connections, 1);
+  });
+
+  test(
+    'a stop that fails ends the connection, and its place is free',
+    () async {
+      open();
+      FakeConnection.badStop = 'no stop';
+      addTearDown(() => FakeConnection.badStop = null);
+      FakeStop running = FakeStop(pool, 'slow');
+      engine.query(pool, running, const <Object?>[], 0);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      running.cancel();
+      await expectLater(running.done, fails('fake: cancel failed: no stop'));
+      expect(await ask(pool, 'next'), 'next 1');
+      expect(server.connections, 2);
+    },
+  );
 
   test('a transaction works from another isolate', () async {
     open();
@@ -295,6 +371,25 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 600));
     expect(server.open, 2);
     expect(server.connections, 4);
+  });
+
+  test('the last free ones do not go to the keeper and back', () async {
+    open(max: 2, min: 2, inactive: 200000);
+    ReceivePort port = ReceivePort();
+    Isolate child = await Isolate.spawn(_busy, <Object>[handle, port.sendPort]);
+    await port.first;
+    // No place is free for the second one, so this isolate wants each that gets
+    // free, as long as it has more than one request on a connection.
+    List<Future<Object?>> all = <Future<Object?>>[
+      for (int i = 0; i < 5; i++) ask(pool, 'slow'),
+    ];
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    child.kill(priority: Isolate.immediate);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    int before = engine.sent;
+    await Future.wait(all);
+    expect(server.open, 2);
+    expect(engine.sent - before, lessThan(30));
   });
 
   test('the minimum is for the connections of all isolates', () async {

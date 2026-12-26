@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' show NativePort;
+import 'dart:io' show File;
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -22,7 +23,8 @@ final class FakeDriver extends PoolDriver {
   PoolSettings parse(String key) => FakeSettings.parse(key);
 
   @override
-  void trust(TlsContext context, PoolSettings settings) {}
+  void trust(TlsContext context, PoolSettings settings) =>
+      context.trust(File('test/tls/ca.pem').readAsBytesSync());
 
   /// Tells the port that the connection gave as its key.
   @override
@@ -127,13 +129,13 @@ final class FakeConnection extends PoolConnection {
   int _uses = 0;
 
   @override
-  void connected() => state = PoolConnection.greeting;
+  void connected() => hasTls ? startTls() : secured();
 
   @override
   void asked() {}
 
   @override
-  void secured() {}
+  void secured() => state = PoolConnection.greeting;
 
   @override
   void greet(Uint8List b, ByteData d, int end) {
@@ -173,7 +175,8 @@ final class FakeConnection extends PoolConnection {
 
   @override
   void put(PoolRequest request, List<Object?> values) {
-    bytes(utf8.encode((request as FakeRequest).line));
+    if ((request as FakeRequest).line == 'bad') throw FakeException('bad');
+    bytes(utf8.encode(request.line));
     bytes(const <int>[10]);
   }
 
@@ -182,8 +185,15 @@ final class FakeConnection extends PoolConnection {
 
   int stops = 0;
 
+  /// null: a stop works
+  static String? badStop;
+
   @override
-  Future<void> stop() async => stops++;
+  Future<void> stop() async {
+    stops++;
+    String? bad = badStop;
+    if (bad != null) throw FakeException(bad);
+  }
 
   @override
   List<Object?> save(BytesBuilder fresh) => <Object?>[_uses];
@@ -213,6 +223,7 @@ final class FakeSettings extends PoolSettings {
     this.inactive = 0,
     this.maxAgeJitter = 0,
     this.keepAlive = 0,
+    this.usesTls = false,
   }) : super(port: port);
 
   @override
@@ -236,7 +247,7 @@ final class FakeSettings extends PoolSettings {
   @override
   late final String key =
       '$host $port $max $timeout $maxAge $idle '
-      '$min $inactive $maxAgeJitter $keepAlive';
+      '$min $inactive $maxAgeJitter $keepAlive ${usesTls ? 1 : 0}';
 
   static FakeSettings parse(String key) {
     List<String> parts = key.split(' ');
@@ -252,14 +263,15 @@ final class FakeSettings extends PoolSettings {
       inactive: n[6],
       maxAgeJitter: n[7],
       keepAlive: n[8],
+      usesTls: n[9] == 1,
     );
   }
 
   @override
-  bool get usesTls => false;
+  final bool usesTls;
 
   @override
-  bool get checksTls => false;
+  bool get checksTls => usesTls;
 
   @override
   String connectError(Object why) => 'connect: $why';

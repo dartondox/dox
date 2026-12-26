@@ -94,8 +94,8 @@ final class _Peers {
     if (request.kind != PoolRequest.isQuery) {
       return _engine.end(request, transaction);
     }
-    conn.add(request);
     _engine._count(request, conn.pool);
+    conn.add(request);
   }
 }
 

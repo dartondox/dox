@@ -488,25 +488,27 @@ final class Engine {
       conn.write(request, values);
     } else {
       request.encode(values);
-      if (conn != null) {
-        conn.add(request);
-      } else if (!_wait(pool, request)) {
+      if (conn == null) {
+        if (_wait(pool, request)) _count(request, pool);
         return;
       }
+      // first: the add can fail it
+      _count(request, conn.pool);
+      return conn.add(request);
     }
-    _count(request, conn?.pool ?? pool);
+    _count(request, conn.pool);
   }
 
   void begin(Pool pool, PoolRequest request) {
     if (pool.closed) return request.refuse(pool.refusal);
     PoolConnection? conn = pool.queue.isEmpty ? pool.pick(true) : null;
     if (conn == null) {
-      if (!_wait(pool, request)) return;
-    } else {
-      start(conn, request);
-      conn.add(request);
+      if (_wait(pool, request)) _count(request, pool);
+      return;
     }
     _count(request, pool);
+    start(conn, request);
+    conn.add(request);
   }
 
   /// [conn] is for the transaction of [begin] now.
@@ -526,8 +528,8 @@ final class Engine {
     PoolConnection conn = _txs[transaction]!;
     // new requests of this transaction fail from now on
     forget(conn);
-    conn.add(request);
     _count(request, conn.pool);
+    conn.add(request);
   }
 
   /// The transaction of [conn] is over.
@@ -597,8 +599,13 @@ final class Engine {
     // by index: a connection that breaks can give its requests to others
     for (int i = 0; i < _dirty.length; i++) {
       PoolConnection conn = _dirty[i];
-      if (conn.holds) conn.proceed();
+      // first: the next lines can put more into it
       conn.dirty = false;
+      if (conn.holds) {
+        conn.proceed();
+        // no request of it was sent
+        if (conn.load == 0 && conn.state == PoolConnection.ready) conn._freed();
+      }
       conn.flush();
     }
     _dirty.clear();

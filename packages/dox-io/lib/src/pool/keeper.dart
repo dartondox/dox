@@ -34,9 +34,12 @@ import 'package:dox_io/src/pool/statements.dart';
 import 'package:dox_io/tls.dart';
 import 'package:ffi/ffi.dart';
 
-/// The first item of each message. A change here needs a new [version]: two
-/// versions of the package can be in one process.
+/// The first item of each message.
 abstract final class Say {
+  /// Two versions of the package can be in one process, and only those with the
+  /// same number share a keeper. So a change of all that goes between isolates
+  /// needs a new one: the messages here, the bytes of the [StatementLog], and the
+  /// native object behind the ticket of a [Tls.lend].
   static const int version = 1;
 
   // ---- from a link. The second item is always its id. ----
@@ -315,7 +318,9 @@ final class _Link {
 
 /// The right to have one connection, its socket and its [Tls] object.
 final class _Slot {
-  _Slot(this.id, _LinkSeat this.seat) : pool = seat.pool;
+  _Slot(this.id, _LinkSeat this.seat)
+    : pool = seat.pool,
+      born = Timeline.now + seat.pool.settings.agePart();
 
   final _Pool pool;
 
@@ -344,7 +349,7 @@ final class _Slot {
   /// When it started, and when a parked one was used last. On the clock of
   /// [Timeline.now], which is the same in all isolates. The start is later by
   /// [PoolSettings.agePart], so [PoolSettings.maxAge] is the same for all.
-  late final int born = Timeline.now + pool.settings.agePart();
+  final int born;
   int last = 0;
 
   /// of a parked one, see [Say.give]

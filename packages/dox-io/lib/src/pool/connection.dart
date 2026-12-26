@@ -5,8 +5,8 @@ part of 'engine.dart';
 ///
 /// The engine calls the driver only in [connected], [asked], [secured],
 /// [greet], [replies], [needOf], [put], [stopping], [stop], [save] and
-/// [restore]. A [Broken] of the driver ends the connection, in all of them but
-/// [put], [save] and [restore].
+/// [restore]. An error of the driver ends the connection. In [put] it fails only
+/// that request, and in [greet] and [replies] only a [Broken] ends it.
 ///
 /// What a driver must keep:
 /// - It never closes the socket, and never uses it after [close] or [lost].
@@ -85,6 +85,11 @@ abstract base class PoolConnection extends OutBuffer {
   /// the time of the last answer
   int last;
 
+  /// When it came from another isolate, 0 for a new one. [PoolSettings.inactive]
+  /// counts from here too: else one that the keeper sends again, as it is one of
+  /// the last ones, would go back at once, and so on.
+  int _taken = 0;
+
   /// The start, later by [PoolSettings.agePart].
   final int _born;
 
@@ -106,7 +111,7 @@ abstract base class PoolConnection extends OutBuffer {
 
   /// The requests that wait: for the login, for one before them that is
   /// [StopRequest.alone], or for a cancel. Such a one always comes here first.
-  List<PoolRequest> _early = <PoolRequest>[];
+  Queue<PoolRequest> _early = Queue<PoolRequest>();
 
   /// the request that has the connection for itself now
   StopRequest? _solo;
@@ -169,7 +174,7 @@ abstract base class PoolConnection extends OutBuffer {
   void stopping(StopRequest request);
 
   /// Tells the server to stop the query that runs now. Done when no late stop
-  /// can hit another query. It must not fail.
+  /// can hit another query. An error ends the connection.
   Future<void> stop();
 
   /// The state for [restore] in the next isolate: only what can go between
@@ -226,7 +231,8 @@ abstract base class PoolConnection extends OutBuffer {
     _update();
     if (pool.maxAge != 0) engine.dueAt(_born + pool.maxAge);
     if (pool.idle != 0) engine.dueAt(last + pool.idle);
-    if (pool.inactive != 0) engine.dueAt(last + pool.inactive);
+    _taken = engine.now;
+    if (pool.inactive != 0) engine.dueAt(_taken + pool.inactive);
     engine.poller.set(fd, c.epollIn, add: true, use: use);
     engine.watch();
   }
@@ -358,7 +364,7 @@ abstract base class PoolConnection extends OutBuffer {
   /// Takes a request that has its [PoolRequest.tail], or needs none.
   void add(PoolRequest request) {
     if (request is StopRequest) request.conn = this;
-    if (!holds && !_isAlone(request)) return write(request, const <Object?>[]);
+    if (!holds && !_isAlone(request)) return _writeNow(request);
     _early.add(request);
     load++;
     _update();
@@ -375,17 +381,35 @@ abstract base class PoolConnection extends OutBuffer {
   /// Writes the requests that wait, as far as they can go now.
   void proceed() {
     if (state != ready) return;
-    int count = 0;
-    while (count < _early.length && _solo == null && !_cancelling) {
-      PoolRequest request = _early[count];
+    while (_early.isNotEmpty && _solo == null && !_cancelling) {
+      PoolRequest request = _early.first;
       if (_isAlone(request) && head != null) break;
-      count++;
+      // before its write: when that throws, no request may stay here that the
+      // server has already
+      _early.removeFirst();
       load--;
-      write(request, const <Object?>[]);
+      _writeNow(request);
+      if (state != ready) return;
       engine.dueAt(request.at + pool.timeout);
     }
-    _early.removeRange(0, count);
     _update();
+  }
+
+  /// Writes a request that has its tail. An error fails only this one: the server
+  /// never had it.
+  void _writeNow(PoolRequest request) {
+    try {
+      write(request, const <Object?>[]);
+    } on Object catch (e, stack) {
+      if (request.kind == PoolRequest.isBegin) engine.forget(this);
+      if (request is StopRequest) request.conn = null;
+      request.fail(e is Broken ? e.error : e, stack);
+      // the server still has the transaction
+      if (request.isEnd) return lost(_error('the transaction did not end'));
+      // It can be free now: [Engine._flush] looks at one that [holds].
+      holds = true;
+      engine.touch(this);
+    }
   }
 
   /// After a request left it with no message of the server.
@@ -415,7 +439,12 @@ abstract base class PoolConnection extends OutBuffer {
     }
     request.cancelled = true;
     if (soft && tx != 0) request.quiet = true;
-    stopping(request);
+    // the caller is the app
+    try {
+      stopping(request);
+    } on Object catch (e) {
+      lost(e is Broken ? e.error : engine.driver.unreadable(e));
+    }
   }
 
   /// Stops the query that runs, see [stop]. Again when [StopRequest.wantsCancel]
@@ -425,8 +454,13 @@ abstract base class PoolConnection extends OutBuffer {
     _cancelling = true;
     _cancelAt = Timeline.now;
     _update();
-    stop().then(_cancelSent);
+    Future<void>.sync(stop).then(_cancelSent, onError: _cancelFailed);
   }
+
+  /// Nobody knows if a stop still comes. It must not hit the next query.
+  void _cancelFailed(Object e) => lost(
+    e is Broken ? e.error : _error('${engine.driver.name}: cancel failed: $e'),
+  );
 
   void _cancelSent(void _) {
     _cancelling = false;
@@ -718,7 +752,7 @@ abstract base class PoolConnection extends OutBuffer {
     }
     next = min(next, rested);
     if (pool.inactive == 0) return next;
-    int unused = last + pool.inactive;
+    int unused = max(last, _taken) + pool.inactive;
     if (now < unused) return min(next, unused);
     // with a part of a message it is not free yet
     if (!isFree) return min(next, now + pool.inactive);
@@ -731,10 +765,10 @@ abstract base class PoolConnection extends OutBuffer {
   int _expireEarly(int now) {
     int next = Engine._never;
     List<PoolRequest> late = <PoolRequest>[];
-    List<PoolRequest> others = <PoolRequest>[];
+    Queue<PoolRequest> others = Queue<PoolRequest>();
     for (PoolRequest request in _early) {
       int at = request.at + pool.timeout;
-      (now < at ? others : late).add(request);
+      now < at ? others.add(request) : late.add(request);
       if (now < at) next = min(next, at);
     }
     if (late.isEmpty) return next;
@@ -765,7 +799,7 @@ abstract base class PoolConnection extends OutBuffer {
   void lost(Object error) {
     if (state == closed) return;
     PoolRequest? request = head;
-    List<PoolRequest> early = _early;
+    Queue<PoolRequest> early = _early;
     close();
     while (request != null) {
       PoolRequest? next = request.next;
@@ -786,7 +820,7 @@ abstract base class PoolConnection extends OutBuffer {
     pool.conns.remove(this);
     engine.forget(this);
     head = _newest = null;
-    _early = <PoolRequest>[];
+    _early = Queue<PoolRequest>();
     _solo = null;
     _held = _own = null;
     moved = null;
