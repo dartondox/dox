@@ -252,7 +252,7 @@ Stop the loop with `break` to stop the query. In the ORM, use [`cursor()`](query
 
 Isolates that call `open` with the same settings get the same pool, so `maxConnections` is the limit for the process.
 
-`pool.handle` is an `int` that works in every isolate of the process. Open the same pool there with `PgNativePool.fromHandle(handle)`. Call `close()` one time for each `open`. Do not close a pool from `fromHandle`:
+`pool.handle` is an `int` that works in every isolate of the process. Open the same pool there with `PgNativePool.fromHandle(handle)`. Call `close()` one time for each `open`, in the isolate that called `open`. The last `close()` disconnects the pool for all isolates. A pool from `fromHandle` can not close the shared pool:
 
 ```dart
 PgNativePool other = PgNativePool.fromHandle(pool.handle);

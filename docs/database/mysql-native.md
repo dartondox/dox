@@ -6,7 +6,7 @@ icon: lucide/database-zap
 
 `dox_mysql_native` is the MySQL and MariaDB driver of the Dox ORM.
 
-You use it through your models and queries. This page is for the types, the errors, and the driver with no ORM. The driver works with MySQL 8.4 and MariaDB 11.
+You use it through your models and queries. This page is for the types, the errors, and the driver with no ORM. The driver works with MySQL 8.4 and MariaDB 11. It also works with older servers and with proxies that end a result with EOF packets.
 
 ## Setup
 
@@ -22,7 +22,7 @@ The driver is Dart code. It has no library of its own, so the build downloads no
 
 Set the driver options in `extra` of the `ConnectionConfig`. See [All extra options](index.md#all-extra-options).
 
-The connection uses utf8mb4. A login with sha256_password does not work. The default caching_sha2_password and mysql_native_password work.
+The connection uses utf8mb4. A login with sha256_password does not work. The default caching_sha2_password and mysql_native_password work. Without TLS, a caching_sha2_password login encrypts the password with the TLS library of `dox_io`.
 
 ### Behind a proxy
 
@@ -33,6 +33,23 @@ extra: <String, dynamic>{'serverKill': false},
 ```
 
 A cancelled query then fails in Dart at once, but it runs to its end on the server. In `DATABASE_URL`, use `?serverKill=false`.
+
+### Stopping a query on the server
+
+A cancelled or timed out query must not continue on the server. With `serverKill` on, the driver opens a new connection and sends `KILL QUERY` or `KILL` for the query:
+
+- The new connection goes only to the address of the connection of the query. If it reaches a different server, the driver sends no KILL and prints a warning.
+- A pool has at most 4 of these connections at one time. More cancels wait.
+- Each of these connections counts for `max_user_connections`.
+- If the driver can not tell that the KILL stopped the query, it closes the connection of the query.
+
+### Request timeout
+
+`requestTimeout` is the longest time for one request: the wait for a free connection, the connect and the query. After this time, the request fails with a `MysqlException`, and the driver closes its connection. The commands that the driver sends itself, like a rollback or a session reset, have the same limit.
+
+### Connections and isolates
+
+All isolates that use the same settings share one pool. The pool moves an idle connection, with its session, to an isolate that waits for one. For the pool size, see [Pool settings](index.md#pool-settings).
 
 ## Types
 
@@ -115,16 +132,36 @@ MysqlNativePool pool = MysqlNativePool.open(
 );
 ```
 
-A host that starts with `/` is a Unix socket file. Here `maxConnectionAge` has no limit by default.
+A host that starts with `/` is a Unix socket file. Here `maxConnectionAge` has no limit by default, and `idleTimeout` is 12 hours.
+
+With `secure`, the Mozilla roots stay trusted, and `sslRootCert` adds the certificates of a PEM file. A file that is missing or not valid throws an `ArgumentError` when the pool opens. Without `secure`, the driver ignores `sslRootCert` and prints a warning.
 
 ### Pool from a url
 
-`MysqlNativePool.fromUrl` takes a url with the mysql_async options, like `?pool_max=20`. The kill option there is `server_kill`:
+`MysqlNativePool.fromUrl` reads the settings from the options of the url, like `?pool_max=20`:
 
 ```dart
 MysqlNativePool pool =
     MysqlNativePool.fromUrl('mysql://root:password@localhost:3306/app');
 ```
+
+| Option | Default | What it does |
+|---|---|---|
+| `pool_max` | 100 | Most connections in the pool. |
+| `pool_min` | 10 | Idle connections above this number close after `inactive_connection_ttl` seconds. |
+| `stmt_cache_size` | 32 | Prepared statements kept per connection. |
+| `request_timeout_ms` | 300000 | `requestTimeout`, in milliseconds. |
+| `conn_ttl` | none | `idleTimeout`, in seconds. |
+| `abs_conn_ttl` | none | `maxConnectionAge`, in seconds. |
+| `server_kill` | true | `serverKill`. |
+| `reset_connection` | true | Reset the session when a connection has no query left. If the server refuses the reset, the driver closes the connection. `open` sets it to false, so the prepared statements stay. |
+| `tcp_keepalive` | off | Milliseconds with no data before a TCP keepalive probe. The driver rounds the value up to full seconds. |
+| `require_ssl` | false | `secure`. |
+| `verify_ca`, `verify_identity` | true | false skips the check of the certificate or of the host name. |
+| `ssl_ca` | none | `sslRootCert`. |
+| `socket` | none | The path of a Unix socket file. |
+
+An option that the driver does not know throws an `ArgumentError`. The full list is in the [README](https://pub.dev/packages/dox_mysql_native) of the package.
 
 ### Transactions
 
@@ -167,7 +204,7 @@ Stop the loop with `break` to stop the query. Do not pause a stream for longer t
 
 Isolates that call `open` with the same settings get the same pool, so `maxConnections` is the limit for the process.
 
-`pool.handle` works in every isolate of the process. Open the same pool there with `MysqlNativePool.fromHandle(handle)`. Call `close()` one time for each `open`. Do not close a pool from `fromHandle`:
+`pool.handle` works in every isolate of the process. Open the same pool there with `MysqlNativePool.fromHandle(handle)`. Call `close()` one time for each `open`, in the isolate that called `open`. The last `close()` disconnects the pool for all isolates. A pool from `fromHandle` can not close the shared pool:
 
 ```dart
 MysqlNativePool other = MysqlNativePool.fromHandle(pool.handle);

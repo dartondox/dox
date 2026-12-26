@@ -118,7 +118,7 @@ An HTTP exception with a text message answers `{"code":"<errorCode>","message":"
 | `Exception: <name> not found` | `DatabaseConfig.connection` (or `withConnection()`) names a connection that is not in `connections`. | Fix `DB_CONNECTION` or the map. |
 | `Exception: Invalid driver or not supported` | A `ConnectionConfig.driver` Dox can not open. | Use `Driver.postgres`, `Driver.mysql` or `Driver.sqlite`. |
 | `Invalid argument(s): dox_postgres_native: bad connection config` | The driver can not read the connection values. | Check `host`, `port`, `user`, `database`. |
-| `Invalid argument(s): dox_mysql_native: bad connection config` | Same, for MySQL. | Same. |
+| `Invalid argument(s): dox_mysql_native: bad connection config: <reason>` | The MySQL driver can not use the connection values, a url option or the TLS settings. | Read the reason. Check `host`, `port`, `user`, `database` and the url options. |
 | `SqliteException` with `unable to open database file` | The SQLite folder does not exist. | See [Troubleshooting](troubleshooting.md#sqlite-the-database-file). |
 
 ## dox_orm: schema builder

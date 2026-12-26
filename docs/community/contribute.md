@@ -107,7 +107,7 @@ These packages live in their own repos:
 
 Dox uses them from pub.dev. The build hook of `dox_http_native` downloads a ready-built library, so you do not need Rust to work on Dox.
 
-The database drivers are Dart code on the sockets of `dox_io`. Run the tests of a driver with `dart test --concurrency=1`. Its `CONTRIBUTING.md` shows the database that the tests need.
+The database drivers are Dart code on the sockets of `dox_io`. The code of their shared pool is in this repo, in `packages/dox-io` (`lib/pool.dart`, tests in `test/pool/`). Run the tests of a driver with `dart test --concurrency=1`. Its `CONTRIBUTING.md` shows the database that the tests need.
 
 To work on one of these packages and Dox together:
 
