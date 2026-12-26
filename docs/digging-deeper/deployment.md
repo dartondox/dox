@@ -28,9 +28,9 @@ dox build
 | `build/bundle/db/`          | your `db/` folder, with no SQLite database files |
 | `build/bundle/.env.example` | copy it to `build/bundle/.env`, or use env variables |
 
-Keep `bin/` and `lib/` together, because the binary loads the native libraries from `../lib`. Do not use `dart compile exe`: it does not run build hooks, so the app has no native libraries.
+Keep `bin/` and `lib/` together, because the binary loads the native libraries from `../lib`. Do not use `dart compile exe`: it stops with an error for an app with build hooks.
 
-The Postgres and MySQL drivers are Dart code, so `lib/` has no library for them. For TLS to the database, they use the TLS library of `dox_io` in `lib/`. The HTTP server uses the same library.
+The Postgres and MySQL drivers are Dart code, so `lib/` has no library for them. For TLS to the database, they use the TLS library of `dox_io` in `lib/`. A MySQL login with caching_sha2_password and no TLS uses this library too. The HTTP server uses the same library.
 
 ### Starting the server
 

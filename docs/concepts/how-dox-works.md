@@ -75,7 +75,7 @@ Each isolate runs `setup()` of the ORM provider, so each isolate asks for a pool
 | MySQL (`dox_mysql_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
 | SQLite | one connection | nothing shared |
 
-So for Postgres and MySQL, the app opens at most `maxConnectionCount` connections for all isolates. An idle connection moves to an isolate that waits for one. Set the number below the max_connections of the database. See [Pool settings](../database/index.md#pool-settings).
+So for Postgres and MySQL, the app opens at most `maxConnectionCount` connections for all isolates. An idle connection moves to an isolate that waits for one. Each process has its own pool: each app instance, the queue worker and the scheduler. Keep the total below the max_connections of the database. See [Pool settings](../database/index.md#pool-settings).
 
 ## The layout of a Dox app
 

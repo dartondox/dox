@@ -67,7 +67,7 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | Migrations run once per deploy | The new project runs migrations in `bin/server.dart` before `startServer()`. Or run `dox migrate` once in CI. With many machines, run migrations in one place only, so two machines do not migrate at the same time. | [Migration](../database/migration.md) |
 | Migrations use the right database | Migrations also read a `.env` file, so a key that is only in an old `.env` is still used. Do not ship a `.env` next to the binary, or give `Migrator(config: ...)` your own config. | [Migration](../database/migration.md) |
 | Small MySQL migrations | MySQL saves `CREATE`, `ALTER` and `DROP` at once, so a failed migration can leave half the changes. Make one table change per migration. | [Migration](../database/migration.md) |
-| Pool size fits the database | Set `extra: {'maxConnectionCount': 10}`. All isolates share one pool, so this is the total for the process. A larger pool is not faster. Keep the total of all app instances under the database `max_connections`. | [Database](../database/index.md) |
+| Pool size fits the database | Set `extra: {'maxConnectionCount': 10}`. All isolates share one pool, so this is the total for the process. Each process has its own pool: each app instance, the queue worker and the scheduler. Keep the total of all pools under the database `max_connections`. | [Database](../database/index.md) |
 | Query logging is off | `debug: true` prints every query. The new project turns it on only in `development`. | [Database](../database/index.md) |
 | Backups | Dox limit: Dox has no backup tool. Use `pg_dump`, `mysqldump`, managed snapshots, or `sqlite3 app.db ".backup x.db"`. Test a restore. | |
 

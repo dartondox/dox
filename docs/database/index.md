@@ -196,9 +196,9 @@ extra: <String, dynamic>{
 
 `maxConnectionCount` is for the whole process, not for each isolate. All isolates share one pool, and an idle connection moves to an isolate that waits for one.
 
-A larger pool does not make the app faster. Start with the default of 10. On a large server, approximately 4 to 8 connections for each CPU core is a good range. Increase the number when slow queries make other requests wait. Keep the total of all app instances below the `max_connections` of the database.
+Start with the default of 10. A larger pool helps only when requests wait for a free connection. On a large app server, set a total of approximately 4 to 8 times the number of CPU cores, for example 64 to 128 on 16 cores. This is the total for the process, so do not divide it by the isolates.
 
-For the timeouts and the connection age of Postgres, see [Connections](postgres-native.md#connections).
+Each process has its own pool: each app instance, the queue worker and the scheduler. Each read host has its own pool too. Keep the total below the `max_connections` of the database. Leave some room: to stop queries, a pool can open a maximum of 4 more connections for a short time.
 
 ### All extra options
 
@@ -208,7 +208,7 @@ For the timeouts and the connection age of Postgres, see [Connections](postgres-
 | `requestTimeout` | Postgres, MySQL | 300 s | The longest time for one request: the wait for a connection, the connect and the query. A transaction with no request for this time is rolled back. |
 | `maxConnectionAge` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection older than this, when it has no query. |
 | `idleTimeout` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection not used for this long. |
-| `serverKill` | MySQL | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. Set false [behind a proxy](mysql-native.md#behind-a-proxy). |
+| `serverKill` | MySQL | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. Set false [behind a proxy](mysql-native.md#good-to-know). |
 | `preparedStatementCacheSize` | MySQL, SQLite | 100 | Prepared statements kept per connection. |
 | `sslMode` | Postgres | disable | TLS mode: disable, prefer, require, verify-ca or verify-full. |
 | `sslRootCert` | Postgres | none | PEM file with the CA certificates for verify-ca and verify-full. |

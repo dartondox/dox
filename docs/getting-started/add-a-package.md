@@ -53,7 +53,7 @@ You can run `dox add` again. It adds only what is missing, and it never overwrit
 | `dox add pulse` | The queue dashboard. Needs `dox add orm` and `dox add queue` first. See [Pulse](../packages/pulse.md). |
 | `dox add audit` | The security audit of your code. See [Audit](../packages/audit.md). |
 
-The first `dox add orm` can take longer, because it gets the database drivers.
+The first `dox add orm` can take longer, because the build downloads the SQLite library.
 
 ## Next steps
 

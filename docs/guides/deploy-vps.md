@@ -37,6 +37,7 @@ The result is in `build/bundle/`:
 build/bundle/
   bin/server                         the AOT binary
   lib/dox_io-linux-*.so              TLS and gzip
+  lib/dox_convert-linux-*.so         fast UTF-8
   lib/dox_http_native-linux-*.so     the server of DOX_SERVER=native
   lib/libsqlite3.so                  SQLite
   db/                                the migrations
