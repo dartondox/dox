@@ -115,12 +115,15 @@ int openFiles() {
 }
 ''';
 
-/// Runs a program that imports `dox_io`. It must end by itself. [files]: the
-/// most files that it can open.
+/// Runs a program that imports `dox_io`. It must end by itself, in 25 seconds.
+/// [files]: the most files that it can open. [kills]: it kills isolates, so it
+/// runs again (at most 3 times) after [isVmCrash]. Such a test needs
+/// [killLimit].
 Future<io.ProcessResult> runProgram(
   String body, {
   int? files,
   String? preload,
+  bool kills = false,
 }) async {
   io.Directory dir = io.Directory('.dart_tool/dox_io_test')
     ..createSync(recursive: true);
@@ -132,30 +135,65 @@ import 'package:dox_io/dox_io.dart';
 $body
 """);
   addTearDown(file.deleteSync);
+  for (int run = 1; ; run++) {
+    io.ProcessResult result = await _runFile(file.path, files, preload);
+    if (!kills || run == 3 || !isVmCrash('${result.stderr}')) return result;
+    print('run $run: the VM crashed, see isVmCrash\n${result.stderr}');
+  }
+}
+
+/// The time limit of a test with `kills`: three runs of [runProgram].
+const Timeout killLimit = Timeout(Duration(seconds: 90));
+
+Future<io.ProcessResult> _runFile(
+  String path,
+  int? files,
+  String? preload,
+) async {
   String dart = io.Platform.resolvedExecutable;
-  Future<io.ProcessResult> start() => files == null
-      ? io.Process.run(
-          dart,
-          <String>[file.path],
-          environment: <String, String>{'LD_PRELOAD': ?preload},
-        )
-      : io.Process.run(
-          '/bin/sh',
-          <String>['-c', 'ulimit -n $files; exec "\$0" "\$1"', dart, file.path],
-          environment: <String, String>{'LD_PRELOAD': ?preload},
-        );
-  io.ProcessResult result;
-  int runs = 0;
-  // A bug of the Dart VM (3.14, JIT): a kill can stop `List.add` of the SDK
-  // between its two steps, while the isolate attaches a finalizer. The VM then
-  // crashes at the end of that isolate, also with no code of this package. That
-  // is rare, so a crash in each run is ours.
-  do {
-    result = await start().timeout(const Duration(seconds: 30));
-    runs++;
-  } while (runs < 3 &&
-      '${result.stderr}'.contains('RunAndCleanupFinalizersOnShutdown'));
+  io.Process process = await io.Process.start(
+    files == null ? dart : '/bin/sh',
+    files == null
+        ? <String>[path]
+        : <String>['-c', 'ulimit -n $files; exec "\$0" "\$1"', dart, path],
+    environment: <String, String>{'LD_PRELOAD': ?preload},
+  );
+  Future<String> out = process.stdout.transform(utf8.decoder).join();
+  Future<String> errors = process.stderr.transform(utf8.decoder).join();
+  bool late = false;
+  Timer limit = Timer(const Duration(seconds: 25), () {
+    late = true;
+    process.kill(io.ProcessSignal.sigkill);
+  });
+  int code = await process.exitCode;
+  limit.cancel();
+  io.ProcessResult result = io.ProcessResult(
+    process.pid,
+    code,
+    await out,
+    await errors,
+  );
+  if (late) fail('no end in 25 s: ${result.stdout}${result.stderr}');
   return result;
+}
+
+/// True for a crash of the Dart VM (3.14, JIT) that has nothing to do with this
+/// package. A kill can stop `List.add` or `Set.add` of the SDK between its two
+/// steps, while the isolate attaches a finalizer. The end of that isolate then
+/// reads an entry that is no finalizer.
+///
+/// The crash is in the code of the VM itself: the first frame of the dump. When
+/// a finalizer of this package crashes, these functions are below its frame.
+bool isVmCrash(String dump) {
+  RegExpMatch? first = RegExp(
+    r'^ +pc \S+ fp \S+ (.*)$',
+    multiLine: true,
+  ).firstMatch(dump);
+  return first != null &&
+      RegExp(
+        r'^dart::(NativeFinalizer::RunCallback|'
+        r'Isolate::RunAndCleanupFinalizersOnShutdown)\+',
+      ).hasMatch(first[1]!);
 }
 
 /// Builds a library from C [code] for the `preload` of [runProgram]. Null when
@@ -181,8 +219,8 @@ Future<String?> buildPreload(String code) async {
 }
 
 /// [body] prints `ok`.
-Future<void> expectOk(String body) async {
-  io.ProcessResult result = await runProgram(body);
+Future<void> expectOk(String body, {bool kills = false}) async {
+  io.ProcessResult result = await runProgram(body, kills: kills);
   expect(result.stderr, '');
   expect(result.stdout, 'ok\n');
 }
@@ -1093,8 +1131,10 @@ Future<void> main() async {
 ''');
     }, testOn: '!windows');
 
-    test('an isolate that dies leaves no fd', () async {
-      await expectOk('''
+    test(
+      'an isolate that dies leaves no fd',
+      () async {
+        await expectOk('''
 $openFiles
 Future<void> main() async {
   int before = openFiles();
@@ -1126,8 +1166,11 @@ Future<void> _holdSockets(SendPort ready) async {
   }
   ready.send(null);
 }
-''');
-    }, testOn: '!windows');
+''', kills: true);
+      },
+      testOn: '!windows',
+      timeout: killLimit,
+    );
   });
 
   group('libc: a socket with no class around it', () {
@@ -1272,8 +1315,10 @@ Future<void> _holdSockets(SendPort ready) async {
     // `Isolate.immediate` also stops code between two lines with no await.
     // The kills come while the isolate makes its pipe, so these are programs:
     // see [runProgram] for the crash of the VM.
-    test('an isolate that is killed in its bind leaves no open port', () async {
-      await expectOk('''
+    test(
+      'an isolate that is killed in its bind leaves no open port',
+      () async {
+        await expectOk('''
 Future<void> bindAndClose((int, SendPort) start) async {
   start.\$2.send(null);
   while (true) {
@@ -1312,11 +1357,16 @@ Future<void> main() async {
   }
   print(open == 0 ? 'ok' : '\$open ports are open');
 }
-''');
-    }, testOn: '!windows');
+''', kills: true);
+      },
+      testOn: '!windows',
+      timeout: killLimit,
+    );
 
-    test('a kill in a shared bind does not stop the next ones', () async {
-      await expectOk('''
+    test(
+      'a kill in a shared bind does not stop the next ones',
+      () async {
+        await expectOk('''
 // The port is taken and not shared: the bind looks at each fd while it has the
 // lock, and then fails.
 Future<void> bindShared((int, SendPort) start) async {
@@ -1344,11 +1394,39 @@ Future<void> main() async {
   await first.close();
   print('ok');
 }
-''');
-    }, testOn: '!windows');
+''', kills: true);
+      },
+      testOn: '!windows',
+      timeout: killLimit,
+    );
 
-    test('isolates that are killed leave no file open', () async {
-      io.ProcessResult result = await runProgram('''
+    test('only a crash in the VM itself lets a program run again', () {
+      String dump(List<String> frames) => <String>[
+        '===== CRASH =====',
+        'si_signo=Segmentation fault(11), si_code=SEGV_MAPERR(1), si_addr=0x7',
+        'fp=ffff7047c720, sp=ffff7047c720, pc=aaaae4277138',
+        for (String frame in frames)
+          '  pc 0x0000aaaae4277138 fp 0x0000ffff7047c720 $frame',
+        '-- End of DumpStackTrace',
+      ].join('\n');
+      const String callback = 'dart::NativeFinalizer::RunCallback+0x88';
+      const String shutdown =
+          'dart::Isolate::RunAndCleanupFinalizersOnShutdown+0x224';
+      // the two forms of the bug
+      expect(isVmCrash(dump(<String>[callback, shutdown])), isTrue);
+      expect(isVmCrash(dump(<String>[shutdown])), isTrue);
+      // a bad free in a finalizer
+      const String free = '/lib/aarch64-linux-gnu/libc.so.6+0x9a0d4';
+      expect(isVmCrash(dump(<String>[free, callback, shutdown])), isFalse);
+      expect(isVmCrash(dump(<String>[free, shutdown])), isFalse);
+      expect(isVmCrash(shutdown), isFalse);
+      expect(isVmCrash(''), isFalse);
+    });
+
+    test(
+      'isolates that are killed leave no file open',
+      () async {
+        io.ProcessResult result = await runProgram('''
 import 'dart:io' as io;
 import 'package:dox_io/poller.dart';
 import 'package:dox_io/waker.dart';
@@ -1420,10 +1498,13 @@ void main() async {
   }
   io.exit(0);
 }
-''');
-      expect(result.stderr, '');
-      expect(result.stdout, '0\n0\n0\n0\n');
-    }, testOn: '!windows');
+''', kills: true);
+        expect(result.stderr, '');
+        expect(result.stdout, '0\n0\n0\n0\n');
+      },
+      testOn: '!windows',
+      timeout: killLimit,
+    );
 
     // Guards the step of a server socket from the table to its finalizer and
     // back: at each point of it, the socket closes, and closes only one time.
@@ -1548,8 +1629,10 @@ Future<void> main() async {
       expect(result.stdout, 'failed 20, closed 0\n');
     }, testOn: 'linux');
 
-    test('a killed isolate whose files a child process has', () async {
-      await expectOk('''
+    test(
+      'a killed isolate whose files a child process has',
+      () async {
+        await expectOk('''
 import 'dart:io' as io;
 import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/open_fds.dart';
@@ -1582,8 +1665,11 @@ Future<void> main() async {
   print(left.isEmpty && copies.length >= 3 ? 'ok' : 'left \$left');
   io.exit(0);
 }
-''');
-    }, testOn: '!windows');
+''', kills: true);
+      },
+      testOn: '!windows',
+      timeout: killLimit,
+    );
 
     // A hosts file with two lines for `localhost` does this. When the isolate
     // was busy, the server got a second client that left at once.
@@ -1644,12 +1730,15 @@ Future<void> main() async {
 
     // The VM looks up a symbol at its first call, and that can change errno.
     // A library before libc does it here at each lookup.
-    test('the first error of a process is the right one', () async {
-      String? library = await buildPreload('''
+    test(
+      'the first error of a process is the right one',
+      () async {
+        String? library = await buildPreload('''
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
 #include <stddef.h>
+#include <sys/socket.h>
 typedef void *(*Lookup)(void *, const char *);
 void *dlsym(void *library, const char *name) {
   static Lookup next;
@@ -1662,52 +1751,91 @@ void *dlsym(void *library, const char *name) {
   errno = EINVAL;
   return symbol;
 }
+// a system with no IPv6
+int socket(int family, int type, int protocol) {
+  if (family == AF_INET6) {
+    errno = EAFNOSUPPORT;
+    return -1;
+  }
+  int (*next)(int, int, int) = dlvsym(RTLD_NEXT, "socket", "GLIBC_2.17");
+  if (next == NULL) next = dlvsym(RTLD_NEXT, "socket", "GLIBC_2.2.5");
+  return next(family, type, protocol);
+}
 ''');
-      if (library == null) return;
-      // each call is the first one of its process; 24 is EMFILE, 9 is EBADF
-      for (var (String call, int want) in <(String, int)>[
-        ('poller()', 24),
-        ('c.socketPair(ints, ints + 2)', 24),
-        ('c.bindTo(-1, address)', 9),
-        ('c.listenOn(-1, 1)', 9),
-        ('c.setOption(-1, 1, 1, value)', 9),
-        ('c.getOption(-1, 1, 1, value)', 9),
-        ('c.connectTo(-1, address)', 9),
-      ]) {
-        io.ProcessResult result = await runProgram(
-          '''
+        if (library == null) return;
+        // Each call is the first one of its process. 24 is EMFILE, 9 is EBADF, 97
+        // is EAFNOSUPPORT. The first ones have no file left.
+        const int full = 5;
+        List<(String, int)> calls = <(String, int)>[
+          ('thrown(Poller.new)', 24),
+          ('c.socketPair(ints, ints + 2)', 24),
+          ('of(c.socket(c.afInet))', 24),
+          ('of(c.accept(server, address, size))', 24),
+          ("c.openFile('/etc/hosts') == null ? c.openFileError : 0", 24),
+          ('of(c.socket(c.afInet6))', 97),
+          ("thrown(() => Socket.connect('::1', 9))", 97),
+          ("thrown(() => ServerSocket.bind('::1', 0))", 97),
+          ('c.bindTo(-1, address)', 9),
+          ('c.listenOn(-1, 1)', 9),
+          ('c.setOption(-1, 1, 1, value)', 9),
+          ('c.getOption(-1, 1, 1, value)', 9),
+          ('c.connectTo(-1, address)', 9),
+          ('of(c.getsockname(-1, address, size))', 9),
+          ('c.localName(-1) == null ? c.errno() : 0', 9),
+          ('c.peerName(-1) == null ? c.errno() : 0', 9),
+          ('of(c.pread(-1, value, 1, 0))', 9),
+          ('of(c.accept(-1, address, size))', 9),
+          ("c.openFile('/none') == null ? c.openFileError : -1", 0),
+        ];
+        for (int i = 0; i < calls.length; i++) {
+          var (String call, int want) = calls[i];
+          io.ProcessResult result = await runProgram(
+            '''
 import 'dart:ffi';
 import 'dart:io' as io;
 import 'dart:typed_data';
 import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/poller.dart';
 import 'package:ffi/ffi.dart';
-int poller() {
+int of(int result) => result < 0 ? c.errno() : 0;
+Future<int> thrown(Object? Function() open) async {
   try {
-    Poller();
+    await open();
     return 0;
   } on io.SocketException catch (error) {
     return error.osError!.errorCode;
   }
 }
-void main() {
-  Uint8List address = Uint8List(16)..[0] = 2;
+Future<void> main() async {
+  Uint8List address = Uint8List(128)..[0] = 2;
   Uint8List value = Uint8List(4);
+  Uint32List size = Uint32List(1)..[0] = 16;
   Pointer<Int32> ints = calloc<Int32>(3);
+  int server = c.socket(c.afInet);
+  c.bind(server, address, 16);
+  c.listen(server, 5);
+  c.getsockname(server, address, size);
+  await io.Socket.connect('127.0.0.1', address[2] << 8 | address[3]);
+  size[0] = 128;
   List<int> held = <int>[];
-  for (int fd; (fd = c.fcntl(0, 0, 0)) >= 0;) held.add(fd);
-  int error = $call;
+  if (${i < full}) {
+    for (int fd; (fd = c.fcntl(0, 0, 0)) >= 0;) held.add(fd);
+  }
+  int error = await ($call);
   held.forEach(c.close);
   print(error);
   io.exit(0);
 }
 ''',
-          files: 200,
-          preload: library,
-        );
-        expect('${result.stdout}${result.stderr}', '$want\n', reason: call);
-      }
-    }, testOn: 'linux');
+            files: 200,
+            preload: library,
+          );
+          expect('${result.stdout}${result.stderr}', '$want\n', reason: call);
+        }
+      },
+      testOn: 'linux',
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
 
     test('with no file left, the error says it and nothing leaks', () async {
       io.ProcessResult result = await runProgram('''

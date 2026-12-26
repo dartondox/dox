@@ -72,8 +72,10 @@ void main() {
       handled++;
       await request.response.close();
     });
+    // less than lingerMax: after more, the server cuts the connection, and the
+    // client can lose the answer
     String head =
-        'GET / HTTP/1.1\r\nHost: a\r\nX: ${'a' * (2 * 1024 * 1024)}\r\n\r\n';
+        'GET / HTTP/1.1\r\nHost: a\r\nX: ${'a' * (900 * 1024)}\r\n\r\n';
     String text = await raw(server.port, head);
     expect(statusOf(text), 431);
     expect(handled, 0);
