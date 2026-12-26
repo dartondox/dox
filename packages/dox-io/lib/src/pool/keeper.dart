@@ -696,17 +696,18 @@ final class Keeper {
 
   static const List<Object> _isThere = <Object>[Say.isThere];
 
-  /// The looks of a [_join] each [_leaveStep]: 1 s. An owner that is busy does
-  /// not answer.
-  static const int _joinTries = 500;
+  /// How long a [_join] waits, about 1 s: an owner that is busy does not answer.
+  static const Duration _joinTime = Duration(seconds: 1);
 
-  void _join(_Link link, int handle, [int tries = _joinTries]) {
+  // by the clock: many short timers are late under load
+  void _join(_Link link, int handle, [Stopwatch? waited]) {
+    Stopwatch time = waited ?? (Stopwatch()..start());
     _Handle? known = _handles[handle];
     // its own close comes first
-    if (tries > 0 &&
+    if (time.elapsed < _joinTime &&
         (_links[known?.owner]?.held.contains((link.id, handle)) ?? false)) {
       Timer(_leaveStep, () {
-        if (identical(_links[link.id], link)) _join(link, handle, tries - 1);
+        if (identical(_links[link.id], link)) _join(link, handle, time);
       });
       return;
     }

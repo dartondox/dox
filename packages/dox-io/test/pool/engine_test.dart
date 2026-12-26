@@ -252,11 +252,19 @@ Future<int> Function() _openThere(int port) => () async {
   return handle;
 };
 
-/// `[port of the server, port]`: opens a pool, and works for 2 s until its end.
+/// `[port of the server, port]`: opens a pool, and stays, idle, until a message.
+Future<void> _openAndStay(List<Object> args) async {
+  int handle = engine.open(FakeSettings(args[0] as int, max: 3));
+  await ask(engine.find(handle), 'opener');
+  RawReceivePort stop = RawReceivePort((_) => Isolate.exit());
+  (args[1] as SendPort).send(<Object>[handle, stop.sendPort]);
+}
+
+/// `[port of the server, port]`: opens a pool, and works for 4 s until its end.
 void _openAndSleep(List<Object> args) {
   int handle = engine.open(FakeSettings(args[0] as int, max: 3));
   (args[1] as SendPort).send(handle);
-  sleep(const Duration(seconds: 2));
+  sleep(const Duration(seconds: 4));
   Isolate.exit();
 }
 
@@ -316,8 +324,8 @@ void main() {
     pool = engine.find(handle);
   }
 
-  Future<void> until(bool Function() isSo) async {
-    for (int i = 0; i < 2000 && !isSo(); i++) {
+  Future<void> until(bool Function() isSo, [int looks = 2000]) async {
+    for (int i = 0; i < looks && !isSo(); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
     expect(isSo(), isTrue);
@@ -1272,11 +1280,38 @@ void main() {
     engine.close(left, engine.find(left));
     expect(await ask(engine.find(left), 'here'), startsWith('here'));
     // it ends with no answer, and then the close comes
-    await until(() => server.open == 0);
+    await until(() => server.open == 0, 5000);
     await expectLater(
       ask(engine.find(left), 'late'),
       fails('the pool is closed'),
     );
+  });
+
+  test('a pool of an idle opener stays after a close in this one', () async {
+    open();
+    ReceivePort port = ReceivePort();
+    ReceivePort ended = ReceivePort();
+    Isolate child = await Isolate.spawn(_openAndStay, <Object>[
+      server.port,
+      port.sendPort,
+    ]);
+    addTearDown(child.kill);
+    child.addOnExitListener(ended.sendPort);
+    List<Object> said = await port.first as List<Object>;
+    int left = said[0] as int;
+    SendPort stop = said[1] as SendPort;
+    engine.close(left, engine.find(left));
+    Stopwatch time = Stopwatch()..start();
+    expect(await ask(engine.find(left), 'here'), startsWith('here'));
+    // the opener answered: the request did not wait for the limit of a join
+    expect(time.elapsed, lessThan(const Duration(milliseconds: 500)));
+    stop.send(null);
+    await ended.first;
+    // the keeper hears of the end too
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(await there(left, 'late'), startsWith('late'));
+    // the owner ended, so this close works
+    engine.close(left, engine.find(left));
   });
 
   test('only its owner can close a pool', () async {

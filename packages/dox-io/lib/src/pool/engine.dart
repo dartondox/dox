@@ -412,7 +412,9 @@ final class Engine {
   ///
   /// While the isolate that opened [handle] lives, only that one can close it: a
   /// copy of the pool object in another isolate must not take the pool from its
-  /// owner. The keeper drops such a close. When the owner ended with no close,
+  /// owner. The keeper drops such a close. But when the owner ends without a return to
+  /// its event loop after such a close was sent (it was busy in synchronous
+  /// code and never answered), the keeper does the close then. When the owner ended with no close,
   /// the pool stays open and [handle] still works in all isolates, and then each
   /// of them can close it.
   void close(int handle, Pool pool) {
