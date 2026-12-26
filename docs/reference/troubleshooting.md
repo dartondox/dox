@@ -53,21 +53,6 @@ Fix: Pick one:
 
 See [Native server](../digging-deeper/native-server.md#where-the-library-comes-from).
 
-## A native database driver did not load
-
-Symptom: The app stops when it opens the database, with one of these errors:
-
-```
-dox_postgres_native did not load: <reason>.
-dox_mysql_native did not load: <reason>.
-```
-
-Cause: The driver could not find, download or build its native library. The reasons are the same as for the native HTTP library.
-
-Fix: Use the fixes of [The native HTTP library did not load](#the-native-http-library-did-not-load), with the `dox-postgres-native` or `dox-mysql-native` repo.
-
-See [Postgres native](../database/postgres-native.md) and [MySQL native](../database/mysql-native.md).
-
 ## Port already in use
 
 Symptom: At start:
@@ -101,7 +86,7 @@ TlsException: dox_io: no TLS library (libdox_tls.so). Build it with
 
 The error is one line. The line is broken here to fit the page.
 
-Cause: The default server uses the library `libdox_tls` for TLS. The build hook did not get it. Common reasons:
+Cause: The default server uses the library `libdox_tls` for TLS. The build hook did not get it. A Postgres or MySQL connection with TLS uses the same library. Common reasons:
 
 - The build computer has no access to GitHub.
 - There is no ready-built library for your OS and CPU.

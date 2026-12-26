@@ -111,13 +111,13 @@ An HTTP exception with a text message answers `{"code":"<errorCode>","message":"
 
 | Text | When | What to do |
 | --- | --- | --- |
-| `Unsupported operation: dox_postgres_native did not load: <reason>. Dox needs it to talk to Postgres. Fix: ...` | The native Postgres library did not load. The app stops. | Follow the fix in the message. See [Postgres native](../database/postgres-native.md#when-the-library-does-not-load). |
-| `Unsupported operation: dox_mysql_native did not load: <reason>. Dox needs it to talk to MySQL. Fix: ...` | The native MySQL library did not load. The app stops. | Follow the fix in the message. See [MySQL native](../database/mysql-native.md#when-the-library-does-not-load). |
+| `Unsupported operation: dox_postgres_native did not load: <reason>. Dox needs it to talk to Postgres. Fix: ...` | The driver has no sockets for this operating system. The app stops. | Run the app on Linux, macOS or Windows. |
+| `Unsupported operation: dox_mysql_native did not load: <reason>. Dox needs it to talk to MySQL. Fix: ...` | Same, for MySQL. | Same. |
 | `PgServerException(<code>): <message>` | The Postgres server refused the query, for example code `23505` for a unique violation. | Read `code`, `detail` and `constraint` on the exception. |
 | `MysqlException(<code>, <sqlState>): <message>` | An error from MySQL, for example code `1062` for a duplicate key. | Read `code` and `sqlState` on the exception. |
 | `Exception: <name> not found` | `DatabaseConfig.connection` (or `withConnection()`) names a connection that is not in `connections`. | Fix `DB_CONNECTION` or the map. |
 | `Exception: Invalid driver or not supported` | A `ConnectionConfig.driver` Dox can not open. | Use `Driver.postgres`, `Driver.mysql` or `Driver.sqlite`. |
-| `Invalid argument(s): dox_postgres_native: bad connection config` | The native driver can not read the connection values. | Check `host`, `port`, `user`, `database`. |
+| `Invalid argument(s): dox_postgres_native: bad connection config` | The driver can not read the connection values. | Check `host`, `port`, `user`, `database`. |
 | `Invalid argument(s): dox_mysql_native: bad connection config` | Same, for MySQL. | Same. |
 | `SqliteException` with `unable to open database file` | The SQLite folder does not exist. | See [Troubleshooting](troubleshooting.md#sqlite-the-database-file). |
 
@@ -232,7 +232,7 @@ These stop `dart run build_runner build`.
 
 ## Native libraries (build hooks)
 
-These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_http_native`, `dox_postgres_native` or `dox_mysql_native`. When the library of a database driver is missing, the app stops with the reason and the fix. For `dox_http_native`, see [Troubleshooting](troubleshooting.md#the-native-http-library-did-not-load).
+These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_http_native`. See [Troubleshooting](troubleshooting.md#the-native-http-library-did-not-load).
 
 | Text | When | What to do |
 | --- | --- | --- |
@@ -242,7 +242,6 @@ These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_ht
 | `<pkg>: cargo build failed` | The build from source failed. | Read the cargo output below it. |
 | `Bad state: <pkg>: <path> does not exist` | The `lib_path` user define points to a missing file. This also applies to `dox_io`. | Fix the path in `pubspec.yaml`. |
 | `dox_io: no TLS library for <os>-<arch> (<url>). Build it with tool/build_tls.sh, or set lib_path.` | The download of `libdox_tls` failed. The build continues. | If the app uses TLS, see [Troubleshooting](troubleshooting.md#the-tls-library-is-not-there). |
-| `<pkg> did not load: the native library is not in the build (...).` | The app opens Postgres or MySQL, but `pubspec.yaml` skips that driver. | Remove its `skip` line. See [Skip unused drivers](../database/index.md#skip-unused-drivers). |
 | `Unsupported operation: dox_http_native can not detach the socket. Use NativeWebSocket.upgrade for a WebSocket.` | Code called `detachSocket()` on a response with `DOX_SERVER=native`. Rust owns the socket. | For a WebSocket use `Route.websocket` or `upgradeWebSocket`. |
 
 See [HTTP server](../digging-deeper/http-server.md) and [Native server](../digging-deeper/native-server.md).
