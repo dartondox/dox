@@ -52,7 +52,6 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | AOT binary, not `dart run` | Run `dox build`, then `build/bundle/bin/server`. Keep `bin/` and `lib/` together. Do not use `dart compile exe`. | [Deployment](../digging-deeper/deployment.md) |
 | The server starts | The start line ends with `(DoxHttpServer)`. With `DOX_SERVER=native`, it ends with `(NativeHttpServer)`. | [HTTP server](../digging-deeper/http-server.md) |
 | Health check sends `Host` | The server gives 400 to an HTTP/1.1 request with no `Host` header. | [HTTP server](../digging-deeper/http-server.md#limits) |
-| Native database driver loads | The database works. If the library does not load, the app stops and prints the fix. | [Postgres native](../database/postgres-native.md) |
 | Isolates = cores | Keep the default `totalIsolate`. It uses the CPUs the container allows (cpuset and CPU quota). Use fewer when the database runs on the same machine. With SQLite, 1-2 isolates are enough. | [Isolate](../digging-deeper/isolate.md) |
 | More than 8 cores | Turn on `CoreFlags(isolateGroups: true)`. Each isolate then has its own heap and garbage collector. If not, the Dart VM runs only 8 isolates at the same time. | [Deployment](../digging-deeper/deployment.md#give-each-isolate-its-own-memory) |
 | Shared state across isolates | Use a `redis` cache, not `memory`. For Socket.IO, use `transports: ['websocket']` on the client, and a Redis adapter with many servers. | [Isolate](../digging-deeper/isolate.md) |
@@ -68,7 +67,7 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | Migrations run once per deploy | The new project runs migrations in `bin/server.dart` before `startServer()`. Or run `dox migrate` once in CI. With many machines, run migrations in one place only, so two machines do not migrate at the same time. | [Migration](../database/migration.md) |
 | Migrations use the right database | Migrations also read a `.env` file, so a key that is only in an old `.env` is still used. Do not ship a `.env` next to the binary, or give `Migrator(config: ...)` your own config. | [Migration](../database/migration.md) |
 | Small MySQL migrations | MySQL saves `CREATE`, `ALTER` and `DROP` at once, so a failed migration can leave half the changes. Make one table change per migration. | [Migration](../database/migration.md) |
-| Pool size fits the database | Set `extra: {'maxConnectionCount': 10}`. All isolates share one pool, so this is the total for the process. Keep it under the database `max_connections`. | [Database](../database/index.md) |
+| Pool size fits the database | Set `extra: {'maxConnectionCount': 10}`. All isolates share one pool, so this is the total for the process. Each process has its own pool: each app instance, the queue worker and the scheduler. Keep the total of all pools under the database `max_connections`. | [Database](../database/index.md) |
 | Query logging is off | `debug: true` prints every query. The new project turns it on only in `development`. | [Database](../database/index.md) |
 | Backups | Dox limit: Dox has no backup tool. Use `pg_dump`, `mysqldump`, managed snapshots, or `sqlite3 app.db ".backup x.db"`. Test a restore. | |
 

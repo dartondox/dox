@@ -33,7 +33,6 @@ Cause: The package could not find, download or build its native library. Common 
 
 - There was no internet during `dart pub get`, or there is no ready build for your OS and CPU. Ready builds exist for macOS arm64 and x64, Linux x64 and arm64, and Windows x64.
 - Rust is not installed, so the library can not be built from source.
-- You compiled with `dart compile exe`. It does not run build hooks, so the binary has no native library.
 - The reason is `native library ABI <x>, expected <y>`: the library on disk is from another version of the package.
 
 Fix: Pick one:
@@ -49,24 +48,7 @@ Fix: Pick one:
           lib_path: /path/to/libdox_http_native.so
     ```
 
-4. Build with `dox build`, not with `dart compile exe`.
-
 See [Native server](../digging-deeper/native-server.md#where-the-library-comes-from).
-
-## A native database driver did not load
-
-Symptom: The app stops when it opens the database, with one of these errors:
-
-```
-dox_postgres_native did not load: <reason>.
-dox_mysql_native did not load: <reason>.
-```
-
-Cause: The driver could not find, download or build its native library. The reasons are the same as for the native HTTP library.
-
-Fix: Use the fixes of [The native HTTP library did not load](#the-native-http-library-did-not-load), with the `dox-postgres-native` or `dox-mysql-native` repo.
-
-See [Postgres native](../database/postgres-native.md) and [MySQL native](../database/mysql-native.md).
 
 ## Port already in use
 
@@ -101,11 +83,18 @@ TlsException: dox_io: no TLS library (libdox_tls.so). Build it with
 
 The error is one line. The line is broken here to fit the page.
 
-Cause: The default server uses the library `libdox_tls` for TLS. The build hook did not get it. Common reasons:
+A database connection with TLS shows the same text when the pool opens:
+
+```
+PgException: dox_io: no TLS library (...)
+Invalid argument(s): dox_mysql_native: bad connection config: TLS:
+  dox_io: no TLS library (...)
+```
+
+Cause: The default server uses the library `libdox_tls` for TLS. The build hook did not get it. A Postgres or MySQL connection with TLS uses the same library. A MySQL login with caching_sha2_password and no TLS uses it too, to encrypt the password. Common reasons:
 
 - The build computer has no access to GitHub.
 - There is no ready-built library for your OS and CPU.
-- You compiled with `dart compile exe`. It does not run build hooks.
 
 Fix: Do one of these:
 

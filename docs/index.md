@@ -123,7 +123,7 @@ so a request never waits for another thread. See
 -   :material-database-outline: **ORM and query builder**
 
     Models, relations, migrations and transactions for Postgres, MySQL/MariaDB and SQLite.
-    Postgres and MySQL use native drivers. See [Database](database/index.md).
+    Postgres and MySQL use the drivers of Dox, written in Dart. See [Database](database/index.md).
 
 -   :material-check-decagram-outline: **Typed validation**
 

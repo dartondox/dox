@@ -95,19 +95,21 @@ The HTTP client, `dox_http_client`, is in `packages/dox-http-client`. It is Dart
 
 To run the tests of `dox_core` on the native server, set `DOX_TEST_SERVER=native`. For the `dart:io` server, set `DOX_TEST_SERVER=io`.
 
-## Native packages
+## The native server and the database drivers
 
-The three native packages live in their own repos:
+These packages live in their own repos:
 
-| Package | Repo |
-| --- | --- |
-| `dox_http_native` | [dartondox/dox-http-native](https://github.com/dartondox/dox-http-native) |
-| `dox_postgres_native` | [dartondox/dox-postgres-native](https://github.com/dartondox/dox-postgres-native) |
-| `dox_mysql_native` | [dartondox/dox-mysql-native](https://github.com/dartondox/dox-mysql-native) |
+| Package | Repo | Code |
+| --- | --- | --- |
+| `dox_http_native` | [dartondox/dox-http-native](https://github.com/dartondox/dox-http-native) | Rust and Dart |
+| `dox_postgres_native` | [dartondox/dox-postgres-native](https://github.com/dartondox/dox-postgres-native) | Dart |
+| `dox_mysql_native` | [dartondox/dox-mysql-native](https://github.com/dartondox/dox-mysql-native) | Dart |
 
-Dox uses them from pub.dev. Their build hooks download ready-built libraries, so you do not need Rust to work on Dox.
+Dox uses them from pub.dev. The build hook of `dox_http_native` downloads a ready-built library, so you do not need Rust to work on Dox.
 
-To work on a native package and Dox together:
+The database drivers are Dart code on the sockets of `dox_io`. The code of their shared pool is in this repo, in `packages/dox-io` (`lib/pool.dart`, tests in `test/pool/`). Run the tests of a driver with `dart test --concurrency=1`. Its `CONTRIBUTING.md` shows the database that the tests need.
+
+To work on one of these packages and Dox together:
 
 1. Clone the package next to the Dox repo, like `../dox-http-native`.
 2. Add it to the root `pubspec_overrides.yaml` of the Dox repo. Git ignores this file.
@@ -120,7 +122,7 @@ To work on a native package and Dox together:
 
 3. Run `dart pub get`.
 
-The Rust code of a native package is in its `native` folder. Build and test it there. The build hook then uses your build:
+The Rust code of `dox_http_native` is in its `native` folder. Build and test it there. The build hook then uses your build:
 
 ```bash
 cd dox-http-native/native

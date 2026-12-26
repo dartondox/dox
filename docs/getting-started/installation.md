@@ -71,9 +71,7 @@ For the options of the command, see [`dox serve`](../reference/cli.md#dox-serve)
 
 ## Start the server with Docker
 
-The starter project has a Docker setup with a Postgres database. The project skips the Postgres driver, so first remove the `dox_postgres_native:` line and the `skip: true` line below it from `pubspec.yaml`. See [Skip unused drivers](../database/index.md#skip-unused-drivers).
-
-Then start the app, a queue worker and the database:
+The starter project has a Docker setup with a Postgres database. Start the app, a queue worker and the database:
 
 ```bash
 docker compose up -d --build

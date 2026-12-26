@@ -27,7 +27,7 @@ The driver is sqlite (the default), postgres or mysql. The command writes the da
 | MySQL 8+ and MariaDB | `Driver.mysql` | [`dox_mysql_native`](mysql-native.md) | yes | production |
 | SQLite | `Driver.sqlite` | `sqlite3` | no, one connection per isolate | development, tests, small apps |
 
-Postgres and MySQL use a native driver. If its library does not load, the app stops with an error. See [Postgres](postgres-native.md#when-the-library-does-not-load) and [MySQL](mysql-native.md#when-the-library-does-not-load).
+The Postgres and MySQL drivers are Dart code. They have no library of their own to download or build. See [Postgres](postgres-native.md) and [MySQL](mysql-native.md).
 
 ## Configuration
 
@@ -194,7 +194,11 @@ extra: <String, dynamic>{
 },
 ```
 
-`maxConnectionCount` is for the whole process, not for each isolate.
+`maxConnectionCount` is for the whole process, not for each isolate. All isolates share one pool, and an idle connection moves to an isolate that waits for one.
+
+Start with the default of 10. A larger pool helps only when requests wait for a free connection. On a large app server, set a total of approximately 4 to 8 times the number of CPU cores, for example 64 to 128 on 16 cores. This is the total for the process, so do not divide it by the isolates.
+
+Each process has its own pool: each app instance, the queue worker and the scheduler. Each read host has its own pool too. Keep the total below the `max_connections` of the database. Leave some room: to stop queries, a pool can open a maximum of 4 more connections for a short time.
 
 ### All extra options
 
@@ -204,7 +208,7 @@ extra: <String, dynamic>{
 | `requestTimeout` | Postgres, MySQL | 300 s | The longest time for one request: the wait for a connection, the connect and the query. A transaction with no request for this time is rolled back. |
 | `maxConnectionAge` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection older than this, when it has no query. |
 | `idleTimeout` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection not used for this long. |
-| `serverKill` | MySQL | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. Set false [behind a proxy](mysql-native.md#behind-a-proxy). |
+| `serverKill` | MySQL | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. Set false [behind a proxy](mysql-native.md#good-to-know). |
 | `preparedStatementCacheSize` | MySQL, SQLite | 100 | Prepared statements kept per connection. |
 | `sslMode` | Postgres | disable | TLS mode: disable, prefer, require, verify-ca or verify-full. |
 | `sslRootCert` | Postgres | none | PEM file with the CA certificates for verify-ca and verify-full. |
@@ -219,22 +223,18 @@ To stop one query, see [Cancelling a query](query-builder.md#cancelling-a-query)
 
 ## Skip unused drivers
 
-`dox_orm` brings all three drivers, and the build downloads a native library for each. To skip the drivers you do not use, add this block to the root `pubspec.yaml`. Keep only the lines of the databases that your app does not open:
+`dox_orm` brings all three drivers. The Postgres and MySQL drivers are Dart code, so the build gets no library for them. Only SQLite has a library. If your app does not open SQLite, add this block to the root `pubspec.yaml`. The build then uses the `libsqlite3` of the system and does not bring its own:
 
 ```yaml title="pubspec.yaml"
 hooks:
   user_defines:
-    dox_postgres_native:
-      skip: true        # no Postgres
-    dox_mysql_native:
-      skip: true        # no MySQL or MariaDB
     sqlite3:
       source: system    # no SQLite: use the libsqlite3 of the system
 ```
 
-A new app uses SQLite and already has the Postgres and MySQL lines. Do not add the `sqlite3` lines if your app opens SQLite, because an image without `libsqlite3` fails.
+Do not add these lines if your app opens SQLite, because an image without `libsqlite3` fails.
 
-When you change the database, remove the skip line of the new driver and run `dart pub get`.
+A `skip: true` line of `dox_postgres_native` or `dox_mysql_native` in `pubspec.yaml` has no effect. You can remove it.
 
 ## Running raw queries
 

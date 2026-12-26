@@ -36,10 +36,9 @@ The result is in `build/bundle/`:
 ```text
 build/bundle/
   bin/server                         the AOT binary
-  lib/dox_io-linux-*.so              TLS and gzip for the HTTP server
+  lib/dox_io-linux-*.so              TLS and gzip
+  lib/dox_convert-linux-*.so         fast UTF-8
   lib/dox_http_native-linux-*.so     the server of DOX_SERVER=native
-  lib/dox_postgres_native-linux-*.so the native Postgres driver
-  lib/dox_mysql_native-linux-*.so    the native MySQL driver
   lib/libsqlite3.so                  SQLite
   db/                                the migrations
   .env.example

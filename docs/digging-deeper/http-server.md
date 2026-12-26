@@ -96,7 +96,7 @@ hooks:
       lib_path: /path/to/libdox_http_native.so
 ```
 
-The database drivers have the same setting, under `dox_postgres_native` and `dox_mysql_native`. See [Postgres driver](../database/postgres-native.md#when-the-library-does-not-load) and [MySQL driver](../database/mysql-native.md#when-the-library-does-not-load).
+The Postgres and MySQL drivers have no library of their own, so they have no setting here.
 
 ## Without Dox
 

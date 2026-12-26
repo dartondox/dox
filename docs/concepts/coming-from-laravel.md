@@ -475,7 +475,7 @@ Dox has no fake HTTP kernel. Instead, `DoxTestClient.start(appConfig)` starts th
 - Isolates, not PHP-FPM workers. One process runs one isolate per CPU core, and each isolate keeps its state between requests. Data that must be shared goes to the database, Redis or files. See [How Dox works](how-dox-works.md#isolates).
 - Code generation, not reflection. build_runner writes the model code, the DTO checks, the env class and the OpenAPI docs. Run `dox build_runner:build` after a change, or let `dox serve` watch.
 - One native binary. `dox build` makes an AOT binary in `build/bundle`, with no vendor folder on the server. The Docker image is approximately 11 MB.
-- Its own HTTP server, written in Dart, and native database drivers, written in Rust. The drivers come ready-built, so you do not need Rust.
+- Its own HTTP server and its own Postgres and MySQL drivers, all written in Dart.
 - Types everywhere. A DTO has typed fields, a path param is an integer, and the compiler finds many mistakes.
 - Explicit async. Database calls return a `Future`, and one isolate serves many requests while it waits.
 - JSON API first. For HTML pages, add [views](../the-basic/views.md) or [Inertia](../the-basic/inertia.md).

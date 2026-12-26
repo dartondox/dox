@@ -82,7 +82,7 @@ Compiles the app to a native binary for production, in `build/bundle`. It runs b
 | `build/bundle/db/` | your migrations and seeders. SQLite files are not copied. |
 | `build/bundle/.env.example` | copy it to `.env` or set real env vars |
 
-Do not use `dart compile exe`, because it cannot build the native libraries.
+Do not use `dart compile exe`: it stops with an error for an app with build hooks.
 
 ### `dox build_runner:build` and `dox build_runner:watch`
 
