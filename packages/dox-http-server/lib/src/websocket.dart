@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha1;
+import 'package:dox_convert/dox_convert.dart';
 import 'package:dox_http_server/src/connection/connection.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/headers.dart' show checkBytes;
@@ -486,7 +486,9 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
     }
     String text;
     try {
-      text = _utf8.convert(b, start, end);
+      text = end - start < _long
+          ? _utf8.convert(b, start, end)
+          : utf8.decode(Uint8List.sublistView(b, start, end));
     } on FormatException {
       return _closeWith(WebSocketStatus.invalidFramePayloadData, '');
     }
@@ -494,6 +496,10 @@ class DoxWebSocket extends Stream<dynamic> implements WebSocket {
   }
 
   static const Utf8Decoder _utf8 = Utf8Decoder();
+
+  /// From this size, the decoder of dox_convert is faster than the one of
+  /// the SDK, also with the view that it needs.
+  static const int _long = 64;
 
   /// Unmasks b[start, end) in place with the 4 mask bytes at [mask]. The
   /// frame is whole and its bytes are read only once, so the read buffer
