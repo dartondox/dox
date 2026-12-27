@@ -32,4 +32,31 @@ void main() {
     answer = other;
     expect(await hosts.get(), other);
   });
+
+  test('an address that refused a connect goes behind the others', () async {
+    InternetAddress v6 = InternetAddress.loopbackIPv6;
+    InternetAddress v4 = InternetAddress.loopbackIPv4;
+    InternetAddress other = InternetAddress('10.0.0.1');
+    List<InternetAddress> answer = <InternetAddress>[v6, v4];
+    Hosts hosts = Hosts(() async => answer);
+    expect(await hosts.get(), <InternetAddress>[v6, v4]);
+    hosts.refused(v6);
+    expect(await hosts.get(), <InternetAddress>[v4, v6]);
+    // also after a new lookup, with the new addresses in their order
+    hosts.stale();
+    answer = <InternetAddress>[v6, other, v4];
+    expect(await hosts.get(), <InternetAddress>[other, v4, v6]);
+    // all refused: the order of the lookup
+    hosts
+      ..refused(other)
+      ..refused(v4);
+    expect(await hosts.get(), answer);
+    hosts.allRefused();
+    expect(await hosts.get(), same(answer));
+    // one address: no new list
+    hosts.refused(v4);
+    answer = <InternetAddress>[v4];
+    hosts.stale();
+    expect(await hosts.get(), same(answer));
+  });
 }
