@@ -58,7 +58,9 @@ Rows come back with these Dart types:
 | JSON | the decoded JSON value |
 | BLOB, BINARY, VARBINARY | `Uint8List` |
 
-On MariaDB, TEXT that holds a JSON object or array comes back decoded.
+On MariaDB, only the columns that the server marks as JSON come back decoded, for example columns of the type `JSON`. A plain TEXT column always gives a `String`. For a map or a list in a text column, use [`JsonCast()`](model/casts.md), or `jsonDecode()` on a raw row.
+
+MariaDB before 10.5.2 and some proxies do not send this mark. There, TEXT that holds a JSON object or array comes back decoded.
 
 ## Without Dox
 
