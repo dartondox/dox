@@ -100,6 +100,8 @@ To use your own library, set `lib_path` for `dox_io` in the root `pubspec.yaml` 
 
 A server without TLS does not need the library. If the library is not there, a server with TLS gives a `TlsException` at bind, and gzip uses the system libdeflate, zlib or `dart:io`.
 
+The package [`dox_convert`](https://pub.dev/packages/dox_convert) also downloads a small library, for faster UTF-8 and JSON. Without it, Dart code does the same work.
+
 Use `dart run`, `dart test` or `dart build cli`. `dart compile exe` does not run build hooks.
 
 ## License
