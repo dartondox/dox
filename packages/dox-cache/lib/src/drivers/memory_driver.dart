@@ -1,6 +1,7 @@
 import 'dart:collection';
-import 'dart:convert';
 import 'dart:math';
+
+import 'package:dox_convert/dox_convert.dart';
 
 import '../cache_clock.dart';
 import '../cache_driver.dart';

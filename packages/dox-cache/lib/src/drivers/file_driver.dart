@@ -1,8 +1,9 @@
-import 'dart:convert';
+import 'dart:convert' as sdk show jsonDecode, jsonEncode, utf8;
 import 'dart:io';
 import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
+import 'package:dox_convert/dox_convert.dart';
 
 import '../cache_clock.dart';
 import '../cache_driver.dart';
@@ -106,6 +107,15 @@ class FileDriver extends CacheDriver {
   Future<dynamic> get(String key) async {
     Map<String, dynamic>? entry = await _read(fileFor(key));
     return entry?[CacheConstants.fileValueField];
+  }
+
+  /// With an [encrypter], the text does not go to dox_convert: it keeps text
+  /// in a buffer.
+  @override
+  Future<String?> getRaw(String key) async {
+    Object? value = await get(key);
+    if (value == null) return null;
+    return encrypter == null ? jsonEncode(value) : sdk.jsonEncode(value);
   }
 
   @override
@@ -396,7 +406,7 @@ class FileDriver extends CacheDriver {
     } else {
       // A decrypt error can be any type, so catch them all here.
       try {
-        entry = jsonDecode(secret.decrypt(text)) as Map<String, dynamic>;
+        entry = sdk.jsonDecode(secret.decrypt(text)) as Map<String, dynamic>;
       } on Object {
         return null;
       }
@@ -408,11 +418,14 @@ class FileDriver extends CacheDriver {
   }
 
   Future<void> _write(String key, Object? value, int? expiresAt) async {
-    String text = jsonEncode(<String, Object?>{
+    Map<String, Object?> entry = <String, Object?>{
       CacheConstants.fileValueField: value,
       CacheConstants.fileExpiresAtField: expiresAt,
-    });
-    text = encrypter?.encrypt(text) ?? text;
+    };
+    CacheEncrypter? secret = encrypter;
+    String text = secret == null
+        ? jsonEncode(entry)
+        : secret.encrypt(sdk.jsonEncode(entry));
     File file = fileFor(key);
     File temp = _tempFor(file);
     try {
@@ -530,7 +543,7 @@ class FileDriver extends CacheDriver {
   }
 
   static String _hash(String text) {
-    return sha256.convert(utf8.encode(text)).toString();
+    return sha256.convert(sdk.utf8.encode(text)).toString();
   }
 
   static Future<void> _delete(File file) async {
