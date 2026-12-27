@@ -32,6 +32,10 @@ class Reported extends ExceptionHandler {
   void report(Object error, StackTrace stackTrace) => errors.add(error);
 }
 
+/// a clock that stands still: with the real one, a new minute between two
+/// requests starts a new count
+DateTime noon() => DateTime.utc(2026, 1, 1, 12);
+
 class FlagsRouter extends Router {
   @override
   List<dynamic> get middleware => <dynamic>[const SessionMiddleware()];
@@ -74,7 +78,7 @@ class FlagsRouter extends Router {
     );
     Route.get('session-all', (DoxRequest req) => req.session.all());
     Route.get('limited-v6', <dynamic>[
-      RateLimit(max: 1, name: 'flags-v6'),
+      RateLimit(max: 1, name: 'flags-v6', now: noon),
       (DoxRequest req) => 'ok',
     ]);
     Route.get('regenerate', (DoxRequest req) {
