@@ -17,6 +17,8 @@ name: Fuzz
 on:
   pull_request:
     paths:
+      # the hash of the released library that the targets run
+      - 'packages/dox-convert/hook/**'
       - 'packages/dox-convert/lib/**'
       - 'packages/dox-core/fuzz/**'
       - 'packages/dox-core/lib/http/request/**'

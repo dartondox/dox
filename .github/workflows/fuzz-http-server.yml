@@ -20,6 +20,8 @@ on:
   pull_request:
     paths:
       - 'packages/dox-convert/fuzz/**'
+      # the hashes of the released libraries that the targets run
+      - 'packages/dox-convert/hook/**'
       - 'packages/dox-convert/lib/**'
       - 'packages/dox-convert/test/to_json.dart'
       - 'packages/dox-http-client/fuzz/**'
@@ -31,6 +33,7 @@ on:
       - 'packages/dox-http-server/fuzz/**'
       - 'packages/dox-http-server/lib/**'
       - 'packages/dox-io/fuzz/**'
+      - 'packages/dox-io/hook/**'
       - 'packages/dox-io/lib/**'
       - '.github/workflows/fuzz-http-server.yml'
   workflow_dispatch:
