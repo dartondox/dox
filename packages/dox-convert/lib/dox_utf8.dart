@@ -87,20 +87,35 @@ final class DoxUtf8 {
   static void _put2(int a, int v) => Pointer<Uint16>.fromAddress(a).value = v;
 
   /// [text] as UTF-8 bytes. Half of a surrogate pair becomes U+FFFD.
-  static Uint8List encode(String text) => _shared._encode(text);
+  static Uint8List encode(String text) {
+    int n = text.length;
+    if (n < 8) {
+      Uint8List? out = _encodeShort(text, n);
+      if (out != null) return out;
+    }
+    return _shared._encode(text);
+  }
+
+  /// [text] of [n] units, with no use of the buffer. Null when it is not
+  /// ASCII.
+  @pragma('vm:prefer-inline')
+  @pragma('vm:unsafe:no-bounds-checks')
+  static Uint8List? _encodeShort(String text, int n) {
+    for (int i = 0; i < n; i++) {
+      if (text.codeUnitAt(i) > 0x7F) return null;
+    }
+    Uint8List out = Uint8List(n);
+    for (int i = 0; i < n; i++) {
+      out[i] = text.codeUnitAt(i);
+    }
+    return out;
+  }
 
   @pragma('vm:unsafe:no-bounds-checks')
   Uint8List _encode(String text) {
     int n = text.length;
-    if (n < 8) {
-      Uint8List out = Uint8List(n);
-      for (int i = 0; i < n; i++) {
-        int c = text.codeUnitAt(i);
-        if (c > 0x7F) return _encodeRest(text, 0);
-        out[i] = c;
-      }
-      return out;
-    }
+    // a short ASCII text does not come here
+    if (n < 8) return _encodeRest(text, 0);
     if (n >= _asciiVm) {
       Uint8List? out = _asciiByVm(text, n);
       if (out != null) return out;
