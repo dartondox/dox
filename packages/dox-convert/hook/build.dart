@@ -32,7 +32,18 @@ const List<int> _waitSeconds = <int>[1, 3];
 /// sha256 of each release asset. Fill it from `SHA256SUMS` of the release
 /// (the `sums` job of .github/workflows/convert-native.yaml makes it). With
 /// no hash for a platform, the hook downloads nothing for it.
-const Map<String, String> _sha256 = <String, String>{};
+const Map<String, String> _sha256 = <String, String>{
+  'dox_convert-linux-arm64.so':
+      '35454b1e97218e36d583221c13bead9ede1f38774afb99b38efe7b58b6a38534',
+  'dox_convert-linux-x64.so':
+      '0724669d01f6f12b18580fbae61ca2dba19f866df12602fc34c27ad2f7b49caf',
+  'dox_convert-macos-arm64.dylib':
+      '9831934e8ae9c1330d2b212d4e744b189612e16b995fe7b9190b3963b8634a8c',
+  'dox_convert-macos-x64.dylib':
+      'ee98ca1ab0226a633e5422ae2c8c975cdaf41b9aa22fe9bb0c3dc54951dd24ac',
+  'dox_convert-windows-x64.dll':
+      '86d2a28a306db7ad7d8d681ad7faa251de291bd8698bf9e0f244e0d176e9f95b',
+};
 
 void main(List<String> args) async {
   await build(args, (BuildInput input, BuildOutputBuilder output) async {

@@ -33,7 +33,18 @@ const List<int> _waitSeconds = <int>[1, 3];
 /// sha256 of each release asset. Fill it from `SHA256SUMS` of the release
 /// (the `sums` job of .github/workflows/io-native.yaml makes it). With
 /// no hash for a platform, the hook downloads nothing for it.
-const Map<String, String> _sha256 = <String, String>{};
+const Map<String, String> _sha256 = <String, String>{
+  'dox_io-linux-arm64.so':
+      '1439728044d9acab43b226efc2ee62b7610a7aee612e1abfa5e34636b7a39b00',
+  'dox_io-linux-x64.so':
+      'a9b8cf1aa813d719941f32ab2e2ad273bd604fb77faf60e442ae26feb8e3e4f6',
+  'dox_io-macos-arm64.dylib':
+      'c0b6839ac5930d88161253419afe92831e5181957342f9e65552f6c73e063b72',
+  'dox_io-macos-x64.dylib':
+      'b45f1160b05665750a007cab5dc3705404a446c7e0cbcef937c7b003448883c4',
+  'dox_io-windows-x64.dll':
+      'c2d30cccb6c80e8304426bf41503212b6edb33a308036b9a8a615b4f7791cf42',
+};
 
 void main(List<String> args) async {
   await build(args, (BuildInput input, BuildOutputBuilder output) async {
