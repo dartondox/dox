@@ -34,7 +34,7 @@ final class DoxUtf8 {
     NativeJson.isHere;
   }
 
-  /// True after [load], or the first text. For tests.
+  /// True after [load], or the first text that uses the buffer. For tests.
   static bool get isLoaded => _isLoaded;
   static bool _isLoaded = false;
 

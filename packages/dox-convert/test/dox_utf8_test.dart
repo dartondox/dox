@@ -57,6 +57,19 @@ void main() {
     }
   });
 
+  test('short text encodes like the SDK, with any character at any place', () {
+    for (int n = 0; n <= 9; n++) {
+      String plain = 'abcdefghi'.substring(0, n);
+      expect(DoxUtf8.encode(plain), utf8.encode(plain));
+      for (int at = 0; at < n; at++) {
+        for (String other in <String>['é', '日', '\uD800', '\uDC00', '😀']) {
+          String text = plain.replaceRange(at, at + 1, other);
+          expect(DoxUtf8.encode(text), utf8.encode(text), reason: '$n $at');
+        }
+      }
+    }
+  });
+
   test('each 2 bytes, and 4 bytes at the limits, decode like the SDK', () {
     for (int a = 0; a < 256; a++) {
       for (int b = 0; b < 256; b++) {
