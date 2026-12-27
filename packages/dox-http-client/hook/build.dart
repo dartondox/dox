@@ -29,7 +29,18 @@ const List<int> _waitSeconds = <int>[1, 3];
 /// sha256 of each release asset. The Release workflow
 /// (.github/workflows/publish.yaml) fills it from `SHA256SUMS` of the
 /// release. With no hash for a platform, the hook downloads nothing for it.
-const Map<String, String> _sha256 = <String, String>{};
+const Map<String, String> _sha256 = <String, String>{
+  'dox_http_client-linux-arm64.so':
+      '0e7788448cd55e8983408a9932f280608e15b9981959c55dfbbe6903d6783a1e',
+  'dox_http_client-linux-x64.so':
+      'fdc38d88436e031a013132e5dd07b31b5668d7093638a81d458db54792c85c88',
+  'dox_http_client-macos-arm64.dylib':
+      'c3082b0c7ff3eceb277a0a09a9ed73d52d6ebe4c154c10a92d8f2dae2f1e473a',
+  'dox_http_client-macos-x64.dylib':
+      '0fe0259b4bd9cdd9b35fdb0297b076944473257e00bbeb55d805cb4bbdb8061b',
+  'dox_http_client-windows-x64.dll':
+      'ec3151a813f3fdb2084c345c332a5a1d30e29c13b92e1921dc63fac1aeee31a9',
+};
 
 void main(List<String> args) async {
   await build(args, (BuildInput input, BuildOutputBuilder output) async {
