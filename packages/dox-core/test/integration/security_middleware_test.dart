@@ -204,8 +204,18 @@ void main() {
       CacheManager one = CacheManager(redis);
       CacheManager two = CacheManager(redis);
       String name = 'shared-${DateTime.now().microsecondsSinceEpoch}';
-      RateLimit first = RateLimit(max: 1, name: name, cacheStore: one.store());
-      RateLimit second = RateLimit(max: 1, name: name, cacheStore: two.store());
+      RateLimit first = RateLimit(
+        max: 1,
+        name: name,
+        cacheStore: one.store(),
+        now: now,
+      );
+      RateLimit second = RateLimit(
+        max: 1,
+        name: name,
+        cacheStore: two.store(),
+        now: now,
+      );
       Route.get('/redis-1', <dynamic>[first, (DoxRequest req) => 'ok']);
       Route.get('/redis-2', <dynamic>[second, (DoxRequest req) => 'ok']);
       (await client.get('/redis-1')).expectStatus(200);
