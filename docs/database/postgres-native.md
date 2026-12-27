@@ -97,15 +97,11 @@ Future<void> main() async {
 }
 ```
 
-Call `close()` only in the isolate that called `open`. For transactions, streams and cancel tokens, see the [API reference](https://pub.dev/documentation/dox_postgres_native/latest/).
+Call `close()` only in the isolate that called `open`. Build the program with `dart build cli`. For transactions, streams and cancel tokens, see the [API reference](https://pub.dev/documentation/dox_postgres_native/latest/).
 
-## Good to know
+## Errors
 
-- `maxConnectionCount` is the total for the process, not for each isolate.
-- When a query times out or is cancelled, the driver also stops it on the server.
-- Build a Dox app with `dox build`. Without Dox, use `dart build cli`, because `dart compile exe` stops with an error.
-- A server error throws a `PgServerException`. Its `code` is the SQLSTATE, like 23505 for a unique violation. Other errors throw a `PgException`.
-- The driver runs on Linux, macOS and Windows.
+A server error throws a `PgServerException`. Its `code` is the SQLSTATE, like 23505 for a unique violation. Other errors throw a `PgException`.
 
 ## More options
 
