@@ -208,7 +208,7 @@ Each process has its own pool: each app instance, the queue worker and the sched
 | `requestTimeout` | Postgres, MySQL | 300 s | The longest time for one request: the wait for a connection, the connect and the query. A transaction with no request for this time is rolled back. |
 | `maxConnectionAge` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection older than this, when it has no query. |
 | `idleTimeout` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection not used for this long. |
-| `serverKill` | MySQL | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. Set false [behind a proxy](mysql-native.md#good-to-know). |
+| `serverKill` | MySQL | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. Set false behind a proxy like ProxySQL. |
 | `preparedStatementCacheSize` | MySQL, SQLite | 100 | Prepared statements kept per connection. |
 | `sslMode` | Postgres | disable | TLS mode: disable, prefer, require, verify-ca or verify-full. |
 | `sslRootCert` | Postgres | none | PEM file with the CA certificates for verify-ca and verify-full. |

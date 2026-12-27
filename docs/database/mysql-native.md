@@ -58,7 +58,7 @@ Rows come back with these Dart types:
 | JSON | the decoded JSON value |
 | BLOB, BINARY, VARBINARY | `Uint8List` |
 
-On MariaDB, TEXT that holds a JSON object or array comes back decoded.
+On MariaDB, a `Map` or `List` field needs a JSON column. For a TEXT column, use [`JsonCast()`](model/casts.md).
 
 ## Without Dox
 
@@ -87,27 +87,22 @@ Future<void> main() async {
 }
 ```
 
-Call `close()` only in the isolate that called `open`. For transactions, streams and cancel tokens, see the [API reference](https://pub.dev/documentation/dox_mysql_native/latest/).
+Call `close()` only in the isolate that called `open`. Build the program with `dart build cli`. For transactions, streams and cancel tokens, see the [API reference](https://pub.dev/documentation/dox_mysql_native/latest/).
 
-## Good to know
+## Errors
 
-- `maxConnectionCount` is the total for the process, not for each isolate.
-- When a query times out or is cancelled, the driver also stops it on the server with `KILL QUERY`. Behind a proxy like ProxySQL, set `extra['serverKill']` to false, because the KILL can reach a different server.
-- Without TLS, a login with caching_sha2_password (the default of MySQL 8) uses the TLS library that `dox build` puts in the bundle. A login with sha256_password does not work.
-- Build a Dox app with `dox build`. Without Dox, use `dart build cli`, because `dart compile exe` stops with an error.
-- Each error throws a `MysqlException`. For a server error, `code` is the MySQL error number, like 1062 for a duplicate key.
-- In a url for `MysqlNativePool.fromUrl`, `pool_max` must not be below `pool_min` (10). For less than 10, set the two: `?pool_max=5&pool_min=5`.
+Each error throws a `MysqlException`. For a server error, `code` is the MySQL error number, like 1062 for a duplicate key.
 
 ## More options
 
 | Option | Where | Default | What it does |
 |---|---|---|---|
-| `serverKill` | `extra` | true | Stop a cancelled or timed out query on the server. |
+| `serverKill` | `extra` | true | Stop a cancelled or timed out query on the server. Set false behind a proxy like ProxySQL. |
 | `verifyCertificate` | `extra` | true | false stops the TLS certificate check. Development only. |
 | `preparedStatementCacheSize` | `extra` | 100 | Prepared statements kept per connection. |
 | `maxConnectionAge` | `extra` | 12 hours | Close a connection older than this, when it has no query. |
 | `idleTimeout` | `extra` | 12 hours | Close a connection not used for this long. |
-| `pool_max`, `pool_min` | url of `fromUrl` | 100, 10 | Most connections, and the idle connections that `inactive_connection_ttl` keeps. |
+| `pool_max`, `pool_min` | url of `fromUrl` | 100, 10 | Most connections, and the idle connections that `inactive_connection_ttl` keeps. `pool_max` must not be below `pool_min`. |
 | `inactive_connection_ttl` | url of `fromUrl` | off | Seconds after which an idle connection above `pool_min` closes. |
 | `stmt_cache_size` | url of `fromUrl` | 32 | Prepared statements kept per connection. |
 | `server_kill` | url of `fromUrl` | true | Same as `serverKill`. |
