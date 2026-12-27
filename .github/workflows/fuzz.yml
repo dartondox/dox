@@ -23,7 +23,8 @@ on:
       - 'packages/dox-core/lib/http/response/dox_cookie.dart'
       - 'packages/dox-core/lib/http/http_static_handler.dart'
       - 'packages/dox-core/lib/router/**'
-      - 'packages/dox-core/lib/utils/aes_encryptor.dart'
+      - 'packages/dox-core/lib/utils/**'
+      - 'packages/dox-core/test/dtos/**'
       - '.github/workflows/fuzz.yml'
   workflow_dispatch:
 

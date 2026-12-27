@@ -613,7 +613,7 @@ After a change of a library version in `tool/build_native.sh`, make the same cha
 
 ## Fuzz tests
 
-A fuzz target gives many changed inputs to a parser. The targets are in `fuzz/`. CI runs each target when this package changes.
+A fuzz target gives many changed inputs to a parser. The targets are in `fuzz/`. CI runs each target for a pull request that changes the code of the targets.
 
 - `answer`: an HTTP/1.1 answer with its head, a chunked body, and a gzip or Brotli body.
 - `h2_answer`: the HTTP/2 frames of a server, for a connection with 3 open requests.

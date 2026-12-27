@@ -2,8 +2,8 @@ name: Fuzz dox_http_server
 
 # Runs each fuzz target of dox_http_server, dox_http_client, and of
 # dox_convert and dox_io, which have code of both (one file in packages/<folder>/fuzz is one target),
-# each in its own job. Only for changes in those packages or in this file:
-# fuzz.yml runs the dox-core targets.
+# each in its own job. Only for a change in the code that the targets run
+# (`paths` below). fuzz.yml runs the dox-core targets.
 # - A synchronous target (package covfuzz): first 2 million random changes
 #   of the seeds, then 60 s where an input that reaches new code is kept
 #   and changed again (coverage from the Dart VM service).
@@ -21,15 +21,17 @@ on:
     paths:
       - 'packages/dox-convert/fuzz/**'
       - 'packages/dox-convert/lib/**'
+      - 'packages/dox-convert/test/to_json.dart'
       - 'packages/dox-http-client/fuzz/**'
       - 'packages/dox-http-client/lib/src/answer.dart'
       - 'packages/dox-http-client/lib/src/h2/**'
       - 'packages/dox-http-client/lib/src/native.dart'
+      - 'packages/dox-http-client/tool/build_native.sh'
+      - 'packages/dox-http-client/tool/native/**'
       - 'packages/dox-http-server/fuzz/**'
       - 'packages/dox-http-server/lib/**'
       - 'packages/dox-io/fuzz/**'
-      - 'packages/dox-io/lib/hpack.dart'
-      - 'packages/dox-io/lib/src/huffman.dart'
+      - 'packages/dox-io/lib/**'
       - '.github/workflows/fuzz-http-server.yml'
   workflow_dispatch:
 
