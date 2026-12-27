@@ -52,20 +52,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ci/tested-tree.sh windows-server.yaml | tee -a "$GITHUB_OUTPUT"
 
-  # Not "test": that is the required check of the test workflow.
-  test:
-    name: windows
+  # Each DLL is built (or taken from the cache) one time here. The test jobs
+  # get them as one artifact.
+  libraries:
+    name: windows libraries
     needs: check
     if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.tested != 'true' }}
     runs-on: windows-latest
     # a BoringSSL build with no cache takes a few minutes
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
-          sdk: stable
-      # dox_tls.dll for the TLS tests: the hook of dox_io takes build/tls/dox_tls.dll.
+          persist-credentials: false
+      # dox_tls.dll for the TLS tests.
       # Kept in a cache: a new build only when the build script (it pins the
       # BoringSSL and libdeflate commits), the C++ code or the Dart files whose symbols it
       # checks change.
@@ -83,17 +83,63 @@ jobs:
         if: steps.tls.outputs.cache-hit != 'true'
         working-directory: packages/dox-io
         run: pwsh -NoProfile -File tool/build_tls.ps1 build/tls
-      # the hook of dox_convert takes build/convert/dox_convert.dll
+      # The same for dox_convert.dll. The script pins the simdutf commit.
+      - id: convert
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/dox-convert/build/convert
+          key: dox-convert-${{ runner.os }}-${{ hashFiles('packages/dox-convert/tool/build_convert.ps1', 'packages/dox-convert/tool/dox_text.cpp', 'packages/dox-convert/lib/src/native_text.dart') }}
       - name: Build dox_convert.dll
+        if: steps.convert.outputs.cache-hit != 'true'
         working-directory: packages/dox-convert
         run: pwsh -NoProfile -File tool/build_convert.ps1 build/convert
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-libraries
+          # the paths in the artifact start at packages/
+          path: |
+            packages/dox-io/build/tls/dox_tls.dll
+            packages/dox-convert/build/convert/dox_convert.dll
+          if-no-files-found: error
+          retention-days: 1
+
+  # Not "test": that is the required check of the test workflow.
+  #
+  # Each job has its own machine. In a job, one test file runs at a time
+  # (--concurrency=1): some tests wait for real time limits, and one reads the
+  # CPU time of the process. Do not make a job faster with more concurrency.
+  #
+  # Each test file runs in exactly one job. sdk_test.dart starts a process for
+  # each of its tests, so it has a job of its own. "io" runs all the other
+  # files of dox_io. Thus a new test file needs no change here.
+  windows:
+    name: windows (${{ matrix.name }})
+    needs: libraries
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: convert, package: dox-convert, files: '' }
+          - { name: io, package: dox-io, files: "$(find test -name '*_test.dart' ! -path test/sdk_test.dart | sort)" }
+          - { name: io sdk, package: dox-io, files: test/sdk_test.dart }
+          - { name: http_server, package: dox-http-server, files: '' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # the hooks of dox_io and dox_convert take the DLLs in build/ first
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-libraries
+          path: packages
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: stable
       - run: dart pub get
-      - name: Run the dox_convert tests
-        working-directory: packages/dox-convert
-        run: dart test --concurrency=1 --reporter expanded
-      - name: Run the dox_io tests
-        working-directory: packages/dox-io
-        run: dart test --concurrency=1 --reporter expanded
-      - name: Run tests
-        working-directory: packages/dox-http-server
-        run: dart test --reporter expanded
+      # `find` of Git Bash, not that of Windows
+      - name: Run the tests
+        shell: bash
+        working-directory: packages/${{ matrix.package }}
+        run: dart test --concurrency=1 --reporter expanded ${{ matrix.files }}
