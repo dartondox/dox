@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.0
 
 - Changed: a pool of `package:dox_io/pool.dart` puts an address whose connect failed behind the other addresses of the host for 5 minutes. The address that failed last is the last one. Before, each new connection tried the addresses in the order of the lookup. With the host `localhost` and a server that listens only on `127.0.0.1`, each new connection first tried `::1`. On Windows a refused connect takes approximately 2 s. When no address works, the order of the lookup counts again.
 - Fixed: on Windows, a write to a good connection could fail with the error 10054 (connection reset). The conditions: the other side closed its write side, the write had to wait, and the VM lost the error code of the OS. Then the package read the end of the other side as a reset. Now the package does the call again to get the error code. Also, one lost error code does not hide a call that failed. After two lost error codes in sequence, the package examines the socket: a poll and a peek. Then it gives the error of a reset or of a broken connection. One case stays: a write after `shutdown` of the write side then looks as if it must wait.
