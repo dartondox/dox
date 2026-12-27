@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.0
 
 - The client is Dart code now. It contains no Rust. Your code does not change, and the public API stays the same.
 - Changed: the native library is new. It only decodes gzip and Brotli bodies.
