@@ -1,7 +1,8 @@
-import 'dart:convert';
+import 'dart:convert' as sdk show jsonDecode, jsonEncode, utf8;
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:dox_convert/dox_convert.dart';
 import 'package:ioredis/ioredis.dart';
 
 import '../cache_driver.dart';
@@ -57,7 +58,7 @@ return 0''';
 
   /// SHA1 of [_releaseScript], for EVALSHA.
   static final String _releaseSha = sha1
-      .convert(utf8.encode(_releaseScript))
+      .convert(sdk.utf8.encode(_releaseScript))
       .toString();
 
   /// [prefix] with a `:` at the end. An empty prefix stays empty.
@@ -248,10 +249,17 @@ return 0''';
   }
 
   List<String> _setCommand(String key, Object? value, Duration? ttl) {
-    String plain = jsonEncode(value);
+    // dox_convert keeps text in a buffer: not for text that is encrypted
+    bool isSecret = encrypter != null;
+    String plain = isSecret ? sdk.jsonEncode(value) : jsonEncode(value);
     int? limit = maxValueBytes;
-    if (limit != null && utf8.encode(plain).length > limit) {
-      throw ArgumentError('Cache value of "$key" is bigger than $limit bytes');
+    if (limit != null) {
+      List<int> bytes = isSecret ? sdk.utf8.encode(plain) : utf8.encode(plain);
+      if (bytes.length > limit) {
+        throw ArgumentError(
+          'Cache value of "$key" is bigger than $limit bytes',
+        );
+      }
     }
     List<String> command = <String>['SET', prefix + key, _encode(value, plain)];
     if (ttl != null) {
@@ -282,7 +290,8 @@ return 0''';
 
   dynamic _decode(Object? reply) {
     String? text = _plainText(reply);
-    return text == null ? null : jsonDecode(text);
+    if (text == null) return null;
+    return encrypter == null ? jsonDecode(text) : sdk.jsonDecode(text);
   }
 
   /// Redis needs at least 1 ms.
