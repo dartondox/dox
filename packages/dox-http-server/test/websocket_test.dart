@@ -410,6 +410,71 @@ void main() {
     await ws.close();
   });
 
+  test('text from the client: all UTF-8 widths, on both sides of 64 '
+      'bytes', () async {
+    WebSocket ws = await WebSocket.connect(url);
+    StreamIterator<dynamic> next = StreamIterator<dynamic>(ws);
+    for (String unit in <String>['é', '✓', '😀', 'abcdefg é✓😀']) {
+      for (int bytes in <int>[40, 60, 63, 64, 65, 70, 300, 5000]) {
+        // ASCII in front: each width starts at each place around 64
+        for (int pad = 0; pad < 4; pad++) {
+          int n = (bytes - pad) ~/ utf8.encode(unit).length;
+          String text = 'x' * pad + unit * n;
+          ws.add(text);
+          expect(await next.moveNext(), isTrue);
+          expect(next.current, text, reason: '$unit $bytes $pad');
+        }
+      }
+    }
+    await ws.close();
+  });
+
+  test('bad UTF-8 closes with 1007, short and long, whole and in '
+      'fragments', () async {
+    for (int n in <int>[10, 63, 64, 65, 120]) {
+      for (bool whole in <bool>[true, false]) {
+        Socket s = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        );
+        s.add(
+          latin1.encode(
+            'GET /ws HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\n'
+            'connection: Upgrade\r\nsec-websocket-version: 13\r\n'
+            'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+          ),
+        );
+        List<int> data = <int>[for (int i = 1; i < n; i++) 0x61, 0xff];
+        // the mask is 0, so the bytes stay as they are
+        List<int> head(int b0, int length) => <int>[
+          b0, 0x80 | length, 0, 0, 0, 0, //
+        ];
+        s.add(
+          whole
+              ? <int>[...head(0x81, n), ...data]
+              : <int>[
+                  ...head(0x01, 5),
+                  ...data.take(5),
+                  ...head(0x80, n - 5),
+                  ...data.skip(5),
+                ],
+        );
+        BytesBuilder out = BytesBuilder();
+        await s
+            .listen(out.add)
+            .asFuture<void>()
+            .timeout(const Duration(seconds: 5));
+        s.destroy();
+        Uint8List bytes = out.takeBytes();
+        int body = latin1.decode(bytes).indexOf('\r\n\r\n') + 4;
+        // close frame, code 1007
+        expect(bytes.sublist(body), <int>[
+          0x88, 0x02, 0x03, 0xef, //
+        ], reason: '$n $whole');
+      }
+    }
+  });
+
   test('text from the server is the same bytes as utf8.encode', () async {
     List<String> texts = <String>[
       '',
