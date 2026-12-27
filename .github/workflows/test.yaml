@@ -14,8 +14,11 @@ on:
       - 'dox_annotation-v*'
       - 'dox_builder-v*'
       - 'dox_cache-v*'
+      - 'dox_convert-v*'
       - 'dox_core-v*'
+      - 'dox_http_client-v*'
       - 'dox_http_server-v*'
+      - 'dox_io-v*'
   # A PR from a fork: its pushes go to the fork and run nothing here, so
   # the PR runs the tests. A PR from a branch of this repo is tested by
   # its push run: its PR run skips every job.
@@ -98,16 +101,14 @@ jobs:
   # - packages: folders under packages/ to run `dart test` in.
   # - vars: env vars for `dart test`.
   # - services: containers to start (redis).
-  # - tls: true to build the TLS library of dox_http_server first.
-  # - when: folders that trigger the entry, instead of `packages`.
-  # - setup: a script to run before `pub get`.
+  # - tls: true to build the TLS library of dox_io first.
+  # - client: true to build the library of dox_http_client first.
+  # - text: true to build the library of dox_convert first. With no library,
+  #   its Dart code runs.
   # - group: the job that runs it (`unit`).
-  # The server is native (dox_http_native). Its build hook downloads a
-  # ready-built library. The dox-core suite also runs on plain dart:io
+  # The dox-core suite runs on the default server (dox_http_server), on
+  # dox_http_native (DOX_TEST_SERVER=native) and on plain dart:io
   # (DOX_TEST_SERVER=io, read in packages/dox-core/test/utils/backend.dart).
-  # dox_core does not depend on dox_http_server. "core on dox_http_server"
-  # adds it for that job only (ci/use-dox-http-server.sh) and runs the
-  # suite on it (DOX_TEST_SERVER=dox), when dox_http_server changes.
   # The database packages (dox_orm, dox_migration, dox_cache_database) and
   # their database tests live in dartondox/dox-orm. dox_auth, dox_openapi, dox_validation,
   # dox_socketio, dox_storage and the dox CLI have their own repos too.
@@ -140,23 +141,43 @@ jobs:
             ../dox-http-native/packages/dox-http-native/native -> target
       # Builds the native library of the clone, for this machine only.
       - run: ci/use-siblings.sh build
-      # An entry with "tls": libdox_tls of dox_http_server, built here and
-      # kept in a cache keyed on the build script (it pins the BoringSSL and
-      # libdeflate commits). The hook takes build/tls/ first. Not the
+      # An entry with "tls": libdox_tls of dox_io, built here and
+      # kept in a cache keyed on the build script (it pins the BoringSSL
+      # and libdeflate commits) and the C++ code. The hook takes build/tls/ first. Not the
       # library of the GitHub release: a new version has no release yet.
       - id: tls
         if: matrix.entry.tls
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: packages/dox-http-server/build/tls
-          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-http-server/tool/build_tls.sh') }}
+          path: packages/dox-io/build/tls
+          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-io/tool/build_tls.sh', 'packages/dox-io/tool/native/**') }}
       - name: Build the TLS library
         if: matrix.entry.tls && steps.tls.outputs.cache-hit != 'true'
-        working-directory: packages/dox-http-server
+        working-directory: packages/dox-io
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake ninja-build
           tool/build_tls.sh build/tls
+      # The same for an entry with "client": libdox_client of dox_http_client.
+      - id: client
+        if: matrix.entry.client
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/dox-http-client/build/native
+          key: dox-client-${{ runner.os }}-${{ hashFiles('packages/dox-http-client/tool/build_native.sh', 'packages/dox-http-client/tool/native/**') }}
+      - name: Build the library of the HTTP client
+        if: matrix.entry.client && steps.client.outputs.cache-hit != 'true'
+        working-directory: packages/dox-http-client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build
+          tool/build_native.sh build/native
+      # The same for an entry with "text": libdox_convert of dox_convert. It
+      # is one C++ file, so it needs no cache.
+      - name: Build the text library
+        if: matrix.entry.text
+        working-directory: packages/dox-convert
+        run: tool/build_convert.sh build/convert
       - name: Start services
         if: matrix.entry.services
         run: ci/start-services.sh ${{ matrix.entry.services }}
@@ -170,9 +191,6 @@ jobs:
           restore-keys: pub-${{ runner.os }}-
       # CI only: the sqlite3 hook uses the runner's SQLite, no download.
       - run: ci/system-sqlite.sh pubspec.yaml
-      - name: Setup
-        if: matrix.entry.setup
-        run: ${{ matrix.entry.setup }}
       - run: ci/pub-get-retry.sh
       - name: Wait for services
         if: matrix.entry.services
@@ -291,8 +309,8 @@ jobs:
           TEMPLATE_VERSION: v3.x
 
   # The Autobahn WebSocket test suite against a Dox app with an echo
-  # route (ci/autobahn.sh). dox_http_native comes from its clone, like in
-  # the template job, so a native WebSocket change is tested here too.
+  # route on the default server (ci/autobahn.sh). The repo of
+  # dox_http_native runs the suite on the native server.
   autobahn:
     needs: changes
     if: needs.changes.outputs.code == 'true'

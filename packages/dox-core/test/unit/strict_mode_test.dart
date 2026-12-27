@@ -34,6 +34,10 @@ class SlowRouter extends Router {
       busy(const Duration(milliseconds: 80));
       return 'slow';
     });
+    Route.get('/first', (DoxRequest req) {
+      busy(const Duration(milliseconds: 1100));
+      return 'first';
+    });
     Route.get('/fast', (DoxRequest req) => 'fast');
   }
 }
@@ -90,6 +94,25 @@ void main() {
       expect(handler, hasLength(1));
       expect(handler.single, startsWith('[strict] GET /slow/{id} blocked'));
       expect(handler.single, contains('Dox().compute'));
+    });
+
+    test('the first call of a route warns above 1 second', () async {
+      List<String> lines = await serve(
+        const StrictConfig(enabled: true),
+        <String>['/first'],
+      );
+      expect(
+        lines.where((String l) => l.contains('GET /first blocked')).single,
+        contains('(limit 1000 ms)'),
+      );
+    });
+
+    test('the first call of a route: no warning, its code compiles', () async {
+      List<String> lines = await serve(
+        const StrictConfig(enabled: true),
+        <String>['/slow/1', '/fast'],
+      );
+      expect(lines, isEmpty);
     });
 
     test('off: no warning', () async {
@@ -167,6 +190,23 @@ void main() {
       }, stderr: () => err);
       expect(err.lines, hasLength(1));
       expect(err.lines.single, contains('The event loop of isolate'));
+    });
+
+    test('no warning for the end of the start', () async {
+      StrictMode.configure(
+        const StrictConfig(
+          enabled: true,
+          blockLimit: Duration(milliseconds: 20),
+        ),
+      );
+      _Capture err = _Capture();
+      await IOOverrides.runZoned(() async {
+        StrictMode.startWatchdog();
+        busy(const Duration(milliseconds: 120));
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        StrictMode.stopWatchdog();
+      }, stderr: () => err);
+      expect(err.lines, isEmpty);
     });
 
     test('configure restarts a running watchdog with the new config', () async {

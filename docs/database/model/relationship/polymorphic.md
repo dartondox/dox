@@ -30,7 +30,7 @@ await schema.create('comment', (Table table) {
 
 ### The morph map
 
-The **morph map** gives each model the type name that goes in the type column. Set it in the `setup()` of a [provider](../../../digging-deeper/providers.md), so it runs in every isolate:
+The **morph map** gives each model the type name that goes in the type column. Set it in the `setup()` of a [provider](../../../digging-deeper/providers.md):
 
 ```dart
 class MorphMapProvider extends DoxProvider {
@@ -44,9 +44,9 @@ class MorphMapProvider extends DoxProvider {
 }
 ```
 
-`@MorphTo` throws without the map. Without it, the other relations store the class name, which changes when you rename the class or build with `--obfuscate`. Do not change a type name later, because then the old rows do not match.
+Always set the map. Without it, `@MorphTo` throws, and the other relations store the class name. Do not change a type name later, because the old rows then do not match.
 
-A queue worker or a CLI command that reads these relations must set the map too. `merge: false` removes the names you set before.
+A queue worker or a CLI command that reads these relations must set the map too.
 
 ### Defining the relation
 

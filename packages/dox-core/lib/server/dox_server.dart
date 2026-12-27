@@ -1,14 +1,16 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_request_handler.dart';
 import 'package:dox_core/http/request/trusted_proxy.dart';
+import 'package:dox_core/isolate/live_hold.dart';
 import 'package:dox_core/utils/log_buffer.dart';
 import 'package:dox_core/server/adapter/io_server_adapter.dart';
-import 'package:dox_core/server/adapter/native_server_adapter.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_core/utils/strict_mode.dart';
+import 'package:dox_http_native/dox_http_native.dart' show NativeHttpServer;
 
 class DoxServer {
   /// register singleton
@@ -16,9 +18,9 @@ class DoxServer {
   factory DoxServer() => _singleton;
   DoxServer._internal();
 
-  /// the http server: a `NativeHttpServer` (dox_http_native, Rust owns
-  /// the sockets, the default), or the server of the `ServerAdapter` of
-  /// `startServer(server:)`. All have the `dart:io` `HttpServer` API.
+  /// the http server: a `DoxHttpServer` (dox_http_server, the default), or
+  /// the server of the `ServerAdapter` of `startServer(server:)`. All have
+  /// the `dart:io` `HttpServer` API.
   late HttpServer httpServer;
 
   /// the server of [listen], null before it and after a close
@@ -30,8 +32,8 @@ class DoxServer {
 
   /// The server work of this isolate: the adapter of the type of the
   /// server. [listen] sets it, before the first request. Before that (eg.
-  /// a request object in a unit test) it is the native one.
-  static ServerAdapter adapter = const NativeServerAdapter();
+  /// a request object in a unit test) it is the one of dox_http_server.
+  static ServerAdapter adapter = BuiltInServer.doxHttpServer;
 
   /// true when a response may set its content length: the server does not
   /// gzip (a server gzips only when no length is set). [listen] sets it
@@ -59,7 +61,7 @@ class DoxServer {
     if (server.runtimeType == IoServerAdapter && http2) {
       throw ArgumentError(
         'The dart:io server (BuiltInServer.ioHttpServer) has no HTTP/2. '
-            'Remove AppConfig.http2 and PortConfig.http2, or use the native '
+            'Remove AppConfig.http2 and PortConfig.http2, or use the default '
             'server',
         'http2',
       );
@@ -109,7 +111,7 @@ class DoxServer {
   /// `tls` of that port. The returned server is the one of [port].
   ///
   /// [server] opens each port, see `Dox().startServer(server:)`. Default:
-  /// the native server.
+  /// dox_http_server.
   Future<HttpServer> listen(
     int port, {
     Object? address,
@@ -118,9 +120,50 @@ class DoxServer {
     List<PortConfig> ports = const <PortConfig>[],
     ServerAdapter? server,
   }) async {
+    Completer<void> done = Completer<void>();
+    _binds.add(done.future);
+    try {
+      return await _listen(
+        port,
+        address,
+        onError,
+        additionalPorts,
+        ports,
+        server,
+      );
+    } finally {
+      _binds.remove(done.future);
+      done.complete();
+    }
+  }
+
+  /// the calls of [listen] that still open their ports
+  final Set<Future<void>> _binds = <Future<void>>{};
+
+  /// True when this isolate has an open port, or opens one now.
+  bool get hasPorts => _open.isNotEmpty || _binds.isNotEmpty;
+
+  Future<HttpServer> _listen(
+    int port,
+    Object? address,
+    Function? onError,
+    List<int> additionalPorts,
+    List<PortConfig> ports,
+    ServerAdapter? server,
+  ) async {
     AppConfig config = Dox().config;
     checkPorts(port, additionalPorts, ports);
     checkBinder(server, config);
+
+    /// Load the library with AES-GCM now, in each isolate, also when
+    /// another server serves. `dart run` uses a temp copy of it, which can
+    /// be gone before the first cookie is sealed. A library that does not
+    /// load gives its error at the first use.
+    NativeHttpServer.isAvailable;
+
+    /// the same for the library of dox_convert: it takes up to 350 ms on
+    /// macOS, and the first text answer would wait for it
+    DoxUtf8.load();
     HttpServer main = await _bind(
       server,
       port,
@@ -208,7 +251,7 @@ class DoxServer {
       12,
       'compressLevel',
     );
-    ServerAdapter adapter = server ?? const NativeServerAdapter();
+    ServerAdapter adapter = server ?? ServerAdapters.standard;
     return adapter.bind(
       port,
       address,
@@ -222,8 +265,15 @@ class DoxServer {
     /// fails) is logged here, instead of killing the whole isolate.
     runZonedGuarded(
       () {
+        if (LiveHold.enabled) LiveHold.listen();
         server.listen(
-          httpRequestHandler,
+          LiveHold.enabled
+              ? LiveHold.wrap(
+                  server,
+                  httpRequestHandler,
+                  adapter.isWebSocketUpgrade,
+                )
+              : httpRequestHandler,
           onError:
               onError ?? (dynamic error) => stderr.writeln('[server] $error'),
         );
@@ -243,8 +293,12 @@ class DoxServer {
   }
 
   /// Graceful stop: no new connections, open requests get [timeout] to
-  /// finish. Then every connection is closed.
+  /// finish. Then every connection is closed. A [listen] that still opens
+  /// its ports ends first, else they would stay open.
   Future<void> shutdown(Duration timeout) async {
+    if (_binds.isNotEmpty) {
+      await Future.wait(_binds).timeout(timeout, onTimeout: _nothingList);
+    }
     StrictMode.stopWatchdog();
     // from now on `reloadCertificate` throws a StateError
     _main = null;
@@ -252,9 +306,11 @@ class DoxServer {
     _open = <HttpServer>[];
     try {
       // completes when the open requests are done. WebSockets get 1001.
-      await Future.wait(<Future<void>>[
+      List<Future<void>> closing = <Future<void>>[
         for (HttpServer s in all) adapter.closeGracefully(s),
-      ]).timeout(timeout, onTimeout: _nothingList);
+      ];
+      LiveHold.portsClosed();
+      await Future.wait(closing).timeout(timeout, onTimeout: _nothingList);
       for (HttpServer s in all) {
         await s.close(force: true);
       }
@@ -296,6 +352,11 @@ class DoxServer {
   /// server.close();
   /// ```
   Future<void> close({bool force = false}) async {
+    // see [shutdown]
+    if (_binds.isNotEmpty) {
+      Duration limit = Dox().config.shutdownTimeout;
+      await Future.wait(_binds).timeout(limit, onTimeout: _nothingList);
+    }
     StrictMode.stopWatchdog();
     _main = null;
     List<HttpServer> all = _open;

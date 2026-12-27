@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `ServerAdapter.remoteAddress(req)` gives the address of the client. The default uses `connectionInfo`. A server can also give the address after the connection closed.
+
 ## 3.2.3
 
 - New: `GrpcStream.onGone(callback)` calls `callback` once, when the client is gone. The default uses `gone`. A server can do it with no `Future`. Extend `GrpcStream`, do not implement it.

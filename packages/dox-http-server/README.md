@@ -9,7 +9,7 @@ Part of [Dox](https://dartondox.dev), a web backend framework for Dart.
 
 ## Install
 
-Add it to use the server with Dox, or without Dox:
+A Dox app has this server already. Add the package to use the server without Dox:
 
 ```bash
 dart pub add dox_http_server
@@ -24,22 +24,17 @@ dart pub add dox_http_server
 
 ## Use it with Dox
 
-The native server (`dox_http_native`) is the default server of Dox. To use this server:
+This is the default server of Dox. You do not have to add the package:
 
-1. Add the package to your app:
+```dart
+import 'package:dox_core/dox_core.dart';
 
-   ```bash
-   dart pub add dox_http_server
-   ```
+await Dox().startServer();
+```
 
-2. Give `DoxHttpServer.binder` to `startServer`:
+To use the native server (`dox_http_native`), set the environment variable `DOX_SERVER=native`.
 
-   ```dart
-   import 'package:dox_core/dox_core.dart';
-   import 'package:dox_http_server/dox_http_server.dart';
-
-   await Dox().startServer(server: DoxHttpServer.binder);
-   ```
+With `dox_core` 3.2, add the package and use `startServer(server: DoxHttpServer.binder)`.
 
 Dox opens each port with the settings of `AppConfig`: body limits, timeouts, `maxConnections`, `compress`, `http2`, `tls` and the `tls` and `http2` of each port of `AppConfig.ports`.
 
@@ -99,11 +94,9 @@ More examples are in the [example](example) folder.
 
 ## The TLS library
 
-TLS and gzip use a small native library (`libdox_tls`, with BoringSSL and libdeflate). A build hook (`hook/build.dart`) gets the library. It tries these sources in this order:
+TLS and gzip use a small native library, `libdox_tls`, of the package [`dox_io`](https://pub.dev/packages/dox_io). The build hook of `dox_io` downloads the library. There are builds for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64).
 
-1. A path that you set in the `pubspec.yaml` of your app: `hooks: user_defines: dox_http_server: lib_path: ...`.
-2. A local build in `build/tls/` of this package (`tool/build_tls.sh`, or `tool/build_tls.ps1` on Windows).
-3. A ready-built library from the GitHub release. The hook checks its sha256. There are builds for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64).
+To use your own library, set `lib_path` for `dox_io` in the root `pubspec.yaml` of your app. Refer to the README of `dox_io`.
 
 A server without TLS does not need the library. If the library is not there, a server with TLS gives a `TlsException` at bind, and gzip uses the system libdeflate, zlib or `dart:io`.
 

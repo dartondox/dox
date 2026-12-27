@@ -34,7 +34,7 @@ For a single page app, add a [fallback route](../the-basic/routing.md#fallback-r
 StorageConfig storageConfig = StorageConfig(
   defaultDisk: env.storageDisk,
   disks: <String, Map<String, dynamic>>{
-    'local': <String, dynamic>{'driver': 'local', 'root': 'storage'},
+    'local': <String, dynamic>{'driver': 'local', 'root': 'storage/app'},
 
     /// the front-end files
     'public': <String, dynamic>{'driver': 'local', 'root': 'public'},
@@ -173,7 +173,7 @@ content-type: text/javascript
 
 ## In production
 
-Put a [proxy](../digging-deeper/deployment.md#https-put-a-proxy-in-front) in front of Dox, and let it do gzip. For a big site, serve `public` from the proxy or a CDN. To read more files from the disk at once, raise [`fileThreads`](../reference/app-config.md).
+Put a [proxy](../digging-deeper/deployment.md#https-put-a-proxy-in-front) in front of Dox, and let it do gzip. For a big site, serve `public` from the proxy or a CDN. With `DOX_SERVER=native`, raise [`fileThreads`](../reference/app-config.md) to read more files from the disk at the same time.
 
 ## Next steps
 

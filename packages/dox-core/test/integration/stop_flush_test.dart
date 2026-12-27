@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/http/request/upload_temp_files.dart';
 import 'package:dox_core/utils/log_buffer.dart';
 import 'package:test/test.dart';
 
@@ -22,6 +25,11 @@ class ThrowingHandler extends ExceptionHandler {
   void report(Object error, StackTrace stackTrace) {
     throw StateError('handler broke');
   }
+}
+
+class _Request implements HttpRequest {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -52,6 +60,16 @@ void main() {
       LogBuffer.write('before error');
       await expectLater(Dox().stopIsolate(), throwsStateError);
       expect(written.join(), contains('before error'));
+    });
+
+    test('stopIsolate still deletes the upload temp files', () async {
+      Directory folder = Directory.systemTemp.createTempSync('stop-flush-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      File file = File('${folder.path}/upload.tmp')..createSync();
+      keepTempFile(_Request(), file);
+
+      await expectLater(Dox().stopIsolate(), throwsStateError);
+      expect(file.existsSync(), isFalse);
     });
 
     test('stop still writes the waiting lines', () async {

@@ -6,11 +6,11 @@ icon: lucide/shield-check
 
 `dox_auth` lets you decide what a logged in user may do, with gates and policies.
 
-[Authentication](authentication.md) tells you who the user is. Authorization tells you what this user may do. A **gate** is one rule, written as a function. A **policy** is a class with all the rules of one model, like `Post`.
+A **gate** is one rule, written as a function. A **policy** is a class with all the rules of one model, like `Post`. To find out who the user is, see [Authentication](authentication.md).
 
 ## Setup
 
-Gates and policies are kept per isolate. Add them in the `setup()` of a provider, because it runs in every isolate:
+Add your gates and policies in the `setup()` of a provider:
 
 ```dart title="lib/providers/gate_provider.dart"
 import 'package:dox_auth/dox_auth.dart';
@@ -29,11 +29,11 @@ class GateProvider extends DoxProvider {
 }
 ```
 
-Run `dart run build_runner build` to add the provider to `lib/generated/container.g.dart`.
+Then run `dart run build_runner build`.
 
 ## Writing gates
 
-A gate gets the user and a subject, and gives true when the user may do it. A check with another user or subject type is denied:
+A gate gets the user and a subject. Return true when the user may do it. A check with another user or subject type is denied:
 
 ```dart
 Gate.define('update-post',
@@ -68,11 +68,17 @@ if (await Gate.denies(user, 'create-post')) {
 }
 ```
 
+An ability with no gate and no policy is always denied.
+
+### Stopping the request
+
 `Gate.authorize` throws when the check fails, and the client gets 403:
 
 ```dart
 await Gate.authorize(user, 'update-post', post);
 ```
+
+### Checking many abilities
 
 `Gate.any` checks that at least one ability is allowed. `Gate.all` checks that all are allowed:
 
@@ -81,11 +87,9 @@ await Gate.any(user, <String>['update-post', 'delete-post'], post);
 await Gate.all(user, <String>['update-post', 'delete-post'], post);
 ```
 
-An ability with no gate and no policy is always denied.
-
 ### Giving a reason
 
-Return a `GateResponse` in place of a bool. The reason of `GateResponse.deny` becomes the message of the 403 answer:
+Return a `GateResponse` in place of a bool. The reason of `GateResponse.deny` becomes the message of the 403 answer. `GateResponse.allow()` allows:
 
 ```dart
 Gate.define('delete-post', (User user, Post post) {
@@ -96,7 +100,9 @@ Gate.define('delete-post', (User user, Post post) {
 });
 ```
 
-`Gate.inspect` gives the full answer. `authorize()` on it throws 403 when it is denied:
+### Getting the full answer
+
+`Gate.inspect` gives the `GateResponse` of a check. `authorize()` on it throws 403 when it is denied:
 
 ```dart
 GateResponse response = await Gate.inspect(user, 'delete-post', post);
@@ -107,7 +113,7 @@ response.authorize();
 
 ## Writing policies
 
-Put the rules of one model in a policy. Write one method per ability, then list the methods in `abilities`. A method takes the user, and the model when the ability needs one:
+Put the rules of one model in a policy. Write one method for each ability, then list the methods in `abilities`. A method takes the user, and the model when the ability needs one:
 
 ```dart title="lib/app/policies/post_policy.dart"
 import 'package:dox_auth/dox_auth.dart';
@@ -130,7 +136,9 @@ class PostPolicy extends Policy<User, Post> {
 }
 ```
 
-Register the policy for its model. A method with another signature than `(User user)` or `(User user, Post post)` fails here, when the app starts:
+### Registering a policy
+
+Register the policy for its model. A method with a wrong signature fails here, when the app starts:
 
 ```dart
 Gate.policy<Post>(PostPolicy());
@@ -158,19 +166,9 @@ Map<String, Function> get abilities => <String, Function>{
 await Gate.allows(user, Ability.update, post);
 ```
 
-## Finding rules
-
-Check if a rule exists, for example in a package that makes code for models:
-
-```dart
-Gate.isDefined('update-post');         // a gate with this name
-Gate.hasAbility<Post>('view');         // the Post policy has 'view'
-Gate.policyOf<Post>()?.abilities.keys; // the Post policy, or null
-```
-
 ## Authorizing in a controller
 
-In a controller, use `req.authorize`, `req.can` and `req.cannot`. They use the user of `req.auth`, so put the route after `AuthMiddleware`:
+`req.authorize` checks an ability for the user of `req.auth`, so put the route after `AuthMiddleware`. It answers 401 for a guest and 403 for a user who may not do it:
 
 ```dart
 Future<Post> update(DoxRequest req, Post post) async {
@@ -181,7 +179,9 @@ Future<Post> update(DoxRequest req, Post post) async {
 }
 ```
 
-`req.authorize` answers 401 for a guest and 403 for a user who may not do it. `req.can` gives a bool, for example for the front end:
+### Checking without an error
+
+`req.can` gives a bool, for example for the front end. `req.cannot` gives the opposite:
 
 ```dart
 Future<Map<String, dynamic>> show(DoxRequest req, Post post) async {
@@ -270,13 +270,17 @@ Gate.before((User user, String ability) =>
 
 A hook runs only for users of its type, so a `User` hook does not run for guests.
 
-`Gate.after` sees the answer of every check, for example to log it. It can not change the answer:
+### After a check
+
+`Gate.after` sees the answer of every check, for example to log it. It can not change the answer. `Gate.removeAfter(hook)` removes the hook:
 
 ```dart
 Gate.after((User user, String ability, GateResponse response) {
   print('${user.id} $ability ${response.allowed}');
 });
 ```
+
+### Before the methods of a policy
 
 A policy can have its own `before`. It runs before the methods of that policy:
 
@@ -290,32 +294,46 @@ class PostPolicy extends Policy<User, Post> {
 }
 ```
 
+## Abilities with no rule
+
+`Gate.fallback` decides an ability that no gate and no policy has. Return true to allow it. It does not run for a guest. The [Permission](../packages/permission.md) package uses it:
+
+```dart
+Gate.fallback((User user, String ability) =>
+    user.abilities.contains(ability));
+```
+
 ## Auth flags
 
-Turn on opt-in behavior with `flags` in `AuthConfig`. All flags are off by default:
+By default `req.authorize` and `Can` give a guest 401. With the `forbidGuest` flag, a guest gets 403 with the gate message. `AuthMiddleware` still gives a guest 401:
 
 ```dart
 AuthConfig authConfig = AuthConfig(
   defaultGuard: 'web',
   guards: guards,
-  flags: const AuthFlags(forbidGuest: true, jsonNoRedirect: true),
+  flags: const AuthFlags(forbidGuest: true),
 );
 ```
 
-- `forbidGuest`: `req.authorize` and `Can` give a guest 403 with the gate message, not 401. `AuthMiddleware` still gives a guest 401.
-- `jsonNoRedirect`: `AuthMiddleware(redirectTo: '/login')` gives a JSON client 401, not a redirect. A JSON client sends a JSON `Accept` header, a JSON body, or `X-Requested-With: XMLHttpRequest`. An Inertia request still gets the redirect.
-- `endSessionsOnPasswordChange`: a session login ends when the password of the user changes. It also turns on `logoutOtherDevices`. See [Ending sessions when the password changes](authentication.md#end-other-sessions-when-the-password-changes).
+For the other flags, see [Authentication](authentication.md#flags).
 
-`AuthFlags.all()` turns on every flag:
+## Finding rules
+
+Check if a rule exists, for example in a package that makes code for models:
 
 ```dart
-AuthConfig(defaultGuard: 'web', guards: guards,
-    flags: const AuthFlags.all());
+Gate.isDefined('update-post');         // a gate with this name
+Gate.hasAbility<Post>('view');         // the Post policy has 'view'
+Gate.policyOf<Post>()?.abilities.keys; // the Post policy, or null
 ```
 
 ## Testing
 
-`Gate.flush()` removes all gates, policies and hooks. Call it in `setUp` when each test adds its own rules. Policy methods are normal Dart methods, so a test can also call them directly.
+When each test adds its own rules, remove all gates, policies and hooks before each test. In a test of the full app, this also removes the rules of your providers and of `dox_permission`, and their checks are then denied:
+
+```dart
+setUp(Gate.flush);
+```
 
 ## Next steps
 

@@ -115,7 +115,7 @@ A before method can also throw `CancelModelEvent`.
 
 ### Registering observers
 
-Add the observer with `Model.observe()` in the `setup()` of a [provider](../../digging-deeper/providers.md). The provider runs it in every isolate:
+Add the observer with `Model.observe()` in the `setup()` of a [provider](../../digging-deeper/providers.md):
 
 ```dart title="lib/providers/observer_provider.dart"
 class ObserverProvider extends DoxProvider {

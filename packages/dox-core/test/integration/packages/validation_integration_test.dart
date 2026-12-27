@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../../dtos/dtos.dart';
@@ -44,14 +44,18 @@ AppConfig config = AppConfig(
   exceptionHandler: const _QuietExceptionHandler(),
 );
 
-Future<http.Response> send(String method, String path, Object body) async {
-  http.Request request = http.Request(method, Uri.parse('$baseUrl$path'))
-    ..headers['Content-Type'] = 'application/json'
-    ..body = jsonEncode(body);
-  return http.Response.fromStream(await request.send());
+final DoxHttpClient httpClient = DoxHttpClient();
+
+Future<DoxHttpClientResponse> send(String method, String path, Object body) {
+  return httpClient.send(
+    method,
+    Uri.parse('$baseUrl$path'),
+    headers: <String, String>{'Content-Type': 'application/json'},
+    body: jsonEncode(body),
+  );
 }
 
-Map<String, dynamic> json(http.Response res) {
+Map<String, dynamic> json(DoxHttpClientResponse res) {
   return jsonDecode(res.body) as Map<String, dynamic>;
 }
 
@@ -64,16 +68,17 @@ void main() {
   });
 
   tearDownAll(() async {
+    httpClient.close();
     await Dox().server.close(force: true);
   });
 
   test('validateSchema gives typed output', () async {
-    http.Response res = await send('POST', '/schema', <String, dynamic>{
+    DoxHttpClientResponse res = await send('POST', '/schema', <String, dynamic>{
       'age': '21',
     });
     expect(json(res), <String, dynamic>{'age': 21, 'type': 'int'});
 
-    http.Response bad = await send('POST', '/schema', <String, dynamic>{
+    DoxHttpClientResponse bad = await send('POST', '/schema', <String, dynamic>{
       'age': '12',
     });
     expect(bad.statusCode, 422);
@@ -81,17 +86,24 @@ void main() {
   });
 
   test('schema.parse in a controller answers 422', () async {
-    http.Response res = await send('POST', '/parse', <String, dynamic>{});
+    DoxHttpClientResponse res = await send(
+      'POST',
+      '/parse',
+      <String, dynamic>{},
+    );
     expect(res.statusCode, 422);
     expect(json(res).keys, <String>['title']);
   });
 
   test('schema.parse in a controller keeps the issues', () async {
-    http.Request request = http.Request('POST', Uri.parse('$baseUrl/parse'))
-      ..headers['Content-Type'] = 'application/json'
-      ..headers['x-issues'] = '1'
-      ..body = '{}';
-    http.Response res = await http.Response.fromStream(await request.send());
+    DoxHttpClientResponse res = await httpClient.post(
+      Uri.parse('$baseUrl/parse'),
+      headers: <String, String>{
+        'Content-Type': 'application/json',
+        'x-issues': '1',
+      },
+      body: '{}',
+    );
     expect(json(res), <String, dynamic>{
       'issues': <String>['title:required'],
     });

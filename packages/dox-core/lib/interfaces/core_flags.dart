@@ -122,10 +122,10 @@ class CoreFlags {
   /// The config,
   /// providers and routes are built by `main()` in each isolate.
   ///
-  /// It needs a file that the VM can start again: a `dart build cli`
-  /// bundle on Linux, a file made with `dart compile aot-snapshot` (put
-  /// it at `<executable>.aot`), or the script of `dart run`. When there
-  /// is none, Dox logs one warning and runs as if the flag is off.
+  /// It needs a file that the VM can start again: the bundle of
+  /// `dox build` (`dart build cli`) on Linux, or the script of `dart run`.
+  /// A bundle on macOS or Windows has no such file. When there is none,
+  /// Dox logs one warning and runs as if the flag is off.
   ///
   /// Turn it on only in production: with `dart run` the app starts
   /// slower and uses more memory with this flag.

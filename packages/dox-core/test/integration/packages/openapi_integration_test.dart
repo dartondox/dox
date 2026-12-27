@@ -5,13 +5,15 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_openapi/dox_openapi.dart'
     show JsonSchemaSource, SchemaResolver;
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 import '../../utils/openapi_checker.dart';
 import '../../utils/test_app_key.dart';
 import '../../utils/backend.dart';
+
+final DoxHttpClient httpClient = DoxHttpClient();
 
 String get baseUrl => 'http://localhost:${Dox().server.httpServer.port}';
 
@@ -413,11 +415,14 @@ void main() {
   });
 
   tearDownAll(() async {
+    httpClient.close();
     await Dox().server.close(force: true);
   });
 
   test('openapi.json has the app routes, bodies and security', () async {
-    http.Response res = await http.get(Uri.parse('$baseUrl/openapi.json'));
+    DoxHttpClientResponse res = await httpClient.get(
+      Uri.parse('$baseUrl/openapi.json'),
+    );
     expect(res.statusCode, 200);
     expect(res.headers['content-type'], startsWith('application/json'));
     Map<String, dynamic> doc = jsonDecode(res.body);
@@ -713,18 +718,26 @@ void main() {
   });
 
   test('YAML and JSON give the same document', () async {
-    http.Response json = await http.get(Uri.parse('$baseUrl/openapi.json'));
-    http.Response yaml = await http.get(Uri.parse('$baseUrl/openapi.yaml'));
+    DoxHttpClientResponse json = await httpClient.get(
+      Uri.parse('$baseUrl/openapi.json'),
+    );
+    DoxHttpClientResponse yaml = await httpClient.get(
+      Uri.parse('$baseUrl/openapi.yaml'),
+    );
     Object? fromYaml = jsonDecode(jsonEncode(loadYaml(yaml.body)));
     expect(fromYaml, jsonDecode(json.body));
   });
 
   test('openapi.yaml and docs page', () async {
-    http.Response yaml = await http.get(Uri.parse('$baseUrl/openapi.yaml'));
+    DoxHttpClientResponse yaml = await httpClient.get(
+      Uri.parse('$baseUrl/openapi.yaml'),
+    );
     expect(yaml.headers['content-type'], startsWith('application/yaml'));
     expect(yaml.body, contains('openapi: "3.1.0"'));
 
-    http.Response docs = await http.get(Uri.parse('$baseUrl/docs'));
+    DoxHttpClientResponse docs = await httpClient.get(
+      Uri.parse('$baseUrl/docs'),
+    );
     expect(docs.headers['content-type'], startsWith('text/html'));
     expect(docs.body, contains('@scalar/api-reference@1.75.1'));
     expect(docs.body, contains('"url":"/openapi.json"'));
@@ -735,7 +748,9 @@ void main() {
 
   test('routes added later show up in the docs', () async {
     Route.delete('/posts/{id}', (DoxRequest req, String id) => id);
-    http.Response res = await http.get(Uri.parse('$baseUrl/openapi.json'));
+    DoxHttpClientResponse res = await httpClient.get(
+      Uri.parse('$baseUrl/openapi.json'),
+    );
     Map<String, dynamic> doc = jsonDecode(res.body);
     expect(doc['paths']['/posts/{id}'].keys, contains('delete'));
   });

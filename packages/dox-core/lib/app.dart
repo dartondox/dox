@@ -5,13 +5,15 @@ import 'dart:isolate' show IsolateSpawnException;
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_static_handler.dart';
+import 'package:dox_core/http/request/upload_temp_files.dart';
 import 'package:dox_core/isolate/compute_pool.dart';
 import 'package:dox_core/isolate/dox_isolate.dart';
-import 'package:dox_core/isolate/dox_isolate_groups.dart';
 import 'package:dox_core/isolate/group_identity.dart';
 import 'package:dox_core/isolate/group_worker.dart';
 import 'package:dox_core/isolate/isolate_spawner.dart';
+import 'package:dox_core/isolate/live_server.dart';
 import 'package:dox_core/isolate/snapshot_locator.dart';
+import 'package:dox_core/openapi/client/client_generator.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/adapter/server_adapter.dart';
 import 'package:dox_core/server/dox_server.dart';
@@ -186,19 +188,20 @@ class Dox {
   }
 
   /// override total isolate from config
-  /// default is one per CPU the process may use
+  /// default is one per CPU the process may use, and 1 under `dox serve`
   void totalIsolate(int value) {
     _totalIsolate = value;
   }
 
   /// Start the server, in every isolate.
   ///
-  /// [server] is the HTTP server. Default: the native server
-  /// (dox_http_native, [BuiltInServer.nativeHttpServer]).
+  /// [server] is the HTTP server. Default: dox_http_server, written in
+  /// Dart ([BuiltInServer.doxHttpServer]). The env var `DOX_SERVER=native`
+  /// changes the default to the native server (dox_http_native,
+  /// [BuiltInServer.nativeHttpServer]).
   /// [BuiltInServer.ioHttpServer] is the `dart:io` server of the Dart
-  /// SDK, with no package to add (no HTTP/2). A server
-  /// package gives its own [ServerAdapter], eg. `DoxHttpServer.binder` of
-  /// dox_http_server (add the package to the app first). Dox opens each
+  /// SDK (no HTTP/2). A server
+  /// package can give its own [ServerAdapter]. Dox opens each
   /// port with it and the settings of `AppConfig`: body limits,
   /// timeouts, `maxConnections`, `compress`, `http2`, `tls`, and the
   /// `http2` and `tls` of each port of `AppConfig.ports`.
@@ -227,7 +230,7 @@ class Dox {
   /// ```
   /// await Dox().startServer();
   /// await Dox().startServer(server: BuiltInServer.ioHttpServer);
-  /// await Dox().startServer(server: DoxHttpServer.binder);
+  /// await Dox().startServer(server: BuiltInServer.nativeHttpServer);
   /// await Dox().startServer(
   ///   server: CustomServer(
   ///     (int port, Object? address) => HttpServer.bind(
@@ -239,8 +242,35 @@ class Dox {
   /// );
   /// ```
   Future<void> startServer({ServerAdapter? server}) async {
+    int stops = _stops;
+    Future<void>? before = _start;
+    // a start that a stop ended still runs: it uses the same providers and
+    // ports
+    if (before != null && _startStops != stops) {
+      await before;
+      if (_stops != stops) return;
+    }
+    Completer<void> done = Completer<void>();
+    _start = done.future;
+    _startStops = stops;
+    try {
+      await _startServer(server, stops);
+    } finally {
+      if (identical(_start, done.future)) _start = null;
+      done.complete();
+    }
+  }
+
+  /// the [startServer] that runs now, and [_stops] at its begin
+  Future<void>? _start;
+  int _startStops = 0;
+
+  Future<void> _startServer(ServerAdapter? server, int stops) async {
     checkAppKey();
-    addProviders(config.providers);
+    // a second start has them already
+    for (DoxProvider provider in config.providers) {
+      if (!doxProviders.contains(provider)) addProvider(provider);
+    }
     GroupIdentity? group = _group;
     if (group != null) {
       // an isolate of its own group: the primary started it, so it only
@@ -249,6 +279,10 @@ class Dox {
       await GroupWorker.run(group, server);
       return;
     }
+
+    /// Read `DOX_SERVER` here, once: all isolates get this server, also one
+    /// that starts again later.
+    server ??= ServerAdapters.standard;
     _totalIsolate ??= Dox().config.totalIsolate;
     int isolatesToSpawn = _totalIsolate!;
 
@@ -291,6 +325,15 @@ class Dox {
       );
     }
 
+    /// the same for the levels of a JSON body
+    if (config.maxJsonDepth < 1) {
+      throw ArgumentError.value(
+        config.maxJsonDepth,
+        'maxJsonDepth',
+        'must be 1 or more',
+      );
+    }
+
     /// Windows has no SO_REUSEPORT: with the native server one isolate
     /// owns the listener. The Dart server shares one listener between the
     /// isolates of the process.
@@ -303,21 +346,31 @@ class Dox {
 
     isolateCount = isolatesToSpawn;
     isWebServer = true;
+    if (_stops != stops) return;
+    // once, in the primary isolate, before any request waits for it
+    sweepOldTempFiles();
     // each isolate group has its own slots, so there the warning is only
     // for the fallback
     bool tryGroups = config.flags.isolateGroups && isolatesToSpawn > 1;
     if (!tryGroups) warnIsolateSlots(isolatesToSpawn, IsolateSlots.available);
     if (isolatesToSpawn > 1) {
       bool groups = await _spawnIsolates(isolatesToSpawn, server);
+      if (_stops != stops) return;
       if (tryGroups && !groups) {
         warnIsolateSlots(isolatesToSpawn, IsolateSlots.available);
       }
     }
 
     await startProviders();
+    if (_stops != stops && !IsolateSpawner.ended) {
+      // the stop came before the last ones were set up. No port is open.
+      return stopIsolate();
+    }
     warnWebSocketOrigin();
     warnCorsCredentials();
     DoxServer().setResponseHandler(config.responseHandler);
+    await IsolateSpawner.parkIfEnded();
+    if (_stops != stops) return;
     HttpServer httpServer = await DoxServer().listen(
       DoxServer.portFor(config.serverPort),
       address: DoxServer.hostFor(config.host),
@@ -325,6 +378,12 @@ class Dox {
       ports: config.ports,
       server: server,
     );
+    await IsolateSpawner.parkIfEnded();
+    if (_stops != stops) {
+      // the stop closed it, but not when the bind took too long
+      await DoxServer().close(force: true);
+      return;
+    }
     List<int> others = <int>[
       ...config.additionalPorts,
       for (PortConfig p in config.ports) p.port,
@@ -349,7 +408,10 @@ class Dox {
         }
       }
     }
-    _watchSignals();
+    // a callback can stop the app
+    if (_stops != stops) return;
+    if (!LiveServer.handlesSignals) _watchSignals();
+    LiveServer.serving();
   }
 
   /// Start the isolates 2 to [count]. With `CoreFlags.isolateGroups`
@@ -357,22 +419,26 @@ class Dox {
   /// is no file to start, or the VM refuses, it logs why and starts them
   /// the usual way, with [server] sent to each.
   Future<bool> _spawnIsolates(int count, ServerAdapter? server) async {
+    int stops = _stops;
     if (config.flags.isolateGroups) {
       Uri? snapshot = SnapshotLocator().find();
       if (snapshot == null) {
         stderr.writeln(isolateGroupsWarning(_noSnapshot));
       } else {
-        IsolateSpawner groups = DoxIsolateGroups(snapshot);
+        IsolateSpawner groups = LiveServer.isolateGroups(snapshot);
+        // before the start: a stop during it must reach these isolates
+        _spawner = groups;
         try {
           await groups.spawn(count);
-          _spawner = groups;
           return true;
         } catch (error) {
           // a group that serves already ends its requests and runs the
           // `shutdown()` of its providers
-          await groups.stopServing(config.shutdownTimeout);
+          await groups.stopServing(_drainTime);
           // the bus of this isolate stays: the app may listen on it
           groups.killIsolates(now: true);
+          // a stop ended them: no second try
+          if (_stops != stops) return true;
           if (error is! IsolateSpawnException) rethrow;
           stderr.writeln(
             isolateGroupsWarning(
@@ -434,21 +500,28 @@ class Dox {
     _signals.clear();
   }
 
+  /// How many times [stop] was called: a [startServer] that still runs
+  /// then opens no port.
+  int _stops = 0;
+
   /// Stop the server gracefully, in every isolate:
   /// 1. stop taking new connections
   /// 2. wait for open requests, up to `config.shutdownTimeout`
   /// 3. run `shutdown()` of every provider (eg. close database connections)
   /// 4. close the cache stores (eg. Redis connections)
   ///
+  /// A [startServer] that is not done yet ends and opens no port.
+  ///
   /// SIGTERM and SIGINT call this, then exit the process.
   /// ```
   /// await Dox().stop();
   /// ```
   Future<void> stop() async {
+    _stops++;
     _cancelSignals();
     try {
       await Future.wait(<Future<void>>[
-        _spawner.stopAll(config.shutdownTimeout),
+        _spawner.stopAll(_drainTime),
         stopIsolate(),
       ]);
       // close the bus again: `killAll` closes it while the providers of the
@@ -461,18 +534,24 @@ class Dox {
     }
   }
 
+  /// How long open requests may take at a stop.
+  Duration get _drainTime => LiveServer.drainTime(config.shutdownTimeout);
+
   /// [stop] for this isolate only. Internal: each isolate runs it.
   Future<void> stopIsolate() async {
     try {
       await _stopIsolate();
     } finally {
+      // last: the providers may still read an upload. Here, so a stop that
+      // throws deletes them too.
+      deleteTempFilesNow();
       // write the log lines that wait in the buffer, also after an error
       LogBuffer.flush();
     }
   }
 
   Future<void> _stopIsolate() async {
-    await DoxServer().shutdown(config.shutdownTimeout);
+    await DoxServer().shutdown(_drainTime);
     for (DoxProvider provider in doxProviders) {
       try {
         await provider.shutdown();
@@ -534,10 +613,8 @@ class Dox {
   static String isolateSlotsWarning(int isolates, int slots) {
     return '[server] $isolates isolates, but the Dart VM runs only $slots '
         'of them at the same time, so the server uses about $slots CPU '
-        'cores. To use all of them, turn on CoreFlags(isolateGroups: true), '
-        'or start the app with the environment variable '
-        'DART_VM_OPTIONS=${IsolateSlots.flag}='
-        '${IsolateSlots.megabytesFor(isolates)}. See '
+        'cores. To use all of them, turn on CoreFlags(isolateGroups: true) '
+        'and run the bundle of `dox build` on Linux. See '
         'https://dartondox.dev/latest/digging-deeper/deployment/'
         '#give-each-isolate-its-own-memory';
   }
@@ -676,14 +753,80 @@ class Dox {
   /// Dox().initialize(appConfig);
   /// await Dox().writeOpenApi('storage/openapi');
   /// ```
-  Future<List<File>> writeOpenApi(String dir) async {
-    addProviders(config.providers);
+  /// [registry] is used only when the app config has no registry in
+  /// `openApi:`. The `dox` command gives it the generated `openApiRegistry`.
+  Future<List<File>> writeOpenApi(
+    String dir, {
+    OpenApiRegistry? registry,
+  }) async {
+    await _registerForDocs();
+    return OpenApiDocument(_docsConfigFor(registry)).write(dir);
+  }
+
+  /// write a typed API client for the app routes into the file [path].
+  /// Flutter and web apps call the routes with it, and a renamed field is
+  /// a compile error there. It has the routes that the OpenAPI docs have.
+  /// ```
+  /// Dox().initialize(appConfig);
+  /// await Dox().writeClient(ClientLanguage.dart, '../app/lib/api.dart');
+  /// await Dox().writeClient(ClientLanguage.typescript, '../web/src/api.ts');
+  /// ```
+  /// [registry] is used only when the app config has no registry in
+  /// `openApi:`. The `dox` command gives it the generated `openApiRegistry`.
+  Future<File> writeClient(
+    ClientLanguage language,
+    String path, {
+    OpenApiRegistry? registry,
+  }) async {
+    await _registerForDocs();
+    // a WebSocket is not a request that a client function can send
+    OpenApi docs = OpenApiDocument(_docsConfigFor(registry))
+        .build(Route().routes.where((RouteData r) => !r.isWebSocket));
+    // through text, so every map in it is a `Map<String, dynamic>`
+    Map<String, dynamic> document = jsonDecode(docs.toJsonString());
+    File file = File(path);
+    await file.parent.create(recursive: true);
+    return file.writeAsString(ClientGenerator(document).generate(language));
+  }
+
+  /// The OpenAPI config of the app, with [registry] when the app has none.
+  /// The config of the app stays as it is.
+  OpenApiConfig _docsConfigFor(OpenApiRegistry? registry) {
+    OpenApiConfig now = config.openApi;
+    if (registry == null || now.registry.operations.isNotEmpty) return now;
+    return OpenApiConfig(
+      enabled: now.enabled,
+      info: now.info,
+      servers: now.servers,
+      securitySchemes: now.securitySchemes,
+      securityByMiddleware: now.securityByMiddleware,
+      registry: registry,
+      ui: now.ui,
+      scalar: now.scalar,
+      pageTitle: now.pageTitle,
+      include: now.include,
+      exclude: now.exclude,
+    );
+  }
+
+  /// the config that [_registerForDocs] registered the routes of
+  AppConfig? _docsConfig;
+
+  /// register the routes, with the ones that a provider adds. A second
+  /// call for the same config does nothing, else each route is there twice.
+  Future<void> _registerForDocs() async {
+    if (identical(_docsConfig, config)) return;
+    // a retry after an error finds the providers of the first try
+    for (DoxProvider provider in config.providers) {
+      if (!doxProviders.contains(provider)) addProvider(provider);
+    }
     _addContainerProviders();
     for (DoxProvider provider in doxProviders) {
       await provider.setup();
     }
     _registerRoute();
-    return OpenApiDocument(config.openApi).write(dir);
+    // last: set before an error, the retry would find no routes
+    _docsConfig = config;
   }
 
   /// register the routes of the app routers and give them, without a
@@ -713,6 +856,7 @@ class Dox {
         fallbacks: List<RouteData>.of(route.fallbacks),
         mounts: Map<String, RawRequestHandler>.of(route.mounts),
         mountsWithMiddleware: Set<String>.of(route.mountsWithMiddleware),
+        statics: List<StaticFolder>.of(route.statics),
       );
     } finally {
       _clearRoutes();
@@ -721,6 +865,8 @@ class Dox {
 
   /// empty the routes, fallbacks, mounts and static folders
   void _clearRoutes() {
+    // the docs routes are gone, so the next docs call registers them again
+    _docsConfig = null;
     Route route = Route();
     route.setRoutes(<RouteData>[]);
     route.setFallbacks(<RouteData>[]);
@@ -789,6 +935,7 @@ class AppRoutes {
     required this.fallbacks,
     required this.mounts,
     required this.mountsWithMiddleware,
+    this.statics = const <StaticFolder>[],
   });
 
   /// every route, in the order they were added
@@ -802,4 +949,7 @@ class AppRoutes {
 
   /// the prefixes of the mounts that run the global middleware first
   final Set<String> mountsWithMiddleware;
+
+  /// the folders added with `Route.staticFiles`
+  final List<StaticFolder> statics;
 }

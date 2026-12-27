@@ -14,55 +14,9 @@ The `dox_auth` package does the login and the tokens. Add it:
 dart pub add dox_auth
 ```
 
-## 2. Look at the users table
+The template already has a `User` model and a users table, with a name, an email and a password. The password is in `hidden` of the model, so it is never in the JSON or in the token.
 
-The template has a user model and a users table. This is the `User` model:
-
-```dart title="lib/app/models/user/user.model.dart"
-import 'package:dox_orm/dox_orm.dart';
-
-part 'user.model.g.dart';
-
-@DoxModel(table: 'users', softDelete: true)
-class User extends UserGenerator {
-  @override
-  List<String> get hidden => <String>['password'];
-
-  @Column()
-  String? name;
-
-  @Column()
-  String? email;
-
-  @Column()
-  String? password;
-}
-```
-
-The password is in `hidden`, so it is never in the JSON. This is important, because the token holds the user as JSON and anyone can read a JWT.
-
-The server ran this migration at the first start in [step 1](01-create-project.md):
-
-```dart title="db/migration/2023_07_16_131937700_create_users_table.dart"
-class CreateUsersTable extends Migration {
-  @override
-  Future<void> up(Schema schema) async {
-    await schema.create('users', (Table table) {
-      table.id();
-      table.string('name');
-      table.string('email').unique();
-      table.string('password');
-      table.softDeletes();
-      table.timestamps();
-    });
-  }
-  // ...
-}
-```
-
-`softDeletes()` makes the deleted_at column for the soft delete. The email is unique, so a second register with the same email fails.
-
-## 3. Make the DTOs
+## 2. Make the DTOs
 
 Register and login have different input, so make two DTOs:
 
@@ -104,7 +58,7 @@ class RegisterUser {
 }
 ```
 
-`@Unique` comes from `dox_orm` and reads the database, so it runs after the other rules. The ORM also has a class with the name `Schema`, so the import hides it.
+`@Unique` comes from `dox_orm`. The import hides `Schema`, because `dox_core` has a class with the same name.
 
 Replace the login DTO with this:
 
@@ -128,9 +82,9 @@ class LoginUser {
 }
 ```
 
-## 4. Set up the auth provider
+## 3. Set up the auth provider
 
-A provider tells the auth package which model to use and how to sign tokens. It runs one time in each isolate at start. Make this file:
+A provider tells the auth package which model to use and how to sign tokens. Make this file:
 
 ```dart title="lib/providers/auth_provider.dart"
 import 'package:blog/app/models/user/user.model.dart';
@@ -163,9 +117,9 @@ class AppAuthProvider extends DoxProvider {
 }
 ```
 
-Dox finds the provider, and the code generator adds it to `lib/generated/container.g.dart`.
+Dox finds the provider, so you do not register it.
 
-## 5. Write the auth controller
+## 4. Write the auth controller
 
 This controller has the register, login and "who am I" routes:
 
@@ -213,11 +167,11 @@ class AuthController {
 }
 ```
 
-- `Hash.makeAsync()` makes a bcrypt hash of the password on another isolate. Never save a plain password.
+- `Hash.makeAsync()` makes a hash of the password. Never save a plain password.
 - `attempt()` finds the user by email and checks the password. It gives a token, or null.
 - `login(user)` gives a token with no password check. Register uses it for the new user.
 
-## 6. Protect the write routes
+## 5. Protect the write routes
 
 Read routes stay public, and write routes need a login. Replace the resource route with single routes, and put the write routes in `Route.middleware`:
 
@@ -257,9 +211,9 @@ class ApiRouter extends Router {
 }
 ```
 
-`AuthMiddleware` reads the bearer token in the Authorization header and loads the user. A missing or wrong token gets 401. For a public route that still knows the user, use `AuthMiddleware(optional: true)`.
+`AuthMiddleware` reads the bearer token in the Authorization header and loads the user. A missing or wrong token gets 401.
 
-## 7. Run the generator
+## 6. Run the generator
 
 `dox s` runs the generator. If the server is off, run it one time:
 
@@ -282,7 +236,10 @@ HTTP/1.1 201 Created
 content-type: application/json; charset=utf-8
 ...
 
-{"token":"eyJhbGciOiJIUzI1NiIs...","user":{"id":1,"name":"Ann","email":"ann@example.com","created_at":"2026-10-22T14:01:07.827769Z","updated_at":"2026-10-22T14:01:07.827769Z"}}
+{"token":"eyJhbGciOiJIUzI1NiIs...",
+  "user":{"id":1,"name":"Ann","email":"ann@example.com",
+    "created_at":"2026-10-22T14:01:07.827769Z",
+    "updated_at":"2026-10-22T14:01:07.827769Z"}}
 ```
 
 Register with the same email again. You get 422:
@@ -344,7 +301,9 @@ curl -i -X POST http://localhost:3000/api/posts \
 HTTP/1.1 201 Created
 ...
 
-{"id":3,"title":"Third post","body":"Written with a token.","created_at":"2026-10-22T14:01:08.094211Z","updated_at":"2026-10-22T14:01:08.094211Z"}
+{"id":3,"title":"Third post","body":"Written with a token.",
+  "created_at":"2026-10-22T14:01:08.094211Z",
+  "updated_at":"2026-10-22T14:01:08.094211Z"}
 ```
 
 Ask who you are:
@@ -355,7 +314,9 @@ curl http://localhost:3000/api/auth/user \
 ```
 
 ```json
-{"id":1,"name":"Ann","email":"ann@example.com","created_at":"2026-10-22T14:01:07.827769Z","updated_at":"2026-10-22T14:01:07.827769Z"}
+{"id":1,"name":"Ann","email":"ann@example.com",
+  "created_at":"2026-10-22T14:01:07.827769Z",
+  "updated_at":"2026-10-22T14:01:07.827769Z"}
 ```
 
 The answer has no password, because it is hidden.

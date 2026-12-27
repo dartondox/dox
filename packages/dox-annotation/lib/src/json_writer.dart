@@ -82,11 +82,12 @@ final class JsonRun {
 /// A class that writes its own JSON.
 ///
 /// The JSON encoder of dox_core calls [writeJson], and not `toJson()`, for
-/// a response and for `JSON.bytes()`. The class then makes no `Map`, so
-/// the response is faster.
+/// a response, for `JSON.bytes()` and for `JSON.stringify()`. The class
+/// then makes no `Map`, so the response is faster.
 ///
-/// `JSON.stringify()` and `jsonEncode()` do not call it. A class that is
-/// used with them also needs a `toJson()` that gives the same JSON.
+/// `jsonEncode()` and `CoreFlags.sdkJsonEncoder` do not call it. A class
+/// that is used with them also needs a `toJson()` that gives the same
+/// JSON.
 ///
 /// ```dart
 /// class Item implements JsonWritable {

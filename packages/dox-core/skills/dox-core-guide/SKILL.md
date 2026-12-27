@@ -51,6 +51,7 @@ Other commands:
 - `dox env:check`: check `.env` against `lib/config/env.dart`.
 - `dox build`: build the native binaries for production.
 - `dox add <x>`: add the package `dox_x` and set it up with its `<x>:install` command, like `dox add orm --driver=postgres`. Words after the name go to that command. It never overwrites a file, so it is safe to run twice. Use it, not `dart pub add`, to add a Dox package.
+- `dox describe`: print the app as JSON: routes with the shape of each request and answer, models with their relations, Dox packages and migrations. Run it first in an app that you do not know. In a large app, get one part: `dox describe models`, `dox describe --model=Post` or `dox describe routes`. A name in a `defaults` list is not in the code: two `OrmFlags` can change it. If `stale` is true, run `dox build_runner:build` first.
 - `dox help`: list all commands. Newer CLI versions have more commands. Check `dox help` before you use one.
 
 Never use `dart run` or `dox s` in production. Use `dox build`.

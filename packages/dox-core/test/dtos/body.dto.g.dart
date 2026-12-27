@@ -2464,6 +2464,7 @@ class _$BodyAllDto extends DtoSchema<BodyAll>
         },
         'level': <String, dynamic>{
           'type': <dynamic>['string', 'null'],
+          'title': 'Level',
           'enum': <dynamic>['low', 'high'],
         },
         'extra': <String, dynamic>{

@@ -38,24 +38,9 @@ class SavePost {
 }
 ```
 
-A field that is not nullable and has no default is required. The rules run from top to bottom, so after `@Trim()` an empty string counts as missing. See [Validation](../the-basic/validation.md) for all rules.
+A field that is not nullable and has no default is required. See [Validation](../the-basic/validation.md) for all rules.
 
-## 2. Give the DTO list to the app
-
-The code generator writes a list of all DTOs to `lib/generated/dtos.g.dart`. Add two lines to `lib/config/app.dart`:
-
-```dart title="lib/config/app.dart"
-import 'package:blog/generated/dtos.g.dart';
-
-AppConfig appConfig = AppConfig(
-  /// DTOs (generated list in lib/generated/dtos.g.dart)
-  dtos: dtos,
-
-  // ... the rest stays the same
-);
-```
-
-## 3. Use the DTO in the controller
+## 2. Use the DTO in the controller
 
 Ask for `SavePost` as a parameter of the controller method. Dox checks the body and gives you a typed object. This version also adds `update`:
 
@@ -105,17 +90,15 @@ class PostController {
 }
 ```
 
-The routes stay the same. The resource route finds the new method and adds PUT and PATCH for `/api/posts/{id}`.
+The routes stay the same. `Route.resource` finds the new method and adds PUT and PATCH for `/api/posts/{id}`.
 
-## 4. Run the generator
+## 3. Run the generator
 
 `dox s` runs the generator. If the server is off, run it one time:
 
 ```bash
 dart run build_runner build
 ```
-
-It writes `save_post.dto.g.dart` and `lib/generated/dtos.g.dart`.
 
 ## Check it
 
@@ -134,7 +117,8 @@ HTTP/1.1 422 Unprocessable Entity
 content-type: application/json; charset=utf-8
 ...
 
-{"title":"The title must be between 3 and 100 characters","body":"The body must be at least 10 characters"}
+{"title":"The title must be between 3 and 100 characters",
+  "body":"The body must be at least 10 characters"}
 ```
 
 Send an empty body:
@@ -169,7 +153,9 @@ curl -X PUT http://localhost:3000/api/posts/1 \
 ```
 
 ```json
-{"id":1,"title":"Hello Dox (edited)","body":"My first post, edited.","created_at":"2026-10-22T13:58:14.062215Z","updated_at":"2026-10-22T13:59:13.539886Z"}
+{"id":1,"title":"Hello Dox (edited)","body":"My first post, edited.",
+  "created_at":"2026-10-22T13:58:14.062215Z",
+  "updated_at":"2026-10-22T13:59:13.539886Z"}
 ```
 
 ## Next steps

@@ -4,7 +4,7 @@ icon: lucide/cog
 
 # How Dox works
 
-This page shows the path of a request, how isolates work and what each folder of an app is for.
+The path of a request, the isolates and the folders of a Dox app.
 
 ## The life of a request
 
@@ -19,30 +19,23 @@ Each request takes the same path. The pages in "The basics" follow this order:
   <li markdown="span" class="dox-flow__end">**[Response](../the-basic/response.md)**<span>send the answer</span></li>
 </ol>
 
-Dox has two parts. The native server (`dox_http_native`) owns the sockets and parses HTTP. Your Dart app runs the routes, middleware, DTOs, controllers and the ORM.
+Dox has two parts. The HTTP server (`dox_http_server`) reads the sockets and parses HTTP. Your Dart app runs the routes, middleware, DTOs, controllers and the ORM.
 
 A request goes through these steps:
 
-1. The native server parses the request. A broken request gets 400, headers over 16 KB get 431, and a body over the size limit gets 413.
-2. The native server gives the requests to Dart in a batch.
-3. Dart finds the route by the method, the host and the path. No match gets 404. A CORS preflight gets 204.
-4. Dart adds the CORS headers of the route.
-5. Dart reads the body, if the request has a content type.
-6. Dart runs the middleware in this order: global, router, group, route. If a middleware returns a value that is not the request, Dart sends that value as the response.
-7. Dart fills the controller parameters. A path param that does not fit its type gets 404. Bad DTO input gets 422, a body that is not JSON gets 400, and an unknown content type gets 415.
-8. The controller runs and returns a value.
-9. The `responseHandler` of `AppConfig` runs, if you set one.
-10. Dox makes the response: a string is text, a map or model is JSON, and a file is streamed.
-11. Dart gives the answers of the batch back to the native server, which writes them to the socket.
-
-If a step throws, Dox catches the error. An `IHttpException` gives its own status. Any other error gives 500 and goes to the `report` method of your `ExceptionHandler`.
+1. **Route**: the server parses the request, and the router finds the route by the method, the host and the path. A broken request gets 400, a body over the size limit gets 413, and no match gets 404.
+2. **Middleware**: Dox runs the middleware in this order: global, router, group, route. A middleware can stop the request and send its own response.
+3. **Input**: Dox fills the controller parameters from the path and the body. A path param that does not fit its type gets 404. Bad DTO input gets 422, a body that is not JSON gets 400, and an unknown content type gets 415.
+4. **Controller**: your method runs and returns a value.
+5. **Response**: Dox makes the response from the value. A string is text, a map or a model is JSON, and a file is a stream.
+6. **Errors**: an `IHttpException` from any step gives its own status. Any other error gives 500 and goes to the `report` method of your `ExceptionHandler`.
 
 <div class="dox-seq" style="--lanes:5" role="group" aria-label="The steps of a request, from the client to the controller and back">
-  <div class="dox-seq__head"><strong>Client</strong><strong>Native server</strong><strong>Dart isolate</strong><strong>Middleware</strong><strong>Controller</strong></div>
+  <div class="dox-seq__head"><strong>Client</strong><strong>HTTP server</strong><strong>Dart isolate</strong><strong>Middleware</strong><strong>Controller</strong></div>
   <ol>
     <li style="--a:1;--b:2">TCP connection, HTTP request</li>
     <li style="--a:2" class="dox-seq__self">parse request, check size limits</li>
-    <li style="--a:2;--b:3">batch of requests (one message)</li>
+    <li style="--a:2;--b:3">the request</li>
     <li style="--a:3" class="dox-seq__self">router: method, host, path</li>
     <li style="--a:3" class="dox-seq__self">CORS headers, read body</li>
     <li style="--a:3;--b:4">global, router, group, route middleware</li>
@@ -51,7 +44,7 @@ If a step throws, Dox catches the error. An `IHttpException` gives its own statu
     <li style="--a:3;--b:5">call with typed parameters</li>
     <li style="--a:3;--b:5" class="dox-seq__back dox-seq__reply">return value</li>
     <li style="--a:3" class="dox-seq__self">response handler, build the response</li>
-    <li style="--a:2;--b:3" class="dox-seq__back">batch of answers (one call)</li>
+    <li style="--a:2;--b:3" class="dox-seq__back">the answer</li>
     <li style="--a:1;--b:2" class="dox-seq__back">bytes</li>
   </ol>
 </div>
@@ -70,63 +63,19 @@ Dox uses no reflection. DTOs come from a generated list, so `dox build` can make
 
 ## Isolates
 
-An **isolate** is like a thread with its own memory. Dox starts one isolate for each CPU that the process can use, also in a container, and each isolate runs the full app.
-
-### One port, many isolates
-
-Each isolate runs its own HTTP server on the same port:
-
-| System | Native server |
-| --- | --- |
-| Linux | one socket per isolate (`SO_REUSEPORT`) |
-| macOS | the isolates share one socket |
-| Windows | only one isolate serves HTTP |
-
-See [Native server](../digging-deeper/native-server.md#how-it-works).
-
-### What each isolate gets
-
-Dox copies the `AppConfig`, the providers, and the routes and binders that you added before `startServer()` to each isolate. Then each isolate does these steps one time:
-
-1. It runs `setup()` of each provider, in list order.
-2. It registers the routes of your routers.
-3. It reads the parameter types of each controller.
-4. It starts its HTTP server.
-
-The config and the providers are copied, so they must not hold open sockets or pools. Open them in `setup()`. See [Providers](../digging-deeper/providers.md).
-
-### Each isolate has its own memory
-
-Isolates do not share memory:
-
-- A static value or a singleton exists one time in each isolate.
-- The memory cache store is per isolate. Use the Redis store to share cache data.
-- To share data, use the database, Redis or files.
-
-`Dox().isolateId` gives the isolate that runs the code. The first one is 1.
-
-### When an isolate crashes
-
-- An error in a request gets 500, and the isolate continues.
-- An async error outside a request goes to the `ExceptionHandler`, and the isolate continues.
-- If a worker isolate stops, Dox starts a new one after 1 second.
-- If the main isolate stops, the process exits with an error code. In production, use a supervisor to start it again, like Docker `restart:` or systemd `Restart=always`.
-
-### How many isolates
-
-Set `totalIsolate` in `AppConfig` or `APP_TOTAL_ISOLATE` in `.env`. `Dox().totalIsolate(2)` before `startServer()` wins over the config. See [Isolate](../digging-deeper/isolate.md).
+An **isolate** is like a thread with its own memory. Dox starts one isolate for each CPU, and each isolate runs the full app. See [Isolate](../digging-deeper/isolate.md).
 
 ## Where the database pools live
 
-Each isolate runs `setup()` of the ORM provider, so each isolate asks for a pool. The native drivers give isolates with the same settings the same pool:
+Each isolate runs `setup()` of the ORM provider, so each isolate asks for a pool. The Postgres and MySQL drivers give isolates with the same settings the same pool:
 
 | Driver | Per isolate | Per process |
 | --- | --- | --- |
-| Postgres native (`dox_postgres_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
-| MySQL native (`dox_mysql_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
+| Postgres (`dox_postgres_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
+| MySQL (`dox_mysql_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
 | SQLite | one connection | nothing shared |
 
-So for Postgres and MySQL, the app opens at most `maxConnectionCount` connections for all isolates. Set it below the max_connections of the database. See [Native Postgres driver](../database/postgres-native.md#options).
+So for Postgres and MySQL, the app opens at most `maxConnectionCount` connections for all isolates. An idle connection moves to an isolate that waits for one. Each process has its own pool: each app instance, the queue worker and the scheduler. Keep the total below the max_connections of the database. See [Pool settings](../database/index.md#pool-settings).
 
 ## The layout of a Dox app
 

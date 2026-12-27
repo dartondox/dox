@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:dox_http_server/src/detached.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/file.dart';
-import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_io/libc.dart' as c;
 import 'package:dox_http_server/src/headers.dart';
 import 'package:dox_http_server/src/request.dart';
 

@@ -29,7 +29,7 @@ overrides() {
     "$root"/../dox-socketio/ "$root"/../dox-storage/ \
     "$root"/../dox-queue/packages/*/ "$root"/../dox-mailer/ "$root"/../dox-view/ \
     "$root"/../dox-scheduler/ "$root"/../ioredis/ \
-    "$root"/../dox-http-native/ "$root"/../dox-http-native/packages/*/ \
+    "$root"/../dox-http-native/packages/dox-http-native/ \
     "$root"/../dox-postgres-native/ "$root"/../dox-mysql-native/; do
     [ -f "$dir/pubspec.yaml" ] || continue
     # the root of a pub workspace is not a package

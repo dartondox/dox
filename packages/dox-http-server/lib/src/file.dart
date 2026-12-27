@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_io/libc.dart' as c;
 
 /// A file that is open, with its size and change time, ready for
 /// `DoxHttpResponse.addOpened`. The bytes go from the page cache to the

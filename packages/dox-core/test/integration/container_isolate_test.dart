@@ -1,6 +1,6 @@
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/dox_isolate.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../utils/free_port.dart';
@@ -25,9 +25,16 @@ void main() {
   test('every isolate has its own container and one controller', () async {
     Map<String, Set<String>> byIsolate = <String, Set<String>>{};
     for (int i = 0; i < 60; i++) {
-      http.Response users = await http.get(Uri.parse('$baseUrl/api/users/1'));
+      /// a new client opens a new connection, so the isolates take turns
+      DoxHttpClient fresh = DoxHttpClient();
+      DoxHttpClientResponse users = await fresh.get(
+        Uri.parse('$baseUrl/api/users/1'),
+      );
       expect(users.body, 'user 1');
-      http.Response res = await http.get(Uri.parse('$baseUrl/api/hash'));
+      DoxHttpClientResponse res = await fresh.get(
+        Uri.parse('$baseUrl/api/hash'),
+      );
+      fresh.close();
       List<String> parts = res.body.split(':');
       (byIsolate[parts[0]] ??= <String>{}).add(parts[1]);
     }

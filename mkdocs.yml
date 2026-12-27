@@ -1,5 +1,5 @@
 site_name: "DOX"
-site_description: "Dox is a fast web backend framework for Dart: routing, an ORM, migrations, typed validation, auth and a CLI, on a native HTTP server."
+site_description: "Dox is a fast web backend framework for Dart: routing, an ORM, migrations, typed validation, auth and a CLI, with its own HTTP server."
 repo_url: https://github.com/dartondox/dox
 edit_uri: edit/main/docs/
 # The site root. mike adds the version folder itself. canonical_version
@@ -176,8 +176,10 @@ nav:
     - digging-deeper/isolate.md
     - digging-deeper/providers.md
     - digging-deeper/dox-cli.md
+    - digging-deeper/make-feature.md
     - digging-deeper/package-commands.md
     - digging-deeper/deployment.md
+    - digging-deeper/http-server.md
     - digging-deeper/native-server.md
     - digging-deeper/performance.md
     - digging-deeper/performance-mistakes.md
@@ -187,6 +189,7 @@ nav:
     - database/index.md
     - database/query-builder.md
     - database/transactions.md
+    - database/vector-search.md
     - database/migration.md
     - database/factories.md
     - database/seeders.md
@@ -210,6 +213,9 @@ nav:
         - database/model/relationship/polymorphic.md
   - Security:
     - security/authentication.md
+    - security/jwt.md
+    - security/session-login.md
+    - security/two-step-login.md
     - security/authorization.md
     - security/cors.md
     - security/csrf.md
@@ -221,12 +227,14 @@ nav:
   - Packages:
     - packages/validation.md
     - packages/openapi.md
+    - packages/api-client.md
     - packages/socketio.md
     - packages/pdf-lib.md
     - packages/pdfme.md
     - packages/mcp.md
     - packages/graphql.md
     - packages/permission.md
+    - packages/audit.md
     - packages/telescope.md
     - packages/pulse.md
     - packages/opentelemetry.md
@@ -255,6 +263,7 @@ nav:
     - reference/cheat-sheet.md
     - reference/app-config.md
     - reference/cli.md
+    - reference/packages.md
     - reference/env.md
     - reference/request-and-response.md
     - reference/http-exceptions.md

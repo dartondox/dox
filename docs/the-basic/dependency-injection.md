@@ -6,11 +6,11 @@ icon: lucide/syringe
 
 The Dox container makes your classes and gives each constructor what it needs, so you never wire classes by hand.
 
-Put `@Inject()` above a class, and `dox_builder` adds it to the **container**. Then any class can ask for it in its constructor.
+Put `@Inject()` above a class to add it to the **container**. Then any class can ask for it in its constructor.
 
 ## Setup
 
-The builder writes `lib/generated/container.g.dart`. Give it to the app one time:
+Give the generated container in `lib/generated/container.g.dart` to the app config. A new app already has this line:
 
 ```dart title="lib/config/app.dart"
 import 'package:my_app/generated/container.g.dart';
@@ -20,13 +20,13 @@ AppConfig appConfig = AppConfig(
 );
 ```
 
-Run the builder again after you add a class:
+Run the generator after you add a class:
 
 ```bash
 dart run build_runner build
 ```
 
-Do not edit the generated file. Dox finds classes in `lib/` only.
+Dox finds classes in `lib/` only.
 
 ## A full example
 
@@ -84,7 +84,7 @@ Isolates do not share objects. Keep state that all isolates must see in the cach
 
 ## Constructor parameters
 
-Dox finds each constructor parameter by its type. Positional and named parameters both work. If the type is not in the container, an optional parameter keeps its default, and a nullable parameter gets null.
+Dox fills each constructor parameter by its type. An optional or nullable parameter that is not in the container keeps its default or gets null.
 
 ### Abstract types
 
@@ -106,17 +106,6 @@ class SignupService {
 
 This works for constructor parameters only. `get<Mailer>()` and handler parameters need the class itself.
 
-## Routes to controller methods
-
-Pass a function that picks the method. Dox finds the controller by the parameter type, one time for each isolate at start:
-
-```dart
-Route.get('/posts', (PostController c) => c.index);
-Route.resource('posts', PostController);
-```
-
-See [Controller: parameters](controller.md#parameters).
-
 ## Handler parameters
 
 A controller method or a route function can ask for any class of the container:
@@ -125,11 +114,9 @@ A controller method or a route function can ask for any class of the container:
 Route.get('/stats', (StatsService stats) => stats.today());
 ```
 
-Dox reads a singleton one time, at start, and makes a `singleton: false` class on each request.
-
 ## Route model binding
 
-Every `@DoxModel` class gets a binder. A handler parameter of a model type gets the model, loaded by its primary key:
+A handler parameter of a `@DoxModel` type gets the model, loaded by its primary key:
 
 ```dart
 Route.get('/posts/{post}', (PostController c) => c.show);
@@ -140,15 +127,15 @@ class PostController {
 }
 ```
 
-Dox uses the route param with the name of the model, like `{post}` for `Post` or `{blogPost}` for `BlogPost`. Else it uses the next route param, like `{id}`. A missing row gives 404.
+Dox uses the route param with the name of the model, like `{post}` for `Post`. With no such param, it uses the next one, like `{id}`. A missing row gets 404.
 
 A binder from `Route.bind` wins. See [Routing: route model binding](routing.md#route-model-binding).
 
 ## Routers and providers
 
-Dox finds every class that extends `Router` or `DoxProvider`, with no `@Inject()`. It registers the routes and runs `setup()` of each provider at start, in every isolate. Their constructors also get parameters from the container.
+A class that extends `Router` or `DoxProvider` needs no `@Inject()`. Dox runs `setup()` of each provider when the app starts. Their constructors also get parameters from the container.
 
-They run in the order of their file path. To pick the order, list them in `AppConfig`. The others follow:
+They run in the order of their file path. To set the order, list them in `AppConfig`. The others come after them:
 
 ```dart
 AppConfig appConfig = AppConfig(
@@ -178,7 +165,7 @@ if (Dox().ioc.has<UserService>()) {
 
 ### Adding classes by hand
 
-`singleton` makes one instance on first use, `factory` makes a new one on each `get`, and `instance` uses the value you give:
+Add a class that has no `@Inject()`. `singleton` makes one instance on first use, `factory` makes a new one on each `get`, and `instance` uses the value you give:
 
 ```dart
 Dox().ioc.singleton<Clock>((IocContainer c) => Clock());
@@ -212,7 +199,10 @@ The build stops with the file and line when:
 - `@Inject()` is on an abstract class or a generic class,
 - a class has no unnamed constructor.
 
-A private class (like `_AdminRouter`) is not put in the container, and the build shows a warning. Two classes with the same name can not be handler parameters.
+The build shows a warning when:
+
+- a class is private, like `_AdminRouter`. It is not put in the container.
+- two container classes have the same name. Do not use them as handler parameters.
 
 ## Next steps
 

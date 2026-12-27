@@ -238,36 +238,33 @@ bool seesDtoWriter(LibraryFragment library) {
       seesAnnotationClass(library, 'JsonRun');
 }
 
-/// `true` when [library] sees the fast JSON writer of dox_core. The class
-/// is in dox_core, next to the encoder that has its methods: code for it is
-/// made only when the encoder of the app has them too.
-bool seesBlockWriter(LibraryFragment library) {
-  Element? found = library.scope.lookup('JsonBlockWriter').getter;
-  return found is ClassElement &&
-      found.library.uri.toString().startsWith('package:dox_core/');
+/// `true` when [library] sees the class [name] of dox_core. It can also be
+/// in dox_convert, which has the JSON code of dox_core from 3.3.0.
+bool _seesCoreClass(LibraryFragment library, String name) {
+  Element? found = library.scope.lookup(name).getter;
+  if (found is! ClassElement) return false;
+  String uri = '${found.library.uri}';
+  return uri.startsWith('package:dox_core/') ||
+      uri.startsWith('package:dox_convert/');
 }
 
+/// `true` when [library] sees the fast JSON writer of dox_core. The class
+/// is next to the encoder that has its methods: code for it is made only
+/// when the encoder of the app has them too.
+bool seesBlockWriter(LibraryFragment library) =>
+    _seesCoreClass(library, 'JsonBlockWriter');
+
 /// `true` when [library] sees the JSON body reader of dox_core.
-bool seesBodyReader(LibraryFragment library) {
-  for (String name in <String>[
-    'JsonObjectReader',
-    'JsonBodyReader',
-    'JsonKeys',
-  ]) {
-    Element? found = library.scope.lookup(name).getter;
-    if (found is! ClassElement ||
-        !found.library.uri.toString().startsWith('package:dox_core/')) {
-      return false;
-    }
-  }
-  return true;
-}
+bool seesBodyReader(LibraryFragment library) =>
+    _seesCoreClass(library, 'JsonObjectReader') &&
+    _seesCoreClass(library, 'JsonBodyReader') &&
+    _seesCoreClass(library, 'JsonKeys');
 
 /// `true` when the JSON body reader of [seesBodyReader] also reads by
 /// address.
 bool seesAddressReader(LibraryFragment library) {
   Element? found = library.scope.lookup('JsonBodyReader').getter;
-  return found is ClassElement && found.getMethod('integerAt') != null;
+  return found is ClassElement && hasMethod(found, 'integerAt');
 }
 
 /// `true` when [library] sees the classes that the code of `@Serialize()`

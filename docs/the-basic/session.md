@@ -148,7 +148,7 @@ At logout, remove all data and get a new id:
 req.session.invalidate();
 ```
 
-[Session login](../security/authentication.md#session-login-for-web-pages) from `dox_auth` does both for you.
+[Session login](../security/session-login.md) from `dox_auth` does both for you.
 
 ## CSRF token
 

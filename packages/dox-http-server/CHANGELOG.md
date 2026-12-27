@@ -1,7 +1,23 @@
 ## Unreleased
 
+- Faster: the server reads a WebSocket text message of 64 bytes or more with the UTF-8 code of `dox_convert`. On a local test of the decoder (Linux, AOT), a text of 1,000 characters is approximately 5 to 7 times faster to read. Shorter messages use the same code as before.
+- Fixed: on Linux and macOS, `DoxHttpServer.bind` could give an incorrect error code when it was the first call of the process that failed. An example is a port that is in use.
+- Fixed: with many isolates, the server used more memory for each open connection than version 0.0.8. Each isolate kept a table with one entry for each open file of the process. With 64 isolates and 65,536 idle connections, this was approximately 55 MB (almost 1 KB for each connection). Now each connection keeps one number, and there is no table. Only the version 0.1.0-alpha.1 has this error.
+- Changed: this is now the default server of Dox. An app with `dox_core` 3.3.0 or later does not have to add this package.
+- Fixed: when a server isolate stopped with an error, its sockets stayed open until the process stopped. On Linux, some of the new clients then got no answer, also after Dox started the isolate again. Now the server closes these sockets in approximately one second.
+- Fixed: when an isolate was killed at the moment that it opened its port, the port stayed open until the process stopped, and its clients got no answer. Now the server closes this port too.
+- Fixed: on Linux and macOS, the server could read an incorrect error code after a socket call, and then closed a client that had not sent its request yet. Now the server does the call again before it closes the client.
+- Fixed: on Linux, the server could close a new connection when the client of an old connection sent a reset. This occurred when the app started a process at the same time, for example with `Process.start`. The new process keeps a copy of each connection for a short time. Now an event of the old connection has no effect on the new one.
+- Fixed: when the server stopped, clients that had just connected could lose their request. Now the server accepts these clients and answers them before it stops. A graceful stop can take approximately 0.1 seconds longer.
+- Fixed: when a WebSocket upgrade completed during a graceful stop, the server waited until the client closed the connection, or until the time limit. Now the client gets the close code 1001 immediately.
+- Fixed: the server did not set TCP keep-alive. A WebSocket or an event stream stayed open for ever when its client lost the network. Now the system examines a quiet connection after 60 seconds and closes it if the client does not answer.
+- Fixed: the status line of some answers contained the text `Status`, for example `410 Status`. Now it contains the correct name, for example `410 Gone`.
 - Fixed: on Linux and macOS, an app with 3 or more ports in one isolate could write past the end of a small block of native memory. This occurred when requests came on 3 or more ports at the same time. The process could then stop with an error such as `free(): invalid size`. An app with 1 or 2 ports was not affected. Windows was not affected. All versions before this one have this error.
 - Fixed: with `compress: true`, the server could use memory that was already free. This occurred only after the system refused memory for a larger gzip buffer. Now the server keeps the old buffer until it has the new one.
+- Changed: the socket code and the HPACK code are now in the new package `dox_io`. Other Dox packages use the same code.
+- Changed: the TLS library `libdox_tls` is now in the package `dox_io`. Other Dox packages use the same library. If you set `lib_path` for `dox_http_server` in `pubspec.yaml`, change `dox_http_server` to `dox_io` there. The library must be a new build.
+- Changed: the server does not start with a certificate file that has a broken certificate after a good one. Before, it ignored the broken part. The error now says `a broken certificate in` and the path of the file.
+- Fixed: on Windows, some sockets of a server isolate stayed open after an error. This occurred when the isolate had two or more servers and had closed the first one.
 
 ## 0.0.8
 

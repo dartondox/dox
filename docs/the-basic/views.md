@@ -24,7 +24,7 @@ Add the package:
 dart pub add dox_view
 ```
 
-Add the provider in `lib/`, so every isolate sets up the engine:
+Add the provider in `lib/`:
 
 ```dart title="lib/providers/view_provider.dart"
 import 'package:dox_view/dox_view.dart';
@@ -34,7 +34,19 @@ class AppViewProvider extends ViewProvider {
 }
 ```
 
-To make a view file, run `dox make:view emails/welcome`. See [`dox make:view`](../reference/cli.md#dox-makeview).
+Run the generator, so the app finds the provider:
+
+```bash
+dox build_runner:build
+```
+
+### Create a view
+
+Make a view file with the CLI. It writes `resources/views/emails/welcome.dox.html`:
+
+```bash
+dox make:view emails/welcome
+```
 
 ### Config
 
@@ -47,7 +59,7 @@ Set the options in `ViewConfig`:
 | `cache` | on, but off when `APP_ENV` is development or local | keep parsed templates in memory. With the cache off, a changed template shows on the next request. |
 | `globals` | empty | variables for every template. See [Globals](#globals). |
 | `directives` | empty | your own tags, by name. See [Your own tags](#your-own-tags). |
-| `strictVariables` | false | a variable that does not exist throws. See [Strict options](#strict-options). |
+| `strictVariables` | false | a variable that does not exist throws. See [Finding typos in variable names](#strict-options). |
 | `stringZeroIsFalse` | false | the text '0' is false in a condition |
 | `bladeOutput` | false | print true as 1, false as nothing and 10.0 as 10 |
 | `bladeWarnings` | true | warn about tag names of other template engines. See [Unknown tag warnings](#unknown-tag-warnings). |
@@ -82,7 +94,13 @@ String html =
     View.render('emails/welcome', <String, dynamic>{'name': 'Ann'});
 ```
 
-`View.engine.exists('emails/welcome')` tells if a template is there.
+### Checking that a view exists
+
+Find out if a template is there before you render it:
+
+```dart
+bool found = View.engine.exists('emails/welcome');
+```
 
 ## Displaying data
 
@@ -109,6 +127,8 @@ A comment is not in the output:
 ```
 
 To print `{{` or a tag as text, put `@` before it: `@{{ name }}` prints `{{ name }}`, and `@@if` prints `@if`.
+
+An `@` after a letter or a digit stays text, so `me@mail.com` is safe. Thus, put a space before a tag.
 
 ### Stay safe
 
@@ -162,9 +182,7 @@ Show a part only in some cases. Close it with `@end`:
 @end
 ```
 
-`@unless(x)` is `@if(!x)`. A tag alone on its line leaves no empty line in the output.
-
-A tag right after a letter or a digit stays text, so `me@mail.com` is safe. Put a space before the tag, or use `{{ on ? 'active' : '' }}`.
+`@unless(x)` is `@if(!x)`.
 
 ## Loops
 
@@ -273,7 +291,7 @@ Close a block tag with `@end`. `@else` works in all of them, but not in `@once` 
 | `@error('email') ... @end` | shows when the field has a validation error |
 | `@json(value)` | the value as JSON. See [JSON for JavaScript](#json-for-javascript). |
 
-Put `@auth`, `@guest`, `@production`, `@once` and `@verbatim` alone on their line. In `View.render` there is no request, so `@guest` shows.
+Put `@auth`, `@guest`, `@production`, `@once` and `@verbatim` alone on their line.
 
 ### Attributes from conditions
 
@@ -317,11 +335,31 @@ A page puts its content in the component:
 @end
 ```
 
-- The second argument is the props. In the component they are variables, and also `$props.title`.
-- `@slot('name') ... @end` fills a named slot. All other content goes into `$slots.main`, which is also `$slot`.
-- A component does not see the variables of the page. It sees its props, the slots, `$attributes`, the globals and the [form helpers](#forms).
+### Props
 
-`@!component(...)` is a component with no body and no `@end`.
+The second argument of `@component` is the props. A component does not see the variables of the page, so pass what it needs. It still sees the globals and the [form helpers](#forms). In the component, each prop is a variable:
+
+```html
+<title>{{ title }}</title>
+<title>{{ $props.title }}</title>
+```
+
+### Slots
+
+`@slot('name') ... @end` fills a named slot. All other content goes into the main slot:
+
+```html
+<header>{{ $slots.header }}</header>
+<main>{{ $slot }}</main>
+```
+
+### A component with no body
+
+Use `@!component` for a component with no content. It has no `@end`:
+
+```html
+@!component('partials/alert', { text: 'Saved' })
+```
 
 ### Components as tags
 
@@ -363,7 +401,8 @@ Leave out props that are only for the logic of the component with `except`. It c
 <button {{ $attributes.except(['variant']).merge({ class: 'btn' }) }}>
 ```
 
-Only text, numbers and true are attributes, and true prints the name alone. `$attributes` keeps any attribute name, like `onclick`, so do not pass a map from the user as props.
+!!! warning
+    Do not pass a map from the user as props. `$attributes` prints any attribute name, also `onclick`.
 
 ## Layouts with sections
 
@@ -480,7 +519,7 @@ View.global('money', (num cents) => (cents / 100).toStringAsFixed(2));
 <p>{{ money(order.total) }}</p>
 ```
 
-Each isolate has its own engine, so add globals in your provider, after `super.setup()`:
+Add globals in your provider, after `super.setup()`:
 
 ```dart title="lib/providers/view_provider.dart"
 class AppViewProvider extends ViewProvider {
@@ -545,23 +584,15 @@ View.directive('datetime', DateTimeDirective());
 
 The text is escaped. Give a `SafeString` to print HTML. `scope.lookup('name')` reads a variable, and `scope.has('name')` tells if it is there. Add directives in your provider like globals, or in `ViewConfig(directives: ...)`.
 
-## Strict options
+## Finding typos in variable names {#strict-options}
 
-These three options are off by default. Turn them on in `ViewConfig`:
+With `strictVariables`, a variable that does not exist throws a `ViewException`. So a typo like `{{ titel }}` shows as an error:
 
 ```dart
-const ViewConfig(
-  strictVariables: true,
-  stringZeroIsFalse: true,
-  bladeOutput: true,
-);
+const ViewConfig(strictVariables: true);
 ```
 
-- `strictVariables`: a variable that does not exist throws a `ViewException` with the name, the template and the line. So a typo like `{{ titel }}` shows as an error.
-- `stringZeroIsFalse`: the text '0' is false in a condition. Other text, like '00', is still true.
-- `bladeOutput`: `{{ }}` prints true as 1, false as nothing, and 10.0 as 10.
-
-With `strictVariables`, these ways to read a variable that may not exist never throw:
+These ways to read a variable that may not exist never throw:
 
 | Code | What it gives when `user` does not exist |
 | --- | --- |
@@ -574,23 +605,13 @@ With `strictVariables`, these ways to read a variable that may not exist never t
 
 ## Unknown tag warnings
 
-Some tag names of other template engines, like `@foreach`, are not Dox tags. Dox prints them as text, and writes one warning to stderr:
+Some tag names of other template engines, like `@foreach`, are not Dox tags. Dox prints them as text, and writes a warning with the Dox tag to use:
 
 ```
 dox_view: warning: posts/index:12 "@foreach" is not a Dox tag. Use "@each(item in items) ... @end".
 ```
 
-| Other name | Dox |
-| --- | --- |
-| `{!! html !!}` | `{{{ html }}}` |
-| `@foreach`, `@forelse`, `@for` | `@each(item in items) ... @else ... @end` |
-| `@endif`, `@endforeach`, `@endsection` and the other `@end...` names, `@stop` | `@end` |
-| `@switch` | `@if ... @elseif ... @else ... @end` |
-| `@php`, `@endphp` | `@let(name = value)` |
-| `@show` | `@end`, then `@yield('name')` |
-| `@parent` | not there. Use `@stack` and `@push` to add content. |
-
-`ViewConfig(bladeWarnings: false)` turns the warnings off.
+Turn the warnings off with `ViewConfig(bladeWarnings: false)`.
 
 ## Errors
 

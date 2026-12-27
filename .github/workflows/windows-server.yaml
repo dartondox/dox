@@ -1,19 +1,24 @@
 name: Windows server
 
-# dox_http_server on Windows (WSAPoll). Its own workflow while the port is
+# dox_http_server on Windows (WSAPoll), and the packages with the code that
+# it shares. Its own workflow while the port is
 # new: the test workflow runs on Linux only.
 on:
   push:
     branches:
       - '**'
     paths:
+      - 'packages/dox-convert/**'
       - 'packages/dox-http-server/**'
+      - 'packages/dox-io/**'
       - '.github/workflows/windows-server.yaml'
   # A PR from a fork runs nothing on push here. A PR from a branch of this
   # repo skips: its push run tests it.
   pull_request:
     paths:
+      - 'packages/dox-convert/**'
       - 'packages/dox-http-server/**'
+      - 'packages/dox-io/**'
       - '.github/workflows/windows-server.yaml'
   workflow_dispatch:
 
@@ -60,15 +65,15 @@ jobs:
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
-      # dox_tls.dll for tls_test.dart: the hook takes build/tls/dox_tls.dll.
+      # dox_tls.dll for the TLS tests: the hook of dox_io takes build/tls/dox_tls.dll.
       # Kept in a cache: a new build only when the build script (it pins the
-      # BoringSSL and libdeflate commits) or the Dart files whose symbols it
+      # BoringSSL and libdeflate commits), the C++ code or the Dart files whose symbols it
       # checks change.
       - id: tls
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: packages/dox-http-server/build/tls
-          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-http-server/tool/build_tls.ps1', 'packages/dox-http-server/lib/src/tls.dart', 'packages/dox-http-server/lib/src/gzip.dart') }}
+          path: packages/dox-io/build/tls
+          key: dox-tls-${{ runner.os }}-${{ hashFiles('packages/dox-io/tool/build_tls.ps1', 'packages/dox-io/tool/native/**', 'packages/dox-io/lib/tls.dart', 'packages/dox-http-server/lib/src/gzip.dart') }}
       - name: Install NASM and ninja
         if: steps.tls.outputs.cache-hit != 'true'
         run: |
@@ -76,9 +81,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build dox_tls.dll
         if: steps.tls.outputs.cache-hit != 'true'
-        working-directory: packages/dox-http-server
+        working-directory: packages/dox-io
         run: pwsh -NoProfile -File tool/build_tls.ps1 build/tls
+      # the hook of dox_convert takes build/convert/dox_convert.dll
+      - name: Build dox_convert.dll
+        working-directory: packages/dox-convert
+        run: pwsh -NoProfile -File tool/build_convert.ps1 build/convert
       - run: dart pub get
+      - name: Run the dox_convert tests
+        working-directory: packages/dox-convert
+        run: dart test --concurrency=1 --reporter expanded
+      - name: Run the dox_io tests
+        working-directory: packages/dox-io
+        run: dart test --concurrency=1 --reporter expanded
       - name: Run tests
         working-directory: packages/dox-http-server
         run: dart test --reporter expanded

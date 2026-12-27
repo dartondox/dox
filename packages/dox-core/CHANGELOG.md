@@ -1,10 +1,72 @@
 ## Unreleased
 
+- Changed: the warning for more isolates than the Dart VM runs at the same time does not tell you to set `DART_VM_OPTIONS`. It tells you to turn on `CoreFlags(isolateGroups: true)` and to run the bundle of `dox build` on Linux.
+- Changed: when your code reads a body that is not valid JSON or not a valid form, the client gets `400`. The message is `The body is not valid JSON` or `The form body is not valid`, as with a `@Dto`. Before, `req.all()`, `req.input()` and `req.body` gave no values from such a body, and the route continued.
+  - JSON with only white space, or with only a BOM, is not valid. A form is not valid when it has an incorrect `%` code, or a character that is not encoded, for example `é`.
+  - An empty body, and a route that does not read the body, do not change.
+  - To answer such a body yourself, catch the `BadRequestException` of `req.all()`. `req.requestBody.kind` and `req.requestBody.text` give no error.
+  - In `renderErrorsWith` and in `ExceptionHandler.render`, such a body gives no values and no error. `req.all()` then has only the query values.
+- Changed: with `MethodOverride`, a `POST` with a form that is not valid gets `400`, because Dox cannot find its `_method`.
+- Changed: for a body that is not valid, `LogMiddleware` writes only the query values. It does not give the `400`.
+- Changed: a `@Dto` and `req.all()` agree on a form with a bad value that has no name, for example `a=1&=%zz`. The two give `400`.
+- Fixed: a small JSON body with thousands of lists or objects in each other gave `500`. Now a JSON body can have 512 levels, and a deeper body gets `400`. To change the limit, set `AppConfig.maxJsonDepth`. `JSON.parse` has no such limit.
+- Faster: `req.body` for a JSON body of 1 MB to 16 MB. In a test with lists of rows of 1.5 MB to 10 MB, it used 35% to 65% of the time. It also used less memory for these rows, but it can use more for a list of very short texts or empty lists. The result does not change. A body of more than 16 MB, or with more than 64 levels, does not get faster.
+- Faster: a small JSON body that starts with a BOM.
+- Faster: whole numbers of 19 digits in a JSON body, for example the IDs of Discord. In a test with a body of 2 KB with such IDs, a `@Dto` used approximately one tenth of the time, and `req.body` one quarter.
+- Faster: numbers in `JSON.parse` and in a JSON body that is not a DTO (`req.body`, `req.input()`). In a test with lists of numbers, IDs of 19 digits and numbers with 8 or 16 decimals used approximately 40% less time. Timestamps used 20% to 30% less time. Numbers of 1 to 7 digits used approximately 25% less time, and numbers with an exponent 20% less. A list with only numbers of one digit used the same time. A list of usual rows with an ID, a time, a name, a price and a bool used approximately 15% less time. Bodies with mostly text used the same time or up to 8% less. The result does not change.
+- Fixed: a JSON body with a number that is too large for a `double`, for example `1e309`, gave `500` when the app sent the value back. Now the client gets `400`, and the log gets a warning with the path. If the body has such a number, an `Infinity` that your code made also gives `400`, not `500`. The warning shows you this case.
+- Fixed: with `dart run` on macOS, the first text answer took approximately 0.3 seconds. Now Dox opens the library of `dox_convert` when the server starts.
+- Fixed: `AppConfig.strict` gave a warning for the first request after a start, also when the handler did no work. Now, with `dart run` and `dox serve`, the first call of each route has a limit of 1 second. A compiled app does not change.
+- Fixed: the OpenAPI document could give a path parameter the type of a different parameter. A controller argument now finds its parameter in the document as it does in the server.
+- Fixed: a WebSocket route was a function in the typed API client. The client now leaves out WebSocket routes.
+- Fixed: an enum of your app got the name of a DTO and a field in the typed API client, for example `CreateItemKind`. It now has the name of the enum, and all types use the same one. This needs dox_builder 3.3.0 or later.
+- New: `AppRoutes.statics` has the folders of `Route.staticFiles`. `dox route:list` and `dox describe` use it.
+- Changed: `dox_http_server`, the server in Dart, is now the default server. You do not have to change your code or your deployment. To go back to the native server (`dox_http_native`), set the environment variable `DOX_SERVER=native`. A server in `startServer(server:)` always has priority.
+- If the `pubspec.yaml` of your app contains `dox_http_server: ^0.0.x`, remove that line or change it to `^0.1.0`. If you do not, `dart pub upgrade` keeps the older version of `dox_core`.
+- Changed: with the new default server, on Windows, the app uses all its isolates. With the native server, it uses one.
+- Changed: `AppConfig.minBodyRate` and `tlsHandshakesPerTick` now have an effect by default, because the native server ignores them. A client that sends a request body at an average of less than 240 bytes in each second gets `408`. The check starts after the first 10 seconds. To stop the check, set `minBodyRate: 0`.
+- Changed: `AppConfig.fileThreads` has an effect only with `DOX_SERVER=native`.
+- Changed: the new default server refuses more incorrect requests with `400`, before your code runs. These are an HTTP/1.1 request with no `Host` header, a `Host` with incorrect characters, a path with `\`, and a `CONNECT` request. If your health check does not send a `Host` header, add one.
+- Changed: the new default server closes a connection when the client does not read its answer for the time in `idleTimeout` (30 seconds by default). To let a client stop a download for a longer time, increase `idleTimeout`.
+- Changed: when the request bodies in memory use more than 256 MB in one isolate, the new default server gives `503` to the next request with a body.
+- Changed: a route that casts `req.response` to `NativeResponse`, or uses `NativeWebSocket.upgrade`, needs `DOX_SERVER=native`. For a WebSocket, use `Route.websocket` or `upgradeWebSocket`, which operate on each server.
+- If your build computer has no access to GitHub and your app uses `AppConfig.tls`, set `lib_path` for `dox_io` too. Refer to the README of `dox_io`.
+- New: a typed API client for Flutter, Dart and TypeScript. `dox client:generate ../app/lib/api.dart` writes one file with a function for each route, for example `api.posts.show(1)`. The requests and the answers have types. In your code, use `Dox().writeClient(ClientLanguage.dart, path)`.
+- New: `Dox().writeOpenApi()` has a `registry` argument. Dox uses it when the config of the app has no registry.
+- Fixed: when a provider gave an error in `writeOpenApi()`, a second call wrote a document with no routes.
+- Changed: the OpenAPI document shows the content of a file answer as binary data.
+- New: `req.requestBody.isUnselectedFile(part)` tells if a part of a multipart body is a file input with no file (`filename=""`). Before, you could not tell such a part from an empty text field. The value of the part does not change. It is a text, and usually it is empty.
+- New: `BuiltInServer.doxHttpServer`.
+- New: with a dox CLI later than 3.2.5, `dox serve` shows a saved change with no restart of the server. The new code starts next to the old code, on the same port. Then the old code completes its open requests and stops. Windows continues to use a restart.
+  - A request that comes during the change waits, and the new code answers it. It waits for a maximum of 5 seconds, then the old code answers it. A WebSocket and a gRPC call do not wait. In the new code, `req.ip()` of such a request is `127.0.0.1`. Production does not change.
+- Changed: with `dox serve`, an app that does not set its number of isolates uses one isolate. To use more, set `totalIsolate` in `AppConfig`. In the starter app, set `APP_TOTAL_ISOLATE`. Production does not change.
+- Fixed: with `dox_http_server`, `req.ip()` gave `unknown` when the first call came after the connection closed, for example in `terminate`.
+- Fixed: a multipart request waited for ever when the end mark of the body came immediately after the headers of a part. It now gets `400`.
+- Fixed: a multipart request waited for ever when the end mark had a space or a tab before the last `--` and more text came after it. Dox now reads this mark as the end of the body.
+- Fixed: when `Dox().stop()` ran while the server still started, a port could open after the stop. Clients of this port could get no answer. Now `startServer()` ends after such a stop, and no port stays open. With `dox serve`, this occurred when you saved a file during a start.
+- Fixed: when a server isolate ended with an error, and the app called `Dox().stop()` and `startServer()` in the next second, an extra isolate started. The next stop did not close its port.
+- Fixed: a second `startServer()` in the same process added the providers of the config again. Each provider then started two times.
+- New dependency: `dox_http_server`.
 - Faster: Dox reads a JSON request body into a `@Dto` in less time. In a test with a list of 50 DTOs (7.7 KB), a server handled approximately two times the requests. The gain is largest when the keys are in the order of the DTO fields. One space after `:` and `,` does not make it slower. To get this, update dox_builder and run `dart run build_runner build` again. The code from an older dox_builder continues to work.
 - Faster: the JSON encoder. In a test with a list of 50 DTOs, it used approximately 40% less time. The output does not change. You do not have to run build_runner for this.
+- Faster: `JSON.stringify` uses the Dox encoder. In a test, it used approximately one third of the time for plain text, and 40% less time for text with many non-ASCII characters. The output does not change. With `CoreFlags.sdkJsonEncoder`, it uses the encoder of the Dart SDK.
+- Faster: Dox makes the UTF-8 bytes of a text response in less time. In a test, plain text of 1 KB used approximately one fifth of the time, and Chinese or Japanese text used half the time. The output does not change.
+- Faster: Dox reads the text of a urlencoded form, of a multipart field and of `JSON.stringify` in less time. In a test, text of 1 KB used one half to one fifth of the time. Text of less than 32 bytes uses the decoder of the Dart SDK, as before. The text and the errors do not change.
+- Faster: a urlencoded form. Dox reads the bytes of the form in one pass. In a test with a form of 1 KB, a server handled approximately 2.5 times the requests. The result does not change. A form of more than 1 MB, or with an error, uses the same code as before.
+- Faster: a small multipart form that is in memory already. In a test with one text field, a server handled approximately 5 times the requests and used less memory. The result does not change. A larger body, and a body with an unusual form, uses the same code as before.
+- Faster: long text that is not ASCII. The new package `dox_convert` has a native library with vector functions. In a test with text of 1,000 characters, Russian text used approximately one quarter of the time for the encode and one third for the decode. Japanese text and text with accents used one half or less. ASCII text of 1 KB or more used approximately 40% less time for the decode. Text of less than 64 characters (encode) or 256 bytes (decode) does not change. The output and the errors do not change.
+- Faster: the encode of text of 512 characters or more that is ASCII or has only a few accents, with all servers. In a test with ASCII text of 5,000 characters, it used approximately 15% less time. The output does not change.
+- Changed: each isolate also keeps one native buffer for these texts and one for urlencoded forms. A text that needs a buffer of more than 1 MB uses the code of the Dart SDK. The data of the last text stays in memory until the next text replaces it.
+- Faster: `JSON.parse` of UTF-8 bytes, a JSON request body that is not a DTO (`req.body`, `req.input()`), and a `Map` or `dynamic` field of a `@Dto`. Objects with the same keys in the same order, like the rows of a list, get the largest gain. In a test with a list of 50 objects, it used less than half the time. The result does not change: each object is a usual Dart `Map`. An object with only one key, which is different each time, can take a few nanoseconds more. `JSON.parse` of more than 1 MB of bytes does not change.
+- Faster: the JSON of a `Map` and of a list, for example rows from a database. In a test, a list of 50 maps used approximately one third less time, and one small map used 40% less time. The output and the errors do not change.
+- Changed: each isolate keeps the names of the keys from JSON objects, and their order, for the next objects. It keeps no values. The limit is 4,096 keys for `JSON.parse` and 4,096 keys for the output, with 64 characters or less in each key.
+- Faster: numbers with many digits, like `0.30000000000000004`, and numbers with an exponent, in `JSON.parse` of bytes and in a `@Dto` body. In a test with a list of 1000 long numbers, `JSON.parse` used less than half the time. The result does not change.
 - Changed: each isolate keeps one native buffer for the JSON body and one for the JSON output, and uses them again. Dox does not keep a body buffer of more than 1 MB. The data of the last body stays in memory until the next body replaces it.
 - New: more methods in `JsonBodyReader` and `JsonKeys` for the generated code. Do not use them in an app.
-- New dependency: `ffi`.
+- New dependencies: `ffi` and `dox_convert`. The JSON and UTF-8 code is now in `dox_convert`. The API of `dox_core` does not change.
+- Changed: `JSON.parse` of a `String` uses the Dox decoder. The values and the errors do not change.
+- Fixed: a stop of the server kept some temporary files of uploads on the disk. Now the stop deletes them, also the files of a handler that did not end.
+- New: when the server starts, it deletes `dox-upload-*.tmp` files that are more than 24 hours old. A process that was killed can leave these files. The start waits until this is complete.
 
 ## 3.2.20
 

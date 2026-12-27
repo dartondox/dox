@@ -43,7 +43,8 @@ class DtoJsonSchema {
     List<String> required = <String>[];
     for (DtoField field in dto.fields) {
       Map<String, dynamic> schema = <String, dynamic>{
-        ...?await types.of(field.type.type, nullable: false),
+        // a DTO reads and writes the name of an enum
+        ...?await types.of(field.type.type, nullable: false, toJson: false),
       };
       for (DtoRule rule in field.rules) {
         if (rule.custom) continue;

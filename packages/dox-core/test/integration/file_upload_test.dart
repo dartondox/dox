@@ -1,11 +1,13 @@
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../utils/start_http_server.dart';
 import 'requirements/config/app.dart';
+
+final DoxHttpClient httpClient = DoxHttpClient();
 
 String get baseUrl => 'http://localhost:${Dox().server.httpServer.port}';
 
@@ -16,6 +18,7 @@ void main() {
     });
 
     tearDownAll(() async {
+      httpClient.close();
       await Dox().server.close();
     });
 
@@ -24,7 +27,9 @@ void main() {
       Route.get('/file/raw', (DoxRequest req) {
         return File('$dir/test/integration/storage/dox.png');
       });
-      http.Response res = await http.get(Uri.parse('$baseUrl/file/raw'));
+      DoxHttpClientResponse res = await httpClient.get(
+        Uri.parse('$baseUrl/file/raw'),
+      );
       expect(res.statusCode, 200);
       expect(res.headers['x-content-type-options'], 'nosniff');
     });
@@ -39,7 +44,7 @@ void main() {
             '--$boundary\r\n'
             'Content-Disposition: form-data; name="${'\\' * 60}\r\n\r\n'
             'x\r\n--$boundary--\r\n';
-        http.Response res = await http
+        DoxHttpClientResponse res = await httpClient
             .post(
               Uri.parse('$baseUrl/redos'),
               headers: <String, String>{
@@ -53,7 +58,7 @@ void main() {
     );
     test('multipart with no boundary gives 400', () async {
       Route.post('/no-boundary', (DoxRequest req) => 'ok');
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/no-boundary'),
         headers: <String, String>{'content-type': 'multipart/form-data'},
         body: 'x',
@@ -64,7 +69,7 @@ void main() {
     test('multipart part with no Content-Disposition gives 400', () async {
       Route.post('/no-disposition', (DoxRequest req) => 'ok');
       String boundary = 'dox-boundary';
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/no-disposition'),
         headers: <String, String>{
           'content-type': 'multipart/form-data; boundary=$boundary',

@@ -4,12 +4,13 @@ icon: lucide/terminal
 
 # CLI
 
-This page lists every `dox` command, with its options and the files it writes.
+Every `dox` command, with its options and the files it writes.
 
 Run `dox help` to list the commands, and `dox help <command>` to see one. These rules apply to all commands:
 
 - A name becomes snake_case for the file and PascalCase for the class. So `BlogPost` and `blog_post` give the same result.
-- A `make:*` command never overwrites a file. If the file exists, it shows `<name> already exists` and stops.
+- Most `make:*` commands remove a type word at the end of the name, like `Controller`. So `BlogController` and `Blog` give the same result. `make:model` keeps the whole name.
+- A `make:*` command does not replace a file. If the file exists, it shows `<name> already exists` and stops.
 - Many `make:*` commands also have a `create:*` name, like `create:model`.
 - Packages and your app can add commands. See [Package commands](#package-commands).
 
@@ -45,18 +46,22 @@ dox s
 dox server
 ```
 
-Starts the dev server with hot reload and `build_runner watch`. To change the port, set `APP_PORT`, like `APP_PORT=9000 dox serve`.
+Starts the dev server and `build_runner watch`. A saved change in `lib/` goes live with no restart. A request that comes during the change waits for the new code, for a maximum of 5 seconds. To change the port, set `APP_PORT`, like `APP_PORT=9000 dox serve`.
 
 | Option | Meaning |
 | --- | --- |
-| `--no-reload` | Turn hot reload off. Every change restarts the server. |
+| `--no-reload` | Every change restarts the server. |
 | `--ignore-build-runner` | Do not start `dart run build_runner watch`. |
 
-| Changed | Result |
-| --- | --- |
-| A `.dart` file in `lib/app/` (not `.g.dart`) | Hot reload, in approximately 0.1 to 0.2 seconds. A static or global value keeps its old value until a restart. |
-| Routes, providers, config, `lib/generated/`, `bin/`, `db/` or a generated `.g.dart` file | The server restarts. |
-| A hot reload that fails, for example a compile error | The server restarts. |
+If the new code does not compile, the old code continues and `dox serve` shows the error. These changes restart the server:
+
+- a change in `bin/` or `db/`, or a new package
+- each change, when the app opens a port of its own
+- each change on Windows
+
+Data in memory, like a memory cache or a static value, starts empty after each change.
+
+Under `dox serve`, `Platform.script` is not `bin/server.dart`. To find a file of your project, use `Directory.current`.
 
 The server shows a VM service link at start. Open it for DevTools, or attach VS Code with "Dart: Attach to Dart Process".
 
@@ -73,11 +78,11 @@ Compiles the app to a native binary for production, in `build/bundle`. It runs b
 | `build/bundle/bin/server` | the native binary, no Dart SDK needed |
 | `build/bundle/bin/queue` | the queue worker, when `bin/queue.dart` exists |
 | `build/bundle/bin/schedule` | the scheduler, when `bin/schedule.dart` exists |
-| `build/bundle/lib/` | native libraries from build hooks (SQLite, `dox_http_native`, ...) |
+| `build/bundle/lib/` | native libraries from build hooks (SQLite, `dox_http_server`, `dox_http_native`, ...). On Linux, it also has the code of each program. |
 | `build/bundle/db/` | your migrations and seeders. SQLite files are not copied. |
 | `build/bundle/.env.example` | copy it to `.env` or set real env vars |
 
-Do not use `dart compile exe`, because it cannot build the native libraries.
+Do not use `dart compile exe`: it stops with an error for an app with build hooks.
 
 ### `dox build_runner:build` and `dox build_runner:watch`
 
@@ -138,7 +143,15 @@ Checks the real environment and `.env` with your `AppEnv` class. It shows `The e
 dox openapi:generate [dir]
 ```
 
-Writes `openapi.json` and `openapi.yaml` into `dir` (default `storage/openapi`). It runs `bin/openapi.dart`. If that file is missing, the command shows the code for it. See [OpenAPI](../packages/openapi.md).
+Writes `openapi.json` and `openapi.yaml` into `dir` (default `storage/openapi`). If your app has a `bin/openapi.dart`, the command runs that file. See [OpenAPI](../packages/openapi.md#write-the-files).
+
+### `dox client:generate`
+
+```
+dox client:generate <file>
+```
+
+Writes a typed client for the routes of the app into `file`. A `.dart` file is for Flutter and Dart, and a `.ts` file is for TypeScript, like `dox client:generate ../app/lib/api.dart`. It replaces only a file that Dox made. See [API client](../packages/api-client.md).
 
 ### `dox update`
 
@@ -147,6 +160,41 @@ dox update
 ```
 
 Installs the newest CLI with the same major version. It needs curl.
+
+### `dox project:upgrade`
+
+```
+dox project:upgrade [--dry-run]
+```
+
+Moves your app to the newest Dox. Use it when a new Dox is available and your app has older package versions. Commit your work first, so that `git diff` shows each change.
+
+```bash
+dox update                       # the newest CLI
+cd my_app
+dox project:upgrade --dry-run    # show the plan, change nothing
+dox project:upgrade
+dart test
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | Show the new versions and the steps, and change nothing. |
+
+The command writes the newest versions of the Dox packages to `pubspec.yaml`. A package from a path or from git stays as it is. Then the command runs build_runner and `dart analyze`.
+
+At the end, it shows a list with the title `Check these by hand:`. Each item is a change in Dox that can change how your app works. The command does not correct these items.
+
+The exit code is 1 in these conditions:
+
+| Condition | Result |
+| --- | --- |
+| Your app can not get the newest Dox. | The command puts `pubspec.yaml` and `pubspec.lock` back. |
+| build_runner or `dart analyze` finds an error. | The new versions stay. Save the `Check these by hand:` list, because a second run does not show all of it. Correct the error, then run the command again. |
+
+If you stop the command before it is complete, put your files back with git and start again.
+
+The command upgrades only an app with the same major version as the CLI. It does not upgrade an app in a pub workspace.
 
 ### `dox version`
 
@@ -177,7 +225,7 @@ Without a command, it lists every command. With a command, it prints its usage, 
 dox make:controller <name> [-r|--resource] [--api] [--model=<model>]
 ```
 
-Writes `lib/app/http/controllers/<name>.controller.dart`. A `Controller` at the end of the name is removed.
+Writes `lib/app/http/controllers/<name>.controller.dart`.
 
 | Option | Meaning |
 | --- | --- |
@@ -193,7 +241,7 @@ Writes `lib/app/http/controllers/<name>.controller.dart`. A `Controller` at the 
 dox make:middleware <name>
 ```
 
-Writes `lib/app/http/middleware/<name>.middleware.dart`: a class `<Name>Middleware implements IDoxMiddleware` with a `handle` method that returns the request. A `Middleware` at the end of the name is removed.
+Writes `lib/app/http/middleware/<name>.middleware.dart`: a class `<Name>Middleware implements IDoxMiddleware` with a `handle` method that returns the request.
 
 ### `dox make:dto`
 
@@ -201,15 +249,19 @@ Writes `lib/app/http/middleware/<name>.middleware.dart`: a class `<Name>Middlewa
 dox make:dto <name>
 ```
 
-Writes `lib/app/dtos/<name>/<name>.dto.dart`: a `@Dto()` class with one name field. A `Dto` at the end of the name is removed. Run `dox build_runner:build` after it. See [DTOs](../the-basic/dto.md).
+Writes `lib/app/dtos/<name>/<name>.dto.dart`: a `@Dto()` class with one name field. Run `dox build_runner:build` after it. See [DTOs](../the-basic/dto.md).
 
 ### `dox make:serializer`
 
 ```
-dox make:serializer <name>
+dox make:serializer <name> [--folder]
 ```
 
-Writes `lib/app/serializers/<name>.serializer.dart`: a class `<Name>Serializer extends Serializer<<Name>>` that imports the model. A `Serializer` at the end of the name is removed.
+Writes `lib/app/serializers/<name>.serializer.dart`: a class `<Name>Serializer extends Serializer<<Name>>` that imports the model.
+
+| Option | Meaning |
+| --- | --- |
+| `--folder` | Write the file in `lib/app/serializers/<name>/`. |
 
 ### `dox make:provider`
 
@@ -217,7 +269,7 @@ Writes `lib/app/serializers/<name>.serializer.dart`: a class `<Name>Serializer e
 dox make:provider <name>
 ```
 
-Writes `lib/providers/<name>_provider.dart`: a class `<Name>Provider extends DoxProvider` with an empty `setup()` and an optional `shutdown()`. A `Provider` at the end of the name is removed. Run `dox build_runner:build` after it. See [Providers](../digging-deeper/providers.md).
+Writes `lib/providers/<name>_provider.dart`: a class `<Name>Provider extends DoxProvider` with an empty `setup()` and an optional `shutdown()`. Run `dox build_runner:build` after it. See [Providers](../digging-deeper/providers.md).
 
 ### `dox make:command`
 
@@ -225,7 +277,7 @@ Writes `lib/providers/<name>_provider.dart`: a class `<Name>Provider extends Dox
 dox make:command <name>
 ```
 
-Writes `lib/app/commands/<name>_command.dart`: a class `<Name>Command extends Command`. A `Command` at the end of the name is removed. The command name is `app:<name>`, with `-` for `_`: `dox make:command send_report` makes `app:send-report`.
+Writes `lib/app/commands/<name>_command.dart`: a class `<Name>Command extends Command`. The command name is `app:<name>`, with `-` for `_`: `dox make:command send_report` makes `app:send-report`.
 
 It adds the class to `lib/app/commands/commands.dart`, and `dox: commands:` to `pubspec.yaml`. Then run `dart pub get`. If a file has a shape that it does not know, it changes nothing and shows what to add. See [Package commands](../digging-deeper/package-commands.md#add-a-command-to-your-app).
 
@@ -240,7 +292,7 @@ dox make:mail <name> [--no-view]
 | plain | `lib/app/mail/<name>_mail.dart` and the view `resources/views/emails/<name>.dox.html` |
 | `--no-view` | `lib/app/mail/<name>_mail.dart` only, with a plain text body |
 
-The class is `<Name>Mail extends Mailable`, with the recipient `Address` in its constructor. A `Mail` at the end of the name is removed. It tells you when `pubspec.yaml` needs `dox_mailer` or `dox_view`. See [Mail](../digging-deeper/mail.md#mailables).
+The class is `<Name>Mail extends Mailable`, with the recipient `Address` in its constructor. It tells you when `pubspec.yaml` needs `dox_mailer` or `dox_view`. See [Mail](../digging-deeper/mail.md#mailables).
 
 ### `dox make:view`
 
@@ -258,10 +310,10 @@ dox make:test <name> [--unit]
 
 | Form | Writes |
 | --- | --- |
-| plain | `test/<name>_test.dart` that starts the app with `DoxTestClient` and checks GET `/ping`. |
+| plain | `test/<name>_test.dart` that starts the app with `DoxTestClient` and checks `GET /ping`. |
 | `--unit` | `test/<name>_test.dart` with a plain `package:test` test. |
 
-A `Test` at the end of the name is removed. See [Testing](../digging-deeper/testing.md).
+See [Testing](../digging-deeper/testing.md).
 
 ### `dox make:model`
 
@@ -294,6 +346,20 @@ You can join short options: `-mcr` is the same as `-m -c -r`. Each extra file is
 | `dox make:model Post -s` | `dox make:seeder Post` |
 
 If the model file exists, the command makes no file. If an extra file exists, only that file is skipped.
+
+### `dox make:feature`
+
+```
+dox make:feature <spec.yaml> [--dry-run]
+```
+
+Writes the models, migrations, DTOs, controllers, routes and tests of a YAML spec file. It needs `dox add orm`. Run `dox build_runner:build` after it.
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | List the files and write nothing. |
+
+It writes only the files that are not there, so you can add a model to the spec and run it again. See [Generate a feature](../digging-deeper/make-feature.md) for the spec format.
 
 ### `dox make:migration`
 
@@ -337,17 +403,104 @@ GET     /openapi.yaml        serve
 
 | Option | Meaning |
 | --- | --- |
-| `--json` | Print the same data as one JSON list. |
+| `--json` | Print the same data as one JSON list, on one line. |
 
 ```bash
 dox route:list --json
 ```
 
+The JSON has line breaks here to make it easy to read:
+
 ```json
-[{"method":"GET","path":"/api/ping","name":null,"handler":"ApiController.pong","middleware":["LogMiddleware"]}]
+[
+  {
+    "method": "GET",
+    "path": "/api/ping",
+    "name": null,
+    "handler": "ApiController.pong",
+    "middleware": ["LogMiddleware"]
+  }
+]
 ```
 
-Providers do not run, so a route that a provider adds, like the Socket.IO mount, is not in the list. A function with no name shows as Closure. A fallback route has the method FALLBACK, and a mount has the method MOUNT.
+Providers do not run, so a route that a provider adds, like the Socket.IO mount, is not in the list. A function with no name shows as Closure. A fallback route has the method FALLBACK, and a mount has the method MOUNT. A `Route.staticFiles` folder has the method STATIC.
+
+## App description
+
+### `dox describe`
+
+```
+dox describe [part] [--model=<name>] [--pretty]
+```
+
+Prints your app as JSON, for an AI agent or a script. This command needs `dox_builder` 3.3.0 or later for the models.
+
+| Part | What it has |
+| --- | --- |
+| `routes` | Each route with its handler, middleware, file, path parameters (`params`), request and response. The part also has the `schemas` that the routes use. |
+| `models` | Each `@DoxModel` with its table, fields, relations, computed getters and scopes. |
+| `packages` | The Dox packages of the app and their versions. |
+| `migrations` | The files in `db/migration`. The command does not connect to the database. |
+
+If you do not give a part, the JSON has all the parts. For a large app, get one part at a time.
+
+| Option | Meaning |
+| --- | --- |
+| `--model=<name>` | Print only the model with this name. |
+| `--pretty` | Print the JSON with line breaks and spaces. |
+
+```bash
+dox describe models
+dox describe --model=Post --pretty
+```
+
+```json
+{
+  "dox": { "describe": 1, "app": "blog", "stale": false },
+  "models": [
+    {
+      "name": "Post",
+      "table": "posts",
+      "primary_key": "id",
+      "timestamps": true,
+      "soft_deletes": false,
+      "file": "lib/app/models/post/post.model.dart",
+      "fields": [
+        { "name": "id", "column": "id", "type": "int", "nullable": false },
+        {
+          "name": "title",
+          "column": "title",
+          "type": "String",
+          "nullable": true
+        }
+      ],
+      "relations": [
+        {
+          "name": "author",
+          "type": "BelongsTo",
+          "model": "User",
+          "foreign_key": "user_id",
+          "local_key": "id",
+          "defaults": ["foreign_key", "local_key"]
+        }
+      ],
+      "computed": [],
+      "scopes": [],
+      "hidden": [],
+      "visible": []
+    }
+  ]
+}
+```
+
+- `describe` is the version of the format.
+- `defaults` lists the names that are not in your code. The ORM makes these names, and the flags `pluralTableNames` and `belongsToKeyFromRelation` can change them.
+- `table`, `hidden` or `visible` is `null` when your code calculates the value. Read the model file to find it.
+- `stale` is `true` when a file in `lib/` is newer than the last build. Run `dox build_runner:build`, then run the command again.
+
+The models come from `lib/generated/describe.g.json`, which `dox_builder` writes. The routes come from your app, as in [`dox route:list`](#dox-routelist). Thus a route that a provider adds is not in the list.
+
+If the routes or the models do not load, that part is `null`. The command then shows the error and gives exit code 1.
 
 ## Migrations
 
@@ -387,8 +540,11 @@ These commands run `bin/queue.dart` of your app. Ctrl+C and SIGTERM go to the wo
 | `dox queue:clear [queue]` | `bin/queue.dart clear [queue]` | Delete the jobs of a queue. The default queue is `default`. |
 | `dox queue:restart` | `bin/queue.dart restart` | Make the running workers stop after their current jobs. The workers must share the cache store. |
 | `dox queue:prune-failed [--hours=N]` | `bin/queue.dart prune-failed [--hours=N]` | Delete failed jobs older than N hours. The default is 24. |
+| `dox queue:prune-batches [--hours=N] [--unfinished=N]` | `bin/queue.dart prune-batches [flags]` | Delete job batches that finished more than N hours ago. The default is 24. `--unfinished=N` also deletes unfinished batches made more than N hours ago. |
 
-Each queue command takes `--connection=NAME` for a connection of `QueueConfig.connections`. Flags of `queue:work`:
+Each `queue:*` command takes `--connection=NAME` for a connection of `QueueConfig.connections`. `queue:restart` and `queue:prune-batches` accept the flag, but they work on all connections.
+
+Flags of `queue:work`:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -470,6 +626,8 @@ A package can add commands to the CLI. They show in `dox help` when the package 
 | `dox orm:install` | `dox_orm` | Set up the ORM and migrations. `dox add orm` runs it. |
 | `dox auth:install` | `dox_auth` | Set up access token auth. |
 | `dox auth:tokens-table` | `dox_auth` | Make a migration for the `auth_access_tokens` table. |
+| `dox audit [--json]` | `dox_audit` | Find security problems in the app. See [Audit](../packages/audit.md). |
+| `dox audit:install` | `dox_audit` | Write `lib/config/audit.dart`. `dox add audit` runs it. |
 | `dox permission:table` | `dox_permission` | Make a migration for the roles and permissions tables. |
 | `dox cache:install` | `dox_cache` | Set up the cache stores. |
 | `dox cache:table` | `dox_cache_database` | Make a migration for the cache table. |
@@ -512,6 +670,7 @@ See [Permission](../packages/permission.md).
 | --- | --- | --- |
 | `create` | | Project |
 | `add` | | Project |
+| `project:upgrade` | | Project |
 | `serve` | `server`, `s` | Development |
 | `make:controller` | `create:controller` | Development |
 | `make:middleware` | `create:middleware` | Development |
@@ -521,6 +680,7 @@ See [Permission](../packages/permission.md).
 | `make:mail` | | Development |
 | `make:view` | | Development |
 | `make:test` | | Development |
+| `describe` | | Development |
 | `route:list` | | Development |
 | `build` | | Build |
 | `build_runner:build` | | Build Runner |
@@ -530,6 +690,8 @@ See [Permission](../packages/permission.md).
 | `key:generate` | | Generation |
 | `env:generate` | | Generation |
 | `openapi:generate` | | Generation |
+| `client:generate` | | Generation |
+| `make:feature` | | Generation |
 | `migration:run` | `migrate` | Database |
 | `migration:rollback` | `migrate:rollback` | Database |
 | `migration:reset` | `migrate:reset` | Database |
@@ -548,6 +710,7 @@ See [Permission](../packages/permission.md).
 | `queue:clear` | | Queue |
 | `queue:restart` | | Queue |
 | `queue:prune-failed` | | Queue |
+| `queue:prune-batches` | | Queue |
 | `schedule:work` | | Schedule |
 | `schedule:run` | | Schedule |
 | `schedule:list` | | Schedule |

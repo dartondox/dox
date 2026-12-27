@@ -5,7 +5,7 @@ description: Real open source apps built with Dox that you can read, run and cop
 
 # Showcase
 
-This page lists real open source apps built with Dox that you can read, run and copy from.
+Real open source apps built with Dox that you can read, run and copy from.
 
 ## Monthly Expense
 

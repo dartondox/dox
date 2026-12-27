@@ -33,8 +33,8 @@ class AppConfig {
   /// process serves all of them, so an app that needs two ports does not
   /// need a second process. With [http2] on, each port takes HTTP/1.1
   /// and HTTP/2. `PORT` in the env changes [serverPort] only. The test
-  /// client (`DoxTestClient`) does not listen on these. Native server
-  /// only. Default: none.
+  /// client (`DoxTestClient`) does not listen on these.
+  /// Default: none.
   final List<int> additionalPorts;
 
   /// More ports for the same app, each with its own `http2` and `tls`.
@@ -47,7 +47,7 @@ class AppConfig {
   /// app. `req.scheme()` is `https` only for a request that came on a
   /// port with `tls`. A port that is listed two times throws an
   /// `ArgumentError` when the server starts. The test client
-  /// (`DoxTestClient`) does not listen on these. Native server only.
+  /// (`DoxTestClient`) does not listen on these.
   /// Default: none.
   /// ```
   /// serverPort: 8080,
@@ -64,7 +64,8 @@ class AppConfig {
   /// Default: the env var `APP_HOST`, else all interfaces (IPv6 and IPv4).
   final String? host;
 
-  /// Isolates that serve HTTP. Default: `Processors.available`.
+  /// Isolates that serve HTTP. Default: `Processors.available`, and 1
+  /// under `dox serve`.
   final int totalIsolate;
   final ResponseHandlerInterface? responseHandler;
 
@@ -125,10 +126,18 @@ class AppConfig {
   /// busy for seconds. Default 1000.
   final int maxFormFields;
 
+  /// The most levels of lists and objects in each other that a JSON body can
+  /// have. A deeper body gets 400 Bad Request. Code that calls itself for
+  /// each level, like the JSON encoder, has no room on the stack from
+  /// approximately 1,500 levels. `JSON.parse()` has no such limit.
+  /// Default 512. Less than 1 throws an `ArgumentError` when the server
+  /// starts: there is no value for no limit.
+  final int maxJsonDepth;
+
   /// Idle time with no body bytes. A client that sends no request body
   /// bytes for this long gets 408 Request Timeout. A slow but steady
   /// upload is fine. It stops clients that hold a connection open.
-  /// Native server only. Default 120 seconds.
+  /// Built-in servers only, not `dart:io`. Default 120 seconds.
   final Duration bodyTimeout;
 
   /// The least request body bytes a second. Once [minBodyRateGrace] is
@@ -136,7 +145,8 @@ class AppConfig {
   /// It stops clients that send a byte now and then to hold a connection
   /// open ([bodyTimeout] restarts on each byte). Time while the app does
   /// not read the body does not count. gRPC streams are not checked. 0
-  /// turns the check off. Dart server (dox_http_server) only. Default 240.
+  /// turns the check off. The native server (`DOX_SERVER=native`) ignores
+  /// it. Default 240.
   final int minBodyRate;
 
   /// The start of a body that [minBodyRate] does not check. Default 10
@@ -163,8 +173,8 @@ class AppConfig {
   /// limit is per isolate and per port, so the whole app holds up to
   /// `maxConnections * totalIsolate * (1 + additionalPorts.length +
   /// ports.length)`. Keep
-  /// that below the file limit of the process (`ulimit -n`). Native
-  /// server only. Default null: no limit.
+  /// that below the file limit of the process (`ulimit -n`).
+  /// Built-in servers only, not `dart:io`. Default null: no limit.
   final int? maxConnections;
 
   /// Let the same port also speak HTTP/2. HTTP/1.1 clients keep working
@@ -177,7 +187,7 @@ class AppConfig {
 
   /// The most open requests one HTTP/2 connection can have. Must be 1 or
   /// more. 0 or less throws an `ArgumentError` when the server starts.
-  /// Only used when [http2] is true. Native server only. Default 250.
+  /// Only used when [http2] is true. Default 250.
   final int maxConcurrentStreams;
 
   /// Serve HTTPS on the port, with no proxy: the certificate chain and its
@@ -206,7 +216,8 @@ class AppConfig {
   /// reachable from outside). Empty by default.
   final List<String> trustedProxies;
 
-  /// gzip responses on a Rust thread of the native server. Off by default.
+  /// gzip responses. The native server does it on a Rust thread. Off by
+  /// default.
   /// Streamed responses are not compressed. It costs CPU on every response.
   /// Let the proxy do it when you have one.
   final bool compress;
@@ -225,7 +236,8 @@ class AppConfig {
   /// `Route.staticFiles`, from 1 to 64. All files that controllers return
   /// are one folder more. The threads start with the first file that the
   /// OS does not have in memory, and all isolates share them. More threads
-  /// help a disk that is fast with many reads at once. Native server only.
+  /// help a disk that is fast with many reads at once. Only the native server (`DOX_SERVER=native`)
+  /// uses it.
   final int fileThreads;
 
   /// The maximum number of costly TLS handshake steps in one turn of the
@@ -241,8 +253,7 @@ class AppConfig {
   /// clients more quickly, but the connected clients wait longer. This
   /// setting has an effect only while many new TLS clients connect at the
   /// same time. The server does not start with a value less than 1.
-  /// `DoxHttpServer.binder` (dox_http_server) only: the native server
-  /// ignores it.
+  /// The native server (`DOX_SERVER=native`) ignores it.
   /// Default 8.
   final int tlsHandshakesPerTick;
 
@@ -250,6 +261,7 @@ class AppConfig {
   /// waits this long for open requests to finish. Then it closes the rest,
   /// runs `shutdown()` of every provider and exits. Default 8 seconds. Keep it
   /// below the kill timeout of your platform (docker stop: 10 seconds).
+  /// Under `dox serve` it is at most 3 seconds.
   final Duration shutdownTimeout;
 
   /// Turns on the `Origin` check for every `Route.websocket` route.
@@ -334,6 +346,7 @@ class AppConfig {
     this.maxBodySize = 10 * 1024 * 1024,
     this.maxMultipartSize = 100 * 1024 * 1024,
     this.maxFormFields = 1000,
+    this.maxJsonDepth = 512,
     this.bodyTimeout = const Duration(seconds: 120),
     this.minBodyRate = 240,
     this.minBodyRateGrace = const Duration(seconds: 10),
@@ -354,7 +367,7 @@ class AppConfig {
     this.strict = const StrictConfig(),
     this.htmlErrors = false,
     this.errorPage = defaultErrorPage,
-  }) : totalIsolate = totalIsolate ?? Processors.available;
+  }) : totalIsolate = totalIsolate ?? Processors.defaultIsolates;
 }
 
 class CORSConfig {
@@ -387,7 +400,9 @@ class CORSConfig {
 /// isolate wait. When on, Dox writes a `[strict]` warning to stderr when:
 ///
 /// - the sync part of the middleware and controller of a route takes
-///   longer than [blockLimit] (once per route),
+///   longer than [blockLimit] (once per route). With `dart run` and
+///   `dox serve`, Dart compiles the code in the first call of a route, so
+///   that call has a limit of 1 second,
 /// - the event loop was blocked longer than that, also after an `await`
 ///   (at most once in 10 seconds),
 /// - `Hash.make`, `Hash.verify` or `Hash.check` runs in the web server

@@ -3037,6 +3037,7 @@ class _$MixedViewDto extends DtoSchema<MixedView>
           'type': 'array',
           'items': <String, dynamic>{
             'type': 'string',
+            'title': 'Role',
             'enum': <dynamic>['admin', 'user'],
           },
         },
@@ -3053,6 +3054,7 @@ class _$MixedViewDto extends DtoSchema<MixedView>
             'type': 'array',
             'items': <String, dynamic>{
               'type': 'string',
+              'title': 'Role',
               'enum': <dynamic>['admin', 'user'],
             },
           },
@@ -5661,6 +5663,7 @@ class _$NullableViewDto extends DtoSchema<NullableView>
           'type': <dynamic>['array', 'null'],
           'items': <String, dynamic>{
             'type': 'string',
+            'title': 'Role',
             'enum': <dynamic>['admin', 'user'],
           },
         },

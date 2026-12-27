@@ -4,8 +4,8 @@ import 'dart:typed_data';
 
 // ignore: implementation_imports
 import 'package:http2/src/hpack/hpack.dart' show HPackDecoder, Header;
-// ignore: implementation_imports
-import 'package:http2/src/hpack/huffman_table.dart' show http2HuffmanCodec;
+
+import '../../../dox-io/fuzz/src/hpack_blocks.dart';
 
 /// Builds, splits and checks HTTP/2 frames.
 abstract final class H2Frames {
@@ -45,55 +45,10 @@ abstract final class H2Frames {
     return out.takeBytes();
   }
 
-  /// an HPACK integer with an [prefix]-bit prefix and [flags] above it
-  static List<int> integer(int value, int prefix, int flags) {
-    int mask = (1 << prefix) - 1;
-    if (value < mask) return <int>[flags | value];
-    List<int> out = <int>[flags | mask];
-    value -= mask;
-    while (value >= 0x80) {
-      out.add(0x80 | value & 0x7f);
-      value >>= 7;
-    }
-    return out..add(value);
-  }
-
-  static List<int> string(String s, {bool huffman = false}) {
-    List<int> bytes = latin1.encode(s);
-    if (huffman) bytes = http2HuffmanCodec.encode(bytes);
-    return <int>[...integer(bytes.length, 7, huffman ? 0x80 : 0), ...bytes];
-  }
-
-  /// a literal field with a new name: with incremental indexing (0x40) or
-  /// without (0x00), never indexed (0x10)
-  static List<int> literal(
-    String name,
-    String value, {
-    int kind = 0,
-    bool huffman = false,
-  }) => <int>[
-    kind,
-    ...string(name, huffman: huffman),
-    ...string(value, huffman: huffman),
-  ];
-
-  static List<int> request(
-    String method,
-    String path, {
-    List<List<String>> extra = const <List<String>>[],
-    bool huffman = false,
-  }) => <int>[
-    ...literal(':method', method, huffman: huffman),
-    ...literal(':scheme', 'http'),
-    ...literal(':authority', 'localhost', kind: 0x40, huffman: huffman),
-    ...literal(':path', path, huffman: huffman),
-    for (List<String> h in extra) ...literal(h[0], h[1], huffman: huffman),
-  ];
-
   static List<Uint8List> seeds() {
     const int headers = 1, data = 0, endStream = 1, endHeaders = 4;
-    List<int> get = request('GET', '/a?b=c');
-    List<int> post = request(
+    List<int> get = HpackBlocks.request('GET', '/a?b=c');
+    List<int> post = HpackBlocks.request(
       'POST',
       '/up',
       extra: <List<String>>[
@@ -129,9 +84,14 @@ abstract final class H2Frames {
       ]),
       // trailers, a padded DATA
       join(<Uint8List>[
-        frame(headers, endHeaders, 3, request('PUT', '/big')),
+        frame(headers, endHeaders, 3, HpackBlocks.request('PUT', '/big')),
         frame(data, 0x8, 3, <int>[2, ...latin1.encode('xy'), 0, 0]),
-        frame(headers, endStream | endHeaders, 3, literal('x-t', '1')),
+        frame(
+          headers,
+          endStream | endHeaders,
+          3,
+          HpackBlocks.literal('x-t', '1'),
+        ),
       ]),
       // RST_STREAM after HEADERS
       join(<Uint8List>[
@@ -142,8 +102,8 @@ abstract final class H2Frames {
       // the dynamic table and Huffman: an indexed field from stream 1 in 3
       join(<Uint8List>[
         frame(headers, endStream | endHeaders, 1, <int>[
-          ...integer(256, 5, 0x20),
-          ...request(
+          ...HpackBlocks.integer(256, 5, 0x20),
+          ...HpackBlocks.request(
             'GET',
             '/stream',
             huffman: true,
@@ -153,10 +113,10 @@ abstract final class H2Frames {
           ),
         ]),
         frame(headers, endStream | endHeaders, 3, <int>[
-          ...literal(':method', 'HEAD', huffman: true),
-          ...literal(':scheme', 'http'),
+          ...HpackBlocks.literal(':method', 'HEAD', huffman: true),
+          ...HpackBlocks.literal(':scheme', 'http'),
           0x80 | 62,
-          ...literal(':path', '/stream', huffman: true),
+          ...HpackBlocks.literal(':path', '/stream', huffman: true),
         ]),
       ]),
       // control frames
@@ -247,9 +207,9 @@ abstract final class H2Frames {
     for (int k = 0; k < names.length; k++) {
       block
         ..add(0)
-        ..addAll(integer(names[k].length, 7, 0))
+        ..addAll(HpackBlocks.integer(names[k].length, 7, 0))
         ..addAll(names[k])
-        ..addAll(integer(values[k].length, 7, 0))
+        ..addAll(HpackBlocks.integer(values[k].length, 7, 0))
         ..addAll(values[k]);
     }
     int id = frame.buffer.asByteData(frame.offsetInBytes).getUint32(5);

@@ -4,7 +4,7 @@ icon: lucide/clipboard-check
 
 # Production checklist
 
-This page lists what to check before you deploy a Dox app.
+What to check before you deploy a Dox app.
 
 Go through each table one time before your first deploy. An item marked "Dox limit" is a task that you do outside Dox.
 
@@ -39,6 +39,9 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | No `credentials: true` with `origin: '*'` | The browser refuses this pair. The new project's `cors.dart` has `credentials: true` and a `localhost` origin. When you turn CORS on, put your real origins in the list. | [CORS](../security/cors.md) |
 | Rate limiting | Add `RateLimit(...)` to login and other busy routes. Use a Redis cache store, so all servers share the counts. You can also [limit at the proxy](#rate-limit-at-the-proxy). | [Rate limiting](../security/rate-limiting.md) |
 | Security headers | Add `const SecurityHeaders()` to `globalMiddleware`. | [Security headers](../security/security-headers.md) |
+| `maxConnections` is set on a public port | Set `AppConfig(maxConnections: ...)` when the app port is open to the internet with no proxy. | [App config](app-config.md) |
+| No file path from the request path | Do not make a file path from the path of the request. Use the storage helpers. | [File storage](../digging-deeper/file-storage.md) |
+| No untrusted code as the app user | Another process of the same OS user can bind the same port. Do not run untrusted code as the user of the app. | [Deployment](../digging-deeper/deployment.md) |
 | gzip at the proxy | Keep `compress: false`. Turn on gzip in Caddy (`encode gzip`) or nginx (`gzip on;`). | [Performance](../digging-deeper/performance.md) |
 | OpenAPI docs | They are off in production. Do not set `enabled: true` for a private API. | [OpenAPI](../packages/openapi.md) |
 
@@ -47,8 +50,8 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | Check | How | Read more |
 | --- | --- | --- |
 | AOT binary, not `dart run` | Run `dox build`, then `build/bundle/bin/server`. Keep `bin/` and `lib/` together. Do not use `dart compile exe`. | [Deployment](../digging-deeper/deployment.md) |
-| Native server loads | The start line says `(native)`. If the library does not load, the app stops and prints the fix. | [Native server](../digging-deeper/native-server.md) |
-| Native database driver loads | The database works. If the library does not load, the app stops and prints the fix. | [Postgres native](../database/postgres-native.md) |
+| The server starts | The start line ends with `(DoxHttpServer)`. With `DOX_SERVER=native`, it ends with `(NativeHttpServer)`. | [HTTP server](../digging-deeper/http-server.md) |
+| Health check sends `Host` | The server gives 400 to an HTTP/1.1 request with no `Host` header. | [HTTP server](../digging-deeper/http-server.md#limits) |
 | Isolates = cores | Keep the default `totalIsolate`. It uses the CPUs the container allows (cpuset and CPU quota). Use fewer when the database runs on the same machine. With SQLite, 1-2 isolates are enough. | [Isolate](../digging-deeper/isolate.md) |
 | More than 8 cores | Turn on `CoreFlags(isolateGroups: true)`. Each isolate then has its own heap and garbage collector. If not, the Dart VM runs only 8 isolates at the same time. | [Deployment](../digging-deeper/deployment.md#give-each-isolate-its-own-memory) |
 | Shared state across isolates | Use a `redis` cache, not `memory`. For Socket.IO, use `transports: ['websocket']` on the client, and a Redis adapter with many servers. | [Isolate](../digging-deeper/isolate.md) |
@@ -64,7 +67,7 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | Migrations run once per deploy | The new project runs migrations in `bin/server.dart` before `startServer()`. Or run `dox migrate` once in CI. With many machines, run migrations in one place only, so two machines do not migrate at the same time. | [Migration](../database/migration.md) |
 | Migrations use the right database | Migrations also read a `.env` file, so a key that is only in an old `.env` is still used. Do not ship a `.env` next to the binary, or give `Migrator(config: ...)` your own config. | [Migration](../database/migration.md) |
 | Small MySQL migrations | MySQL saves `CREATE`, `ALTER` and `DROP` at once, so a failed migration can leave half the changes. Make one table change per migration. | [Migration](../database/migration.md) |
-| Pool size fits the database | Set `extra: {'maxConnectionCount': 10}`. All isolates share one pool, so this is the total for the process. Keep it under the database `max_connections`. | [Database](../database/index.md) |
+| Pool size fits the database | Set `extra: {'maxConnectionCount': 10}`. All isolates share one pool, so this is the total for the process. Each process has its own pool: each app instance, the queue worker and the scheduler. Keep the total of all pools under the database `max_connections`. | [Database](../database/index.md) |
 | Query logging is off | `debug: true` prints every query. The new project turns it on only in `development`. | [Database](../database/index.md) |
 | Backups | Dox limit: Dox has no backup tool. Use `pg_dump`, `mysqldump`, managed snapshots, or `sqlite3 app.db ".backup x.db"`. Test a restore. | |
 

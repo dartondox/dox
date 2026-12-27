@@ -64,7 +64,12 @@ class RequestReader {
   }
 
   Future<RequestData?> _of(DartType type, String? where) async {
-    Map<String, dynamic>? schema = await types.of(type, nullable: false);
+    // `toJson()` tells what goes out, not what comes in
+    Map<String, dynamic>? schema = await types.of(
+      type,
+      nullable: false,
+      toJson: false,
+    );
     if (schema == null) return null;
     return RequestData(schema: schema, where: where ?? _source(type));
   }

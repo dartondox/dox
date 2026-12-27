@@ -61,7 +61,10 @@ class RequestValidator {
       RequestBody body = req.requestBody;
       Uint8List? bytes = unreadJson(body);
       if (bytes != null && schema is JsonObjectReader) {
-        JsonBodyReader reader = JsonBodyReader(bytes);
+        JsonBodyReader reader = JsonBodyReader(
+          bytes,
+          maxDepth: Dox().config.maxJsonDepth,
+        );
         DtoState state = _UnreadState(
           body,
           resolver: Dox().messages,
@@ -79,14 +82,13 @@ class RequestValidator {
         if (reader.isDone) return _finish(schema, dto, state);
       }
       switch (body.kind) {
-        case BodyKind.json:
+        // a body that is not valid gives its error here
+        case BodyKind.json || BodyKind.invalidJson:
           input = body.json;
           text = false;
         case BodyKind.none:
           input = <String, dynamic>{};
           text = false;
-        case BodyKind.invalidJson:
-          throw BadRequestException(message: 'The body is not valid JSON');
         case BodyKind.urlEncoded:
           input = forms.parse(forms.pairs(body.text ?? ''));
         case BodyKind.multipart:

@@ -16,8 +16,11 @@ RUN dart pub get --offline
 RUN dart pub global activate dox \
   && /root/.pub-cache/bin/dox build
 
-# The health check binary. Plain dart:io, so `dart compile exe` is fine.
-RUN dart compile exe bin/health.dart -o build/bundle/bin/health
+# The health check binary. It uses only dart:io. `dart compile exe` does
+# not compile a file in an app that has build hooks. Thus compile a copy
+# of the file from a folder outside the app.
+RUN cp bin/health.dart /tmp/health.dart \
+  && dart compile exe /tmp/health.dart -o build/bundle/bin/health
 
 # Lay out the final file tree. /tmp must be writable: uploads bigger
 # than 1 MB are streamed to a temp file.

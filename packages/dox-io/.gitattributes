@@ -1,0 +1,3 @@
+# the tests compare these bytes, also on Windows
+test/sdk/tests/certificates/** -text
+test/tls/** -text

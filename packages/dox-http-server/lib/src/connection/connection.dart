@@ -5,21 +5,21 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:dox_convert/utf8_into.dart' show asciiInto, utf8Into;
 import 'package:dox_http_server/src/connection/out_buffer.dart';
 import 'package:dox_http_server/src/detached.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/gzip.dart';
 import 'package:dox_http_server/src/head_memo.dart';
-import 'package:dox_http_server/src/h2/hpack.dart';
+import 'package:dox_io/hpack.dart';
 import 'package:dox_http_server/src/headers.dart';
 import 'package:dox_http_server/src/target.dart';
-import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/tls.dart';
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/response.dart';
 import 'package:dox_http_server/src/server.dart';
 import 'package:dox_http_server/src/syntax.dart';
-import 'package:dox_http_server/src/tls.dart';
-import 'package:dox_http_server/src/utf8.dart';
 import 'package:dox_http_server/src/websocket.dart';
 
 part '../h2/session.dart';
@@ -187,7 +187,7 @@ class Connection
   /// handshake that waits for its turn)
   void park() {
     _interest = 0;
-    server.modify(fd, 0);
+    server.modify(fd, 0, pollUse);
   }
 
   /// true when nothing is in flight and nothing waits: a graceful close
@@ -230,7 +230,7 @@ class Connection
   /// Reads what the socket has (at most 4 reads, so one busy client does
   /// not hold the isolate) and parses it.
   void read() {
-    if (ssl != nullptr) return _readTls();
+    if (tls != null) return _readTls();
     Uint8List buf = server.readBuffer;
     for (int turn = 0; turn < 4 && !destroyed; turn++) {
       int n = c.recv(fd, buf, buf.length);
@@ -348,6 +348,8 @@ class Connection
     _req = null;
     if (_held != 0) _releaseBody();
     ws = socket;
+    // the close of the server came before the upgrade and did not see it
+    if (server.closing) socket.goingAway();
     server.markDirty(this);
   }
 
@@ -688,7 +690,7 @@ class Connection
   }
 
   void _sendNow() {
-    if (ssl != nullptr) {
+    if (tls != null) {
       // the records that wait first, then new ones (256 KiB at a time, so
       // a full socket stops the encrypting early)
       if (!_sendCipher()) return _wakeRoom();
@@ -700,7 +702,7 @@ class Connection
       }
       if (destroyed) return;
     }
-    while (outEnd > outStart && ssl == nullptr) {
+    while (outEnd > outStart && tls == null) {
       int n = c.send(fd, Uint8List.sublistView(outBytes, outStart, outEnd));
       if (n < 0) {
         int err = c.errno();
@@ -759,10 +761,8 @@ class Connection
     if (destroyed) return;
     destroyed = true;
     if (_lingering) server.lingering--;
-    if (ssl != nullptr) {
-      Tls.free(ssl);
-      ssl = nullptr;
-    }
+    tls?.close();
+    tls = null;
     c.closeSocket(fd);
     outStart = outEnd = 0;
     releaseOut();

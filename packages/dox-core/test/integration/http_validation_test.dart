@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/router/route_data.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../dtos/files.dto.dart';
@@ -11,23 +11,25 @@ import '../dtos/rules.dto.dart';
 import '../utils/start_http_server.dart';
 import 'requirements/config/app.dart';
 
+final DoxHttpClient httpClient = DoxHttpClient();
+
 String get baseUrl => 'http://localhost:${Dox().server.httpServer.port}';
 
 const List<int> png = <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0];
 
-Future<http.Response> postJson(String path, Object? body) {
-  return http.post(
+Future<DoxHttpClientResponse> postJson(String path, Object? body) {
+  return httpClient.post(
     Uri.parse('$baseUrl$path'),
     headers: <String, String>{'Content-Type': 'application/json'},
     body: jsonEncode(body),
   );
 }
 
-Future<http.Response> get(String path, {Map<String, String>? headers}) {
-  return http.get(Uri.parse('$baseUrl$path'), headers: headers);
+Future<DoxHttpClientResponse> get(String path, {Map<String, String>? headers}) {
+  return httpClient.get(Uri.parse('$baseUrl$path'), headers: headers);
 }
 
-Map<String, dynamic> json(http.Response res) {
+Map<String, dynamic> json(DoxHttpClientResponse res) {
   return jsonDecode(res.body) as Map<String, dynamic>;
 }
 
@@ -99,11 +101,12 @@ void main() {
     });
 
     tearDownAll(() async {
+      httpClient.close();
       await Dox().server.close();
     });
 
     test('a DTO parameter gets the checked body', () async {
-      http.Response res = await postJson('/users', <String, dynamic>{
+      DoxHttpClientResponse res = await postJson('/users', <String, dynamic>{
         'name': ' Ann ',
         'email': 'ann@dox.dev',
         'age': 20,
@@ -113,7 +116,7 @@ void main() {
     });
 
     test('bad input answers 422 with a flat map', () async {
-      http.Response res = await postJson('/orders', <String, dynamic>{
+      DoxHttpClientResponse res = await postJson('/orders', <String, dynamic>{
         'address': <String, dynamic>{'post_code': '10110'},
         'items': <Map<String, dynamic>>[
           <String, dynamic>{'name': 'Shoes', 'quantity': 2},
@@ -128,7 +131,7 @@ void main() {
     });
 
     test('JSON is strict', () async {
-      http.Response res = await postJson('/users', <String, dynamic>{
+      DoxHttpClientResponse res = await postJson('/users', <String, dynamic>{
         'name': 'Ann',
         'email': 'ann@dox.dev',
         'age': '20',
@@ -138,7 +141,9 @@ void main() {
     });
 
     test('GET reads the query, with text converted', () async {
-      http.Response res = await get('/search?q=dox&page=2&tags=a&tags=b');
+      DoxHttpClientResponse res = await get(
+        '/search?q=dox&page=2&tags=a&tags=b',
+      );
       expect(res.statusCode, 200);
       expect(json(res), <String, dynamic>{
         'q': 'dox',
@@ -147,7 +152,7 @@ void main() {
       });
       // a query that is not UTF-8 is 400, not 500
       expect((await get('/search?q=%ff')).statusCode, 400);
-      http.Response bad = await get('/search?page=x');
+      DoxHttpClientResponse bad = await get('/search?page=x');
       expect(bad.statusCode, 422);
       expect(json(bad), <String, dynamic>{
         'page': 'The page must be an integer',
@@ -155,7 +160,7 @@ void main() {
     });
 
     test('bracket keys make nested objects and lists', () async {
-      http.Response res = await get(
+      DoxHttpClientResponse res = await get(
         '/orders?address[city]=Bangkok&address[post_code]=10110'
         '&items[3][name]=a&items[3][quantity]=2',
       );
@@ -164,13 +169,13 @@ void main() {
     });
 
     test('too many list items answers 422', () async {
-      http.Response res = await get('/search?tags[1000]=a');
+      DoxHttpClientResponse res = await get('/search?tags[1000]=a');
       expect(res.statusCode, 422);
       expect(json(res).keys, <String>['_root']);
     });
 
     test('@Dto(source: Source.query) reads the query on POST', () async {
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/search?page=3'),
         headers: <String, String>{'Content-Type': 'application/json'},
         body: jsonEncode(<String, dynamic>{'page': 9}),
@@ -179,21 +184,24 @@ void main() {
     });
 
     test('req.validate<T>() and a source for one call', () async {
-      http.Response res = await postJson('/validate', <String, dynamic>{
+      DoxHttpClientResponse res = await postJson('/validate', <String, dynamic>{
         'name': 'Bob',
         'email': 'bob@dox.dev',
       });
       expect(json(res), <String, dynamic>{'name': 'Bob'});
-      http.Response bad = await postJson('/validate', <String, dynamic>{});
+      DoxHttpClientResponse bad = await postJson(
+        '/validate',
+        <String, dynamic>{},
+      );
       expect(bad.statusCode, 422);
-      http.Response query = await http.post(
+      DoxHttpClientResponse query = await httpClient.post(
         Uri.parse('$baseUrl/validate-query?i=5'),
       );
       expect(json(query), <String, dynamic>{'i': 5});
     });
 
     test('form data is text, converted', () async {
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/users'),
         body: <String, String>{
           'name': 'Ann',
@@ -206,7 +214,7 @@ void main() {
     });
 
     test('a body that is not valid JSON answers 400', () async {
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/users'),
         headers: <String, String>{'Content-Type': 'application/json'},
         body: '{bad',
@@ -215,7 +223,7 @@ void main() {
     });
 
     test('another content type answers 415', () async {
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         Uri.parse('$baseUrl/users'),
         headers: <String, String>{'Content-Type': 'text/plain'},
         body: 'hello',
@@ -224,7 +232,7 @@ void main() {
     });
 
     test('a JSON body that is not an object answers 422 _root', () async {
-      http.Response res = await postJson('/users', <int>[1, 2]);
+      DoxHttpClientResponse res = await postJson('/users', <int>[1, 2]);
       expect(res.statusCode, 422);
       expect(json(res), <String, dynamic>{
         '_root': 'The request body must be a JSON object.',
@@ -232,7 +240,7 @@ void main() {
     });
 
     test('Maybe, a typed path param and DoxRequest anywhere', () async {
-      http.Response missing = await http.patch(
+      DoxHttpClientResponse missing = await httpClient.patch(
         Uri.parse('$baseUrl/users/7'),
         headers: <String, String>{'Content-Type': 'application/json'},
         body: jsonEncode(<String, dynamic>{}),
@@ -243,7 +251,7 @@ void main() {
         'bio': 'missing',
         'method': 'PATCH',
       });
-      http.Response cleared = await http.patch(
+      DoxHttpClientResponse cleared = await httpClient.patch(
         Uri.parse('$baseUrl/users/7'),
         headers: <String, String>{'Content-Type': 'application/json'},
         body: jsonEncode(<String, dynamic>{'bio': null}),
@@ -253,7 +261,7 @@ void main() {
     });
 
     test('path params of every type', () async {
-      http.Response res = await get('/types/x/42/4.5/7/true');
+      DoxHttpClientResponse res = await get('/types/x/42/4.5/7/true');
       expect(res.statusCode, 200);
       expect(json(res), <String, dynamic>{
         'a': 'x',
@@ -272,7 +280,7 @@ void main() {
     });
 
     test('path params are checked before the DTO', () async {
-      http.Response res = await http.patch(
+      DoxHttpClientResponse res = await httpClient.patch(
         Uri.parse('$baseUrl/users/abc'),
         headers: <String, String>{'Content-Type': 'application/json'},
         body: jsonEncode(<String, dynamic>{'age': 'x'}),
@@ -286,22 +294,24 @@ void main() {
     });
 
     test('multipart: files and text', () async {
-      http.MultipartRequest request = http.MultipartRequest(
+      DoxHttpMultipartRequest req = DoxHttpMultipartRequest(
         'POST',
         Uri.parse('$baseUrl/upload'),
       );
-      request.fields['title'] = 'me';
-      request.files.add(
-        http.MultipartFile.fromBytes('avatar', png, filename: 'me.png'),
+      req.fields['title'] = 'me';
+      req.files.add(
+        DoxHttpMultipartFile.fromBytes('avatar', png, filename: 'me.png'),
       );
-      request.files.add(
-        http.MultipartFile.fromBytes(
+      req.files.add(
+        DoxHttpMultipartFile.fromBytes(
           'documents[]',
           utf8.encode('%PDF-1.7'),
           filename: 'a.pdf',
         ),
       );
-      http.Response res = await http.Response.fromStream(await request.send());
+      DoxHttpClientResponse res = await DoxHttpClientResponse.fromStream(
+        await req.send(),
+      );
       expect(res.statusCode, 200);
       expect(json(res), <String, dynamic>{
         'avatar': 'me.png',
@@ -311,18 +321,20 @@ void main() {
     });
 
     test('multipart: a file with the wrong bytes', () async {
-      http.MultipartRequest request = http.MultipartRequest(
+      DoxHttpMultipartRequest req = DoxHttpMultipartRequest(
         'POST',
         Uri.parse('$baseUrl/upload'),
       );
-      request.files.add(
-        http.MultipartFile.fromBytes(
+      req.files.add(
+        DoxHttpMultipartFile.fromBytes(
           'avatar',
           utf8.encode('<svg onload="x"/>'),
           filename: 'me.png',
         ),
       );
-      http.Response res = await http.Response.fromStream(await request.send());
+      DoxHttpClientResponse res = await DoxHttpClientResponse.fromStream(
+        await req.send(),
+      );
       expect(res.statusCode, 422);
       expect(json(res), <String, dynamic>{
         'avatar': 'The avatar must be an image',
@@ -330,7 +342,7 @@ void main() {
     });
 
     test('locale is the first Accept-Language', () async {
-      http.Response res = await get(
+      DoxHttpClientResponse res = await get(
         '/locale',
         headers: <String, String>{'Accept-Language': 'th-TH,th;q=0.9,en;q=0.8'},
       );

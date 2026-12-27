@@ -63,28 +63,6 @@ Future<String> raw(Object data, {List<int>? split}) async {
 
 int count(String text, String part) => part.allMatches(text).length;
 
-/// CPU ticks (utime + stime, 100 a second) of this process
-int cpuTicks() {
-  if (Platform.isMacOS) {
-    // no /proc: ps gives the CPU time as [h:]m:ss.cc
-    String t =
-        (Process.runSync('ps', <String>['-o', 'time=', '-p', '$pid']).stdout
-                as String)
-            .trim();
-    List<String> parts = t.split(':');
-    double seconds = 0;
-    for (String part in parts) {
-      seconds = seconds * 60 + double.parse(part);
-    }
-    return (seconds * 100).round();
-  }
-  List<String> f = File('/proc/self/stat')
-      .readAsStringSync()
-      .split(') ')[1]
-      .split(' ');
-  return int.parse(f[11]) + int.parse(f[12]);
-}
-
 void main() {
   setUp(() async {
     handler = _echo;
@@ -219,6 +197,28 @@ void main() {
     );
     expect(out, startsWith('HTTP/1.1 200'));
     expect(out, endsWith('hello world'));
+  });
+
+  test('each usual status has its name in the status line', () async {
+    int status = 0;
+    handler = (HttpRequest req) async {
+      req.response.statusCode = status;
+      await req.response.close();
+    };
+    for ((int, String) one in <(int, String)>[
+      (402, 'Payment Required'),
+      (410, 'Gone'),
+      (412, 'Precondition Failed'),
+      (418, "I'm a teapot"),
+      (451, 'Unavailable For Legal Reasons'),
+      (504, 'Gateway Timeout'),
+    ]) {
+      status = one.$1;
+      expect(
+        await raw('GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'),
+        startsWith('HTTP/1.1 ${one.$1} ${one.$2}\r\n'),
+      );
+    }
   });
 
   test('bad requests', () async {
@@ -922,9 +922,12 @@ void main() {
       server.port,
     );
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    int before = cpuTicks();
-    await Future<void>.delayed(const Duration(seconds: 2));
-    int used = cpuTicks() - before;
+    ProcessResult result = await Process.run(
+      Platform.resolvedExecutable,
+      <String>['test/idle_worker.dart'],
+    );
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    int used = int.parse('${result.stdout}'.trim().split('\n').last);
     // 100 ticks a second: a busy poll would use about 200
     expect(used, lessThan(10), reason: 'CPU ticks in 2 s idle: $used');
     Stopwatch sw = Stopwatch()..start();
@@ -978,6 +981,8 @@ void main() {
 
   test('a slow head (slowloris) is cut', () async {
     Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    // the timer can write once more after the server cut the client
+    s.done.ignore();
     Future<void> done = s.drain<void>();
     Timer t = Timer.periodic(const Duration(milliseconds: 300), (_) {
       s.write('X-A: b\r\n');
@@ -1011,6 +1016,107 @@ void main() {
       Socket.connect(InternetAddress.loopbackIPv4, server.port),
       throwsA(isA<SocketException>()),
     );
+  });
+
+  test('graceful close answers clients that wait for an accept', () async {
+    handler = (HttpRequest req) async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      req.response.write('done ${req.uri.path}');
+      await req.response.close();
+    };
+    // Blocking sockets: the server gets no turn between these and close()
+    List<RawSynchronousSocket> clients = <RawSynchronousSocket>[
+      for (int i = 0; i < 20; i++)
+        RawSynchronousSocket.connectSync(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        )..writeFromSync(latin1.encode('GET /$i HTTP/1.1\r\nHost: a\r\n\r\n')),
+    ];
+    await server.close();
+    for (int i = 0; i < clients.length; i++) {
+      String out = latin1.decode(clients[i].readSync(4096)!);
+      expect(out, endsWith('done /$i'));
+      clients[i].closeSync();
+    }
+  });
+
+  test('the last accept of a graceful close has a time limit', () async {
+    // 100 clients of 10 ms each: more work than the last accept may do. No
+    // timer runs before it ends, so a forced close could not come through.
+    int handled = 0;
+    handler = (HttpRequest req) async {
+      handled++;
+      Stopwatch busy = Stopwatch()..start();
+      while (busy.elapsedMilliseconds < 10) {}
+      await req.response.close();
+    };
+    List<RawSynchronousSocket> clients = <RawSynchronousSocket>[
+      for (int i = 0; i < 100; i++)
+        RawSynchronousSocket.connectSync(
+          InternetAddress.loopbackIPv4,
+          server.port,
+        )..writeFromSync(latin1.encode('GET / HTTP/1.1\r\nHost: a\r\n\r\n')),
+    ];
+    Future<void> closed = server.close();
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(handled, inInclusiveRange(1, 50));
+    await server.close(force: true);
+    await closed.timeout(const Duration(seconds: 1));
+    for (RawSynchronousSocket client in clients) {
+      client.closeSync();
+    }
+  });
+
+  test('a WebSocket upgrade during a graceful close gets 1001', () async {
+    Completer<void> started = Completer<void>();
+    handler = (HttpRequest req) async {
+      started.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      (await DoxWebSocket.upgrade(req as DoxHttpRequest)).listen((_) {});
+    };
+    Future<WebSocket> connecting = WebSocket.connect(
+      'ws://127.0.0.1:${server.port}/',
+    );
+    await started.future;
+    Future<void> closed = server.close();
+    WebSocket client = await connecting;
+    await client.drain<void>().timeout(const Duration(seconds: 2));
+    expect(client.closeCode, WebSocketStatus.goingAway);
+    await closed.timeout(const Duration(seconds: 2));
+  });
+
+  test('graceful close answers a client that sends a bit later', () async {
+    handler = (HttpRequest req) async {
+      req.response.write('done');
+      await req.response.close();
+    };
+    Socket client = await Socket.connect(
+      InternetAddress.loopbackIPv4,
+      server.port,
+    );
+    Future<List<List<int>>> out = client.toList();
+    Future<void> closed = server.close();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    client.write('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
+    String text = latin1.decode(
+      (await out).expand((List<int> p) => p).toList(),
+    );
+    expect(text, contains('connection: close'));
+    expect(text, endsWith('done'));
+    client.destroy();
+    await closed.timeout(const Duration(seconds: 1));
+  });
+
+  test('graceful close does not wait for a client that sent nothing', () async {
+    RawSynchronousSocket silent = RawSynchronousSocket.connectSync(
+      InternetAddress.loopbackIPv4,
+      server.port,
+    );
+    Stopwatch watch = Stopwatch()..start();
+    await server.close();
+    expect(watch.elapsed, lessThan(const Duration(milliseconds: 500)));
+    expect(silent.readSync(10) ?? <int>[], isEmpty);
+    silent.closeSync();
   });
 
   test('force close ends open answers', () async {
