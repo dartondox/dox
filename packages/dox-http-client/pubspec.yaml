@@ -1,6 +1,6 @@
 name: dox_http_client
 description: Fast HTTP client for Dart, with HTTP/1.1, HTTP/2, HTTPS, keep-alive and streamed bodies. It is a drop-in client for package:http.
-version: 0.0.10
+version: 0.1.0
 repository: https://github.com/dartondox/dox
 homepage: https://dartondox.dev
 
@@ -11,8 +11,8 @@ resolution: workspace
 dependencies:
   code_assets: ^2.1.0
   crypto: ^3.0.7
-  dox_convert: ^0.1.0-dev.1
-  dox_io: ^0.1.0-dev.1
+  dox_convert: ^0.1.0
+  dox_io: ^0.1.0
   hooks: ^2.2.0
   http: ^1.6.0
 

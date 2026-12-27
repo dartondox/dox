@@ -27,32 +27,35 @@ dart pub add dox_http_client
 
 ## The native libraries
 
-The client uses two native libraries. You do not install them yourself: a build hook gets each one.
+The client uses three native libraries. You do not install them yourself: a build hook gets each one.
 
 | Library | Package | Used for |
 |---|---|---|
 | `libdox_tls` | `dox_io` | `https://` |
 | `libdox_client` | `dox_http_client` | gzip and Brotli bodies |
+| `libdox_convert` | `dox_convert` | faster UTF-8 and JSON |
 
 Each hook tries these sources in this order:
 
 1. A path that you set in the `pubspec.yaml` of your app.
-2. A local build in the package, for the same OS and CPU: `build/tls` of `dox_io`, or `build/native` of `dox_http_client`.
+2. A local build in the package, for the same OS and CPU: `build/tls` of `dox_io`, `build/native` of `dox_http_client`, or `build/convert` of `dox_convert`.
 3. A ready-built library from the GitHub release. The hook checks its sha256.
    There are builds for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64).
 
 You do not need a compiler on the systems of step 3.
 Use `dart run`, `dart test` or `dart build cli`. `dart compile exe` does not run build hooks.
 
-Requests to `http://` work without the two libraries.
+Requests to `http://` work without the libraries.
 
 - With no `libdox_tls`, an `https://` request fails with an `UnsupportedError`. The error tells you how to get the library.
 - With no `libdox_client`, the client does not ask for compressed bodies.
+- With no `libdox_convert`, Dart code does the same work.
 
-To build the libraries yourself, get the source of the two packages. The scripts need git, cmake, ninja and a C++ compiler.
+To build the libraries yourself, get the source of the packages. The scripts need git, cmake, ninja and a C++ compiler.
 
 - `libdox_tls`: run `tool/build_tls.sh` in `dox_io`, or `tool/build_tls.ps1` on Windows. The Windows script also needs NASM.
 - `libdox_client`: run `tool/build_native.sh` in `dox_http_client`, or `tool/build_native.ps1` on Windows.
+- `libdox_convert`: run `tool/build_convert.sh` in `dox_convert`, or `tool/build_convert.ps1` on Windows.
 
 Then set the paths of the libraries in the root `pubspec.yaml` of your app:
 
@@ -63,6 +66,8 @@ hooks:
       lib_path: /path/to/libdox_tls.so
     dox_http_client:
       lib_path: /path/to/libdox_client.so
+    dox_convert:
+      lib_path: /path/to/libdox_convert.so
 ```
 
 The names of all functions of `libdox_client` start with `doxc_`. Thus they do not clash with the names in other libraries of the app.
