@@ -38,7 +38,7 @@ dart run --enable-vm-service=0 --no-pause-isolates-on-exit fuzz/form_body.dart
 
 The run prints its random seed. To run the same inputs again, give the seed as the first argument. The second argument is the time of the coverage part in seconds (default 60).
 
-CI runs all targets when `packages/dox-core` changes (`.github/workflows/fuzz.yml`). Each target runs in its own job, at the same time. When a target fails, the log shows the smallest input that fails. Add that input to the unit tests with the fix.
+CI runs all targets for a pull request that changes a parser of client input (the list is in `.github/workflows/fuzz.yml`). Each target runs in its own job, at the same time. When a target fails, the log shows the smallest input that fails. Add that input to the unit tests with the fix.
 
 To add a target, add a file with a class that extends one of these:
 
@@ -66,7 +66,7 @@ The arguments are the same as for dox_core. To log each new type of failure and 
 
 The packages `dox-convert` and `dox-io` have one target each: `json_encode` and `hpack`. The package `dox-http-client` has two: `answer` and `h2_answer`. They need its native library `libdox_client`. Run `tool/build_native.sh` in that package first.
 
-CI runs the targets of these 4 packages only when one of the packages changes (`.github/workflows/fuzz-http-server.yml`).
+CI runs the targets of these 4 packages for a pull request that changes their parsers (the list is in `.github/workflows/fuzz-http-server.yml`).
 
 ## Code style
 

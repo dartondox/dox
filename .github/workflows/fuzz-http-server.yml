@@ -15,22 +15,23 @@ name: Fuzz dox_http_server
 # The failed inputs are uploaded, but not those of the first part of a
 # synchronous target.
 
+# Not on main: the pull request ran it already. You can also start it by hand.
 on:
-  push:
-    branches: [main, 'proto/dox-http-server-*']
-    paths:
-      - 'packages/dox-convert/**'
-      - 'packages/dox-http-client/**'
-      - 'packages/dox-http-server/**'
-      - 'packages/dox-io/**'
-      - '.github/workflows/fuzz-http-server.yml'
   pull_request:
     paths:
-      - 'packages/dox-convert/**'
-      - 'packages/dox-http-client/**'
-      - 'packages/dox-http-server/**'
-      - 'packages/dox-io/**'
+      - 'packages/dox-convert/fuzz/**'
+      - 'packages/dox-convert/lib/**'
+      - 'packages/dox-http-client/fuzz/**'
+      - 'packages/dox-http-client/lib/src/answer.dart'
+      - 'packages/dox-http-client/lib/src/h2/**'
+      - 'packages/dox-http-client/lib/src/native.dart'
+      - 'packages/dox-http-server/fuzz/**'
+      - 'packages/dox-http-server/lib/**'
+      - 'packages/dox-io/fuzz/**'
+      - 'packages/dox-io/lib/hpack.dart'
+      - 'packages/dox-io/lib/src/huffman.dart'
       - '.github/workflows/fuzz-http-server.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -40,31 +41,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # On a push to main: tested=true when this tree already passed on its
-  # PR branch (ci/tested-tree.sh). Then the other jobs do not run.
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read # ci/tested-tree.sh reads the earlier runs
-      contents: read
-    outputs:
-      tested: ${{ steps.tree.outputs.tested }}
-    steps:
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: tree
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ci/tested-tree.sh fuzz-http-server.yml | tee -a "$GITHUB_OUTPUT"
-
   # one job for each fuzz target, so they run at the same time
   targets:
-    needs: check
-    if: ${{ !cancelled() && needs.check.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -128,14 +106,13 @@ jobs:
           # files. Its input is in the log.
           if-no-files-found: ignore
 
-  # one result for all the targets (or none, when this tree already passed: see the check job)
+  # one result for all the targets
   fuzz:
-    needs: [check, target]
+    needs: target
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           RESULT: ${{ needs.target.result }}
-          TESTED: ${{ needs.check.outputs.tested }}
-        run: test "$RESULT" = success || { test "$TESTED" = true && test "$RESULT" = skipped; }
+        run: test "$RESULT" = success
