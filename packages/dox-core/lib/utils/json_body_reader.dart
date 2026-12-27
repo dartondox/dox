@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/utils/native_buffer.dart';
 
 /// Makes a DTO from the bytes of a JSON body, with no `Map` in between.
 /// dox_builder writes it for a `@Dto`. Do not call it in an app.
@@ -14,7 +16,10 @@ abstract interface class JsonObjectReader {
 /// The keys of one DTO, as the bytes that are in a JSON body.
 final class JsonKeys {
   JsonKeys(this.names)
-    : _bytes = <Uint8List>[for (String name in names) _bytesOf(name)];
+    : _bytes = <Uint8List>[for (String name in names) _bytesOf(name)],
+      _next = Uint16List.fromList(<int>[
+        for (int i = 0; i <= names.length; i++) i,
+      ]);
 
   /// the end of the object
   static const int end = -2;
@@ -23,6 +28,16 @@ final class JsonKeys {
   static const int unknown = -1;
 
   final List<String> names;
+
+  /// The key that came after key i-1 in the last object, at place i. A client
+  /// sends its keys in one order, so this is nearly always the next key.
+  final Uint16List _next;
+
+  /// The index of the key that most likely comes after [read]: 0 at the start
+  /// of the object, else the index of the last key plus 1.
+  @pragma('vm:prefer-inline')
+  @pragma('vm:unsafe:no-bounds-checks')
+  int after(int read) => _next[read];
 
   /// each name with the `"` after it. Empty for a name that is not plain
   /// ASCII: such a key is compared as text.
@@ -44,10 +59,54 @@ final class JsonKeys {
 /// a value of another type, a missing field) it throws, and Dox reads the
 /// body again as a map. That path makes the error, so all error messages
 /// come from one place. It never takes a body that `JSON.parse()` refuses.
+///
+/// The body is copied into a [NativeBuffer], with zeros after it. No text,
+/// number or key goes past a zero, so nothing here looks for the end.
 final class JsonBodyReader {
-  JsonBodyReader(this._b);
+  JsonBodyReader(Uint8List body) : this._(body, _take(body.length));
 
+  JsonBodyReader._(Uint8List body, this._memory)
+    : _n = body.length,
+      _b = _memory.bytes,
+      _base = _memory.address {
+    _b.setRange(0, _n, body);
+    for (int i = 0; i < _zeros; i += 8) {
+      Pointer<Int64>.fromAddress(_base + _n + i).value = 0;
+    }
+  }
+
+  /// the zeros after the body: the most that one step reads past a byte
+  static const int _zeros = 32;
+
+  /// A bigger buffer is dropped after the body, so one large body does not
+  /// hold its memory for the life of the isolate.
+  static const int _keepSize = 1 << 20;
+
+  /// The buffer of the next body. A reader takes it away, so a body that a
+  /// rule of the app reads in the middle of another one gets its own.
+  static NativeBuffer? _spare;
+
+  static NativeBuffer _take(int length) {
+    // after the zeros, a text with escapes is written with none
+    int size = length * 2 + _zeros + 40;
+    NativeBuffer? spare = _spare;
+    if (spare != null && spare.bytes.length >= size) {
+      _spare = null;
+      return spare;
+    }
+    return NativeBuffer(size < 8192 ? 8192 : size);
+  }
+
+  final NativeBuffer _memory;
+
+  /// the length of the body
+  final int _n;
+
+  /// the body, the zeros, and free space
   final Uint8List _b;
+
+  /// the address of [_b]
+  final int _base;
   int _p = 0;
   int _depth = 0;
 
@@ -72,8 +131,12 @@ final class JsonBodyReader {
 
   /// Reads the body as the DTO of [dto].
   Object? read(JsonObjectReader dto, DtoState state) {
-    if (!startObject()) giveUp();
-    return dto.readObject(this, state);
+    try {
+      if (!startObject()) giveUp();
+      return dto.readObject(this, state);
+    } finally {
+      if (_b.length <= _keepSize) _spare = _memory;
+    }
   }
 
   /// This body needs the map path.
@@ -118,13 +181,14 @@ final class JsonBodyReader {
   /// left in the body.
   void end() {
     if (--_depth > 0) return;
-    for (int i = _p; i < _b.length; i++) {
+    for (int i = _p; i < _n; i++) {
       if (!_isSpace(_b[i])) giveUp();
     }
     _done = true;
   }
 
-  /// Reads the object of a nested DTO, after [startObject].
+  /// Reads the object of a nested DTO, after [startObject] or [enter].
+  @pragma('vm:prefer-inline')
   Object object(DtoSchema<Object> schema, DtoState state) {
     // a DTO of a package that an older dox_builder made can not do it
     if (schema is! JsonObjectReader) giveUp();
@@ -219,11 +283,9 @@ final class JsonBodyReader {
   /// A text, or null.
   String? string() {
     if (_next() != 0x22) return _null();
-    int start = ++_p;
-    int end = _plainEnd(start);
-    if (end < 0) return _slowText();
-    _p = end + 1;
-    return String.fromCharCodes(_b, start, end);
+    String text = textAt(here + 1);
+    here = to;
+    return text;
   }
 
   /// [string] for `@Dto(emptyStringsToNull: true)`: an empty text is null.
@@ -352,8 +414,8 @@ final class JsonBodyReader {
   }
 
   // ---------------------------------------------------------------------
-  // Bytes. A body that ends too early gives a RangeError: it goes to the
-  // map path like any other bad body.
+  // Bytes. A body that ends too early ends with a 0, which is right in no
+  // place: it goes to the map path like any other bad body.
   // ---------------------------------------------------------------------
 
   @pragma('vm:prefer-inline')
@@ -407,6 +469,7 @@ final class JsonBodyReader {
     int start = _p - 1;
     int at = _p;
     while (_b[at] != 0x22) {
+      if (at >= _n) giveUp();
       at += _b[at] == 0x5c ? 2 : 1;
     }
     _p = at + 1;
@@ -470,5 +533,325 @@ final class JsonBodyReader {
       _p++;
     }
     if (_p == start) giveUp();
+  }
+
+  // ---------------------------------------------------------------------
+  // The fast part. The code of a DTO keeps its place in the body in a local
+  // variable, as an address, and checks a key with its quotes and its colon
+  // as numbers of 8 bytes. It calls the methods above for any value that is
+  // not in the usual form.
+  // ---------------------------------------------------------------------
+
+  /// The address of the next byte.
+  @pragma('vm:prefer-inline')
+  int get here => _base + _p;
+
+  @pragma('vm:prefer-inline')
+  set here(int address) => _p = address - _base;
+
+  /// The address after the last value of [integerAt], [textAt] or [textsAt].
+  /// It is 0 when the value has another form.
+  int to = 0;
+
+  @pragma('vm:prefer-inline')
+  int byteAt(int a) => Pointer<Uint8>.fromAddress(a).value;
+
+  /// The 8 bytes at [a], the first one lowest.
+  @pragma('vm:prefer-inline')
+  int wordAt(int a) => Pointer<Int64>.fromAddress(a).value;
+
+  /// The first place from [a] that is not white space.
+  @pragma('vm:prefer-inline')
+  int spaceAt(int a) {
+    if (byteAt(a) > 0x20) return a;
+    if (byteAt(a) == 0x20 && byteAt(a + 1) > 0x20) return a + 1;
+    return _spacesAt(a);
+  }
+
+  /// A line break and its indent: the spaces 8 at a time.
+  @pragma('vm:never-inline')
+  int _spacesAt(int a) {
+    while (true) {
+      int c = byteAt(a);
+      if (!_isSpace(c)) return a;
+      if (c != 0x20) a++;
+      int other = wordAt(a) ^ 0x2020202020202020;
+      a += other == 0 ? 8 : other.trailingZeroBitCount >> 3;
+    }
+  }
+
+  /// Goes into the object with its first key at [a].
+  @pragma('vm:prefer-inline')
+  void enter(int a) {
+    here = a;
+    if (++_depth > _maxDepth) giveUp();
+  }
+
+  /// The address of the first key of the object that starts before [a], or 0
+  /// when it has none. [here] is then after its `}`.
+  int firstAt(int a) {
+    a = spaceAt(a);
+    if (byteAt(a) != 0x7d) return a;
+    here = a + 1;
+    return 0;
+  }
+
+  /// The address of the key after the value that ends at [a], like
+  /// [firstAt].
+  @pragma('vm:prefer-inline')
+  int nextAt(int a) {
+    if (byteAt(a) != 0x2c) {
+      a = spaceAt(a);
+      if (byteAt(a) == 0x7d) {
+        here = a + 1;
+        return 0;
+      }
+      if (byteAt(a) != 0x2c) giveUp();
+    }
+    return spaceAt(a + 1);
+  }
+
+  /// Reads the key at [a], which is not the one that [JsonKeys.after] gives
+  /// for [read], and keeps it for the next object. Gives its index or
+  /// [JsonKeys.unknown]. [here] is then at its value.
+  @pragma('vm:never-inline')
+  int otherKey(JsonKeys keys, int read, int a) {
+    here = a;
+    _need(0x22);
+    int found = _findKey(keys);
+    if (found >= 0) keys._next[read] = found;
+    return found;
+  }
+
+  /// The whole number at [a], of 18 digits at most. [to] is 0 for any other
+  /// value.
+  @pragma('vm:prefer-inline')
+  int integerAt(int a) {
+    int c = byteAt(a);
+    bool negative = c == 0x2d;
+    if (negative) c = byteAt(++a);
+    int start = a;
+    int value = 0;
+    while (c >= 0x30 && c <= 0x39) {
+      value = value * 10 + c - 0x30;
+      c = byteAt(++a);
+    }
+    int digits = a - start;
+    if (digits == 0 || (digits > 1 && (digits > 18 || byteAt(start) == 0x30))) {
+      a = 0;
+    }
+    to = a;
+    return negative ? -value : value;
+  }
+
+  static const int _tops = 0x8080808080808080;
+
+  /// The top bit of the first byte in [w] that does not just go on with the
+  /// text: a quote, a backslash, a control character or a byte that is not
+  /// ASCII. The bits above it can be wrong.
+  @pragma('vm:prefer-inline')
+  static int _special(int w) {
+    return (w |
+            (w - 0x2020202020202020) |
+            ((w ^ 0x2222222222222222) - 0x0101010101010101) |
+            ((w ^ 0x5C5C5C5C5C5C5C5C) - 0x0101010101010101)) &
+        _tops;
+  }
+
+  /// The text with its first character at [a], after the quote.
+  ///
+  /// A text of 1 to 7 bytes (a status, a tag) comes again and again: its
+  /// `String` is kept, and no new one is made.
+  @pragma('vm:prefer-inline')
+  @pragma('vm:unsafe:no-bounds-checks')
+  String textAt(int a) {
+    int w = wordAt(a);
+    int s = _special(w);
+    if (s == 0) return _longAt(a, a + 8);
+    int bits = s.trailingZeroBitCount - 7;
+    if ((w >>> bits) & 0xff != 0x22) return _otherAt(a);
+    int end = a + (bits >> 3);
+    to = end + 1;
+    // the bytes of the text only: no byte of it is 0
+    w &= (1 << bits) - 1;
+    // the top 10 bits: a place in the tables
+    int slot = (w * 0x9E3779B97F4A7C15) >>> 54;
+    if (_words[slot] == w) return _texts[slot];
+    return _keepText(slot, w, a, end);
+  }
+
+  final Int64List _words = _allWords;
+  final List<String> _texts = _allTexts;
+
+  /// the bytes of the kept texts, and the texts
+  static final Int64List _allWords = Int64List(1024);
+  static final List<String> _allTexts = List<String>.filled(1024, '');
+
+  @pragma('vm:never-inline')
+  String _keepText(int slot, int w, int a, int end) {
+    String text = String.fromCharCodes(_b, a - _base, end - _base);
+    _words[slot] = w;
+    return _texts[slot] = text;
+  }
+
+  /// [textAt] when the bytes before [from] are plain.
+  @pragma('vm:prefer-inline')
+  String _longAt(int a, int from) {
+    while (true) {
+      int s = _special(wordAt(from));
+      if (s != 0) {
+        from += s.trailingZeroBitCount >> 3;
+        break;
+      }
+      from += 8;
+    }
+    if (byteAt(from) != 0x22) return _otherAt(a);
+    to = from + 1;
+    return String.fromCharCodes(_b, a - _base, from - _base);
+  }
+
+  /// [textAt] for a text with an escape or a byte that is not ASCII.
+  @pragma('vm:never-inline')
+  String _otherAt(int a) {
+    _p = a - _base;
+    String text = _otherText(_p);
+    to = here;
+    return text;
+  }
+
+  static const Utf8Decoder _utf8 = Utf8Decoder();
+
+  /// The first quote, backslash or control character from [p]. It passes a
+  /// byte that is not ASCII: no byte changes the result of the next one here.
+  int _stop(int p) {
+    while (true) {
+      int w = wordAt(_base + p);
+      int x = w & ~_tops;
+      int s =
+          ~(((x | _tops) - 0x2020202020202020) &
+              (((x ^ 0x2222222222222222) | _tops) - 0x0101010101010101) &
+              (((x ^ 0x5C5C5C5C5C5C5C5C) | _tops) - 0x0101010101010101)) &
+          ~w &
+          _tops;
+      if (s != 0) return p + (s.trailingZeroBitCount >> 3);
+      p += 8;
+    }
+  }
+
+  String _otherText(int p) {
+    int end = _stop(p);
+    // the decoder of the SDK takes a BOM at the start away: not in a text
+    if (_b[p] == 0xef) return _slowText();
+    if (_b[end] == 0x22) {
+      _p = end + 1;
+      return _utf8.convert(_b, p, end);
+    }
+    // the text with no escapes is never longer: it goes after the body
+    int start = _n + _zeros;
+    int o = start;
+    int from = p;
+    while (true) {
+      for (int i = from; i < end; i += 8) {
+        Pointer<Int64>.fromAddress(_base + o + i - from).value = wordAt(
+          _base + i,
+        );
+      }
+      o += end - from;
+      if (_b[end] == 0x22) break;
+      if (_b[end] != 0x5c) giveUp();
+      int c = _b[end + 1];
+      from = end + 2;
+      switch (c) {
+        case 0x22 || 0x5c || 0x2f:
+          _b[o++] = c;
+        case 0x62:
+          _b[o++] = 0x08;
+        case 0x66:
+          _b[o++] = 0x0c;
+        case 0x6e:
+          _b[o++] = 0x0a;
+        case 0x72:
+          _b[o++] = 0x0d;
+        case 0x74:
+          _b[o++] = 0x09;
+        case 0x75:
+          int u = _hex4(from);
+          from += 4;
+          if (u < 0x80) {
+            _b[o++] = u;
+          } else if (u < 0x800) {
+            _b[o++] = 0xc0 | (u >> 6);
+            _b[o++] = 0x80 | (u & 0x3f);
+          } else if ((u >= 0xd800 && u < 0xe000) || u == 0xfeff) {
+            // half of a pair, or a BOM: the SDK knows the rules
+            return _slowText();
+          } else {
+            _b[o++] = 0xe0 | (u >> 12);
+            _b[o++] = 0x80 | ((u >> 6) & 0x3f);
+            _b[o++] = 0x80 | (u & 0x3f);
+          }
+        default:
+          giveUp();
+      }
+      end = _stop(from);
+    }
+    _p = end + 1;
+    int all = 0;
+    for (int i = start; i < o; i++) {
+      all |= _b[i];
+    }
+    return all < 0x80
+        ? String.fromCharCodes(_b, start, o)
+        : _utf8.convert(_b, start, o);
+  }
+
+  int _hex4(int p) {
+    int value = 0;
+    for (int i = p; i < p + 4; i++) {
+      int c = _b[i];
+      int digit = c - 0x30;
+      if (digit < 0 || digit > 9) {
+        digit = (c | 0x20) - 0x57;
+        if (digit < 10 || digit > 15) giveUp();
+      }
+      value = value << 4 | digit;
+    }
+    return value;
+  }
+
+  /// The list of texts with its `[` at [a]. [to] is 0 when it is not a list
+  /// or when an item is null, empty or not a text.
+  List<String> textsAt(int a) {
+    // most lists are short: a new list has no room, and grows item by item
+    List<String> list = <String>['', '', '', ''];
+    int count = 0;
+    bool more = byteAt(a) == 0x5b;
+    if (!more) {
+      to = 0;
+      return list;
+    }
+    a = spaceAt(a + 1);
+    if (byteAt(a) != 0x5d) {
+      while (more) {
+        if (byteAt(a) != 0x22 || byteAt(a + 1) == 0x22) {
+          to = 0;
+          return list;
+        }
+        String text = textAt(a + 1);
+        if (count < 4) {
+          list[count] = text;
+        } else {
+          list.add(text);
+        }
+        count++;
+        a = spaceAt(to);
+        more = byteAt(a) == 0x2c;
+        if (more) a = spaceAt(a + 1);
+      }
+      if (byteAt(a) != 0x5d) giveUp();
+    }
+    if (count < 4) list.length = count;
+    to = a + 1;
+    return list;
   }
 }
