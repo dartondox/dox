@@ -113,9 +113,9 @@ class FileDriver extends CacheDriver {
   /// in a buffer.
   @override
   Future<String?> getRaw(String key) async {
-    if (encrypter == null) return super.getRaw(key);
     Object? value = await get(key);
-    return value == null ? null : sdk.jsonEncode(value);
+    if (value == null) return null;
+    return encrypter == null ? jsonEncode(value) : sdk.jsonEncode(value);
   }
 
   @override

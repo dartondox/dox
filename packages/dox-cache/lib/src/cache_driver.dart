@@ -1,4 +1,4 @@
-import 'package:dox_convert/dox_convert.dart';
+import 'dart:convert';
 
 import 'cache_lock.dart';
 
@@ -15,6 +15,8 @@ abstract class CacheDriver {
 
   /// The stored value as JSON text, or null when missing or expired.
   /// Drivers that keep JSON text return it as is, with no decode.
+  // dart:convert: a driver of an app can encrypt its values, and dox_convert
+  // keeps text in a buffer
   Future<String?> getRaw(String key) async {
     Object? value = await get(key);
     return value == null ? null : jsonEncode(value);
