@@ -46,13 +46,24 @@ void main() {
     hosts.stale();
     answer = <InternetAddress>[v6, other, v4];
     expect(await hosts.get(), <InternetAddress>[other, v4, v6]);
-    // all refused: the order of the lookup
+    // all refused: the one that failed last is the last one
     hosts
       ..refused(other)
       ..refused(v4);
-    expect(await hosts.get(), answer);
+    expect(await hosts.get(), <InternetAddress>[v6, other, v4]);
+    hosts.refused(v6);
+    expect(await hosts.get(), <InternetAddress>[other, v4, v6]);
     hosts.allRefused();
     expect(await hosts.get(), same(answer));
+    // after its time an address is not behind the others
+    Duration keep = Hosts.keep;
+    addTearDown(() => Hosts.keep = keep);
+    hosts.refused(v6);
+    expect((await hosts.get()).last, v6);
+    Hosts.keep = const Duration(milliseconds: 20);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(await hosts.get(), same(answer));
+    Hosts.keep = keep;
     // one address: no new list
     hosts.refused(v4);
     answer = <InternetAddress>[v4];

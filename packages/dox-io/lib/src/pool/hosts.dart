@@ -8,10 +8,11 @@ import 'dart:io' show InternetAddress;
 /// While that lookup fails, the last good ones stay: the server can be there
 /// when the DNS is not.
 ///
-/// An address that refused a connect goes behind the others, so the next
-/// connect starts with an address that can work. Eg. `localhost` gives `::1`
-/// before `127.0.0.1`, the server listens only on the second one, and on
-/// Windows a refused connect takes about 2 s.
+/// An address whose connect failed goes behind the others for [keep], the one
+/// that failed last at the end. So the next connect starts with an address
+/// that can work. Eg. `localhost` gives `::1` before `127.0.0.1`, the server
+/// listens only on the second one, and on Windows a refused connect takes
+/// about 2 s.
 final class Hosts {
   Hosts(this._lookup);
 
@@ -26,8 +27,15 @@ final class Hosts {
   Future<List<InternetAddress>>? _now;
   List<InternetAddress>? _good;
 
-  /// the addresses that refused a connect, as text
-  final Set<String> _refused = <String>{};
+  /// How long an address stays behind the others. After it, a server that is
+  /// there again gets connections again. Another one only in tests.
+  static Duration keep = const Duration(minutes: 5);
+
+  static final Stopwatch _clock = Stopwatch()..start();
+
+  /// The addresses whose connect failed, as text, and when. The last one that
+  /// failed is the last one.
+  final Map<String, int> _refused = <String, int>{};
 
   /// more than a host has: it has new addresses again and again
   static const int _most = 32;
@@ -37,11 +45,15 @@ final class Hosts {
   Future<List<InternetAddress>> get() async {
     List<InternetAddress> all = await (_now ??= _ask());
     if (_refused.isEmpty || all.length < 2) return all;
+    int old = _clock.elapsedMilliseconds - keep.inMilliseconds;
+    _refused.removeWhere((String _, int at) => at <= old);
+    if (_refused.isEmpty) return all;
     return <InternetAddress>[
       for (InternetAddress a in all)
-        if (!_refused.contains(a.address)) a,
-      for (InternetAddress a in all)
-        if (_refused.contains(a.address)) a,
+        if (!_refused.containsKey(a.address)) a,
+      for (String text in _refused.keys)
+        for (InternetAddress a in all)
+          if (a.address == text) a,
     ];
   }
 
@@ -51,7 +63,9 @@ final class Hosts {
   /// A connect to [address] failed.
   void refused(InternetAddress address) {
     if (_refused.length >= _most) _refused.clear();
-    _refused.add(address.address);
+    _refused
+      ..remove(address.address)
+      ..[address.address] = _clock.elapsedMilliseconds;
   }
 
   /// No address worked: the order of the lookup is as good as any.
