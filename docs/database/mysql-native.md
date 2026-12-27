@@ -58,7 +58,9 @@ Rows come back with these Dart types:
 | JSON | the decoded JSON value |
 | BLOB, BINARY, VARBINARY | `Uint8List` |
 
-On MariaDB, only the columns that the server marks as JSON come back decoded, for example columns of the type `JSON`. A plain TEXT column always gives a `String`. For a map or a list in a text column, use [`JsonCast()`](model/casts.md), or `jsonDecode()` on a raw row.
+On MariaDB, only the columns that the server marks as JSON come back decoded, for example columns of the type `JSON`. A plain TEXT column always gives a `String`. For a map or a list in a text column, use [`JsonCast()`](model/casts.md), or `jsonDecode()` on a raw row. In a JSON column on MariaDB, a single value such as `5` or `"a"` stays text.
+
+A JSON column that was made on MariaDB before 10.4.3 does not have the mark, also after you upgrade the server. If `SHOW CREATE TABLE` shows no `json_valid` check for the column, run `ALTER TABLE ... MODIFY ... JSON` on it.
 
 MariaDB before 10.5.2 and some proxies do not send this mark. There, TEXT that holds a JSON object or array comes back decoded.
 
