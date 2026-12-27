@@ -30,7 +30,9 @@
 /// `toJson()` of the values before that key can run. When a `toJson()` changes
 /// the map around it, the new values are written, or a
 /// [ConcurrentModificationError] is thrown. And very deep maps (more than
-/// about 1000 levels) can overflow the stack earlier.
+/// about 1000 levels) can use all of the stack earlier. The error is then a
+/// [JsonUnsupportedObjectError] with the text `nested too deep`, and not a
+/// [StackOverflowError].
 library;
 
 export 'dart:convert'

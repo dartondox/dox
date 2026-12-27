@@ -39,7 +39,7 @@ All other parts are the code of `dart:convert`. Examples are streams, an indent 
 - The compiler selects the faster UTF-8 code from the type of the variable. If the type is `Encoding`, `Codec`, `Converter` or `dynamic`, the code of `dart:convert` runs. The result is the same.
 - If a map has a key that is not a `String`, `toJson()` of the values before that key can run. In `dart:convert`, it does not run.
 - Do not change a map while the encoder writes it, for example in `toJson()`. `dart:convert` writes the initial entries. This package writes the new values. If you add or remove a key, it throws a `ConcurrentModificationError`.
-- The maximum depth of nested maps in `jsonEncode` is smaller: approximately 1000 levels are safe. More levels can cause a `StackOverflowError`.
+- The maximum depth of nested maps in `jsonEncode` is smaller: approximately 1000 levels are safe. More levels can cause a `JsonUnsupportedObjectError` with the text `nested too deep`. `dart:convert` gives a `StackOverflowError`.
 - The package uses `dart:ffi`, thus it does not operate on the web.
 
 ## Libraries for the Dox packages
