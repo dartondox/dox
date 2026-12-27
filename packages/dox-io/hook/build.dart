@@ -35,15 +35,15 @@ const List<int> _waitSeconds = <int>[1, 3];
 /// no hash for a platform, the hook downloads nothing for it.
 const Map<String, String> _sha256 = <String, String>{
   'dox_io-linux-arm64.so':
-      '1439728044d9acab43b226efc2ee62b7610a7aee612e1abfa5e34636b7a39b00',
+      '7ddb9bfc0c8c7c3449505997c812c43d11af2e7e0eab191eb8263eab83288fd1',
   'dox_io-linux-x64.so':
-      'a9b8cf1aa813d719941f32ab2e2ad273bd604fb77faf60e442ae26feb8e3e4f6',
+      '2179dee8a4ef53d3612b989d67cffb1fc3c637ae554b39018ef3922bab50f2db',
   'dox_io-macos-arm64.dylib':
-      'c0b6839ac5930d88161253419afe92831e5181957342f9e65552f6c73e063b72',
+      'a77ac9911fe2bda59b227ff5edbfda58457e522aa63cf60e7daf7c3dcf5dfdac',
   'dox_io-macos-x64.dylib':
-      'b45f1160b05665750a007cab5dc3705404a446c7e0cbcef937c7b003448883c4',
+      'e0c1a98df589839691f38ede022c458e9a11874b9ac3cef20da37f05700f6494',
   'dox_io-windows-x64.dll':
-      'c2d30cccb6c80e8304426bf41503212b6edb33a308036b9a8a615b4f7791cf42',
+      '85100bc8068b1de45ebd82863ef972672dd174af1b166025c3762bc89031c8fe',
 };
 
 void main(List<String> args) async {
