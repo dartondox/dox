@@ -1,4 +1,4 @@
-## Unreleased
+## 3.3.0
 
 - New: `ServerAdapter.remoteAddress(req)` gives the address of the client. The default uses `connectionInfo`. A server can also give the address after the connection closed.
 
