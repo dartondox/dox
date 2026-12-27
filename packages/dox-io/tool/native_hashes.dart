@@ -3,7 +3,7 @@
 // dox_io-v*, a dox_http_client-v* and a dox_convert-v* tag. You can also run
 // it by hand, in packages/dox-io:
 //
-//   dart run tool/native_hashes.dart dox_io-v<version>
+//   dart tool/native_hashes.dart dox_io-v<version>
 //
 // It downloads `SHA256SUMS` of the release and writes the hashes into
 // hook/build.dart.
@@ -22,9 +22,7 @@ Future<void> main(List<String> args) async {
     multiLine: true,
   ).firstMatch(pubspec.readAsStringSync())![1]!;
   if (args.length != 1 || !args.first.startsWith('$package-v')) {
-    stderr.writeln(
-      'usage: dart run tool/native_hashes.dart $package-v<version>',
-    );
+    stderr.writeln('usage: dart tool/native_hashes.dart $package-v<version>');
     exit(64);
   }
   String tag = args.first;
