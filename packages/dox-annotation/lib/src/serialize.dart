@@ -36,6 +36,7 @@ abstract interface class SerializeWriter implements JsonObjectWriter {
 
   /// The value that `JsonUtf8Encoder` of the Dart SDK writes for
   /// [object], with the same JSON as [writeObject]. dox_core uses it for
-  /// `CoreFlags.sdkJsonEncoder`.
+  /// `CoreFlags.sdkJsonEncoder`, and dox_core 3.2 also for
+  /// `JSON.stringify()`.
   Object? toJsonValue(Object object);
 }
