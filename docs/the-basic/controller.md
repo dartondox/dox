@@ -35,11 +35,11 @@ Then point a route to it:
 Route.get('/blogs', (BlogController c) => c.index);
 ```
 
-`@Inject()` puts the controller in the container, so its constructor can ask for services. Run `dart run build_runner build` after you add one. See [Dependency injection](dependency-injection.md).
+`@Inject()` lets the constructor ask for services. Run `dart run build_runner build` after you add a controller. See [Dependency injection](dependency-injection.md).
 
 ### Static methods
 
-A static method works when the controller needs nothing from the container:
+Use a static method when the controller needs no services:
 
 ```dart
 class AppController {
@@ -53,7 +53,7 @@ Route.get('/ping', AppController.ping);
 
 ### Plain functions
 
-A plain function works too:
+A plain function can also answer a route:
 
 ```dart
 String listBlog(DoxRequest req) {
@@ -150,13 +150,13 @@ class BlogController {
 }
 ```
 
-[Route model binding](dependency-injection.md#route-model-binding) loads the model by the `{id}`, and no row answers 404. `create()` and `update()` take only the columns in the `fillable` list of the model, so add your columns there first.
+[Route model binding](dependency-injection.md#route-model-binding) loads the model by the `{id}`. A missing row gets 404. `create()` and `update()` take only the columns in the `fillable` list of the model, so add your columns there first.
 
-You can use `--api` and `--model` together. `dox make:model Blog -r` makes the model and this controller in one step.
+You can use `--api` and `--model` together. To make the model and this controller in one step, run `dox make:model Blog -r`.
 
 ## Parameters
 
-A controller method asks for what it needs by type, and Dox fills each parameter:
+A controller method asks for what it needs by type:
 
 ```dart
 Route.put('/teams/{teamId}/users/{id}', (UserController c) => c.update);
@@ -178,7 +178,7 @@ These types work:
 | a `@DoxModel` class | the model, loaded by the route param. See [route model binding](dependency-injection.md#route-model-binding). |
 | an `@Inject()` class | the instance from the [container](dependency-injection.md#handler-parameters) |
 
-The parameters can be in any order. The first path param parameter gets the first `{...}` in the route. These rules apply:
+The parameters can be in any sequence. The first path param parameter gets the first `{...}` in the route. These rules apply:
 
 - At most one `@Dto` parameter.
 - Only positional parameters.
@@ -194,8 +194,6 @@ Dox changes the text from the URL into the type. Text that does not fit gets 404
 - `int`: "42" is 42. "abc" or "4.5" gives 404.
 - `double`, `num`: "4.5" is 4.5.
 - `bool`: true or 1 is true. false or 0 is false. Any other text gives 404.
-
-Dox checks path params before the DTO.
 
 ## Next steps
 

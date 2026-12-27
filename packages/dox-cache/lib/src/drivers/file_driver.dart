@@ -1,13 +1,16 @@
-import 'dart:convert';
+import 'dart:convert' as sdk show jsonDecode, jsonEncode, utf8;
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
+import 'package:dox_convert/dox_convert.dart';
 
 import '../cache_clock.dart';
 import '../cache_driver.dart';
 import '../cache_encrypter.dart';
 import '../cache_lock.dart';
 import '../constants/cache_constants.dart';
+import '../helper_queue.dart';
 
 /// Keeps one JSON text file per key.
 ///
@@ -106,6 +109,15 @@ class FileDriver extends CacheDriver {
     return entry?[CacheConstants.fileValueField];
   }
 
+  /// With an [encrypter], the text does not go to dox_convert: it keeps text
+  /// in a buffer.
+  @override
+  Future<String?> getRaw(String key) async {
+    Object? value = await get(key);
+    if (value == null) return null;
+    return encrypter == null ? jsonEncode(value) : sdk.jsonEncode(value);
+  }
+
   @override
   Future<bool> has(String key) async {
     return await get(key) != null;
@@ -194,16 +206,13 @@ class FileDriver extends CacheDriver {
   @override
   Future<void> flush() async {
     if (!await storeDirectory.exists()) return;
-    List<File> files = <File>[];
-    await for (FileSystemEntity entity in storeDirectory.list()) {
-      if (entity is! File) continue;
-      String name = entity.uri.pathSegments.last;
-      if (_dataName.hasMatch(name) || _movedValueName.hasMatch(name)) {
-        files.add(entity);
-      }
-    }
-    for (File file in files) {
-      await _delete(file);
+    var (List<String> values, List<String> moved) = await _list(
+      storeDirectory.path,
+      _isDataName,
+      _movedValueName.hasMatch,
+    );
+    for (String path in values.followedBy(moved)) {
+      await _delete(File(path));
     }
   }
 
@@ -224,18 +233,14 @@ class FileDriver extends CacheDriver {
   /// eg. of an app with another key in the same folder.
   Future<int> _prune({required bool deleteBroken}) async {
     int removed = 0;
-    List<File> values = <File>[];
-    List<File> others = <File>[];
     if (!await storeDirectory.exists()) return 0;
-    await for (FileSystemEntity entity in storeDirectory.list()) {
-      if (entity is! File) continue;
-      if (_isDataFile(entity)) {
-        values.add(entity);
-      } else if (_isPrunable(entity)) {
-        others.add(entity);
-      }
-    }
-    for (File file in values) {
+    var (List<String> values, List<String> others) = await _list(
+      storeDirectory.path,
+      _isDataName,
+      _prunableName.hasMatch,
+    );
+    for (String path in values) {
+      File file = File(path);
       if (!await _isGone(file, deleteBroken)) continue;
       CacheLock lock = _keyLock(file, '');
       if (!await lock.get()) continue;
@@ -251,7 +256,8 @@ class FileDriver extends CacheDriver {
         await lock.release();
       }
     }
-    for (File file in others) {
+    for (String path in others) {
+      File file = File(path);
       String name = file.uri.pathSegments.last;
       RegExpMatch? moved = _movedName.firstMatch(name);
       if (moved != null) {
@@ -328,13 +334,42 @@ class FileDriver extends CacheDriver {
     r'^[0-9a-f]{64}\.[0-9]+\.[0-9a-f]{32}\.mv$',
   );
 
-  static bool _isDataFile(File file) {
-    return _dataName.hasMatch(file.uri.pathSegments.last);
+  /// The paths of the files in [folder]: those with a name that [first]
+  /// takes, and of the rest those that [second] takes. It lists in a short
+  /// helper isolate, so the event loop of this isolate does not wait for a
+  /// big folder. At most 2 helpers run at a time (see [HelperQueue]).
+  ///
+  /// The helper uses `listSync` on purpose. Never list a folder with the
+  /// async `Directory.list()`: when the isolate ends while it runs (a `dox
+  /// serve` reload, the end of a test file), the Dart VM uses memory that
+  /// is freed, and the process crashes.
+  ///
+  /// Static, so the closure sends only its arguments to the helper, not the
+  /// driver.
+  static Future<(List<String>, List<String>)> _list(
+    String folder,
+    bool Function(String name) first,
+    bool Function(String name) second,
+  ) {
+    return listHelpers.run(
+      () => Isolate.run(() {
+        List<String> a = <String>[];
+        List<String> b = <String>[];
+        for (FileSystemEntity entity in Directory(folder).listSync()) {
+          if (entity is! File) continue;
+          String name = entity.uri.pathSegments.last;
+          if (first(name)) {
+            a.add(entity.path);
+          } else if (second(name)) {
+            b.add(entity.path);
+          }
+        }
+        return (a, b);
+      }),
+    );
   }
 
-  static bool _isPrunable(File file) {
-    return _prunableName.hasMatch(file.uri.pathSegments.last);
-  }
+  static bool _isDataName(String name) => _dataName.hasMatch(name);
 
   /// The stored entry, or null when missing, expired or broken.
   Future<Map<String, dynamic>?> _read(File file) async {
@@ -371,7 +406,7 @@ class FileDriver extends CacheDriver {
     } else {
       // A decrypt error can be any type, so catch them all here.
       try {
-        entry = jsonDecode(secret.decrypt(text)) as Map<String, dynamic>;
+        entry = sdk.jsonDecode(secret.decrypt(text)) as Map<String, dynamic>;
       } on Object {
         return null;
       }
@@ -383,11 +418,14 @@ class FileDriver extends CacheDriver {
   }
 
   Future<void> _write(String key, Object? value, int? expiresAt) async {
-    String text = jsonEncode(<String, Object?>{
+    Map<String, Object?> entry = <String, Object?>{
       CacheConstants.fileValueField: value,
       CacheConstants.fileExpiresAtField: expiresAt,
-    });
-    text = encrypter?.encrypt(text) ?? text;
+    };
+    CacheEncrypter? secret = encrypter;
+    String text = secret == null
+        ? jsonEncode(entry)
+        : secret.encrypt(sdk.jsonEncode(entry));
     File file = fileFor(key);
     File temp = _tempFor(file);
     try {
@@ -505,7 +543,7 @@ class FileDriver extends CacheDriver {
   }
 
   static String _hash(String text) {
-    return sha256.convert(utf8.encode(text)).toString();
+    return sha256.convert(sdk.utf8.encode(text)).toString();
   }
 
   static Future<void> _delete(File file) async {

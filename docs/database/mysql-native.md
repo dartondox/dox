@@ -2,64 +2,46 @@
 icon: lucide/database-zap
 ---
 
-# Native MySQL driver
+# MySQL driver
 
-`dox_mysql_native` is the MySQL and MariaDB driver of the Dox ORM, written in Rust.
-
-You use it through your models and queries. Rust ([mysql_async](https://docs.rs/mysql_async)) owns the connections and the pool, and each connection keeps its prepared statements. It works with MySQL 8.4 and MariaDB 11.
+`dox_mysql_native` is the MySQL and MariaDB driver of Dox. The ORM uses it, so your models and queries need no other code.
 
 ## Setup
 
-`dox_orm` already depends on `dox_mysql_native`. Add it yourself only to use `MysqlNativePool` without the ORM:
+`dox_orm` brings the driver. Add a MySQL connection to `lib/config/database.dart`:
 
-```bash
-dart pub add dox_mysql_native
+```dart title="lib/config/database.dart"
+'mysql': ConnectionConfig(
+  driver: Driver.mysql, // also for MariaDB
+  host: env.dbHost,
+  port: env.dbPort ?? 3306,
+  user: env.dbUsername,
+  password: env.dbPassword,
+  database: env.dbName,
+  extra: <String, dynamic>{'maxConnectionCount': 10},
+  debug: appConfig.isDevelopment,
+),
 ```
 
-The build hook downloads a ready library for your system, so you do not need Rust. The package has its own repo: [dartondox/dox-mysql-native](https://github.com/dartondox/dox-mysql-native).
+For the full file and `DATABASE_URL`, see [Configuration](index.md#configuration).
 
 ### Options
 
-The driver reads `host`, `port`, `user`, `password`, `database` and `useSSL` of the `ConnectionConfig`, and these keys from `extra`:
+Most apps change only these:
 
-| Key | Default | What it does |
+| Option | Default | What it does |
 |---|---|---|
-| `maxConnectionCount` | 10 | Most connections in the pool, for the whole process. |
-| `requestTimeout` | 300 s | The longest time for one request. |
-| `maxConnectionAge` | 12 hours | Close a connection older than this, when it has no query. |
-| `idleTimeout` | 12 hours | Close a connection with no traffic for this long. |
-| `serverKill` | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. |
-| `preparedStatementCacheSize` | 100 | Prepared statements kept per connection. |
-| `verifyCertificate` | true | With `useSSL`, check the server certificate. Set false only for a self-signed certificate in development. |
+| `extra['maxConnectionCount']` | 10 | Most connections, for all isolates together. See [Pool settings](index.md#pool-settings). |
+| `useSSL` | false | Turn on TLS. See [TLS](#tls). |
+| `extra['requestTimeout']` | 300 s | The longest time for one request. A `Duration` or a number of seconds. |
 
-See [Pool settings](index.md#pool-settings). The connection uses utf8mb4. A login with sha256_password does not work. The default caching_sha2_password and mysql_native_password work.
+## TLS
 
-### Behind a proxy
+Use TLS when the database is on another machine. `useSSL: true` in the `ConnectionConfig` turns it on, with a check of the certificate and the host name:
 
-A cancelled query gets a `KILL QUERY` on a new connection. Behind a proxy with its own connection ids, like ProxySQL, that connection can reach another server. Turn it off there:
-
-```dart
-extra: <String, dynamic>{'serverKill': false},
-```
-
-Then a cancelled query fails in Dart at once, but it runs to its end on the server. In `DATABASE_URL`, use `?serverKill=false`.
-
-## When the library does not load
-
-If the native library does not load, `SqlQueryBuilder.initializeWithDatabaseConfig` throws an `UnsupportedError`:
-
-```text
-dox_mysql_native did not load: <reason>.
-Dox needs it to talk to MySQL. Fix: run the app with `dart run` or `dart build cli`. ...
-```
-
-To fix it:
-
-- Run the app with `dart run`, `dart test` or `dart build cli`, because they run the build hook. `dart compile exe` does not.
-- Or install [Rust](https://rustup.rs). The build hook then builds the library from source.
-- If you set `lib_path` in `pubspec.yaml`, check that the file is there and fits your system.
-
-`MysqlNativePool.isAvailable` tells you if the library loaded, and `MysqlNativePool.loadError` gives the reason.
+- The certificate must come from a public CA. For a private CA, open the pool yourself with `sslRootCert`. See [Without Dox](#without-dox).
+- For a self-signed certificate in development, set `extra['verifyCertificate']` to false. It stops the check.
+- In `DATABASE_URL`, use `?ssl=true`.
 
 ## Types
 
@@ -75,132 +57,59 @@ Rows come back with these Dart types:
 | TIME | `String`, like 12:34:56 |
 | JSON | the decoded JSON value |
 | BLOB, BINARY, VARBINARY | `Uint8List` |
-| NULL | null |
 
-MariaDB keeps JSON columns as LONGTEXT. So on MariaDB, TEXT that holds a JSON object or array comes back decoded.
-
-## Handling errors
-
-Every error throws a `MysqlException`. For a server error, `code` is the MySQL error number, like 1062 for a duplicate key:
-
-```dart
-try {
-  await QueryBuilder.table('users')
-      .insert(<String, dynamic>{'email': email});
-} on MysqlException catch (error) {
-  if (error.code == 1062) print('taken');
-}
-```
-
-`sqlState` is the 5 letter SQLSTATE. For other errors, like a down server, both are null. A cancelled query throws a `MysqlQueryCancelledException`. They come from `package:dox_orm/dox_orm.dart`.
+On MariaDB, a `Map` or `List` field needs a JSON column. For a TEXT column, use [`JsonCast()`](model/casts.md).
 
 ## Without Dox
 
-### Opening a pool
-
-`MysqlNativePool.open` opens a pool. `query` returns a `MysqlNativeResult` with `columns` and `rows`:
+Add the package with `dart pub add dox_mysql_native`. Then open a pool, run a query and close the pool:
 
 ```dart
-MysqlNativePool pool = MysqlNativePool.open(
-  host: 'localhost',
-  user: 'root',
-  password: 'password',
-  database: 'app',
-);
+import 'package:dox_mysql_native/dox_mysql_native.dart';
 
-MysqlNativeResult result = await pool.query(
-  'SELECT id, name FROM users WHERE id = ?',
-  parameters: <Object?>[1],
-);
-print(result.rows); // [{id: 1, name: Ada}]
-```
+Future<void> main() async {
+  MysqlNativePool pool = MysqlNativePool.open(
+    host: 'localhost',
+    user: 'root',
+    password: 'password',
+    database: 'app',
+    secure: true,
+    sslRootCert: '/etc/ssl/certs/db-ca.pem', // only for a private CA
+  );
 
-`parameters` is a list for `?`, or a map for `@name`. A write also gives the new id and the changed row count:
+  MysqlNativeResult result = await pool.query(
+    'SELECT id, name FROM users WHERE id = ?',
+    parameters: <Object?>[1],
+  );
+  print(result.rows); // [{id: 1, name: Ada}]
 
-```dart
-MysqlNativeResult insert = await pool.query(
-  'INSERT INTO users (name) VALUES (@name)',
-  parameters: <String, dynamic>{'name': 'Bob'},
-);
-print(insert.insertId);     // the new AUTO_INCREMENT id
-print(insert.affectedRows); // 1
-```
-
-### Pool settings
-
-`open` also takes `port` (3306), `maxConnections` (10), `secure` (TLS), `verifyCertificate`, `sslRootCert`, `statementCacheSize` (32), `requestTimeout`, `maxConnectionAge`, `idleTimeout` and `serverKill`:
-
-```dart
-MysqlNativePool pool = MysqlNativePool.open(
-  host: 'localhost',
-  user: 'root',
-  password: 'password',
-  database: 'app',
-  secure: true,
-  sslRootCert: '/etc/ssl/certs/db-ca.pem',
-  requestTimeout: const Duration(seconds: 30),
-);
-```
-
-A host that starts with `/` is a Unix socket file. Here `maxConnectionAge` has no limit by default.
-
-### Pool from a url
-
-`MysqlNativePool.fromUrl` takes a url with the mysql_async options, like `?pool_max=20`. The kill option there is `server_kill`:
-
-```dart
-MysqlNativePool pool =
-    MysqlNativePool.fromUrl('mysql://root:password@localhost:3306/app');
-```
-
-### Transactions
-
-`begin` gives a transaction id. `execute` is like `query`, but it sends no rows back:
-
-```dart
-int tx = await pool.begin();
-await pool.execute('UPDATE users SET name = ?',
-    parameters: <Object?>['Cy'], transaction: tx);
-await pool.commit(tx); // or pool.rollback(tx)
-```
-
-### Cancelling a query
-
-Pass a `MysqlCancelToken` to `query`, `execute` or `stream`, and call `cancel()`. `isCancelled` is true after it:
-
-```dart
-MysqlCancelToken token = MysqlCancelToken();
-Future<MysqlNativeResult> slow =
-    pool.query('SELECT SLEEP(10)', cancelToken: token);
-token.cancel(); // slow fails with MysqlQueryCancelledException
-```
-
-In the ORM, use [`cancelWith()`](query-builder.md#cancelling-a-query).
-
-### Streaming rows
-
-`stream` gives the rows in chunks of up to `chunkSize` rows. Rust reads at most 2 chunks ahead:
-
-```dart
-await for (MysqlNativeResult chunk
-    in pool.stream('SELECT * FROM logs', chunkSize: 1000)) {
-  print(chunk.rows.length);
+  pool.close();
 }
 ```
 
-Stop the loop with `break` to stop the query. Do not pause a stream for longer than the `net_write_timeout` of the server (60 s by default). In the ORM, use [`cursor()`](query-builder.md#streaming-results).
+Call `close()` only in the isolate that called `open`. Build the program with `dart build cli`. For transactions, streams and cancel tokens, see the [API reference](https://pub.dev/documentation/dox_mysql_native/latest/).
 
-### Sharing and closing a pool
+## Errors
 
-`pool.handle` works in every isolate of the process. Open the same pool there with `MysqlNativePool.fromHandle(handle)`. `close()` gives back one open, and the last close closes the pool:
+Each error throws a `MysqlException`. For a server error, `code` is the MySQL error number, like 1062 for a duplicate key.
 
-```dart
-MysqlNativePool other = MysqlNativePool.fromHandle(pool.handle);
-pool.close();
-```
+## More options
+
+| Option | Where | Default | What it does |
+|---|---|---|---|
+| `serverKill` | `extra` | true | Stop a cancelled or timed out query on the server. Set false behind a proxy like ProxySQL. |
+| `verifyCertificate` | `extra` | true | false stops the TLS certificate check. Development only. |
+| `preparedStatementCacheSize` | `extra` | 100 | Prepared statements kept per connection. |
+| `maxConnectionAge` | `extra` | 12 hours | Close a connection older than this, when it has no query. |
+| `idleTimeout` | `extra` | 12 hours | Close a connection not used for this long. |
+| `pool_max`, `pool_min` | url of `fromUrl` | 100, 10 | Most connections, and the idle connections that `inactive_connection_ttl` keeps. `pool_max` must not be below `pool_min`. |
+| `inactive_connection_ttl` | url of `fromUrl` | off | Seconds after which an idle connection above `pool_min` closes. |
+| `stmt_cache_size` | url of `fromUrl` | 32 | Prepared statements kept per connection. |
+| `server_kill` | url of `fromUrl` | true | Same as `serverKill`. |
+| `reset_connection` | url of `fromUrl` | true | Reset the session when a connection has no query left. |
+| `tcp_keepalive` | url of `fromUrl` | off | Milliseconds with no data before a TCP keepalive probe. |
 
 ## Next steps
 
 - [Database](index.md): connections and settings.
-- [Native Postgres driver](postgres-native.md): the Postgres driver.
-- [Performance: database drivers](../digging-deeper/performance.md#database-drivers): driver speed.
+- [Postgres driver](postgres-native.md): the Postgres driver.

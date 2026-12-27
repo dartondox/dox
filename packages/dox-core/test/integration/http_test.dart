@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../utils/start_http_server.dart';
@@ -10,6 +10,8 @@ import 'requirements/config/app.dart';
 import 'requirements/controllers/example.controller.dart';
 import 'requirements/middleware/custom_middleware.dart';
 import '../dtos/rules.dto.dart';
+
+final DoxHttpClient httpClient = DoxHttpClient();
 
 String get baseUrl => 'http://localhost:${Dox().server.httpServer.port}';
 
@@ -20,6 +22,7 @@ void main() {
     });
 
     tearDownAll(() async {
+      httpClient.close();
       await Dox().server.close();
     });
 
@@ -35,7 +38,7 @@ void main() {
       Route.get('/ping', <dynamic>[middlewareFn, ClassBasedMiddleware(), pong]);
 
       Uri url = Uri.parse('$baseUrl/ping');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, 'pong');
@@ -55,7 +58,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/middleware_route');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, 'pong');
@@ -69,18 +72,20 @@ void main() {
           (DoxRequest req) => 'id ${req.param['id']}',
         ).rememberPaths();
         expect(
-          (await http.get(Uri.parse('$baseUrl/users/new'))).body,
+          (await httpClient.get(Uri.parse('$baseUrl/users/new'))).body,
           'id new',
         );
         Route.get('/users/new', (DoxRequest req) => 'new user');
         Route.get('/order_plain', (DoxRequest req) => 'first');
         Route.get('/order_plain', (DoxRequest req) => 'second');
 
-        http.Response res = await http.get(Uri.parse('$baseUrl/users/new'));
+        DoxHttpClientResponse res = await httpClient.get(
+          Uri.parse('$baseUrl/users/new'),
+        );
         expect(res.body, 'new user');
-        res = await http.get(Uri.parse('$baseUrl/users/42'));
+        res = await httpClient.get(Uri.parse('$baseUrl/users/42'));
         expect(res.body, 'id 42');
-        res = await http.get(Uri.parse('$baseUrl/order_plain/'));
+        res = await httpClient.get(Uri.parse('$baseUrl/order_plain/'));
         expect(res.body, 'first');
       },
     );
@@ -91,14 +96,23 @@ void main() {
       Route.get('/{fast_any}/c', (DoxRequest req) => 'any');
       Route.get('/fast_a/c', (DoxRequest req) => 'literal');
 
-      expect((await http.get(Uri.parse('$baseUrl/fast_b'))).body, 'b');
-      expect((await http.get(Uri.parse('$baseUrl/fast_a/5'))).body, 'a 5');
+      expect((await httpClient.get(Uri.parse('$baseUrl/fast_b'))).body, 'b');
+      expect(
+        (await httpClient.get(Uri.parse('$baseUrl/fast_a/5'))).body,
+        'a 5',
+      );
 
-      expect((await http.get(Uri.parse('$baseUrl/fast_a/c'))).body, 'literal');
+      expect(
+        (await httpClient.get(Uri.parse('$baseUrl/fast_a/c'))).body,
+        'literal',
+      );
 
       /// a param in the first segment matches any first segment
-      expect((await http.get(Uri.parse('$baseUrl/zzz/c'))).body, 'any');
-      expect((await http.get(Uri.parse('$baseUrl/fast_b/c'))).body, 'any');
+      expect((await httpClient.get(Uri.parse('$baseUrl/zzz/c'))).body, 'any');
+      expect(
+        (await httpClient.get(Uri.parse('$baseUrl/fast_b/c'))).body,
+        'any',
+      );
     });
 
     test('async middleware, then sync controller', () async {
@@ -113,7 +127,9 @@ void main() {
         (DoxRequest req) => 'done',
       ]);
 
-      http.Response res = await http.get(Uri.parse('$baseUrl/async_mw'));
+      DoxHttpClientResponse res = await httpClient.get(
+        Uri.parse('$baseUrl/async_mw'),
+      );
       expect(res.statusCode, 200);
       expect(res.body, 'done');
     });
@@ -124,7 +140,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/ping/dox');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, 'pong dox');
@@ -136,7 +152,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/exception');
-      http.Response response = await http.get(url);
+      DoxHttpClientResponse response = await httpClient.get(url);
 
       expect(response.statusCode, 500);
       expect(jsonDecode(response.body), <String, dynamic>{
@@ -151,11 +167,11 @@ void main() {
       });
       Uri url = Uri.parse('$baseUrl/exception/dev');
 
-      expect((await http.get(url)).body, isNot(contains('secret')));
+      expect((await httpClient.get(url)).body, isNot(contains('secret')));
 
       Env().env['APP_ENV'] = 'development';
       try {
-        http.Response response = await http.get(url);
+        DoxHttpClientResponse response = await httpClient.get(url);
         expect(response.statusCode, 500);
         expect(response.body, 'Exception: select * from secret');
       } finally {
@@ -165,7 +181,7 @@ void main() {
 
     test('route not found', () async {
       Uri url = Uri.parse('$baseUrl/non/exist/route');
-      http.Response response = await http.get(url);
+      DoxHttpClientResponse response = await httpClient.get(url);
       expect(response.statusCode, 404);
       expect(jsonDecode(response.body), <String, dynamic>{
         'code': 'not_found',
@@ -178,9 +194,7 @@ void main() {
 
     test('OPTIONS route', () async {
       Uri url = Uri.parse('$baseUrl/non/exist/route');
-      http.StreamedResponse response = await http.Client().send(
-        http.Request('OPTIONS', url),
-      );
+      DoxHttpClientResponse response = await httpClient.send('OPTIONS', url);
       expect(response.statusCode, 204);
     });
 
@@ -194,7 +208,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/ping/dox/framework');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, 'pong dox framework');
@@ -207,7 +221,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/json');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, jsonEncode(responseData));
@@ -218,7 +232,7 @@ void main() {
       Route.get('/http_exception', ExampleController().httpException);
 
       Uri url = Uri.parse('$baseUrl/http_exception');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 422);
     });
@@ -230,7 +244,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/list');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, jsonEncode(responseData));
@@ -242,7 +256,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/cache_response');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, 'pong');
@@ -257,7 +271,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/domain/test');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, 'pong');
@@ -279,7 +293,7 @@ void main() {
       expect(reply.split('\r\n').first, contains('404'));
 
       /// the Host may have a port
-      http.Response res = await http.get(
+      DoxHttpClientResponse res = await httpClient.get(
         Uri.parse('$baseUrl/domain/admin'),
         headers: <String, String>{'host': 'admin.example.com:8080'},
       );
@@ -292,7 +306,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/custom_status');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 207);
       expect(res.body, 'pong');
@@ -304,7 +318,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/custom_header');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, 'pong');
@@ -317,7 +331,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/content_type');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, 'pong');
@@ -332,12 +346,12 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/cookie_response');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
 
       expect(res.statusCode, 200);
       expect(res.body, 'pong');
       RegExpMatch m = RegExp(
-        r'^x-key=(.+); Max-Age=3600; HttpOnly,'
+        r'^x-key=(.+); Max-Age=3600; HttpOnly, '
         r'x-key2=ABCD; Max-Age=3600; HttpOnly$',
       ).firstMatch(res.headers['set-cookie']!)!;
       expect(
@@ -356,13 +370,14 @@ void main() {
         Route.post('/cors_preflight', (DoxRequest req) => 'ok');
       });
 
-      http.Request req = http.Request(
+      DoxHttpClientResponse res = await httpClient.send(
         'OPTIONS',
         Uri.parse('$baseUrl/cors_preflight'),
+        headers: <String, String>{
+          'origin': 'http://example.com',
+          'access-control-request-method': 'POST',
+        },
       );
-      req.headers['origin'] = 'http://example.com';
-      req.headers['access-control-request-method'] = 'POST';
-      http.StreamedResponse res = await req.send();
 
       expect(res.statusCode, 204);
       expect(res.headers['access-control-allow-origin'], '*');
@@ -372,10 +387,10 @@ void main() {
       );
 
       /// no route for the path, cors is disabled in config
-      http.StreamedResponse res2 = await http.Request(
+      DoxHttpClientResponse res2 = await httpClient.send(
         'OPTIONS',
         Uri.parse('$baseUrl/no_such_route'),
-      ).send();
+      );
       expect(res2.statusCode, 204);
       expect(res2.headers['access-control-allow-origin'], null);
     });
@@ -386,7 +401,7 @@ void main() {
       });
 
       Uri url = Uri.parse('$baseUrl/dto_param');
-      http.Response res = await http.post(
+      DoxHttpClientResponse res = await httpClient.post(
         url,
         body: jsonEncode(<String, String>{
           'name': ' hello ',

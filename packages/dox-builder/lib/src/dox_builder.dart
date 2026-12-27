@@ -86,6 +86,7 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
 
     var r = _getRelationsCode(visitor, _belongsToHasRelation(element));
     var map = _getCodeForToMap(visitor);
+    bool decimals = _modelHasDecimalColumns(element);
     String columnValue = _modelHasColumnValue(element)
         ? _getCodeForColumnValue(visitor)
         : '';
@@ -151,7 +152,7 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
 
       @override
       $className fromMap(Map<String, dynamic> m) => $className()
-        ${_getCodeForFromMap(visitor)}
+        ${_getCodeForFromMap(visitor, decimals)}
       @override
       Map<String, dynamic> columnsToMap() {
         $className instance = this as $className;
@@ -171,7 +172,8 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
         return map;
       }
 
-      ${_getCodeForSetColumnValue(visitor)}
+      ${decimals ? _getCodeForDecimalColumns(visitor) : ''}
+      ${_getCodeForSetColumnValue(visitor, decimals)}
       ${_getCodeForCopyColumns(visitor)}
       $computedCode
       $writeJson
@@ -488,7 +490,7 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
     """;
   }
 
-  String _getCodeForFromMap(ModelVisitor visitor) {
+  String _getCodeForFromMap(ModelVisitor visitor, bool decimals) {
     String content = '';
     String className = visitor.className;
 
@@ -510,25 +512,104 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
             }
           """;
       } else {
-        setValue = "m[$key] as ${values['type']}";
+        setValue = decimals
+            ? _readValue('m[$key]', values['type'])
+            : "m[$key] as ${values['type']}";
       }
       content += "..$filedName = $setValue\n";
     });
     return content += ';';
   }
 
+  /// `true` when the `Model` the model sees has `$decimalColumns` (a newer
+  /// dox_orm). With an older one, save() would write a rounded double over
+  /// the exact digits of a Postgres decimal. So the model gets no
+  /// conversion then, and works as before.
+  bool _modelHasDecimalColumns(ClassElement element) {
+    Element? model = element.firstFragment.libraryFragment.scope
+        .lookup('Model')
+        .getter;
+    return model is ClassElement && model.getGetter(r'$decimalColumns') != null;
+  }
+
+  /// the type of the field of a column that [_readValue] converts, with no
+  /// `?`. null for a column of another type, with a cast or a beforeGet.
+  String? _decimalType(Map<String, dynamic> values) {
+    if (values['beforeGet'] != null || values['cast'] != null) return null;
+    String type = values['type'].replaceFirst('?', '');
+    return const <String>['double', 'num', 'String'].contains(type)
+        ? type
+        : null;
+  }
+
+  /// `$decimalColumns`: save() compares these columns as fromMap() reads
+  /// them. When two fields have one column, columnsToMap() has the value
+  /// of the last one, so its type counts here.
+  String _getCodeForDecimalColumns(ModelVisitor visitor) {
+    Map<String, String?> types = <String, String?>{
+      for (Map<String, dynamic> values in visitor.columns.values)
+        values['jsonKey']: _decimalType(values),
+    };
+    String content = '';
+    types.forEach((column, type) {
+      if (type != null) content += '${_str(column)}: $type,';
+    });
+    if (content.isEmpty) return '';
+    return '''
+      @override
+      Map<String, Type> get \$decimalColumns =>
+          const <String, Type>{$content};
+    ''';
+  }
+
+  /// the code that reads a column value into a field of [type].
+  ///
+  /// A decimal column is a String on Postgres (it keeps all the digits),
+  /// a double on MySQL, and an int or a double on SQLite. So a `double`,
+  /// `num` or `String` field also takes the other forms. The first case is
+  /// the type of the field, and null has its own case: this order is as
+  /// fast as a cast, and one `String?` case is slower. The last case throws
+  /// the same TypeError as a cast.
+  String _readValue(String value, String type) {
+    String base = type.replaceFirst('?', '');
+    String? cases = switch (base) {
+      'double' => 'num v => v.toDouble(), String v => double.parse(v),',
+      'num' => 'String v => num.parse(v),',
+      'String' => r"num v => '$v',",
+      _ => null,
+    };
+    if (cases == null) return '$value as $type';
+    String none = type == base ? '' : 'null => null,';
+    return 'switch ($value) '
+        '{ $base v => v, $none $cases Object? v => v as $type, }';
+  }
+
   /// setColumnValue() sets a field by its column name. increment() and
   /// decrement() on a model use it. A value that is not of the field type
-  /// is not set, and it returns false.
-  String _getCodeForSetColumnValue(ModelVisitor visitor) {
+  /// is not set, and it returns false. With [decimals], a number and a
+  /// text become the type of the field, as in fromMap().
+  String _getCodeForSetColumnValue(ModelVisitor visitor, bool decimals) {
     String className = visitor.className;
     String content = '';
     visitor.columns.forEach((fieldName, values) {
       String key = _str(values['jsonKey']);
+      // each value is a dynamic or an Object?, so a check is dead code
+      String check = values['type'] == 'dynamic' || values['type'] == 'Object?'
+          ? ''
+          : "if (value is! ${values['type']}) return false;";
+      String convert = switch (decimals ? _decimalType(values) : null) {
+        'double' =>
+          'if (value is String) { value = double.tryParse(value) ?? value; } '
+              'else if (value is num) { value = value.toDouble(); }',
+        'num' => 'if (value is String) value = num.tryParse(value) ?? value;',
+        'String' => r"if (value is num) value = '$value';",
+        _ => '',
+      };
       content +=
           """
         case $key:
-          if (value is! ${values['type']}) return false;
+          $convert
+          $check
           instance.$fieldName = value;
           return true;
       """;

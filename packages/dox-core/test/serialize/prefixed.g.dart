@@ -103,45 +103,228 @@ class _$PrefixedAtDto extends DtoSchema<PrefixedAt>
 
   @override
   PrefixedAt? readObject(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? home = undefined;
-    Object? all = undefined;
-    Object? count = undefined;
-    for (
-      int $at = $reader.firstKey(_jsonKeys);
-      $at != JsonKeys.end;
-      $at = $reader.nextKey(_jsonKeys, $at)
-    ) {
-      switch ($at) {
+    at.AtCity? home;
+    List<at.AtCity>? all;
+    int? count;
+    int $p = $reader.here;
+    int $last = 0;
+    inOrder:
+    {
+      if ($reader.wordAt($p) == 0x203a22656d6f6822) {
+        $p += 8;
+      } else if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d6f6822) {
+        $p += 7;
+      } else {
+        break inOrder;
+      }
+      if ($reader.byteAt($p) == 0x7b) {
+        $reader.enter($p + 1);
+        home = $reader.object(at.$AtCityDto, state) as at.AtCity;
+        $p = $reader.here;
+      } else {
+        $reader.here = $p;
+        home = _read0($reader, state);
+        $p = $reader.here;
+      }
+      $last = 1;
+      if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a226c6c61222c) {
+        $p += 7;
+      } else if ($reader.wordAt($p) == 0x3a226c6c6122202c &&
+          $reader.wordAt($p + 1) == 0x203a226c6c612220) {
+        $p += 9;
+      } else {
+        break inOrder;
+      }
+      if ($reader.byteAt($p) == 0x5b) {
+        List<at.AtCity> $list = <at.AtCity>[];
+        $p = $reader.spaceAt($p + 1);
+        if ($reader.byteAt($p) != 0x5d) {
+          while (true) {
+            if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
+            $reader.enter($p + 1);
+            $list.add($reader.object(at.$AtCityDto, state) as at.AtCity);
+            $p = $reader.spaceAt($reader.here);
+            if ($reader.byteAt($p) != 0x2c) break;
+            $p = $reader.spaceAt($p + 1);
+          }
+          if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
+        }
+        $p++;
+        all = $list;
+      } else {
+        $reader.here = $p;
+        all = _read1($reader, state);
+        $p = $reader.here;
+      }
+      $last = 2;
+      if ($reader.wordAt($p) == 0x22746e756f63222c &&
+          $reader.wordAt($p + 1) == 0x3a22746e756f6322) {
+        $p += 9;
+      } else if ($reader.wordAt($p) == 0x746e756f6322202c &&
+          $reader.wordAt($p + 3) == 0x203a22746e756f63) {
+        $p += 11;
+      } else {
+        break inOrder;
+      }
+      {
+        int $value = $reader.integerAt($p);
+        if ($reader.to != 0) {
+          count = $value;
+          $p = $reader.to;
+        } else {
+          $reader.here = $p;
+          count = _read2($reader, state);
+          $p = $reader.here;
+        }
+      }
+      $last = 3;
+      if ($reader.byteAt($p) != 0x7d) break inOrder;
+      $reader.here = $p + 1;
+      return _make($reader, state, home, all, count);
+    }
+    return _readRest($reader, state, $last, $p, home, all, count);
+  }
+
+  /// Reads the other keys, in any order. [$last] is the index
+  /// of the key before [$p] plus 1.
+  static PrefixedAt? _readRest(
+    JsonBodyReader $reader,
+    DtoState state,
+    int $last,
+    int $p,
+    at.AtCity? home,
+    List<at.AtCity>? all,
+    int? count,
+  ) {
+    _$PrefixedAtDraft $o = _$PrefixedAtDraft()
+      ..home = home
+      ..all = all
+      ..count = count;
+    JsonKeys $keys = _jsonKeys;
+    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
+    loop:
+    while ($p != 0) {
+      switch ($keys.after($last)) {
         case 0:
-          home = $reader.startObject()
-              ? $reader.object(at.$AtCityDto, state)
-              : null;
-        case 1:
-          if ($reader.startList()) {
-            List<at.AtCity> o0 = <at.AtCity>[];
-            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
-              Object? x0;
-              x0 = $reader.startObject()
-                  ? $reader.object(at.$AtCityDto, state)
-                  : null;
-              if (x0 == null || x0 is Undefined) $reader.giveUp();
-              o0.add(x0 as at.AtCity);
+          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d6f6822) {
+            int $at = $reader.spaceAt($p + 7);
+            if ($reader.byteAt($at) == 0x7b) {
+              $reader.enter($at + 1);
+              $o.home = $reader.object(at.$AtCityDto, state) as at.AtCity;
+              $p = $reader.here;
+              $last = 1;
+              $p = $reader.nextAt($p);
+              if ($p == 0) break loop;
+              continue loop;
             }
-            all = o0;
-          } else {
-            all = null;
+          }
+        case 1:
+          if (($reader.wordAt($p) & 0xffffffffffff) == 0x3a226c6c6122) {
+            int $at = $reader.spaceAt($p + 6);
+            if ($reader.byteAt($at) == 0x5b) {
+              List<at.AtCity> $list = <at.AtCity>[];
+              $p = $reader.spaceAt($at + 1);
+              if ($reader.byteAt($p) != 0x5d) {
+                while (true) {
+                  if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
+                  $reader.enter($p + 1);
+                  $list.add($reader.object(at.$AtCityDto, state) as at.AtCity);
+                  $p = $reader.spaceAt($reader.here);
+                  if ($reader.byteAt($p) != 0x2c) break;
+                  $p = $reader.spaceAt($p + 1);
+                }
+                if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
+              }
+              $p++;
+              $o.all = $list;
+              $last = 2;
+              $p = $reader.nextAt($p);
+              if ($p == 0) break loop;
+              continue loop;
+            }
           }
         case 2:
-          count = state.integer($reader.integer(), path, 'count', _messages);
+          if ($reader.wordAt($p) == 0x3a22746e756f6322) {
+            int $at = $reader.spaceAt($p + 8);
+            {
+              int $value = $reader.integerAt($at);
+              if ($reader.to != 0) {
+                $o.count = $value;
+                $p = $reader.to;
+                $last = 3;
+                $p = $reader.nextAt($p);
+                if ($p == 0) break loop;
+                continue loop;
+              }
+            }
+          }
+      }
+      int $key = $reader.otherKey($keys, $last, $p);
+      switch ($key) {
+        case 0:
+          $o.home = _read0($reader, state);
+        case 1:
+          $o.all = _read1($reader, state);
+        case 2:
+          $o.count = _read2($reader, state);
         default:
           $reader.skip();
       }
+      if ($key >= 0) $last = $key + 1;
+      $p = $reader.nextAt($reader.here);
     }
+    return _make($reader, state, $o.home, $o.all, $o.count);
+  }
+
+  static at.AtCity _read0(JsonBodyReader $reader, DtoState state) {
+    Object? home;
+    home = $reader.startObject() ? $reader.object(at.$AtCityDto, state) : null;
     if (home == null || home is Undefined) $reader.giveUp();
-    if (all == null || all is Undefined || state.emptyList(all))
-      $reader.giveUp();
+
+    return home as at.AtCity;
+  }
+
+  static List<at.AtCity> _read1(JsonBodyReader $reader, DtoState state) {
+    Object? all;
+    if ($reader.startList()) {
+      List<at.AtCity> o0 = <at.AtCity>[];
+      for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+        Object? x0;
+        x0 = $reader.startObject()
+            ? $reader.object(at.$AtCityDto, state)
+            : null;
+        if (x0 == null || x0 is Undefined) $reader.giveUp();
+        o0.add(x0 as at.AtCity);
+      }
+      all = o0;
+    } else {
+      all = null;
+    }
+    if (all == null || all is Undefined) $reader.giveUp();
+
+    return all as List<at.AtCity>;
+  }
+
+  static int _read2(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? count;
+    count = state.integer($reader.integer(), path, 'count', _messages);
     if (count == null || count is Undefined) $reader.giveUp();
+
+    return count as int;
+  }
+
+  @pragma('vm:prefer-inline')
+  static PrefixedAt? _make(
+    JsonBodyReader $reader,
+    DtoState state,
+    Object? home,
+    Object? all,
+    Object? count,
+  ) {
+    if (home == null) $reader.giveUp();
+    if (all == null || state.emptyList(all)) $reader.giveUp();
+    if (count == null) $reader.giveUp();
     $reader.end();
     return PrefixedAt(
       home: home as at.AtCity,
@@ -259,6 +442,13 @@ void $writePrefixedAt(PrefixedAt dtoValue, JsonWriter writerValue) {
   writerValue.run(_$PrefixedAtDto._end);
 }
 
+/// The values of a [PrefixedAt] while its JSON is read.
+final class _$PrefixedAtDraft {
+  at.AtCity? home;
+  List<at.AtCity>? all;
+  int? count;
+}
+
 /// The checks, the converter and the JSON Schema of [PrefixedDto].
 const DtoSchema<PrefixedDto> $PrefixedDtoDto = _$PrefixedDtoDto();
 
@@ -340,38 +530,190 @@ class _$PrefixedDtoDto extends DtoSchema<PrefixedDto>
   @override
   PrefixedDto? readObject(JsonBodyReader $reader, DtoState state) {
     Object? home = undefined;
-    Object? all = undefined;
-    for (
-      int $at = $reader.firstKey(_jsonKeys);
-      $at != JsonKeys.end;
-      $at = $reader.nextKey(_jsonKeys, $at)
-    ) {
-      switch ($at) {
-        case 0:
-          home = $reader.startObject()
-              ? $reader.object(dto.$DtoCityDto, state)
-              : null;
-        case 1:
-          if ($reader.startList()) {
-            List<dto.DtoCity> o0 = <dto.DtoCity>[];
-            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
-              Object? x0;
-              x0 = $reader.startObject()
-                  ? $reader.object(dto.$DtoCityDto, state)
-                  : null;
-              if (x0 == null || x0 is Undefined) $reader.giveUp();
-              o0.add(x0 as dto.DtoCity);
-            }
-            all = o0;
+    List<dto.DtoCity>? all;
+    int $p = $reader.here;
+    int $last = 0;
+    inOrder:
+    {
+      if ($reader.byteAt($p) == 0x2c) $reader.giveUp();
+      {
+        int $key = $p;
+        if ($reader.wordAt($p) == 0x203a22656d6f6822) {
+          $p += 8;
+        } else if (($reader.wordAt($p) & 0xffffffffffffff) ==
+            0x3a22656d6f6822) {
+          $p += 7;
+        }
+        if ($p != $key) {
+          if ($reader.byteAt($p) == 0x7b) {
+            $reader.enter($p + 1);
+            home = $reader.object(dto.$DtoCityDto, state) as dto.DtoCity;
+            $p = $reader.here;
           } else {
-            all = null;
+            $reader.here = $p;
+            home = _read0($reader, state);
+            $p = $reader.here;
           }
+          $last = 1;
+        }
+      }
+      if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a226c6c61222c) {
+        $p += 7;
+      } else if ($reader.wordAt($p) == 0x3a226c6c6122202c &&
+          $reader.wordAt($p + 1) == 0x203a226c6c612220) {
+        $p += 9;
+      } else {
+        break inOrder;
+      }
+      if ($reader.byteAt($p) == 0x5b) {
+        List<dto.DtoCity> $list = <dto.DtoCity>[];
+        $p = $reader.spaceAt($p + 1);
+        if ($reader.byteAt($p) != 0x5d) {
+          while (true) {
+            if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
+            $reader.enter($p + 1);
+            $list.add($reader.object(dto.$DtoCityDto, state) as dto.DtoCity);
+            $p = $reader.spaceAt($reader.here);
+            if ($reader.byteAt($p) != 0x2c) break;
+            $p = $reader.spaceAt($p + 1);
+          }
+          if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
+        }
+        $p++;
+        all = $list;
+      } else {
+        $reader.here = $p;
+        all = _read1($reader, state);
+        $p = $reader.here;
+      }
+      $last = 2;
+      if ($reader.byteAt($p) != 0x7d) break inOrder;
+      $reader.here = $p + 1;
+      return _make($reader, state, home, all);
+    }
+    return _readRest($reader, state, $last, $p, home, all);
+  }
+
+  /// Reads the other keys, in any order. [$last] is the index
+  /// of the key before [$p] plus 1.
+  static PrefixedDto? _readRest(
+    JsonBodyReader $reader,
+    DtoState state,
+    int $last,
+    int $p,
+    Object? home,
+    List<dto.DtoCity>? all,
+  ) {
+    _$PrefixedDtoDraft $o = _$PrefixedDtoDraft()
+      ..home = home
+      ..all = all;
+    JsonKeys $keys = _jsonKeys;
+    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
+    loop:
+    while ($p != 0) {
+      switch ($keys.after($last)) {
+        case 0:
+          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d6f6822) {
+            int $at = $reader.spaceAt($p + 7);
+            if ($reader.byteAt($at) == 0x7b) {
+              $reader.enter($at + 1);
+              $o.home = $reader.object(dto.$DtoCityDto, state) as dto.DtoCity;
+              $p = $reader.here;
+              $last = 1;
+              $p = $reader.nextAt($p);
+              if ($p == 0) break loop;
+              continue loop;
+            } else {
+              $reader.here = $at;
+              $o.home = _read0($reader, state);
+              $p = $reader.here;
+              $last = 1;
+              $p = $reader.nextAt($p);
+              if ($p == 0) break loop;
+              continue loop;
+            }
+          }
+        case 1:
+          if (($reader.wordAt($p) & 0xffffffffffff) == 0x3a226c6c6122) {
+            int $at = $reader.spaceAt($p + 6);
+            if ($reader.byteAt($at) == 0x5b) {
+              List<dto.DtoCity> $list = <dto.DtoCity>[];
+              $p = $reader.spaceAt($at + 1);
+              if ($reader.byteAt($p) != 0x5d) {
+                while (true) {
+                  if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
+                  $reader.enter($p + 1);
+                  $list.add(
+                    $reader.object(dto.$DtoCityDto, state) as dto.DtoCity,
+                  );
+                  $p = $reader.spaceAt($reader.here);
+                  if ($reader.byteAt($p) != 0x2c) break;
+                  $p = $reader.spaceAt($p + 1);
+                }
+                if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
+              }
+              $p++;
+              $o.all = $list;
+              $last = 2;
+              $p = $reader.nextAt($p);
+              if ($p == 0) break loop;
+              continue loop;
+            }
+          }
+      }
+      int $key = $reader.otherKey($keys, $last, $p);
+      switch ($key) {
+        case 0:
+          $o.home = _read0($reader, state);
+        case 1:
+          $o.all = _read1($reader, state);
         default:
           $reader.skip();
       }
+      if ($key >= 0) $last = $key + 1;
+      $p = $reader.nextAt($reader.here);
     }
-    if (all == null || all is Undefined || state.emptyList(all))
-      $reader.giveUp();
+    return _make($reader, state, $o.home, $o.all);
+  }
+
+  static Object? _read0(JsonBodyReader $reader, DtoState state) {
+    Object? home;
+    home = $reader.startObject()
+        ? $reader.object(dto.$DtoCityDto, state)
+        : null;
+
+    return home;
+  }
+
+  static List<dto.DtoCity> _read1(JsonBodyReader $reader, DtoState state) {
+    Object? all;
+    if ($reader.startList()) {
+      List<dto.DtoCity> o0 = <dto.DtoCity>[];
+      for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+        Object? x0;
+        x0 = $reader.startObject()
+            ? $reader.object(dto.$DtoCityDto, state)
+            : null;
+        if (x0 == null || x0 is Undefined) $reader.giveUp();
+        o0.add(x0 as dto.DtoCity);
+      }
+      all = o0;
+    } else {
+      all = null;
+    }
+    if (all == null || all is Undefined) $reader.giveUp();
+
+    return all as List<dto.DtoCity>;
+  }
+
+  @pragma('vm:prefer-inline')
+  static PrefixedDto? _make(
+    JsonBodyReader $reader,
+    DtoState state,
+    Object? home,
+    Object? all,
+  ) {
+    if (all == null || state.emptyList(all)) $reader.giveUp();
     $reader.end();
     return PrefixedDto(
       home: home is Undefined ? null : home as dto.DtoCity?,
@@ -495,6 +837,12 @@ void $writePrefixedDto(PrefixedDto dtoValue, JsonWriter writerValue) {
   writerValue.run(_$PrefixedDtoDto._end);
 }
 
+/// The values of a [PrefixedDto] while its JSON is read.
+final class _$PrefixedDtoDraft {
+  Object? home = undefined;
+  List<dto.DtoCity>? all;
+}
+
 /// The checks, the converter and the JSON Schema of [PrefixedRule].
 const DtoSchema<PrefixedRule> $PrefixedRuleDto = _$PrefixedRuleDto();
 
@@ -543,21 +891,92 @@ class _$PrefixedRuleDto extends DtoSchema<PrefixedRule>
 
   @override
   PrefixedRule? readObject(JsonBodyReader $reader, DtoState state) {
-    const List<Object> path = <Object>[];
-    Object? name = undefined;
-    for (
-      int $at = $reader.firstKey(_jsonKeys);
-      $at != JsonKeys.end;
-      $at = $reader.nextKey(_jsonKeys, $at)
-    ) {
-      switch ($at) {
+    String? name;
+    int $p = $reader.here;
+    int $last = 0;
+    inOrder:
+    {
+      if ($reader.wordAt($p) == 0x203a22656d616e22) {
+        $p += 8;
+      } else if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d616e22) {
+        $p += 7;
+      } else {
+        break inOrder;
+      }
+      if ($reader.byteAt($p) == 0x22 && $reader.byteAt($p + 1) != 0x22) {
+        name = $reader.textAt($p + 1);
+        $p = $reader.to;
+      } else {
+        $reader.here = $p;
+        name = _read0($reader, state);
+        $p = $reader.here;
+      }
+      $last = 1;
+      if ($reader.byteAt($p) != 0x7d) break inOrder;
+      $reader.here = $p + 1;
+      return _make($reader, state, name);
+    }
+    return _readRest($reader, state, $last, $p, name);
+  }
+
+  /// Reads the other keys, in any order. [$last] is the index
+  /// of the key before [$p] plus 1.
+  static PrefixedRule? _readRest(
+    JsonBodyReader $reader,
+    DtoState state,
+    int $last,
+    int $p,
+    String? name,
+  ) {
+    _$PrefixedRuleDraft $o = _$PrefixedRuleDraft()..name = name;
+    JsonKeys $keys = _jsonKeys;
+    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
+    loop:
+    while ($p != 0) {
+      switch ($keys.after($last)) {
         case 0:
-          name = state.string($reader.string(), path, 'name', _messages);
+          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d616e22) {
+            int $at = $reader.spaceAt($p + 7);
+            if ($reader.byteAt($at) == 0x22 &&
+                $reader.byteAt($at + 1) != 0x22) {
+              $o.name = $reader.textAt($at + 1);
+              $p = $reader.to;
+              $last = 1;
+              $p = $reader.nextAt($p);
+              if ($p == 0) break loop;
+              continue loop;
+            }
+          }
+      }
+      int $key = $reader.otherKey($keys, $last, $p);
+      switch ($key) {
+        case 0:
+          $o.name = _read0($reader, state);
         default:
           $reader.skip();
       }
+      if ($key >= 0) $last = $key + 1;
+      $p = $reader.nextAt($reader.here);
     }
+    return _make($reader, state, $o.name);
+  }
+
+  static String _read0(JsonBodyReader $reader, DtoState state) {
+    const List<Object> path = <Object>[];
+    Object? name;
+    name = state.string($reader.string(), path, 'name', _messages);
     if (name == null || name is Undefined) $reader.giveUp();
+
+    return name as String;
+  }
+
+  @pragma('vm:prefer-inline')
+  static PrefixedRule? _make(
+    JsonBodyReader $reader,
+    DtoState state,
+    Object? name,
+  ) {
+    if (name == null) $reader.giveUp();
     $reader.end();
     return PrefixedRule(name: name as String);
   }
@@ -628,6 +1047,11 @@ void $writePrefixedRule(PrefixedRule dtoValue, JsonWriter writerValue) {
   writerValue.run(_$PrefixedRuleDto._nameKey);
   writerValue.string(dtoValue.name);
   writerValue.run(_$PrefixedRuleDto._end);
+}
+
+/// The values of a [PrefixedRule] while its JSON is read.
+final class _$PrefixedRuleDraft {
+  String? name;
 }
 
 /// The checks, the converter and the JSON Schema of [PrefixedWriter].
@@ -712,40 +1136,190 @@ class _$PrefixedWriterDto extends DtoSchema<PrefixedWriter>
 
   @override
   PrefixedWriter? readObject(JsonBodyReader $reader, DtoState state) {
-    Object? home = undefined;
-    Object? all = undefined;
-    for (
-      int $at = $reader.firstKey(_jsonKeys);
-      $at != JsonKeys.end;
-      $at = $reader.nextKey(_jsonKeys, $at)
-    ) {
-      switch ($at) {
-        case 0:
-          home = $reader.startObject()
-              ? $reader.object(writer.$WriterCityDto, state)
-              : null;
-        case 1:
-          if ($reader.startList()) {
-            List<writer.WriterCity> o0 = <writer.WriterCity>[];
-            for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
-              Object? x0;
-              x0 = $reader.startObject()
-                  ? $reader.object(writer.$WriterCityDto, state)
-                  : null;
-              if (x0 == null || x0 is Undefined) $reader.giveUp();
-              o0.add(x0 as writer.WriterCity);
-            }
-            all = o0;
-          } else {
-            all = null;
+    writer.WriterCity? home;
+    List<writer.WriterCity>? all;
+    int $p = $reader.here;
+    int $last = 0;
+    inOrder:
+    {
+      if ($reader.wordAt($p) == 0x203a22656d6f6822) {
+        $p += 8;
+      } else if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d6f6822) {
+        $p += 7;
+      } else {
+        break inOrder;
+      }
+      if ($reader.byteAt($p) == 0x7b) {
+        $reader.enter($p + 1);
+        home =
+            $reader.object(writer.$WriterCityDto, state) as writer.WriterCity;
+        $p = $reader.here;
+      } else {
+        $reader.here = $p;
+        home = _read0($reader, state);
+        $p = $reader.here;
+      }
+      $last = 1;
+      if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a226c6c61222c) {
+        $p += 7;
+      } else if ($reader.wordAt($p) == 0x3a226c6c6122202c &&
+          $reader.wordAt($p + 1) == 0x203a226c6c612220) {
+        $p += 9;
+      } else {
+        break inOrder;
+      }
+      if ($reader.byteAt($p) == 0x5b) {
+        List<writer.WriterCity> $list = <writer.WriterCity>[];
+        $p = $reader.spaceAt($p + 1);
+        if ($reader.byteAt($p) != 0x5d) {
+          while (true) {
+            if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
+            $reader.enter($p + 1);
+            $list.add(
+              $reader.object(writer.$WriterCityDto, state) as writer.WriterCity,
+            );
+            $p = $reader.spaceAt($reader.here);
+            if ($reader.byteAt($p) != 0x2c) break;
+            $p = $reader.spaceAt($p + 1);
           }
+          if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
+        }
+        $p++;
+        all = $list;
+      } else {
+        $reader.here = $p;
+        all = _read1($reader, state);
+        $p = $reader.here;
+      }
+      $last = 2;
+      if ($reader.byteAt($p) != 0x7d) break inOrder;
+      $reader.here = $p + 1;
+      return _make($reader, state, home, all);
+    }
+    return _readRest($reader, state, $last, $p, home, all);
+  }
+
+  /// Reads the other keys, in any order. [$last] is the index
+  /// of the key before [$p] plus 1.
+  static PrefixedWriter? _readRest(
+    JsonBodyReader $reader,
+    DtoState state,
+    int $last,
+    int $p,
+    writer.WriterCity? home,
+    List<writer.WriterCity>? all,
+  ) {
+    _$PrefixedWriterDraft $o = _$PrefixedWriterDraft()
+      ..home = home
+      ..all = all;
+    JsonKeys $keys = _jsonKeys;
+    $p = $last == 0 ? $reader.firstAt($p) : $reader.nextAt($p);
+    loop:
+    while ($p != 0) {
+      switch ($keys.after($last)) {
+        case 0:
+          if (($reader.wordAt($p) & 0xffffffffffffff) == 0x3a22656d6f6822) {
+            int $at = $reader.spaceAt($p + 7);
+            if ($reader.byteAt($at) == 0x7b) {
+              $reader.enter($at + 1);
+              $o.home = $reader.object(
+                writer.$WriterCityDto,
+                state,
+              ) as writer.WriterCity;
+              $p = $reader.here;
+              $last = 1;
+              $p = $reader.nextAt($p);
+              if ($p == 0) break loop;
+              continue loop;
+            }
+          }
+        case 1:
+          if (($reader.wordAt($p) & 0xffffffffffff) == 0x3a226c6c6122) {
+            int $at = $reader.spaceAt($p + 6);
+            if ($reader.byteAt($at) == 0x5b) {
+              List<writer.WriterCity> $list = <writer.WriterCity>[];
+              $p = $reader.spaceAt($at + 1);
+              if ($reader.byteAt($p) != 0x5d) {
+                while (true) {
+                  if ($reader.byteAt($p) != 0x7b) $reader.giveUp();
+                  $reader.enter($p + 1);
+                  $list.add(
+                    $reader.object(writer.$WriterCityDto, state)
+                        as writer.WriterCity,
+                  );
+                  $p = $reader.spaceAt($reader.here);
+                  if ($reader.byteAt($p) != 0x2c) break;
+                  $p = $reader.spaceAt($p + 1);
+                }
+                if ($reader.byteAt($p) != 0x5d) $reader.giveUp();
+              }
+              $p++;
+              $o.all = $list;
+              $last = 2;
+              $p = $reader.nextAt($p);
+              if ($p == 0) break loop;
+              continue loop;
+            }
+          }
+      }
+      int $key = $reader.otherKey($keys, $last, $p);
+      switch ($key) {
+        case 0:
+          $o.home = _read0($reader, state);
+        case 1:
+          $o.all = _read1($reader, state);
         default:
           $reader.skip();
       }
+      if ($key >= 0) $last = $key + 1;
+      $p = $reader.nextAt($reader.here);
     }
+    return _make($reader, state, $o.home, $o.all);
+  }
+
+  static writer.WriterCity _read0(JsonBodyReader $reader, DtoState state) {
+    Object? home;
+    home = $reader.startObject()
+        ? $reader.object(writer.$WriterCityDto, state)
+        : null;
     if (home == null || home is Undefined) $reader.giveUp();
-    if (all == null || all is Undefined || state.emptyList(all))
-      $reader.giveUp();
+
+    return home as writer.WriterCity;
+  }
+
+  static List<writer.WriterCity> _read1(
+    JsonBodyReader $reader,
+    DtoState state,
+  ) {
+    Object? all;
+    if ($reader.startList()) {
+      List<writer.WriterCity> o0 = <writer.WriterCity>[];
+      for (bool k0 = $reader.firstItem(); k0; k0 = $reader.nextItem()) {
+        Object? x0;
+        x0 = $reader.startObject()
+            ? $reader.object(writer.$WriterCityDto, state)
+            : null;
+        if (x0 == null || x0 is Undefined) $reader.giveUp();
+        o0.add(x0 as writer.WriterCity);
+      }
+      all = o0;
+    } else {
+      all = null;
+    }
+    if (all == null || all is Undefined) $reader.giveUp();
+
+    return all as List<writer.WriterCity>;
+  }
+
+  @pragma('vm:prefer-inline')
+  static PrefixedWriter? _make(
+    JsonBodyReader $reader,
+    DtoState state,
+    Object? home,
+    Object? all,
+  ) {
+    if (home == null) $reader.giveUp();
+    if (all == null || state.emptyList(all)) $reader.giveUp();
     $reader.end();
     return PrefixedWriter(
       home: home as writer.WriterCity,
@@ -847,6 +1421,12 @@ void $writePrefixedWriter(PrefixedWriter dtoValue, JsonWriter writerValue) {
     }
   }
   writerValue.run(_$PrefixedWriterDto._end);
+}
+
+/// The values of a [PrefixedWriter] while its JSON is read.
+final class _$PrefixedWriterDraft {
+  writer.WriterCity? home;
+  List<writer.WriterCity>? all;
 }
 
 // **************************************************************************

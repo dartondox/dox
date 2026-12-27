@@ -16,6 +16,9 @@ class RequestState {
   /// a mount handler started, or Dox sent an answer for it
   bool started = false;
 
+  /// the JSON body has a number like `1e309`, which is `Infinity` here
+  bool hasInfinity = false;
+
   /// the state of [req], made on first use
   static RequestState of(HttpRequest req) {
     Object? state = DoxServer.adapter.stateOf(req);

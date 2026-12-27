@@ -31,7 +31,7 @@ Most classes take the named parameters `message`, `errorCode` and `code`. The ta
 
 | Class | Package | `code` | `errorCode` | Default `message` | Dox throws it when |
 | --- | --- | --- | --- | --- | --- |
-| `BadRequestException` | `dox_core` | `400` | `bad_request` | `Bad Request` | the body can not be read, like JSON that is not valid |
+| `BadRequestException` | `dox_core` | `400` | `bad_request` | `Bad Request` | your code reads a body that is not valid JSON or not a valid form, or a multipart body is not valid |
 | `UnAuthorizedException` | `dox_auth` | `401` | `unauthorized` | `Authentication failed` | `AuthMiddleware` finds no valid token |
 | `ForbiddenHttpException` | `dox_core` | `403` | `forbidden` | `Forbidden` | never; it is for your own use |
 | `NotFoundHttpException` | `dox_core` | `404` | `not_found` | `Not Found` | no route fits (message `<METHOD> <path> not found`), a typed path param does not fit (`{id}` is not an `int`), or route model binding finds no row |

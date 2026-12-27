@@ -7,7 +7,7 @@ import 'dart:typed_data';
 import 'package:dox_http_server/src/connection/connection.dart';
 import 'package:dox_http_server/src/exchange.dart';
 import 'package:dox_http_server/src/headers.dart' show checkBytes;
-import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_io/libc.dart' as c;
 import 'package:dox_http_server/src/response.dart';
 
 /// The socket of a connection after [HttpResponse.detachSocket]: the

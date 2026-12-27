@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:async';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart' show Hmac, sha256;
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/testing.dart';
 import 'package:test/test.dart';
+
+import '../utils/backend.dart';
 
 import '../utils/test_app_key.dart';
 
@@ -46,6 +49,15 @@ class OnlyEnd implements IDoxTerminableMiddleware {
   Future<void> terminate(DoxRequest req, DoxResponse res) async {
     await Future<void>.delayed(const Duration(milliseconds: 5));
     terminated.add('only end');
+  }
+}
+
+/// the first read of the ip, after the connection closed
+class LateIp implements IDoxTerminableMiddleware {
+  @override
+  Future<void> terminate(DoxRequest req, DoxResponse res) async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    terminated.add('ip ${req.ip()}');
   }
 }
 
@@ -162,6 +174,7 @@ class CoreRouter extends Router {
     // terminate
     Route.get('/end', <dynamic>[Track(), (DoxRequest req) => 'ended']);
     Route.get('/end-only', <dynamic>[OnlyEnd(), (DoxRequest req) => 'only']);
+    Route.get('/end-ip', <dynamic>[LateIp(), (DoxRequest req) => 'ip']);
     Route.get('/end-error', <dynamic>[
       Track(),
       (DoxRequest req) => throw NotFoundHttpException(),
@@ -471,6 +484,18 @@ void main() {
       await waitFor(() => terminated.isNotEmpty);
       expect(terminated, <String>['only end']);
     });
+
+    test('has the ip of a client that is gone', () async {
+      HttpClient http = HttpClient();
+      HttpClientRequest req = await http.getUrl(
+        client.baseUri.resolve('/end-ip'),
+      );
+      req.persistentConnection = false;
+      await (await req.close()).drain<void>();
+      http.close(force: true);
+      await waitFor(() => terminated.isNotEmpty);
+      expect(terminated.single, matches(r'^ip (127\.0\.0\.1|::1)$'));
+    }, skip: skipOnDartIo('it forgets the address when the client is gone'));
 
     test('gets the error status', () async {
       (await client.get('/end-error')).expectStatus(404);

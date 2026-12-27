@@ -23,11 +23,11 @@ import 'package:my_app/config/env.dart';
 StorageConfig storageConfig = StorageConfig(
   defaultDisk: env.storageDisk,
   disks: <String, Map<String, dynamic>>{
-    /// uploads go to the `storage` folder.
+    /// uploads go to the `storage/app` folder.
     /// `url` is the public address of `Storage.route('files', ...)`.
     'local': <String, dynamic>{
       'driver': 'local',
-      'root': 'storage',
+      'root': 'storage/app',
       'url': '${env.appUrl}/files',
     },
   },

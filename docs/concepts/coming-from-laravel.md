@@ -4,7 +4,7 @@ icon: lucide/arrow-right-left
 
 # Coming from Laravel
 
-This page shows the Laravel way and the Dox way side by side, so a Laravel developer can find the Dox name for each thing.
+The Laravel way and the Dox way side by side, so a Laravel developer can find the Dox name for each thing.
 
 Most ideas have the same name in Dox. The Laravel code here is Laravel 11. For the big changes, read [What is different](#what-is-different).
 
@@ -170,7 +170,7 @@ A Blade name that is not a Dox tag, like `@foreach` or `@endif`, is printed as t
 Three things are not the same as in Blade:
 
 - `@includeIf(condition, 'name')` in Dox takes a condition first. It does not check if the template exists.
-- `{{ true }}` prints `true`, a variable that does not exist prints nothing, and the text `'0'` is true. Turn on the `bladeOutput`, `strictVariables` and `stringZeroIsFalse` options to work like Blade. See [Strict options](../the-basic/views.md#strict-options).
+- `{{ true }}` prints `true`, a variable that does not exist prints nothing, and the text `'0'` is true. Turn on the `bladeOutput`, `strictVariables` and `stringZeroIsFalse` options to work like Blade. See [Config](../the-basic/views.md#config).
 - `@json` is safe in a `<script>` block and in an attribute in single quotes, not in an attribute in double quotes.
 
 ## Eloquent vs Dox Model
@@ -353,7 +353,7 @@ An AOT binary can not load Dart files at run time. So the CLI keeps a list of yo
 | Laravel | Dox |
 | --- | --- |
 | `laravel new blog` | `dox create blog` |
-| `php artisan serve` | `dox serve` (or `dox s`), with hot restart and `build_runner watch` |
+| `php artisan serve` | `dox serve` (or `dox s`). A saved change goes live with no restart, and it runs `build_runner watch` |
 | `php artisan make:resource` | `dox make:serializer` |
 | `php artisan key:generate` | `dox key:generate` |
 | `php artisan route:list` | `dox route:list` (also `--json`) |
@@ -475,7 +475,7 @@ Dox has no fake HTTP kernel. Instead, `DoxTestClient.start(appConfig)` starts th
 - Isolates, not PHP-FPM workers. One process runs one isolate per CPU core, and each isolate keeps its state between requests. Data that must be shared goes to the database, Redis or files. See [How Dox works](how-dox-works.md#isolates).
 - Code generation, not reflection. build_runner writes the model code, the DTO checks, the env class and the OpenAPI docs. Run `dox build_runner:build` after a change, or let `dox serve` watch.
 - One native binary. `dox build` makes an AOT binary in `build/bundle`, with no vendor folder on the server. The Docker image is approximately 11 MB.
-- A native HTTP server and native database drivers, written in Rust. They come ready-built, so you do not need Rust.
+- Its own HTTP server and its own Postgres and MySQL drivers, all written in Dart.
 - Types everywhere. A DTO has typed fields, a path param is an integer, and the compiler finds many mistakes.
 - Explicit async. Database calls return a `Future`, and one isolate serves many requests while it waits.
 - JSON API first. For HTML pages, add [views](../the-basic/views.md) or [Inertia](../the-basic/inertia.md).

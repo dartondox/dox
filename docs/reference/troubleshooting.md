@@ -4,11 +4,11 @@ icon: lucide/bug
 
 # Troubleshooting
 
-This page lists known problems, with the text you see, the cause and the fix.
+Known problems, with the text you see, the cause and the fix.
 
 ## The native HTTP library did not load
 
-Symptom: The app stops at start with this error:
+Symptom: With `DOX_SERVER=native`, the app stops at start with this error. With the default server, the error comes at the first encrypted cookie:
 
 ```
 Unsupported operation: dox_http_native did not load: <reason>.
@@ -18,18 +18,21 @@ Fix: install Rust (cargo, see https://rustup.rs), then run the app again ...
 At build time (`dart pub get`, `dox serve` or `dox build`) you may also see one of these:
 
 ```
-dox_http_native: no native library for <os>-<arch>. Install Rust (cargo) to build it from source.
+dox_http_native: no native library for <os>-<arch>. Install Rust
+  (cargo) to build it from source.
 dox_http_native: download dox_http_native-<os>-<arch>.<ext>: 404
-dox_http_native: download dox_http_native-<os>-<arch>.<ext> failed: <error>
+dox_http_native: download dox_http_native-<os>-<arch>.<ext> failed:
+  <error>
 dox_http_native: sha256 of dox_http_native-<os>-<arch>.<ext> does not match
 dox_http_native: cargo build failed
 ```
+
+Each message is one line. The lines are broken here to fit the page.
 
 Cause: The package could not find, download or build its native library. Common reasons:
 
 - There was no internet during `dart pub get`, or there is no ready build for your OS and CPU. Ready builds exist for macOS arm64 and x64, Linux x64 and arm64, and Windows x64.
 - Rust is not installed, so the library can not be built from source.
-- You compiled with `dart compile exe`. It does not run build hooks, so the binary has no native library.
 - The reason is `native library ABI <x>, expected <y>`: the library on disk is from another version of the package.
 
 Fix: Pick one:
@@ -45,28 +48,17 @@ Fix: Pick one:
           lib_path: /path/to/libdox_http_native.so
     ```
 
-4. Build with `dox build`, not with `dart compile exe`.
-
-The native database drivers load their library the same way. When it does not load, the app stops with:
-
-```
-dox_postgres_native did not load: <reason>.
-dox_mysql_native did not load: <reason>.
-```
-
-The fix is the same as above, with the `dox-postgres-native` or `dox-mysql-native` repo.
-
-See [Native server](../digging-deeper/native-server.md), [Postgres native](../database/postgres-native.md) and [MySQL native](../database/mysql-native.md).
+See [Native server](../digging-deeper/native-server.md#where-the-library-comes-from).
 
 ## Port already in use
 
 Symptom: At start:
 
 ```
-SocketException: dox_http_native: bind failed (<code>) (OS Error: errno = <errno>), port = 3000
+SocketException: dox_http_server: bind failed (OS Error: errno = <errno>), port = 3000
 ```
 
-The `errno` is `48` on macOS and `98` on Linux.
+The `errno` is `48` on macOS and `98` on Linux. With `DOX_SERVER=native`, the text starts with `SocketException: dox_http_native: bind failed`.
 
 Cause: Another process listens on the port, like an old `bin/server.dart` or a second copy of the app.
 
@@ -78,6 +70,52 @@ kill <pid>
 ```
 
 Or set `APP_PORT=3001` in `.env`.
+
+## The TLS library is not there
+
+Symptom: An app with `AppConfig.tls` stops at start with this error:
+
+```
+TlsException: dox_io: no TLS library (libdox_tls.so). Build it with
+  tool/build_tls.sh of dox_io, or set the lib_path user define of dox_io
+  in the root pubspec.yaml.
+```
+
+The error is one line. The line is broken here to fit the page.
+
+A database connection with TLS shows the same text when the pool opens:
+
+```
+PgException: dox_io: no TLS library (...)
+Invalid argument(s): dox_mysql_native: bad connection config: TLS:
+  dox_io: no TLS library (...)
+```
+
+Cause: The default server uses the library `libdox_tls` for TLS. The build hook did not get it. A Postgres or MySQL connection with TLS uses the same library. A MySQL login with caching_sha2_password and no TLS uses it too, to encrypt the password. Common reasons:
+
+- The build computer has no access to GitHub.
+- There is no ready-built library for your OS and CPU.
+
+Fix: Do one of these:
+
+1. Build with `dox build` on a computer that has access to GitHub.
+2. Set `lib_path` in the root `pubspec.yaml`. See [Building with no access to GitHub](../digging-deeper/http-server.md#set-the-path-of-the-library).
+
+## A health check gets 400
+
+Symptom: A health check or a script gets 400, and your code does not run.
+
+Cause: The default server refuses an HTTP/1.1 request with no `Host` header. It also refuses a `Host` with incorrect characters, a path with `\`, and a `CONNECT` request.
+
+Fix: Add a `Host` header to the request. See [HTTP server](../digging-deeper/http-server.md#limits).
+
+## `dart pub upgrade` keeps the old `dox_core`
+
+Symptom: `dart pub upgrade` does not get the newest `dox_core`.
+
+Cause: The `pubspec.yaml` of your app has a `dox_http_server` line with an old version. The newest `dox_core` needs a newer `dox_http_server`.
+
+Fix: Remove the line. `dox_core` brings the package. Then run `dart pub upgrade` again.
 
 ## build_runner: conflicting outputs
 
@@ -121,10 +159,11 @@ When a value must have ` #` in it (a space, then `#`), put the value in quotes. 
 
 ## `Hash.make` throws on a long password
 
-Symptom: Saving a user, or registering, gives a `500`. The log shows:
+Symptom: Saving a user, or registering, gives a 500 answer. The log shows:
 
 ```
-Invalid argument(s) (password): The password is too long. bcrypt takes at most 72 bytes.
+Invalid argument(s) (password): The password is too long. bcrypt takes
+  at most 72 bytes.
 ```
 
 Cause: `Hash.make()` and `Hash.makeAsync()` use bcrypt, which takes at most 72 bytes. So Dox throws an `ArgumentError` for a longer password.

@@ -1,3 +1,19 @@
+## Unreleased
+
+- Fix: a `double`, `num` or `String` field of a model reads a decimal column on each database. Before, a `double?` field failed on Postgres, a `String?` field failed on MySQL and SQLite, and a `double?` field failed on SQLite for a whole number. A value that already has the type of the field does not change. `update()` and `forceFill()` on a model set the field with the same conversion, so `forceFill({'title': 5})` on a `String` field now sets `'5'`. Before, it threw an error. `increment()` does the same for a number field. It does not change a `String` field: call `refresh()` to read the new value. The builder makes this code only when the file of the model imports a dox_orm that has `$decimalColumns`. With an older dox_orm, the code of these fields does not change. Run build_runner again to get the fix.
+- Fixed: the OpenAPI document gave a path parameter the type of the model when the controller takes a `@DoxModel` argument. It now has the type of the primary key of the model. A parameter with `Route.bind` has the type string. This also corrects `dox describe` and the typed API client, which can now call `api.blogs.show(1)`. It needs dox_core 3.3.0 or later. With an older dox_core, `openapi.json` shows the keys `x-dox-arg` and `x-dox-model`. They are valid OpenAPI and do no harm.
+- Fixed: the OpenAPI document counted an `@Inject` class, a router or a provider in the arguments of a controller method as a path parameter.
+- Changed: the schema of an enum now has the name of the enum in `title`.
+- New: the builder writes `lib/generated/describe.g.json`, which has the fields, relations, computed getters and scopes of each `@DoxModel`. The command `dox describe` reads this file.
+- New: the OpenAPI document has the exact type of more answers, with no annotations. The builder reads the code of the controller method, and of the services, serializers and models that it uses. If the builder is not sure of a type, the document has no type for that answer.
+- Changed: some schema names are different. A page of users is `Pagination_User`, not `Pagination`. A `@Dto` or a model with its own `toJson()` has a second schema for its answers, for example `Post_Json`. If you make code from the OpenAPI document, make it again.
+- Changed: the document shows the keys that are always in an answer as `required`, and the status code that the code sets.
+- Fixed: a model column with a custom `cast` or with `beforeSave` had the type of the Dart field, but the server can send another type. Now it has no type.
+- Fixed: a 204 or 304 answer had a body schema when the annotation gave a type.
+- Faster: the `readObject()` code of a `@Dto` first tries the keys in the order of the DTO fields, with no loop. At the first different key, it continues with a loop and keeps the values that it has. The checks, the rules and the error messages do not change. The builder makes this code only when the file of the DTO imports a dox_core that has the new methods of `JsonBodyReader`. With an older dox_core, the builder makes the same code as before.
+- Fixed: the generated code of a DTO with a `List<dynamic>` field had a local variable with no use.
+- Changed: the builder also finds the JSON classes of a `dox_core` that has them from `dox_convert`. With an older builder, `dox_core` 3.3.0 gets the slower code.
+
 ## 3.2.7
 
 - Faster: a `@Dto` gets `readObject()`, which reads a JSON request body with no map. The builder makes this code only when the file of the DTO imports a dox_core that has `JsonBodyReader`. With an older dox_core, the builder makes the same code as before.

@@ -2,8 +2,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dox_annotation/dox_annotation.dart';
+import 'package:dox_convert/dox_convert.dart' as fast show jsonDecode;
+import 'package:dox_convert/dox_utf8.dart';
+import 'package:dox_convert/json_bytes_encoder.dart';
+import 'package:dox_convert/json_reader.dart';
 import 'package:dox_core/app.dart';
-import 'package:dox_core/utils/json_bytes_encoder.dart';
 import 'package:dox_validation/dox_validation.dart' show DtoSchema;
 
 /// encodes json straight to utf8 bytes, without building a String first.
@@ -74,8 +77,20 @@ Uint8List jsonBytesView(Object? value) {
 }
 
 Uint8List _sdkBytes(Object? value) {
-  List<int> bytes = _sdkEncoder.convert(value);
+  List<int> bytes = _sdkEncode(_sdkEncoder.convert, value);
   return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+}
+
+/// [encode] of the SDK, with the error of the Dox encoder for a [value] that
+/// is too deep.
+T _sdkEncode<T>(T Function(Object?) encode, Object? value) {
+  try {
+    return encode(value);
+  } on Error catch (error) {
+    JsonTooDeepError? deep = JsonTooDeepError.of(value, error);
+    if (deep == null) rethrow;
+    throw deep;
+  }
 }
 
 /// Gives back the buffer of [jsonBytesView]: call it when [view] is
@@ -85,11 +100,6 @@ void giveBackJsonBytes(List<int> view) => _jsonBytesEncoder.giveBack(view);
 
 /// true while a result of [jsonBytesView] is not given back. For tests.
 bool get jsonBytesLent => _jsonBytesEncoder.isLent;
-
-/// decodes utf8 bytes straight into json, without a middle String.
-final Converter<List<int>, Object?> _jsonUtf8Decoder = utf8.decoder.fuse(
-  json.decoder,
-);
 
 /// Small helper to turn data into JSON and JSON back into data.
 ///
@@ -113,7 +123,17 @@ class JSON {
   /// JSON.stringify(user); // calls user.toJson()
   /// ```
   static String stringify(Object? value) {
-    return const JsonEncoder(advanceEncode).convert(value);
+    if (useSdkJsonEncoder) {
+      return _sdkEncode(const JsonEncoder(advanceEncode).convert, value);
+    }
+    // the bytes encoder and one UTF-8 decode are faster than the SDK
+    // encoder; the view is decoded before the buffer is given back
+    Uint8List view = _jsonBytesEncoder.convertView(value);
+    try {
+      return DoxUtf8.decode(view);
+    } finally {
+      giveBackJsonBytes(view);
+    }
   }
 
   /// Turns [value] into UTF-8 bytes, in one pass.
@@ -152,10 +172,12 @@ class JSON {
   /// ```
   static dynamic parse(Object input) {
     if (input is String) {
-      return jsonDecode(input);
+      return fast.jsonDecode(input);
     }
     if (input is List<int>) {
-      return _jsonUtf8Decoder.convert(input);
+      return JsonReader.decode(
+        input is Uint8List ? input : Uint8List.fromList(input),
+      );
     }
     throw ArgumentError.value(
       input,

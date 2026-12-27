@@ -8,7 +8,7 @@ A notification tells a user about something, like "your invoice is paid", by ema
 
 Each notification is a class that holds the text and the channels. Notifications are in the `dox_mailer` package, so set up [mail](mail.md) first.
 
-For SMS, Slack, Telegram, Discord, push, a database inbox, webhooks and your own channels, see [Notifications](../packages/notification.md) under Packages.
+For SMS, Slack, Telegram, Discord, push, a database inbox, webhooks and your own channels, see [Notification channels](../packages/notification.md) under Packages.
 
 ## Creating notifications
 

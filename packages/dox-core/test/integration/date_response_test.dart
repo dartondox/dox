@@ -1,11 +1,13 @@
 import 'dart:convert';
 
 import 'package:dox_core/dox_core.dart';
-import 'package:http/http.dart' as http;
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:test/test.dart';
 
 import '../utils/start_http_server.dart';
 import 'requirements/config/app.dart';
+
+final DoxHttpClient httpClient = DoxHttpClient();
 
 String get baseUrl => 'http://localhost:${Dox().server.httpServer.port}';
 
@@ -16,6 +18,7 @@ void main() {
     });
 
     tearDownAll(() async {
+      httpClient.close();
       await Dox().server.close();
     });
 
@@ -26,7 +29,7 @@ void main() {
 
       /// response DateTime
       Uri url = Uri.parse('$baseUrl/date/response');
-      http.Response res = await http.get(url);
+      DoxHttpClientResponse res = await httpClient.get(url);
       expect(res.statusCode, 200);
       expect(res.body, '2023-01-01T00:00:00.000');
     });
@@ -38,7 +41,7 @@ void main() {
 
       /// response DateTime in json
       Uri url2 = Uri.parse('$baseUrl/date/response/json');
-      http.Response res2 = await http.get(url2);
+      DoxHttpClientResponse res2 = await httpClient.get(url2);
       Map<String, dynamic> data = jsonDecode(res2.body);
       expect(res2.statusCode, 200);
       expect(data['date'], '2023-01-01T00:00:00.000');

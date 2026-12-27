@@ -30,7 +30,8 @@ Replace `fly.toml` with this file. Change `app` and `primary_region` to your val
 ```toml title="fly.toml"
 app = "blog-api"
 primary_region = "ams"
-# Dox waits up to 8 seconds for open requests on stop. Fly waits 5 by default.
+# Dox waits up to 8 seconds for open requests on stop.
+# Fly waits 5 by default.
 kill_timeout = 10
 
 [build]
@@ -150,7 +151,7 @@ Migrating: 2023_07_16_131937700_create_users_table
 Migrated: 2023_07_16_131937700_create_users_table
 Migrating: 2026_10_22_205345_create_posts_table
 Migrated: 2026_10_22_205345_create_posts_table
-{"timestamp":"...","status":"info","message":"Server started at http://[::]:3000 with 1 isolate (native)","logger":{"name":"dox"},"source":"server"}
+{"timestamp":"...","status":"info","message":"Server started at http://[::]:3000 with 1 isolate (DoxHttpServer)","logger":{"name":"dox"},"source":"server"}
 ```
 
 ## HTTPS and the client IP

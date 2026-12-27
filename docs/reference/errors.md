@@ -4,7 +4,7 @@ icon: lucide/circle-alert
 
 # Error index
 
-This page lists the messages that Dox shows or throws, so you can search for the text you see.
+The messages that Dox shows or throws, so you can search for the text you see.
 
 A `<...>` part changes, like a name or a number. Dart puts a prefix in front of some errors, like `Bad state:` or `Invalid argument(s):`.
 
@@ -15,13 +15,15 @@ A `<...>` part changes, like a name or a number. Dart puts a prefix in front of 
 | `APP_KEY is not set. Run `dox key:generate` and put the key in .env` | `appKey` is empty. The app stops. In `development`, `local`, `test` or `testing` it is only a warning. | Run `dox key:generate`, or set `APP_KEY` in the env. |
 | `APP_KEY must be exactly 32 characters. Run `dox key:generate`` | The key is shorter or longer. Same rule as above. | Run `dox key:generate`. |
 | `APP_KEY is a public sample key. Run `dox key:generate` for a new one` | The key is a known sample key. Same rule as above. | Run `dox key:generate`. |
-| `Unsupported operation: dox_http_native did not load: <reason>. Fix: ...` | The native HTTP library is missing or from another version. The app stops at start. | Do what the `Fix:` part says. See [Troubleshooting](troubleshooting.md#the-native-http-library-did-not-load). |
-| `Server started at http://<host>:<port> with <n> isolate (native)` | Normal start. `<host>` is the address it listens on: `[::]` means all interfaces. | Nothing. |
-| `Windows: the server runs on one isolate` | Windows has no `SO_REUSEPORT`. This applies to the two servers. | Nothing. |
+| `Unsupported operation: dox_http_native did not load: <reason>. Fix: ...` | The native HTTP library is missing or from another version. With `DOX_SERVER=native`, the app stops at start. With the default server, the error comes at the first encrypted cookie. | Do what the `Fix:` part says. See [Troubleshooting](troubleshooting.md#the-native-http-library-did-not-load). |
+| `Server started at http://<host>:<port> with <n> isolate (DoxHttpServer)` | Normal start. `<host>` is the address it listens on: `[::]` means all interfaces. The last part is the server: `(NativeHttpServer)` with `DOX_SERVER=native`. | Nothing. |
+| `Invalid argument (DOX_SERVER): must be dox or native: "<value>"` | `DOX_SERVER` has a value that is not `dox` or `native`. The app stops at start. | Correct the value, or remove it. See [Select a server](../digging-deeper/http-server.md#select-a-server). |
+| `TlsException: dox_io: no TLS library (<file>). Build it with ...` | The app uses `AppConfig.tls`, and the build has no `libdox_tls` library. The app stops at start. | See [Troubleshooting](troubleshooting.md#the-tls-library-is-not-there). |
+| `Windows: the server runs on one isolate` | The app runs with `DOX_SERVER=native` on Windows. The native server uses one isolate there. | Nothing. The default server uses all the isolates. |
 | `Socket.IO runs on <n> isolates: clients should use transports: ['websocket'] ...` | Socket.IO with more than one isolate and long-polling on. | Use `transports: ['websocket']` in the client. |
 | `[server] isolate <n> error: <error>` | An error killed a worker isolate. The stack is on the next line. | Fix the error. Dox restarts the isolate. |
 | `[server] isolate <n> exited, restarting` | A worker isolate died. A new one starts after 1 second. | Look at the error line above it. |
-| `SocketException: dox_http_native: bind failed (<code>) (OS Error: errno = <errno>), port = <port>` | The port is in use. | See [Troubleshooting](troubleshooting.md#port-already-in-use). |
+| `SocketException: dox_http_server: bind failed (OS Error: errno = <errno>), port = <port>` | The port is in use. With `DOX_SERVER=native`, the text starts with `SocketException: dox_http_native: bind failed (<code>)`. | See [Troubleshooting](troubleshooting.md#port-already-in-use). |
 
 ## dox_core: routes and controllers
 
@@ -62,15 +64,19 @@ An HTTP exception with a text message answers `{"code":"<errorCode>","message":"
 | --- | --- | --- | --- |
 | `404` | `<METHOD> <path> not found` | No route matches. | Check the method, the path and the router `prefix`. |
 | `404` | `Not Found` | A typed path param does not fit, like `abc` for `int id`, or a `Route.bind` finds no row. | Send a valid value. |
-| `400` | `The body is not valid JSON` | A DTO reads a JSON body that does not parse. | Send valid JSON. |
-| `400` | `The form body is not valid` | A urlencoded body that can not be decoded. | Fix the client encoding. |
+| `400` | `The body is not valid JSON` | A DTO or your code reads a JSON body that does not parse. | Send valid JSON. |
+| `400` | `The body is nested too deep` | A JSON body has more levels than `maxJsonDepth`. | Send fewer levels, or raise the limit. |
+| `400` | `The body has a number that is too large` | A JSON body has a number that a `double` can not hold, like `1e309`, and your code sends it back. | Send a smaller number. |
+| `400` | `The form body is not valid` | A DTO or your code reads a urlencoded body that can not be decoded. | Encode the values, like `%C3%A9` for `é`. |
 | `415` | `Unsupported Media Type` | A DTO reads a body that is not JSON or form data. | Send `Content-Type: application/json` or form data. |
 | `413` | `Payload Too Large` | The body is bigger than `maxBodySize` or `maxMultipartSize`, or it has more fields or parts than `maxFormFields`. | Send less, or raise the limit. |
-| `419` | `CSRF token mismatch` | `CsrfMiddleware` finds no CSRF token, or a wrong one, on a `POST`, `PUT`, `PATCH` or `DELETE`. | Send the token. See [CSRF](../security/csrf.md). |
+| `419` | `CSRF token mismatch` | `CsrfMiddleware` finds no CSRF token, or a wrong one, on a POST, PUT, PATCH or DELETE. | Send the token. See [CSRF](../security/csrf.md). |
 | `429` | `Too Many Requests` | A `RateLimit` middleware sees too many requests. The `Retry-After` header says how many seconds to wait. | Wait, then try again. See [Rate limiting](../security/rate-limiting.md). |
 | `422` | `{"_root":"The input has too many items (max 1000) or levels (max 10)"}` | Form or query keys with more than 1000 list items or 10 levels. | Send less nested data. |
 | `422` | `{"<field>":"<message>"}` | A DTO check failed. The [core flag](app-config.md#core-flags) `laravelErrors` changes the shape. | See [Validation rules](../the-basic/validation-rules.md). |
-| `431` | (no text) | Native server: request line plus headers over 16 KB. | Send smaller headers or cookies. |
+| `400` | (from the server) | The server refuses the request before your code runs. Examples: an HTTP/1.1 request with no `Host` header, a path with `\`, a `CONNECT` request. | Send a correct request. Add a `Host` header to your health check. See [HTTP server](../digging-deeper/http-server.md#limits). |
+| `431` | (no text) | The request line plus the headers are over 16 KB. | Send smaller headers or cookies. |
+| `503` | (from the server) | The request bodies in memory use more than 256 MB in one isolate. The request has a body. Default server only. | Try again later. |
 | `500` | `Server Error`, code `server_error`. In `development` or `local`, the body is the error text. | Any error that is not an HTTP exception. It also goes to `ExceptionHandler.report`. | Look at the server log. |
 
 ## dox_core: DTOs, storage and config
@@ -86,7 +92,7 @@ An HTTP exception with a text message answers `{"code":"<errorCode>","message":"
 | `404` `file not found` | `Storage().stream()`, `download()`, `copy()`, `move()`, `getVisibility()`, `setVisibility()`, `size()` or `lastModified()` of a missing file. | Check the path. |
 | `Invalid argument (trustedProxies): not an ip or cidr: "<value>"` | A bad entry in `AppConfig.trustedProxies`. | Use an IP, a CIDR like `10.0.0.0/8`, or `*`. |
 | `Invalid argument (type): must be asc or desc: "<value>"` | `orderBy(column, type)` with another direction. | Use `asc` or `desc`. |
-| `400` `decrypt_failed`, `The encrypted value is not valid` | `AESEncryptor.decode` got changed text or a wrong key. `req.cookie()` gives `null` instead. The [core flag](app-config.md#core-flags) `decryptServerError` makes it a reported `500`. | Check the key. For a cookie, ask the user to log in again. |
+| `400` `decrypt_failed`, `The encrypted value is not valid` | `AESEncryptor.decode` got changed text or a wrong key. `req.cookie()` gives `null` instead. The [core flag](app-config.md#core-flags) `decryptServerError` makes it a reported 500. | Check the key. For a cookie, ask the user to log in again. |
 
 ## dox_auth
 
@@ -105,14 +111,16 @@ An HTTP exception with a text message answers `{"code":"<errorCode>","message":"
 
 | Text | When | What to do |
 | --- | --- | --- |
-| `Unsupported operation: dox_postgres_native did not load: <reason>. Dox needs it to talk to Postgres. Fix: ...` | The native Postgres library did not load. The app stops. | Follow the fix in the message. See [Postgres native](../database/postgres-native.md#when-the-library-does-not-load). |
-| `Unsupported operation: dox_mysql_native did not load: <reason>. Dox needs it to talk to MySQL. Fix: ...` | The native MySQL library did not load. The app stops. | Follow the fix in the message. See [MySQL native](../database/mysql-native.md#when-the-library-does-not-load). |
-| `PgServerException(<code>): <message>` | The Postgres server refused the query, for example code `23505` for a unique violation. | Read `code`, `detail` and `constraint` on the exception. |
-| `MysqlException(<code>, <sqlState>): <message>` | An error from MySQL, for example code `1062` for a duplicate key. | Read `code` and `sqlState` on the exception. |
+| `Unsupported operation: The Postgres driver (dox_postgres_native) can not run on this operating system (<os>): <reason>.` | The operating system is not Linux, macOS or Windows. The app stops. | Run the app on one of these systems, or use SQLite there. |
+| `Unsupported operation: The MySQL driver (dox_mysql_native) can not run on this operating system (<os>): <reason>.` | Same, for MySQL. | Same. |
+| `Unsupported operation: dox_postgres_native is not available: no sockets for this system` | Same cause, for a `PgNativePool` with no ORM. For a `MysqlNativePool`, the text is `dox_mysql_native is not available: no sockets for <os>`. | Same. |
+| `PgServerException: ERROR 23505: <message>` | The Postgres server refused the query, for example code `23505` for a unique violation. | Read `code`, `detail` and `constraint` on the exception. |
+| `MysqlException(code 1062, sqlState 23000): <message>` | An error from MySQL, for example code `1062` for a duplicate key. | Read `code` and `sqlState` on the exception. |
 | `Exception: <name> not found` | `DatabaseConfig.connection` (or `withConnection()`) names a connection that is not in `connections`. | Fix `DB_CONNECTION` or the map. |
 | `Exception: Invalid driver or not supported` | A `ConnectionConfig.driver` Dox can not open. | Use `Driver.postgres`, `Driver.mysql` or `Driver.sqlite`. |
-| `Invalid argument(s): dox_postgres_native: bad connection config` | The native driver can not read the connection values. | Check `host`, `port`, `user`, `database`. |
-| `Invalid argument(s): dox_mysql_native: bad connection config` | Same, for MySQL. | Same. |
+| `Invalid argument(s): dox_postgres_native: bad connection config` | The `user`, `password`, `database`, `applicationName` or `timeZone` has a zero byte. | Remove the zero byte from the value. |
+| `Invalid argument (port): Must be 0 to 65535: <port>` | The Postgres port is not in the range. | Correct `DB_PORT`. |
+| `Invalid argument(s): dox_mysql_native: bad connection config: <reason>` | The MySQL driver can not use the connection values, a url option or the TLS settings. | Read the reason. Check `host`, `port`, `user`, `database` and the url options. |
 | `SqliteException` with `unable to open database file` | The SQLite folder does not exist. | See [Troubleshooting](troubleshooting.md#sqlite-the-database-file). |
 
 ## dox_orm: schema builder
@@ -168,7 +176,7 @@ The text has the form `<Exception>: <message> (key: "<key>")`.
 | Text | When | What to do |
 | --- | --- | --- |
 | `FileNotFoundException: File not found` | The file is not on the disk. | Check the path. `Storage()` paths start with `/`, `Disk` keys do not. |
-| `PermissionDeniedException: Permission denied` | The OS (local), S3 (`403`) or Azure (`403`) refused it. | Check file rights, the S3 key and bucket policy, or the Azure account key. |
+| `PermissionDeniedException: Permission denied` | The OS (local), S3 (403) or Azure (403) refused it. | Check file rights, the S3 key and bucket policy, or the Azure account key. |
 | `InvalidKeyException: Invalid key: path traversal is not allowed` | A key with `..`. | Do not build keys from user input. |
 | `InvalidKeyException: Invalid key: absolute paths are not allowed` | A `Disk` key that starts with `/` or a drive letter. | Remove the first `/`. |
 | `InvalidKeyException: Invalid key: key is empty` | An empty key. `Storage().deleteDirectory()` with `''`, `'/'` or `'.'` also gives it, because the root is refused. | Pass a file or folder name. |
@@ -177,12 +185,12 @@ The text has the form `<Exception>: <message> (key: "<key>")`.
 | `UnsupportedOperationException: Azure signed URLs must expire in the future` | `signedUrl()` on Azure with an `expiresIn` of zero or less. | Use a time more than zero. |
 | `UnsupportedOperationException: Azure Blob sets public access per container, not per file` | `setVisibility()` on an `azure` disk. | Set the access level on the container in Azure. |
 | `UnsupportedOperationException: Disk "<name>" is not registered` | `Storage().disk('<name>')` with a missing disk. | Add the disk to `StorageConfig.disks`. |
-| `DriverException: <S3 error>` | Any other S3 error (network, `500`, wrong bucket). | Read the S3 code in the text. |
+| `DriverException: <S3 error>` | Any other S3 error (network, 500, wrong bucket). | Read the S3 code in the text. |
 | `DriverException: Azure 404 ContainerNotFound: <Azure message>` | The container of an `azure` disk does not exist. | Create the container, or fix `AZURE_STORAGE_CONTAINER`. The driver does not create it. |
 | `DriverException: Azure copy was still pending after 0:05:00.000000` | `copy()` or `move()` on Azure was not complete after `copyTimeout` (5 minutes). The driver stopped the copy. | Do the copy again. |
 | `DriverException: Azure copy ended with status <status>` | Azure stopped the copy with a status other than `success`. | Do the copy again. |
 | `DriverException: File is larger than 50,000 blocks` | `putStream()` on Azure with more than 50,000 blocks. | Use a larger `blockSize` in `AzureBlobDriverConfig`. |
-| `DriverException: Azure <status> <code>: <Azure message>` | Any other Azure error (`500`, wrong account). | Read the Azure code in the text. |
+| `DriverException: Azure <status> <code>: <Azure message>` | Any other Azure error (500, wrong account). | Read the Azure code in the text. |
 
 See [File storage](../digging-deeper/file-storage.md).
 
@@ -226,7 +234,7 @@ These stop `dart run build_runner build`.
 
 ## Native libraries (build hooks)
 
-These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_http_native`, `dox_postgres_native` or `dox_mysql_native`. When a library is missing, the app stops with the reason and the fix.
+These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_http_native`. See [Troubleshooting](troubleshooting.md#the-native-http-library-did-not-load).
 
 | Text | When | What to do |
 | --- | --- | --- |
@@ -234,11 +242,11 @@ These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_ht
 | `<pkg>: download <file>: <status>` / `<pkg>: download <file> failed: <error>` | The GitHub download failed. | Check the network, then `dart pub get` again. |
 | `<pkg>: sha256 of <file> does not match` | The downloaded file is not the expected one. | Delete `.dart_tool` and try again. |
 | `<pkg>: cargo build failed` | The build from source failed. | Read the cargo output below it. |
-| `Bad state: <pkg>: <path> does not exist` | The `lib_path` user define points to a missing file. | Fix the path in `pubspec.yaml`. |
-| `<pkg> did not load: the native library is not in the build (...).` | The app opens Postgres or MySQL, but `pubspec.yaml` skips that driver. | Remove its `skip` line. See [Skip unused drivers](../database/index.md#skip-unused-drivers). |
-| `Unsupported operation: dox_http_native can not detach the socket. Use NativeWebSocket.upgrade for a WebSocket.` | Code called `detachSocket()` on a response. Rust owns the socket. | For a WebSocket use `NativeWebSocket.upgrade(request)`. |
+| `Bad state: <pkg>: <path> does not exist` | The `lib_path` user define points to a missing file. This also applies to `dox_io`. | Fix the path in `pubspec.yaml`. |
+| `dox_io: no TLS library for <os>-<arch> (<url>). Build it with tool/build_tls.sh, or set lib_path.` | The download of `libdox_tls` failed. The build continues. | If the app uses TLS, a database with TLS, or a MySQL login with caching_sha2_password, see [Troubleshooting](troubleshooting.md#the-tls-library-is-not-there). |
+| `Unsupported operation: dox_http_native can not detach the socket. Use NativeWebSocket.upgrade for a WebSocket.` | Code called `detachSocket()` on a response with `DOX_SERVER=native`. Rust owns the socket. | For a WebSocket use `Route.websocket` or `upgradeWebSocket`. |
 
-See [Native server](../digging-deeper/native-server.md).
+See [HTTP server](../digging-deeper/http-server.md) and [Native server](../digging-deeper/native-server.md).
 
 ## dox_socketio
 
@@ -247,7 +255,7 @@ These show on stderr. The connection or the request fails, and the app continues
 | Text | When | What to do |
 | --- | --- | --- |
 | `dox_socketio: handler error: <error>` | Your namespace handler threw. The stack follows. | Fix the handler. |
-| `dox_socketio: request error: <error>` | A Socket.IO HTTP request failed. The client gets `500`. | Check the client version and transport. |
+| `dox_socketio: request error: <error>` | A Socket.IO HTTP request failed. The client gets 500. | Check the client version and transport. |
 | `dox_socketio: publish failed: <error>` | The Redis or isolate adapter could not publish. | Redis adapter: check Redis. Isolate adapter: it should not happen, so report it as a bug. |
 | `dox_socketio: bad adapter message: <error>` | The Redis or isolate adapter got a message it can not read. | Check that every app on the channel runs the same version. |
 
@@ -278,7 +286,10 @@ These show on stderr. The connection or the request fails, and the app continues
 | `lib/config/env.dart is already there. Delete it to make it again.` | `dox env:generate` again. | Delete the file, or edit it by hand. |
 | `lib/config/env.dart is missing. Run `dox env:generate` first.` | `dox env:check` with no env class. | Run `dox env:generate`. |
 | `pubspec.yaml has no name.` | `dox env:check` can not find the package name. | Add `name:` to `pubspec.yaml`. |
-| `bin/openapi.dart is missing. Make it with: ...` | `dox openapi:generate` with no entry file. | Make `bin/openapi.dart`. See [OpenAPI](../packages/openapi.md). |
+| `<file> is not a file that Dox made, so it stays as it is. Give another name, or delete the file first.` | `dox client:generate` with the path of a file that is not a Dox client. | Give another name, or delete the file first. See [API client](../packages/api-client.md). |
+| `Give a file that ends with .dart (Flutter) or .ts (TypeScript), for example ../app/lib/api.dart` | `dox client:generate` with another file type. | Give a `.dart` or `.ts` path. |
+| `The client has no types, because lib/generated/openapi.g.dart is missing.` | `dox client:generate` before the builder ran. | Run `dox build_runner:build`, then the command again. |
+| `This command needs dox_core <version> or later.` | `dox client:generate` in an app with an older `dox_core`. | Run `dart pub upgrade dox_core`. |
 | `zsh: command not found: dox` | `$HOME/.pub-cache/bin` is not in `PATH`. | See [Troubleshooting](troubleshooting.md#dox-command-not-found-after-dart-pub-global-activate). |
 
 ## Next steps

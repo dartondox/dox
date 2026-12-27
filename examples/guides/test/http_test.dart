@@ -3,11 +3,11 @@ import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/testing.dart';
+import 'package:dox_http_client/dox_http_client.dart';
 import 'package:dox_migration/dox_migration.dart';
 import 'package:dox_orm/dox_orm.dart';
 import 'package:dox_queue/dox_queue.dart';
 import 'package:dox_scheduler/dox_scheduler.dart';
-import 'package:http/http.dart' as http;
 import 'package:my_app/app/dtos/login_user/login_user.dto.dart';
 import 'package:my_app/config/app.dart';
 import 'package:my_app/config/database.dart';
@@ -227,12 +227,14 @@ void main() {
 
   group('file-upload.md', () {
     Future<TestResponse> upload(List<int> bytes, String name) async {
-      http.MultipartRequest req =
-          http.MultipartRequest('POST', client.baseUri.resolve('/api/upload'))
+      DoxHttpMultipartRequest req =
+          DoxHttpMultipartRequest('POST', client.baseUri.resolve('/api/upload'))
             ..files.add(
-              http.MultipartFile.fromBytes('image', bytes, filename: name),
+              DoxHttpMultipartFile.fromBytes('image', bytes, filename: name),
             );
-      http.Response res = await http.Response.fromStream(await req.send());
+      DoxHttpClientResponse res = await DoxHttpClientResponse.fromStream(
+        await req.send(),
+      );
       return TestResponse(res.statusCode, res.headers, res.bodyBytes);
     }
 

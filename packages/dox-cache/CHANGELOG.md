@@ -1,3 +1,9 @@
+## Unreleased
+
+- Fixed: the Dart VM can crash when an isolate stops while the `file` store reads its folder in `flush` or `prune`. The store now reads the folder in a short helper isolate. Thus a large folder does not delay the requests of the isolate. A maximum of 2 helpers run at a time.
+- Faster: the `memory`, `file` and `redis` stores use the JSON code of `dox_convert`. The stored text does not change. The values of a store with `'encrypt': true` use `dart:convert`, as before.
+- This package now depends on `dox_convert`. That package has a build hook. Thus `dart compile exe` does not build a program that uses this package. Use `dart build cli`.
+
 ## 3.2.3
 
 - New: `CacheStore.listen(listener)` runs a function after each `get`, `put`, `forget`, `add`, `many`, `increment`, `decrement`, `pull`, `remember` and `flush` of every store, with the key, the action (`hit`, `missed`, `set`, `forget` or `flush`) and the value. A `put` with a zero or negative ttl is a `forget`. With no listener, the cost is one check of an empty list.

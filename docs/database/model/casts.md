@@ -43,6 +43,7 @@ where('status', Status.live.name)
 | `BoolCast()` | a bool | boolean, a number (0 is false), or the text 1, 0, true, false, t, f |
 | `EnumCast<E>(E.values)` | an enum | text with the enum name |
 | `EnumCast<E>(E.values, byIndex: true)` | an enum | a number, the enum index |
+| `VectorCast()` | a `List<double>` | a pgvector column, Postgres only. See [Vector search](../vector-search.md) |
 
 ## Unknown enum values
 

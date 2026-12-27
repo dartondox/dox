@@ -3,13 +3,17 @@ import 'dart:isolate';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/compute_pool.dart';
 import 'package:dox_core/isolate/isolate_interfaces.dart';
+import 'package:dox_core/isolate/isolate_spawner.dart';
 import 'package:dox_core/middleware/rate_limit_counter.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/session/session_memory_store.dart';
 
 /// process middleware and controller and sent data via sentPort
 void isolateHandler(IsolateSpawnParameter param) async {
-  /// first, before `Dox()` reads `.env`: read it like the main isolate
+  /// the main isolate stops this isolate with it, also during its start
+  RawReceivePort stop = IsolateSpawner.takeStop(param.control);
+
+  /// before `Dox()` reads `.env`: read it like the main isolate
   Env.flags = CoreFlags(envExpand: param.envExpand);
 
   /// send port of main isolate
@@ -40,6 +44,7 @@ void isolateHandler(IsolateSpawnParameter param) async {
 
   /// starting registered providers in new isolate;
   await Dox().startProviders();
+  await IsolateSpawner.parkIfEnded();
 
   /// starting server in new isolate
   DoxServer().setResponseHandler(param.config.responseHandler);
@@ -52,12 +57,7 @@ void isolateHandler(IsolateSpawnParameter param) async {
     server: param.server,
   );
 
-  /// the main isolate sends a reply port here to stop this isolate
-  ReceivePort commands = ReceivePort();
-  commands.listen((dynamic reply) async {
-    commands.close();
-    await Dox().stopIsolate();
-    (reply as SendPort).send(true);
-  });
-  param.control?.send(commands.sendPort);
+  await IsolateSpawner.parkIfEnded();
+  stop.keepIsolateAlive = true;
+  param.control?.send(true);
 }

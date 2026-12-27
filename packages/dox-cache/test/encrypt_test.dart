@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dox_cache/dox_cache.dart';
@@ -109,6 +110,18 @@ Future<void> main() async {
       }
       return text.toString();
     }
+
+    test('an encrypted value is the same as with dart:convert', () async {
+      CacheStore cache = storeWith(rightKey);
+      for (String unit in <String>['a', 'é', '高', '🎉', '\uD800']) {
+        for (int n in <int>[1, 63, 64, 65, 5000]) {
+          Map<String, dynamic> value = <String, dynamic>{unit: unit * n};
+          await cache.put('same', value);
+          expect(await cache.getRaw('same'), jsonEncode(value));
+          expect(await cache.get('same'), jsonDecode(jsonEncode(value)));
+        }
+      }
+    });
 
     test('round trip, tags, many, increment and pull work', () async {
       CacheStore cache = storeWith(rightKey);

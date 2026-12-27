@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dox_core/dox_core.dart';
 
 import '../test/dtos/body.dto.dart';
+import '../test/dtos/json_values.dto.dart';
 import '../test/dtos/nested.dto.dart';
 import 'src/fuzz_target.dart';
 
@@ -20,7 +21,7 @@ class JsonBodyTarget extends FuzzTarget {
   String get name => 'json_body';
 
   @override
-  String get library => 'package:dox_core/utils/json_body_reader.dart';
+  String get library => 'package:dox_convert/json_reader.dart';
 
   static const List<DtoSchema<Object>> schemas = <DtoSchema<Object>>[
     $BodyAllDto,
@@ -28,6 +29,7 @@ class JsonBodyTarget extends FuzzTarget {
     $BodyBlankDto,
     $CreateOrderDto,
     $SignUpDto,
+    $JsonValuesDto,
   ];
 
   @override
@@ -50,6 +52,14 @@ class JsonBodyTarget extends FuzzTarget {
         '"Shoes","quantity":2},{"name":"Socks","quantity":1}],"x":[true]}',
     '{"password":"12345678","password_confirmation":"1234567x",'
         '"starts_at":"2026-01-02","ends_at":"2026-01-01"}',
+    '{"text":"abc","whole":1234567,"number":1.5,"decimal":2,"yes":true,'
+        '"any":{"a":[]},"texts":["a","long text 12345"],"wholes":[1,-2],'
+        '"list":[null],"map":{"k":1},"inner":{"whole":-0},"inners":[{}]}',
+    '{"text": "a text of 22 characters", "whole": 12, "yes": false, '
+        '"inner": {"text": null, "texts": []}, "inners": [{"yes": true}, {}]}',
+    '{"inners":[{"yes":true,"text":"\\ud83d\\ude00 é"}],"yes" :false,'
+        '"new":[{"text":1}],"te\\u0078t":"b","text":"c","whole":7}',
+    '{\n  "yes": true,\n  "whole": 5,\n  "texts": [\n    "a",\n    "b"\n  ]\n}',
   ];
 
   @override
@@ -58,6 +68,7 @@ class JsonBodyTarget extends FuzzTarget {
     Uint8List bytes = input.codeUnits.every((int c) => c < 0x100)
         ? Uint8List.fromList(input.codeUnits)
         : utf8.encode(input);
+    checkParse(bytes);
     for (DtoSchema<Object> schema in schemas) {
       String? fast = readFast(bytes, schema);
       if (fast == null) continue;
@@ -66,6 +77,18 @@ class JsonBodyTarget extends FuzzTarget {
         throw StateError('${schema.name}: $fast, from the map: $map');
       }
     }
+  }
+
+  /// The maps of the fast reader, against the decoder of the SDK.
+  static void checkParse(Uint8List bytes) {
+    Object? own;
+    try {
+      own = JsonBodyReader.parse(bytes);
+    } on FormatException {
+      return;
+    }
+    Object? sdk = utf8.decoder.fuse(json.decoder).convert(bytes);
+    if ('$own' != '$sdk') throw StateError('parse: $own, the SDK: $sdk');
   }
 
   /// The result of the fast reader, or null when it gave up.

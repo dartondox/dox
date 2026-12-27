@@ -67,6 +67,23 @@ void runCacheContract(DriverHarness harness, {Object? skip}) {
       expect(await cache.getRaw('raw_null'), isNull);
     });
 
+    test('values are the same as with dart:convert', () async {
+      // dart:convert is the reference: the drivers use dox_convert
+      for (String unit in <String>['a', 'é', '高', '🎉', '\uD800', '"\n']) {
+        for (int n in <int>[1, 63, 64, 65, 5000]) {
+          Map<String, dynamic> value = <String, dynamic>{
+            unit: unit * n,
+            'list': <dynamic>[0, -1, 1.5, 1e21, null, <dynamic>[], unit * n],
+            'map': <String, dynamic>{'a': <String, dynamic>{}, 'b': true},
+          };
+          String text = jsonEncode(value);
+          await cache.put('same', value);
+          expect(await cache.getRaw('same'), text, reason: '$unit $n');
+          expect(await cache.get('same'), jsonDecode(text));
+        }
+      }
+    });
+
     test('getRaw works with tags', () async {
       await cache.tags(<String>['t']).put('k', <int>[1, 2]);
       expect(await cache.tags(<String>['t']).getRaw('k'), '[1,2]');

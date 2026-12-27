@@ -7,7 +7,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
-import 'package:dox_http_server/src/libc.dart' as c;
+import 'package:dox_io/dox_io.dart' as dox show ServerSocket;
+import 'package:dox_io/listener.dart' show dupListener;
+import 'package:dox_io/libc.dart' as c;
 import 'package:test/test.dart';
 
 import 'shared_port_worker.dart';
@@ -94,6 +96,55 @@ Future<void> spreadAndClose({required bool groups}) async {
   await again.close(force: true);
 }
 
+/// An isolate dies with no close: its clients are closed, and every new
+/// client gets an answer from another isolate.
+Future<void> crashOne({required bool groups}) async {
+  int port = await freePort();
+  List<Worker> workers = <Worker>[
+    for (int i = 0; i < 3; i++) await Worker.start(port, 'w$i', groups: groups),
+  ];
+  List<Socket> open = <Socket>[];
+  List<String> ids = <String>[];
+  List<Future<void>> gone = <Future<void>>[];
+  for (int i = 0; i < 40; i++) {
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, port);
+    addTearDown(s.destroy);
+    s.write('GET /?work=2 HTTP/1.1\r\nHost: x\r\n\r\n');
+    Completer<String> id = Completer<String>();
+    Completer<void> done = Completer<void>();
+    void end([Object? _]) {
+      if (!done.isCompleted) done.complete();
+    }
+
+    s.listen(
+      (Uint8List b) {
+        if (!id.isCompleted) id.complete(latin1.decode(b).split('\r\n').last);
+      },
+      onDone: end,
+      onError: end,
+    );
+    open.add(s);
+    ids.add(await id.future.timeout(const Duration(seconds: 20)));
+    gone.add(done.future);
+  }
+  // one isolate can get all the clients: crash one that has some
+  String dead = ids.first;
+  Worker crashed = workers.firstWhere((Worker w) => w.id == dead);
+  workers.remove(crashed);
+  crashed.crash();
+  await Future.wait(<Future<void>>[
+    for (int i = 0; i < open.length; i++)
+      if (ids[i] == dead) gone[i],
+  ]).timeout(const Duration(seconds: 20));
+
+  List<String> after = await burst(port, 64, 'c', workers);
+  expect(after, hasLength(64));
+  expect(after, isNot(contains(dead)));
+  for (Worker w in workers) {
+    await w.close();
+  }
+}
+
 void _answerMain(HttpRequest req) {
   req.response.write('main');
   req.response.close();
@@ -107,6 +158,42 @@ void main() {
   test('one port in many isolate groups', () async {
     await spreadAndClose(groups: true);
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('an isolate that dies leaves no client behind', () async {
+    await crashOne(groups: false);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('an isolate group that dies leaves no client behind', () async {
+    await crashOne(groups: true);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('Linux: a client has TCP keep-alive', () async {
+    DoxHttpServer server = await DoxHttpServer.bind(0);
+    addTearDown(() => server.close(force: true));
+    server.listen(_answerMain);
+    Socket s = await Socket.connect('127.0.0.1', server.port);
+    addTearDown(s.destroy);
+    s.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n');
+    await s.first;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    String hex(int port) =>
+        port.toRadixString(16).toUpperCase().padLeft(4, '0');
+    // the server side of the connection: local port, client port, and the
+    // timer (02: keep-alive)
+    List<String> line =
+        <String>[
+              ...File('/proc/net/tcp6').readAsLinesSync(),
+              ...File('/proc/net/tcp').readAsLinesSync(),
+            ]
+            .firstWhere((String l) {
+              List<String> f = l.trim().split(RegExp(' +'));
+              return f[1].endsWith(':${hex(server.port)}') &&
+                  f[2].endsWith(':${hex(s.port)}');
+            })
+            .trim()
+            .split(RegExp(' +'));
+    expect(line[5], startsWith('02:'));
+  }, testOn: 'linux');
 
   test('isolates that bind at the same time all get clients', () async {
     int port = await freePort();
@@ -129,6 +216,39 @@ void main() {
     }
   }, skip: Platform.isLinux ? 'SO_REUSEPORT has no shared queue' : false);
 
+  // Linux: epoll goes on with a closed socket while a process that just forked
+  // has a copy of it
+  test('a reset of a closed client does not close the next one', () async {
+    // The next connection must get the file number of the closed one. Other
+    // test files run in this process and can take it: then try again.
+    int tries = 0;
+    while (!await _resetOfClosedClient()) {
+      expect(++tries, lessThan(10), reason: 'the number was always taken');
+    }
+  }, testOn: 'linux');
+
+  test('a plain shared socket does not take the clients of a server', () async {
+    for (bool serverFirst in <bool>[true, false]) {
+      int port = await freePort();
+      Future<DoxHttpServer> bindServer() =>
+          DoxHttpServer.bind(port, address: InternetAddress.loopbackIPv4);
+      Future<dox.ServerSocket> bindPlain() => dox.ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        port,
+        shared: true,
+      );
+      if (serverFirst) {
+        DoxHttpServer server = await bindServer();
+        await expectLater(bindPlain(), throwsA(isA<SocketException>()));
+        await server.close(force: true);
+      } else {
+        dox.ServerSocket plain = await bindPlain();
+        await expectLater(bindServer(), throwsA(isA<SocketException>()));
+        await plain.close();
+      }
+    }
+  });
+
   test('a blocking listener of other code is not shared', () async {
     int port = await freePort();
     Uint8List address = Uint8List(16);
@@ -140,13 +260,14 @@ void main() {
       Uint8List one = Uint8List(4)..[0] = 1;
       expect(c.setsockopt(fd, c.solSocket, c.soReusePort, one), 0);
       expect(c.bind(fd, address, 16), 0);
+      int copy = c.socket(c.afInet);
       // bound, but it does not listen yet
-      expect(c.dupListener(address), -1);
+      expect(dupListener(address, copy, c.soReusePort), isFalse);
       expect(c.listen(fd, 16), 0);
-      int copy = c.dupListener(address);
-      if (copy >= 0) c.closeSocket(copy);
+      bool found = dupListener(address, copy, c.soReusePort);
+      c.closeSocket(copy);
       c.closeSocket(fd);
-      return copy >= 0;
+      return found;
     }
 
     expect(shares(c.socket(c.afInet)), isTrue);
@@ -310,4 +431,74 @@ Future<String> _keepAlive(Socket s) async {
   });
   s.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n');
   return done.future.timeout(const Duration(seconds: 20));
+}
+
+/// False when the second connection got another file number.
+Future<bool> _resetOfClosedClient() async {
+  DoxHttpServer server = await DoxHttpServer.bind(
+    0,
+    address: InternetAddress.loopbackIPv4,
+    idleTimeout: const Duration(seconds: 1),
+  );
+  server.listen((HttpRequest req) {
+    req.response.write('ok');
+    req.response.close();
+  });
+  Future<(Socket, int)> open() async {
+    Socket s = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    for (int fd = 0; fd < 200; fd++) {
+      Uint8List? peer = c.peerName(fd);
+      // a Unix socket has a shorter name
+      if (peer == null || peer.length < 16) continue;
+      if (peer[2] << 8 | peer[3] == s.port) return (s, fd);
+    }
+    throw StateError('no server side');
+  }
+
+  // for the client side of the second connection
+  int low = c.fcntl(0, 0, 0); // F_DUPFD
+  var (Socket old, int fd) = await open();
+  int copy = c.fcntl(fd, 0, 200);
+  // the idle timeout closes it
+  while (c.peerName(fd) != null) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  bool numberHeld = false;
+  // no other free number below: each one gets a copy
+  List<int> filled = <int>[];
+  for (int n = c.fcntl(0, 0, 0); n >= 0; n = c.fcntl(0, 0, 0)) {
+    if (n > fd) {
+      c.close(n);
+      break;
+    }
+    if (n != fd) filled.add(n);
+    if (n == fd) numberHeld = true;
+  }
+  if (numberHeld) c.close(fd);
+  c.close(low);
+  var (Socket next, int nextFd) = await open();
+  filled.forEach(c.close);
+  if (nextFd != fd) {
+    c.close(copy);
+    old.destroy();
+    next.destroy();
+    await server.close(force: true);
+    return false;
+  }
+  // SO_LINGER: the close sends a reset
+  old.setRawOption(
+    RawSocketOption(
+      RawSocketOption.levelSocket,
+      13,
+      Uint8List.sublistView(Int32List.fromList(<int>[1, 0])),
+    ),
+  );
+  old.destroy();
+  await Future<void>.delayed(const Duration(milliseconds: 50));
+  expect(await _keepAlive(next), 'ok');
+  c.close(copy);
+  next.destroy();
+  await server.close(force: true);
+  return true;
 }

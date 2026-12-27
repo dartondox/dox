@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request_state.dart';
 import 'package:dox_core/http/http_response_handler.dart';
+import 'package:dox_core/http/request/http_request_body.dart';
 import 'package:dox_core/http/request/upload_temp_files.dart';
 import 'package:dox_validation/dox_validation.dart' as dv;
 
@@ -87,9 +89,19 @@ bool errorRendererReady(HttpRequest req) {
 /// Report [error] and give the response for it, from the
 /// `ExceptionHandler` of `AppConfig`. It is not sent yet.
 dynamic renderError(HttpRequest req, Object error, StackTrace stackTrace) {
+  return readBadBodyAsEmpty(req, () => _renderError(req, error, stackTrace));
+}
+
+dynamic _renderError(HttpRequest req, Object error, StackTrace stackTrace) {
   /// `schema.parse()` in a controller: answer 422 like `req.validate()`
   if (error is dv.ValidationException) {
     error = ValidationException(message: error.errors, issues: error.issues);
+  }
+
+  if (error is JsonUnsupportedObjectError &&
+      RequestState.peek(req)?.hasInfinity == true &&
+      _isInfinity(error)) {
+    error = _infinityInBody(req);
   }
   ExceptionHandler handler = Dox().config.exceptionHandler;
   dynamic payload = error;
@@ -138,6 +150,34 @@ dynamic renderError(HttpRequest req, Object error, StackTrace stackTrace) {
   }
   if (identical(payload, error)) payload = _htmlPage(req, error, stackTrace);
   return payload;
+}
+
+/// The 400 for an answer with a number like `1e309` of the body: `Infinity`
+/// has no JSON text, and the client sent it.
+///
+/// Code of the app can also make an `Infinity`, and Dox can not tell which one
+/// is in the answer. A 4xx is not reported, so the log gets a line.
+BadRequestException _infinityInBody(HttpRequest req) {
+  const String message = 'The body has a number that is too large';
+  Logger.warn(
+    '${req.method} ${req.uri.path} got 400: $message, and the answer has '
+        'Infinity. If your code made this Infinity, it is an error in the app.',
+    null,
+    'error',
+  );
+  return BadRequestException(message: message);
+}
+
+/// true when `Infinity` made [error]. An object that holds it gives an error
+/// around the first one.
+bool _isInfinity(JsonUnsupportedObjectError error) {
+  Object? cause = error;
+  while (cause is JsonUnsupportedObjectError) {
+    Object? value = cause.unsupportedObject;
+    if (value is double) return value.isInfinite;
+    cause = cause.cause;
+  }
+  return false;
 }
 
 /// the HTML error page of `AppConfig.htmlErrors`, or [error] itself (the

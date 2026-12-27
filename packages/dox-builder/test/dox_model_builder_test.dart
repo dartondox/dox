@@ -189,6 +189,121 @@ class Note {
       expect(out, contains('bool get hasModelHooks => true;'));
     });
 
+    test('a number or text field takes a decimal of every driver', () async {
+      const String model = '''
+@DoxModel(timestamps: false)
+class Item {
+  @Column()
+  double? price;
+
+  @Column()
+  double cost = 0;
+
+  @Column()
+  num? amount;
+
+  @Column(name: 'the_label')
+  String? label;
+
+  @Column()
+  int? qty;
+
+  @Column()
+  dynamic code;
+
+  @Column(cast: MoneyCast())
+  double? money;
+
+  @Column(beforeGet: read)
+  double? custom;
+
+  static double? read(Map<String, dynamic> m) => null;
+}
+''';
+      String flat(String out) => out.replaceAll(RegExp(r'\s+'), ' ');
+      String code = flat(
+        await _generate(
+          model,
+          modelClass: r'class Model<T> { Map<String, Type> get $decimalColumns => const {}; }',
+        ),
+      );
+      for (String part in <String>[
+        "..price = switch (m['price']) { double v => v, null => null, "
+            'num v => v.toDouble(), String v => double.parse(v), '
+            'Object? v => v as double?, }',
+
+        // null in a field that can not be null fails in the last case
+        "..cost = switch (m['cost']) { double v => v, "
+            'num v => v.toDouble(), String v => double.parse(v), '
+            'Object? v => v as double, }',
+        "..amount = switch (m['amount']) { num v => v, null => null, "
+            'String v => num.parse(v), Object? v => v as num?, }',
+        "..label = switch (m['the_label']) { String v => v, null => null, "
+            r"num v => '$v', Object? v => v as String?, }",
+
+        // no column of another type, with a cast or with a beforeGet
+        r'Map<String, Type> get $decimalColumns => const <String, Type>{ '
+            "'price': double, 'cost': double, 'amount': num, "
+            "'the_label': String, };",
+        "case 'price': if (value is String) { "
+            'value = double.tryParse(value) ?? value; } '
+            'else if (value is num) { value = value.toDouble(); } '
+            'if (value is! double?) return false; instance.price = value;',
+        "case 'amount': if (value is String) "
+            'value = num.tryParse(value) ?? value; '
+            'if (value is! num?) return false;',
+        "case 'the_label': if (value is num) value = '\$value'; "
+            'if (value is! String?) return false;',
+        "case 'money': if (value is! double?) return false;",
+        "case 'custom': if (value is! double?) return false;",
+        "..qty = m['qty'] as int?",
+        "..code = m['code'] as dynamic",
+        "..money = _moneyCast.get(m['money'])",
+        '..custom = Item.read(m)',
+      ]) {
+        expect(code, contains(part));
+      }
+
+      // two fields with one column: the last one counts
+      code = flat(
+        await _generate(
+          '''
+@DoxModel(timestamps: false)
+class Item {
+  @Column(name: 'a')
+  double? a1;
+
+  @Column(name: 'a')
+  String? a2;
+
+  @Column(name: 'b')
+  double? b1;
+
+  @Column(name: 'b')
+  int? b2;
+}
+''',
+          modelClass: r'class Model<T> { Map<String, Type> get $decimalColumns => const {}; }',
+        ),
+      );
+      expect(code, contains("const <String, Type>{'a': String}"));
+
+      // an older dox_orm: save() would write a rounded number, so the code
+      // is as before
+      String old = flat(await _generate(model));
+      for (String part in <String>[
+        "..price = m['price'] as double?",
+        "..cost = m['cost'] as double",
+        "..amount = m['amount'] as num?",
+        "..label = m['the_label'] as String?",
+        "case 'price': if (value is! double?) return false;",
+      ]) {
+        expect(old, contains(part));
+      }
+      expect(old, isNot(contains(r'$decimalColumns')));
+      expect(old, isNot(contains('Parse')));
+    });
+
     test('no computed getters, no setComputedValues override', () async {
       String out = await _generate('''
 @DoxModel()

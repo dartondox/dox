@@ -10,12 +10,14 @@ import 'package:ffi/ffi.dart' show malloc;
 import 'package:dox_http_server/src/connection/connection.dart';
 import 'package:dox_http_server/src/dox_adapter.dart';
 import 'package:dox_http_server/src/headers.dart';
-import 'package:dox_http_server/src/libc.dart' as c;
-import 'package:dox_http_server/src/listener.dart';
-import 'package:dox_http_server/src/poller.dart';
 import 'package:dox_http_server/src/request.dart';
 import 'package:dox_http_server/src/tls.dart';
-import 'package:dox_http_server/src/waker.dart';
+import 'package:dox_io/listener.dart';
+import 'package:dox_io/open_fds.dart';
+import 'package:dox_io/poller.dart';
+import 'package:dox_io/waker.dart';
+import 'package:dox_io/libc.dart' as c;
+import 'package:dox_io/tls.dart';
 
 /// HTTP/1.1 and HTTP/2 server in pure Dart on epoll (Linux), kqueue
 /// (macOS) or WSAPoll (Windows), through dart:ffi. It has the `dart:io`
@@ -57,14 +59,17 @@ class DoxHttpServer extends Stream<HttpRequest>
   }) : bodyMs = bodyTimeout.inMilliseconds,
        minBodyGraceMs = minBodyRateGrace.inMilliseconds,
        _listener = listener {
-    _waker = listener == null
-        ? Waker(_poller.fd, _wake)
-        : Waker(
-            _poller.fd,
-            _wake,
-            listen: listener.wakerEvent(),
-            onListen: _wakeListen,
-          );
+    _waker = Waker(
+      _poller,
+      _wake,
+      shared: listener == null
+          ? null
+          : (
+              event: listener.wakerEvent(),
+              onEvent: _wakeListen,
+              onIsolateEnd: listener.cleanUp,
+            ),
+    )..busy(true);
   }
 
   /// Opens [port] with SO_REUSEPORT, so each isolate can bind its own
@@ -138,89 +143,111 @@ class DoxHttpServer extends Stream<HttpRequest>
       );
     }
     // the files first: a bad file opens no port
-    Pointer<Uint8> flag = nullptr;
     TlsContext? context;
     Pointer<IntPtr> slot = nullptr;
     int pem = 0;
     if (tls != null) {
       // read the files like a reload: the other isolates of the process
-      // with these files get the same certificate (see Tls.slot)
-      Pointer<Int64> read = Tls.readFiles(tls);
-      flag = malloc<Uint8>()..value = 0;
+      // with these files get the same certificate (see TlsFiles.slot)
+      Pointer<Int64> read = TlsFiles.read(tls);
       try {
-        context = Tls.context(tls, read, flag);
+        context = TlsFiles.context(tls, read, http2: false);
       } catch (_) {
-        malloc.free(flag);
         malloc.free(read);
         rethrow;
       }
-      slot = Tls.slot(tls);
+      slot = TlsFiles.slot(tls);
       slot.value = pem = read.address;
     }
     InternetAddress? ip;
     try {
       ip = await _resolve(address);
     } catch (_) {
-      context?.free();
+      context?.close();
       rethrow;
     }
-    // Windows: the servers of the process on one port share one socket
-    SharedListener? listener;
-    ({int fd, int port}) open;
     try {
-      if (c.isWindows && port != 0) {
-        listener = SharedListener.open(
-          ip,
-          port,
-          backlog,
-          tls != null,
-          _openSocket,
-        );
-        open = (fd: listener.fd, port: listener.port);
-      } else {
-        open = c.isMac && port != 0
-            ? c.locked(() => _openSocket(ip, port, backlog))
-            : _openSocket(ip, port, backlog);
-      }
+      await Waker.hold();
     } catch (_) {
-      context?.free();
+      context?.close();
       rethrow;
     }
-    int fd = open.fd;
-    Poller poller;
+    // from here to the end no await. A kill with `Isolate.immediate` also
+    // stops code between two awaits: so each socket goes into the table of
+    // the helper as soon as it is open
+    DoxHttpServer server;
     try {
-      poller = Poller();
-    } catch (_) {
-      if (listener != null) {
-        listener.release();
-        listener.giveBack(close: true);
-      } else {
-        c.closeSocket(fd);
+      // Windows: the servers of the process on one port share one socket
+      SharedListener? listener;
+      ({int fd, int port}) open;
+      try {
+        if (c.isWindows && port != 0) {
+          listener = SharedListener.open(
+            ip,
+            port,
+            backlog,
+            tls == null ? 1 : 2,
+            _openSocket,
+          );
+          open = (fd: listener.fd, port: listener.port);
+        } else {
+          open = c.isMac && port != 0
+              ? locked(() => _openSocket(ip, port, backlog))
+              : _openSocket(ip, port, backlog);
+        }
+      } catch (_) {
+        context?.close();
+        rethrow;
       }
-      context?.free();
+      int fd = open.fd;
+      Poller poller;
+      try {
+        poller = Poller();
+      } catch (_) {
+        if (listener != null) {
+          listener.release();
+          listener.giveBack(close: true);
+        } else {
+          c.closeSocket(fd);
+        }
+        context?.close();
+        rethrow;
+      }
+      server = DoxHttpServer._(
+        fd,
+        poller,
+        open.port,
+        ip ?? InternetAddress.anyIPv6,
+        maxBodySize: maxBodySize,
+        maxMultipartSize: maxMultipartSize ?? maxBodySize,
+        bodyTimeout: bodyTimeout,
+        idleTimeout: idleTimeout,
+        maxConnections: maxConnections,
+        minBodyRate: minBodyRate,
+        minBodyRateGrace: minBodyRateGrace,
+        listener: listener,
+      );
+      server.tls = tls;
+      server._tls = context;
+      server._slot = slot;
+      server._seen = pem;
+      server._poller.set(
+        fd,
+        c.epollIn,
+        add: true,
+        select: listener == null,
+        use: 0,
+      );
+      server._waker.arm();
+    } finally {
+      Waker.release();
+    }
+    try {
+      await server._waker.ready;
+    } catch (_) {
+      await server.close(force: true);
       rethrow;
     }
-    DoxHttpServer server = DoxHttpServer._(
-      fd,
-      poller,
-      open.port,
-      ip ?? InternetAddress.anyIPv6,
-      maxBodySize: maxBodySize,
-      maxMultipartSize: maxMultipartSize ?? maxBodySize,
-      bodyTimeout: bodyTimeout,
-      idleTimeout: idleTimeout,
-      maxConnections: maxConnections,
-      minBodyRate: minBodyRate,
-      minBodyRateGrace: minBodyRateGrace,
-      listener: listener,
-    );
-    server.tls = tls;
-    server._tls = context;
-    server._slot = slot;
-    server._seen = pem;
-    server._h2Flag = flag;
-    server._poller.set(fd, c.epollIn, add: true, select: listener == null);
-    server._waker.arm();
     return server;
   }
 
@@ -233,6 +260,8 @@ class DoxHttpServer extends Stream<HttpRequest>
     bool v4 = ip != null && ip.type == InternetAddressType.IPv4;
     int fd = c.socket(v4 ? c.afInet : c.afInet6);
     if (fd < 0) throw _error('socket', ip, port);
+    // not the shared listener of Windows: other isolates use it too
+    if (!c.isWindows || port == 0) OpenFds.add(fd);
     Uint8List one = Uint8List(4)..[0] = 1;
     Uint8List addr = Uint8List(28);
     ByteData d = ByteData.sublistView(addr);
@@ -259,12 +288,17 @@ class DoxHttpServer extends Stream<HttpRequest>
         length = 28;
       }
       if (c.isMac && port != 0) {
-        int shared = c.dupListener(Uint8List.sublistView(addr, 0, length));
-        if (shared >= 0) {
+        int shared = c.socket(c.afInet);
+        if (shared < 0) throw _error('socket', ip, port);
+        OpenFds.add(shared);
+        Uint8List name = Uint8List.sublistView(addr, 0, length);
+        if (dupListener(name, shared, c.soReusePort)) {
           c.closeSocket(fd);
           return (fd: shared, port: port);
         }
+        c.closeSocket(shared);
       }
+      _keepAlive(fd);
       if (c.bind(fd, addr, length) < 0 || c.listen(fd, backlog) < 0) {
         throw _error('bind', ip, port);
       }
@@ -275,6 +309,22 @@ class DoxHttpServer extends Stream<HttpRequest>
       rethrow;
     }
     return (fd: fd, port: d.getUint16(2));
+  }
+
+  static final Uint8List _one = Uint8List(4)..[0] = 1;
+  static final Uint8List _sixty = Uint8List(4)..[0] = 60;
+
+  /// After 60 s with no traffic, the OS asks if the client is still there.
+  /// It closes the socket after 6 probes with no answer, 10 s apart. Else a
+  /// client that lost its network with an open WebSocket or event stream
+  /// stays for ever. Linux copies all of it from the listening socket to
+  /// each client, macOS all but the 60 s. On Windows each client gets it.
+  /// An error only means no keep-alive.
+  static void _keepAlive(int fd) {
+    c.setsockopt(fd, c.solSocket, c.soKeepAlive, _one);
+    c.setsockopt(fd, c.ipprotoTcp, c.tcpKeepIdle, _sixty);
+    c.setsockopt(fd, c.ipprotoTcp, c.tcpKeepInterval, Uint8List(4)..[0] = 10);
+    c.setsockopt(fd, c.ipprotoTcp, c.tcpKeepCount, Uint8List(4)..[0] = 6);
   }
 
   static void _check(int rc) {
@@ -337,7 +387,8 @@ class DoxHttpServer extends Stream<HttpRequest>
   bool get http2 => _http2;
   set http2(bool value) {
     _http2 = value;
-    if (_h2Flag != nullptr) _h2Flag.value = value ? 1 : 0;
+    TlsContext? context = _tls;
+    if (context != null) TlsFiles.setHttp2(context, http2: value);
   }
 
   bool _http2 = false;
@@ -346,12 +397,8 @@ class DoxHttpServer extends Stream<HttpRequest>
   DoxTlsOptions? tls;
   TlsContext? _tls;
 
-  /// the ALPN flag of the TLS contexts (1: h2). Never freed: a handshake
-  /// may still read it after close. ponytail: one byte per bind.
-  Pointer<Uint8> _h2Flag = nullptr;
-
   /// the PEM bytes of the files of [tls] in the process, and the ones
-  /// this server has (see [Tls.slot])
+  /// this server has (see [TlsFiles.slot])
   Pointer<IntPtr> _slot = nullptr;
   int _seen = 0;
 
@@ -366,15 +413,15 @@ class DoxHttpServer extends Stream<HttpRequest>
       throw StateError('reloadCertificate: the server has no tls');
     }
     if (closing) throw StateError('reloadCertificate: the server is closed');
-    Pointer<Int64> pem = Tls.readFiles(options);
+    Pointer<Int64> pem = TlsFiles.read(options);
     TlsContext fresh;
     try {
-      fresh = Tls.context(options, pem, _h2Flag);
+      fresh = TlsFiles.context(options, pem, http2: http2);
     } catch (_) {
       malloc.free(pem);
       rethrow;
     }
-    _tls?.free();
+    _tls?.close();
     _tls = fresh;
     _slot.value = _seen = pem.address;
   }
@@ -382,12 +429,12 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// another isolate reloaded the certificate: load the same bytes
   void _catchUp() {
     _seen = _slot.value;
-    TlsContext fresh = Tls.context(
+    TlsContext fresh = TlsFiles.context(
       tls!,
       Pointer<Int64>.fromAddress(_seen),
-      _h2Flag,
+      http2: http2,
     );
-    _tls?.free();
+    _tls?.close();
     _tls = fresh;
   }
 
@@ -586,12 +633,6 @@ class DoxHttpServer extends Stream<HttpRequest>
   /// of the app sees it), or to stderr when that is the root zone, where
   /// an uncaught error would stop the isolate.
   void connectionFailed(Connection conn, Object error, StackTrace stack) {
-    // the TLS BIOs are shared by all connections: a throw may have left
-    // bytes of this one in them
-    if (tls != null) {
-      Tls.dropIn();
-      Tls.outClear();
-    }
     try {
       conn.destroy();
     } on Object {
@@ -796,8 +837,8 @@ class DoxHttpServer extends Stream<HttpRequest>
   }
 
   /// For a connection: its interest changed (epoll bits).
-  void modify(int fd, int events) {
-    _poller.set(fd, events);
+  void modify(int fd, int events, int use) {
+    _poller.set(fd, events, use: use);
     // Windows gives no new event for bytes that came while a socket was
     // not read: poll again soon (epoll and kqueue report them on the add)
     if (c.isWindows && events != 0) _scheduleTick();
@@ -891,7 +932,8 @@ class DoxHttpServer extends Stream<HttpRequest>
         _accept();
       } else {
         Connection? conn = _conns[fd];
-        if (conn == null) continue;
+        // another use: the event of a closed connection with the same fd
+        if (conn == null || conn.pollUse != poller.useAt(i)) continue;
         if (conn.readyEvents != 0) {
           // queued already: the poller reports it again (level triggered)
           conn.readyEvents |= events;
@@ -939,15 +981,22 @@ class DoxHttpServer extends Stream<HttpRequest>
   final Uint8List _peer = Uint8List(128);
   final Uint32List _peerLen = Uint32List(1);
 
+  /// The last accept of a graceful close ends at this time of [_clock]. 0
+  /// for every other accept.
+  int _acceptUntil = 0;
+
   void _accept() {
     while (_accepting && !closing) {
+      if (_acceptUntil != 0 && _clock.elapsedMilliseconds >= _acceptUntil) {
+        return;
+      }
       int? max = maxConnections;
       if (max != null && _conns.length >= max) {
         // new clients wait in the listen queue of the kernel
         _accepting = false;
-        _poller.set(_listenFd, 0);
+        _poller.set(_listenFd, 0, use: 0);
         if (_listener != null) {
-          _waker.accepting = false;
+          _waker.takesShared = false;
           // this tick may run on an accept wake: pass it on, else the
           // other servers sleep while clients wait (FD_ACCEPT comes again
           // only after an accept)
@@ -963,28 +1012,32 @@ class DoxHttpServer extends Stream<HttpRequest>
           // out of files: wait a little, else the listen fd stays ready
           // and the loop spins. ponytail: fixed 100 ms pause.
           _accepting = false;
-          _poller.set(_listenFd, 0);
-          if (_listener != null) _waker.accepting = false;
+          _poller.set(_listenFd, 0, use: 0);
+          if (_listener != null) _waker.takesShared = false;
           Timer(const Duration(milliseconds: 100), _resumeAccept);
         }
         return; // EAGAIN, or a client that left (ECONNABORTED)
       }
-      Uint8List one = Uint8List(4)..[0] = 1;
-      c.setsockopt(fd, c.ipprotoTcp, c.tcpNoDelay, one);
+      c.setsockopt(fd, c.ipprotoTcp, c.tcpNoDelay, _one);
+      if (c.isMac) c.setsockopt(fd, c.ipprotoTcp, c.tcpKeepIdle, _sixty);
+      if (c.isWindows) _keepAlive(fd);
       Uint8List peer = _peerAddress();
       Connection conn = Connection(this, fd, peer, now);
       if (_slot != nullptr && _slot.value != _seen) _catchUp();
       TlsContext? context = _tls;
       if (context != null) {
-        conn.ssl = context.accept();
-        if (conn.ssl == nullptr) {
+        try {
+          conn.tls = Tls.server(context);
+        } on TlsException {
+          // no memory
           c.closeSocket(fd);
           continue;
         }
         conn.shaking = true;
       }
       _conns[fd] = conn;
-      _poller.set(fd, c.epollIn, add: true);
+      conn.pollUse = _poller.newUse();
+      _poller.set(fd, c.epollIn, add: true, use: conn.pollUse);
       _sweeper ??= Timer.periodic(const Duration(seconds: 1), _sweep);
       // the request often came with the connection: read it now, unless
       // this tick did its share (else a wave of new h2 connections brings
@@ -1030,9 +1083,9 @@ class DoxHttpServer extends Stream<HttpRequest>
     int? max = maxConnections;
     if (max != null && _conns.length >= max) return;
     _accepting = true;
-    _poller.set(_listenFd, c.epollIn);
+    _poller.set(_listenFd, c.epollIn, use: 0);
     if (_listener != null) {
-      _waker.accepting = true;
+      _waker.takesShared = true;
       // no wake comes for the clients that already wait: poll for them
       _scheduleTick();
     }
@@ -1145,14 +1198,22 @@ class DoxHttpServer extends Stream<HttpRequest>
   @override
   Future<void> close({bool force = false}) async {
     if (_closed) return;
+    if (_accepting && !force && !closing) {
+      // not inside a handler: it may run while a connection is being read
+      await null;
+      if (!closing) _takeWaiting();
+      if (_closed) return;
+    }
     if (!closing) {
       closing = true;
       _poller.remove(_listenFd);
       SharedListener? listener = _listener;
       if (listener == null) {
+        c.stopListening(_listenFd);
         c.closeSocket(_listenFd);
       } else {
-        _waker.accepting = false;
+        _waker.takesShared = false;
+        _waker.leftShared();
         listener.release();
         // a tick that took an accept wake finds no listener now
         listener.giveBack();
@@ -1161,20 +1222,59 @@ class DoxHttpServer extends Stream<HttpRequest>
       _accepting = false;
       _drained = Completer<void>();
     }
+    bool waits = false;
     for (Connection conn in List<Connection>.of(_conns.values)) {
-      if (force || conn.isIdle) {
-        conn.destroy();
-      } else if (conn.detached == null) {
-        conn.ws?.goingAway();
-        conn.h2?.goAway();
+      if (!force &&
+          conn.isIdle &&
+          (conn.readyEvents != 0 || now - conn.lastActive < _lastReadMs)) {
+        // its request is there, or may be on its way
+        waits = true;
+      } else {
+        _end(conn, force: force);
       }
     }
+    if (waits) Timer(const Duration(milliseconds: _lastReadMs), _endWaiting);
     if (_conns.isEmpty) {
       _shutdown();
     } else if (_conns.length == detached) {
       _drainedNow();
     }
     await _drained!.future;
+  }
+
+  /// A graceful close ends a connection with no request this long after its
+  /// connect or its last answer.
+  static const int _lastReadMs = 100;
+
+  /// The time of [_lastReadMs] is over. A connection that got its request
+  /// closes after the answer.
+  void _endWaiting() {
+    if (_closed) return;
+    for (Connection conn in List<Connection>.of(_conns.values)) {
+      _end(conn);
+    }
+  }
+
+  void _end(Connection conn, {bool force = false}) {
+    if (force || conn.isIdle) {
+      conn.destroy();
+    } else if (conn.detached == null) {
+      conn.ws?.goingAway();
+      conn.h2?.goAway();
+    }
+  }
+
+  /// The last turn before the listener closes. The kernel resets the
+  /// clients that still wait in its queue then, and a connection that closes
+  /// with a request that was not read. So read them now, for at most
+  /// [_lastReadMs]: on a busy server new clients come faster than it reads
+  /// them, and no timer (eg. for a forced close) runs before this ends.
+  void _takeWaiting() {
+    _acceptUntil = _clock.elapsedMilliseconds + _lastReadMs;
+    _tick();
+    // no budget: a connection that is not read is lost
+    _dispatched = -1 << 32;
+    if (!_closed) _accept();
   }
 
   void _shutdown() {
@@ -1188,7 +1288,7 @@ class DoxHttpServer extends Stream<HttpRequest>
     // a wake the stopped waker took goes to another server
     _listener?.giveBack(close: true);
     _poller.close();
-    _tls?.free();
+    _tls?.close();
     _tls = null;
     _drainedNow();
   }

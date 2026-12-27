@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/group_identity.dart';
+import 'package:dox_core/isolate/isolate_spawner.dart';
 import 'package:dox_core/middleware/rate_limit_counter.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/session/session_memory_store.dart';
@@ -36,9 +37,11 @@ class GroupWorker {
       SessionMemoryStore.instance.connect(ports[2] as SendPort?);
       IsolateBus.instance.connect(ports[3] as SendPort?, identity.isolateId);
       SendPort control = ports[0] as SendPort;
+      RawReceivePort stop = IsolateSpawner.takeStop(control);
 
       AppConfig config = Dox().config;
       await Dox().startProviders();
+      await IsolateSpawner.parkIfEnded();
       DoxServer().setResponseHandler(config.responseHandler);
       await DoxServer().listen(
         DoxServer.portFor(config.serverPort),
@@ -48,14 +51,9 @@ class GroupWorker {
         server: server,
       );
 
-      /// the primary sends a reply port here to stop this isolate
-      ReceivePort commands = ReceivePort();
-      commands.listen((dynamic reply) async {
-        commands.close();
-        await Dox().stopIsolate();
-        (reply as SendPort).send(true);
-      });
-      control.send(commands.sendPort);
+      await IsolateSpawner.parkIfEnded();
+      stop.keepIsolateAlive = true;
+      control.send(true);
     } finally {
       inbox.close();
     }

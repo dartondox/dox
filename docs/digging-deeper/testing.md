@@ -4,11 +4,11 @@ icon: lucide/test-tube
 
 # Testing
 
-This page shows how to test a Dox app with the `test` package: HTTP routes, cache, storage, env and the database.
+Test the HTTP routes, the cache, the storage, the env and the database of a Dox app with the `test` package.
 
 ## Setup
 
-A new app from `dox create` already has the `test` package. In another app, add it as a dev dependency:
+In an app that has no `test` package, add it as a dev dependency:
 
 ```bash
 dart pub add dev:test
@@ -30,7 +30,7 @@ dox make:test Ping
 
 See [`dox make:test`](../reference/cli.md#dox-maketest).
 
-## Test HTTP routes
+## Testing HTTP routes {#test-http-routes}
 
 `DoxTestClient` from `package:dox_core/testing.dart` starts your app inside the test and sends requests to it. Start it in `setUpAll` and close it in `tearDownAll`:
 
@@ -57,8 +57,6 @@ void main() {
 }
 ```
 
-`start` runs your providers and adds your routes, like a real start. It uses one isolate on `127.0.0.1` and a free port. `close` stops the server and runs `shutdown()` of every provider.
-
 ### Making requests
 
 The client has `get`, `post`, `put`, `patch` and `delete`. Use `send` for any other method:
@@ -70,7 +68,7 @@ await client.post('/api/posts',
 await client.send('OPTIONS', '/api/users');
 ```
 
-A map or list body goes as JSON. A string or byte list body goes as it is. The client does not follow redirects, so you can check a 302 and its `Location` header.
+A map or a list goes as JSON. The client does not follow redirects, so you can check a 302 and its `Location` header.
 
 ### Sending headers
 
@@ -84,7 +82,7 @@ DoxTestClient german =
     client.withHeaders(<String, String>{'Accept-Language': 'de'});
 ```
 
-### Log in as a user
+### Logging in as a user {#log-in-as-a-user}
 
 `withToken` gives a copy of the client that sends `Authorization: Bearer <token>`:
 
@@ -97,7 +95,7 @@ DoxTestClient ann = client.withToken(login.json['token'] as String);
 (await ann.get('/api/auth/me')).expectStatus(200);
 ```
 
-### Keep a session (cookies and CSRF)
+### Keeping a session (cookies and CSRF) {#keep-a-session-cookies-and-csrf}
 
 `withSession` gives a client that works like a browser. It keeps the cookies of each response and sends the CSRF token on POST, PUT, PATCH and DELETE:
 
@@ -158,7 +156,7 @@ res
 - `expectBody(value)`: the body as text.
 - `expectHeader(name, value)`: use `isNull` for a header that must be missing.
 
-## Test the cache
+## Testing the cache {#test-the-cache}
 
 Replace `Dox().cache` with a memory store in `setUp`. `Cache()` then uses it, and each test starts with an empty cache:
 
@@ -180,7 +178,7 @@ test('caches the posts', () async {
 
 See [Cache](cache.md).
 
-## Test file storage
+## Testing file storage {#test-file-storage}
 
 `Storage.manager.fake(name)` from `dox_storage` puts an empty memory disk in place of one disk. `restore(name)` puts the real disk back:
 
@@ -201,17 +199,22 @@ test('saves the report', () async {
 });
 ```
 
-Call `Dox().initialize()` first, or `Storage.manager` has only the `local` disk. A `Storage()` path starts with `/` and a `Disk` key does not, so remove the first `/`.
+Call `Dox().initialize()` first, or `Storage.manager` has only the `local` disk.
+
+A `Storage()` path starts with `/` and a `Disk` key does not, so remove the first `/`.
+
+### Checking the files of a disk
 
 `assertExists(key)` and `assertMissing(key)` of a disk throw a `StateError` when the check fails:
 
 ```dart
 await fake.assertExists('reports/a.pdf');
+await fake.assertMissing('reports/old.pdf');
 ```
 
-See [File Storage](file-storage.md).
+`Storage.manager.restoreAll()` removes all fakes. See [File Storage](file-storage.md).
 
-## Use a test database with `.env.testing`
+## Using a test database with `.env.testing` {#use-a-test-database-with-envtesting}
 
 Put the values for tests in a `.env.testing` file, next to `.env`:
 
@@ -222,7 +225,7 @@ CACHE_STORE=memory
 
 In tests (`dart test`, or `APP_ENV=testing`), Dox reads `.env` and then `.env.testing`. A key in `.env.testing` wins, and a real environment variable wins over both files.
 
-## Test the database
+## Testing the database {#test-the-database}
 
 Run the migrations one time in `setUpAll`. `refreshDatabase()` from `package:dox_orm/testing.dart` empties the tables before each test:
 
@@ -291,7 +294,7 @@ See [Testing with a database](../guides/testing-with-database.md) for a full exa
 dart test --concurrency=1
 ```
 
-## Test the env
+## Testing the env {#test-the-env}
 
 Give your own values to `AppEnv.load()`. Then it reads nothing from the shell or the `.env` file:
 

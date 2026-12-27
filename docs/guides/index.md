@@ -34,3 +34,9 @@ All the code is on GitHub:
 - the blog API: [examples/blog-api](https://github.com/dartondox/dox/tree/main/examples/blog-api)
 
 CI builds both apps and runs their tests on every push, so the code on these pages keeps working.
+
+## Next steps
+
+- [Tutorial](../tutorial/index.md): build the blog API step by step.
+- [Cheat sheet](../reference/cheat-sheet.md): the code you use each day.
+- [Troubleshooting](../reference/troubleshooting.md): known problems and their fixes.

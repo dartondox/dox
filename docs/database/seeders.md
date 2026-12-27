@@ -64,7 +64,7 @@ dox db:seed --class=UserSeeder
 dox migration:fresh --seed
 ```
 
-The seeders use the same database as the migrations. See [Database settings](migration.md#database-settings).
+The seeders use the database of your `.env`, like the migrations. See [Environment values](index.md#environment-values).
 
 ### Transactions
 
@@ -86,7 +86,7 @@ Only the seeder you run decides this. For `dox db:seed`, it is `DatabaseSeeder`.
 
 ### The seed script
 
-`dox db:seed` runs `bin/seed.dart`. `SeederRunner` sets up the ORM, runs the seeder and closes the ORM. Pass `config` to use the database config of the app in place of `.env`:
+To use the database config of the app in place of `.env`, pass `config` in `bin/seed.dart`:
 
 ```dart title="bin/seed.dart"
 import 'dart:io';
@@ -104,7 +104,7 @@ Future<void> main(List<String> args) async {
 }
 ```
 
-You can run it yourself, like `dart run bin/seed.dart --class=UserSeeder`. From code, `seed` runs one seeder by name:
+From code, `seed` runs one seeder by name:
 
 ```dart
 await SeederRunner(seeders: seeders).seed('UserSeeder');

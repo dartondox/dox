@@ -1,4 +1,5 @@
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/http/request/http_request_body.dart';
 
 /// Turns text input (query string, form data) into nested maps and
 /// lists, for a DTO.
@@ -95,9 +96,9 @@ class FormInput {
           ),
         );
       } on FormatException {
-        throw BadRequestException(message: 'The form body is not valid');
+        throw BadBodyException(BodyErrors.form);
       } on ArgumentError {
-        throw BadRequestException(message: 'The form body is not valid');
+        throw BadBodyException(BodyErrors.form);
       }
     }
     return pairs;

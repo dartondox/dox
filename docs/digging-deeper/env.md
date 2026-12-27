@@ -43,7 +43,7 @@ abstract class AppEnv {
 final AppEnv env = AppEnv.load();
 ```
 
-Run `dart run build_runner build` after each change to the class. It writes `env.g.dart`. The builder reads only the getters of the class itself, not getters of a superclass or a mixin.
+Run `dart run build_runner build` after each change to the class.
 
 ### Key names
 
@@ -51,11 +51,13 @@ The key is the getter name in UPPER_SNAKE case. So `appName` reads `APP_NAME`, a
 
 ### Default values
 
-The getter body is the default. It runs only when the key is missing. A default can use another getter. Write the getter directly, not `env.appPort`, or the app stops with a StateError:
+The getter body is the default. It can use another getter:
 
 ```dart
 String get appUrl => 'http://localhost:$appPort';
 ```
+
+Write `appPort`, not `env.appPort`, or the app stops with a StateError.
 
 ### Required and optional keys
 
@@ -126,10 +128,8 @@ DB_PORT=5432
 
 - Quotes around a value are removed: `APP_NAME="My app"` gives `My app`.
 - A line that starts with `#` is a comment. A `#` after a space also starts a comment: `APP_PORT=3000 # dev` gives `3000`.
-- `COLOR=#fff` gives `#fff`, because no space comes before the `#`.
 - `KEY=` gives the default value.
-- `export KEY=value` also works.
-- A value is on one line only. For a PEM key, put the file path in the env, or use `\n` with `envExpand`.
+- A value is on one line only. For a PEM key, put the file path in the env, or use `\n` with [`envExpand`](#use-one-value-in-another).
 
 ## Use one value in another
 
@@ -146,7 +146,7 @@ GREETING="Hello\nWorld"
 
 ### Turning on envExpand
 
-The `.env` file is read before `AppConfig` exists. So set the flags in `AppConfig` and in `Env.flags`, at the top of `main()`:
+Set the flag in `AppConfig`. Then give the same flags to `Env.flags` at the top of `main()`, in `bin/server.dart` and in each test file:
 
 ```dart title="lib/config/app.dart"
 import 'package:dox_core/dox_core.dart';
@@ -171,8 +171,6 @@ void main() async {
 }
 ```
 
-A test does not run `bin/server.dart`. So also set `Env.flags = flags;` at the top of `main()` in each test file:
-
 ```dart title="test/http_test.dart"
 void main() {
   Env.flags = flags;
@@ -185,7 +183,7 @@ void main() {
 }
 ```
 
-If you forget it, `${OTHER}` stays as it is, and Dox prints a warning.
+Without `Env.flags`, `${OTHER}` stays as it is, and Dox prints a warning.
 
 ## Generating the env class
 
@@ -195,7 +193,7 @@ Make `lib/config/env.dart` from your `.env.example`:
 dox env:generate
 ```
 
-Digits become an `int` default, and true or false become a `bool` default. An empty value becomes an optional `String?`. Any other value becomes a required `String`, so a secret in the example never goes into the code. The command does not overwrite an existing file.
+The command does not overwrite an existing file. `.env.example` is in git, so never put a real secret in it.
 
 ## Checking the env
 
@@ -207,7 +205,7 @@ dox env:check
 
 ## The app key
 
-Dox uses `APP_KEY` to encrypt and sign data. Make one with `dox key:generate`. A missing, short or sample key stops `Dox().startServer()`. In development and test environments, it only logs a warning.
+Dox uses `APP_KEY` to encrypt and sign data. Make one with `dox key:generate`. See [Encryption](../security/encryption.md#setup).
 
 ## Reading a key by name
 
@@ -221,7 +219,7 @@ Env.get<bool>('SOCKETIO_ENABLED', false); // true, 1, yes, on
 Env.get<String?>('AWS_BUCKET');           // null when not set
 ```
 
-A missing or empty key gives the default. With no default, `int`, `num`, `double` and `bool` throw an ArgumentError. `Env.get()` reads the value again on each call, so do not use it on a hot path.
+With no default, a missing `int`, `num`, `double` or `bool` key throws an ArgumentError. `Env.get()` reads the value again on each call. In a request, use `env`.
 
 ### The environment name
 

@@ -17,7 +17,7 @@ A new app already has `dox_orm`. To add it to an app, run:
 dox add orm --driver=sqlite
 ```
 
-The driver is sqlite (the default), postgres or mysql. The command adds `dox_orm` and `dox_migration`, the config, the ORM provider, `bin/migrate.dart`, `db/migration/` and the `DB_*` keys in `.env`. It never overwrites a file. See [Add a package](../getting-started/add-a-package.md).
+The driver is sqlite (the default), postgres or mysql. The command writes the database config and adds the `DB_*` keys to `.env`. See [Add a package](../getting-started/add-a-package.md).
 
 ### Supported databases
 
@@ -27,7 +27,7 @@ The driver is sqlite (the default), postgres or mysql. The command adds `dox_orm
 | MySQL 8+ and MariaDB | `Driver.mysql` | [`dox_mysql_native`](mysql-native.md) | yes | production |
 | SQLite | `Driver.sqlite` | `sqlite3` | no, one connection per isolate | development, tests, small apps |
 
-Postgres and MySQL use a native (Rust) driver. If the native library can not load, the app stops with an error. See [Postgres](postgres-native.md#when-the-library-does-not-load) and [MySQL](mysql-native.md#when-the-library-does-not-load).
+The Postgres and MySQL drivers are Dart code. They have no library of their own to download or build. See [Postgres](postgres-native.md) and [MySQL](mysql-native.md).
 
 ## Configuration
 
@@ -107,6 +107,11 @@ DB_USERNAME=postgres
 DB_PASSWORD=postgres
 ```
 
+A variable of the shell wins over `.env`. The migration commands do not read your config, so two rules apply to them:
+
+- Without `DB_CONNECTION`, they use SQLite. `DB_DATABASE` works in place of `DB_NAME`.
+- They use TLS only with a [`DATABASE_URL`](#database_url) that has `sslmode` (Postgres) or `ssl` (MySQL).
+
 ### Starting the ORM
 
 The ORM starts in a provider. The app template already has this file:
@@ -129,23 +134,15 @@ class ORMProvider extends DoxProvider {
 }
 ```
 
-After you add a provider, run `dart run build_runner build`. Isolates with the same settings share one pool, so `maxConnectionCount` is for the whole process.
-
 ### `DATABASE_URL`
 
-Many hosts give you one database url. Dox reads it from the `DATABASE_URL` key, in `.env` or in the shell. The shell wins:
+Many hosts give you one database url. Put it in `DATABASE_URL`, in `.env` or in the shell:
 
 ```bash
-DATABASE_URL=postgres://app:s%40cret@db.example.com:5432/blog?sslmode=require
+DATABASE_URL=postgres://app:s%40cret@db.example.com:5432/blog?sslmode=verify-full
 ```
 
-| Form | Database |
-|---|---|
-| `postgres://user:pass@host:5432/db` or `postgresql://...` | Postgres |
-| `mysql://user:pass@host:3306/db` or `mariadb://...` | MySQL, MariaDB |
-| `sqlite:///abs/path.db`, `sqlite://db/dox.sqlite`, `sqlite::memory:`, `file:db/dox.sqlite` | SQLite |
-
-The url replaces the config of the default connection. That config still gives `debug`, `printer`, `logRedact`, `slowQueryMs`, `extra` and the read hosts. Pass the url through the env class, so the app and `dox migrate` read the same url:
+Then pass it to the config. The url replaces the default connection, with its driver, host, port and `useSSL`:
 
 ```dart title="lib/config/database.dart"
 DatabaseConfig databaseConfig = DatabaseConfig(
@@ -155,12 +152,19 @@ DatabaseConfig databaseConfig = DatabaseConfig(
 );
 ```
 
-Without the `url` line, Dox reads `DATABASE_URL` only from the shell. An empty url turns it off.
+| Form | Database |
+|---|---|
+| `postgres://user:pass@host:5432/db` or `postgresql://...` | Postgres |
+| `mysql://user:pass@host:3306/db` or `mariadb://...` | MySQL, MariaDB |
+| `sqlite:///abs/path.db`, `sqlite://db/dox.sqlite`, `sqlite::memory:`, `file:db/dox.sqlite` | SQLite |
 
-- The user, password and database name are url-decoded. Write `@` in a password as `%40`.
-- For Postgres, `sslmode` works like libpq. `require` does not check the certificate, so use `verify-full` when you can. See [Postgres TLS](postgres-native.md#tls).
+- Only `debug`, `printer`, `logRedact`, `slowQueryMs`, `extra` and the read hosts of the config stay. `useSSL: true` in the config does not apply, so put `sslmode` or `ssl` in the url. Without it, the connection has no TLS.
+- Write `@` in a password as `%40`.
+- For Postgres, `sslmode=require` does not check the certificate, so use `verify-full` when you can. See [Postgres TLS](postgres-native.md#tls).
 - For MySQL, `ssl=true` turns on TLS and checks the certificate. `verifyCertificate=false` skips the check, for development only.
 - Other options go to `extra`, like `?maxConnectionCount=20`.
+
+Without the `url` line, the app reads `DATABASE_URL` only from the shell. The migration commands always read it, and for them it wins over all `DB_*` keys.
 
 To make one `ConnectionConfig` from a url, use `ConnectionConfig.fromUrl(url)`.
 
@@ -190,18 +194,21 @@ extra: <String, dynamic>{
 },
 ```
 
-A request is a wait for a connection, the connect and the query. A transaction with no request for the `requestTimeout` is rolled back. Set `serverKill` to false behind a proxy like ProxySQL, because the kill can reach another server.
+`maxConnectionCount` is for the whole process, not for each isolate. All isolates share one pool, and an idle connection moves to an isolate that waits for one.
+
+Start with the default of 10. A larger pool helps only when requests wait for a free connection. On a large app server, set a total of approximately 4 to 8 times the number of CPU cores, for example 64 to 128 on 16 cores. This is the total for the process, so do not divide it by the isolates.
+
+Each process has its own pool: each app instance, the queue worker and the scheduler. Each read host has its own pool too. Keep the total below the `max_connections` of the database. Leave some room: to stop queries, a pool can open a maximum of 4 more connections for a short time.
 
 ### All extra options
 
 | Key | Database | Default | What it does |
 |---|---|---|---|
 | `maxConnectionCount` | Postgres, MySQL | 10 | Most connections in the pool. |
-| `threads` | Postgres, MySQL | 1 | Threads of the native driver. |
-| `requestTimeout` | Postgres, MySQL | 300 s | The longest time for one request. |
+| `requestTimeout` | Postgres, MySQL | 300 s | The longest time for one request: the wait for a connection, the connect and the query. A transaction with no request for this time is rolled back. |
 | `maxConnectionAge` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection older than this, when it has no query. |
 | `idleTimeout` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection not used for this long. |
-| `serverKill` | MySQL | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. |
+| `serverKill` | MySQL | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. Set false behind a proxy like ProxySQL. |
 | `preparedStatementCacheSize` | MySQL, SQLite | 100 | Prepared statements kept per connection. |
 | `sslMode` | Postgres | disable | TLS mode: disable, prefer, require, verify-ca or verify-full. |
 | `sslRootCert` | Postgres | none | PEM file with the CA certificates for verify-ca and verify-full. |
@@ -216,42 +223,18 @@ To stop one query, see [Cancelling a query](query-builder.md#cancelling-a-query)
 
 ## Skip unused drivers
 
-`dox_orm` brings all three drivers, and the build downloads a native library for each. To skip the ones you do not use, add a `hooks: user_defines:` block to the root `pubspec.yaml`. A new app uses SQLite and already has this block:
+`dox_orm` brings all three drivers. The Postgres and MySQL drivers are Dart code, so the build gets no library for them. Only SQLite has a library. If your app does not open SQLite, add this block to the root `pubspec.yaml`. The build then uses the `libsqlite3` of the system and does not bring its own:
 
 ```yaml title="pubspec.yaml"
 hooks:
   user_defines:
-    dox_postgres_native:
-      skip: true
-    dox_mysql_native:
-      skip: true
-```
-
-For a Postgres app:
-
-```yaml title="pubspec.yaml"
-hooks:
-  user_defines:
-    dox_mysql_native:
-      skip: true
     sqlite3:
-      source: system
+      source: system    # no SQLite: use the libsqlite3 of the system
 ```
 
-For a MySQL app:
+Do not add these lines if your app opens SQLite, because an image without `libsqlite3` fails.
 
-```yaml title="pubspec.yaml"
-hooks:
-  user_defines:
-    dox_postgres_native:
-      skip: true
-    sqlite3:
-      source: system
-```
-
-Only the bool true skips. With `sqlite3: source: system`, the app loads the `libsqlite3` of the system. If your app opens SQLite, remove these lines, because an image without `libsqlite3` fails.
-
-When you change the database, remove the skip line of the new driver and run `dart pub get`.
+A `skip: true` line of `dox_postgres_native` or `dox_mysql_native` in `pubspec.yaml` has no effect. You can remove it.
 
 ## Running raw queries
 
@@ -353,7 +336,7 @@ flags: const OrmFlags(pluralTableNames: true, sumReturnsZero: true),
 | `toJsonLoadedRelations` | `toJson()` has only the relations named in `preload()`. | It also has the relations loaded with `$getRelation()`. |
 | `laravelPostgresTypes` | On Postgres, `timestamps()` and `softDeletes()` make TIMESTAMPTZ, and `json()` makes JSONB. | A new table gets TIMESTAMP and JSON. |
 
-`bin/migrate.dart` does not start the ORM, so give the flags to the migrator too: `Migrator(migrations: migrations, flags: databaseConfig.flags)`. See [Migration](migration.md#database-settings).
+The migration commands do not start the ORM, so give the flags to the migrator too. See [ORM flags in migrations](migration.md#database-settings).
 
 ## SQLite
 
@@ -361,13 +344,7 @@ SQLite is good for development, tests and small apps. The `sqlite3` package brin
 
 For the AOT binary, use `dox build`. It puts the library in `build/bundle/lib/`, so keep it next to `build/bundle/bin/`. See [Deployment](../digging-deeper/deployment.md).
 
-SQLite has no bool, JSON or date type, so Dox converts them:
-
-- `boolean()` is saved as 0 or 1 and read back as a bool.
-- `json()` is saved as text and read back as a map or a list.
-- Dates are saved as ISO text in UTC and read back as a `DateTime`.
-
-This works for columns with these type names: BOOLEAN, JSON, TIMESTAMP, DATE and DATETIME. Schema limits are in [SQLite notes](schema.md#sqlite-notes).
+In a `.sql` migration, use the type names BOOLEAN, JSON, TIMESTAMP, DATE and DATETIME. Dox then reads these columns as a bool, a map or list, and a `DateTime`. Schema limits are in [SQLite notes](schema.md#sqlite-notes).
 
 ### Run queries in a helper isolate
 
@@ -383,10 +360,6 @@ A SQLite query blocks its isolate. Set `background` to true to run the queries i
 ```
 
 With `DATABASE_URL`, add `?background=true`. Each query costs two messages, so turn it on for slow queries and leave it off for many tiny queries.
-
-## MySQL and MariaDB
-
-The driver is [`dox_mysql_native`](mysql-native.md). On MySQL and MariaDB, a transaction can not undo CREATE, ALTER and DROP.
 
 ## Without Dox
 
