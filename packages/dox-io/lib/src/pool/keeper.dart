@@ -1161,6 +1161,8 @@ final class Keeper {
   }
 
   void _redial(_Slot slot, String why) {
+    // the address of this socket did not work
+    if (slot.at > 0) slot.pool.hosts.refused(slot.addresses[slot.at - 1]);
     _closeSocket(slot);
     _dial(slot, why, false);
   }
@@ -1200,6 +1202,7 @@ final class Keeper {
       }
       if (error != 0) {
         if (error > 0) why = c.errorText(error);
+        pool.hosts.refused(address);
         _closeSocket(slot);
         continue;
       }
@@ -1225,7 +1228,9 @@ final class Keeper {
       ]);
     }
     // the name can have another address by now
-    pool.hosts.stale();
+    pool.hosts
+      ..stale()
+      ..allRefused();
     _fail(slot, settings.connectError(why));
   }
 
