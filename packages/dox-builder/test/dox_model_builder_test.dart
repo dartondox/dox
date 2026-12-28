@@ -22,6 +22,10 @@ class Scope {
 class JsonCast {
   const JsonCast();
 }
+class Embed {
+  final String? column;
+  const Embed({this.column});
+}
 enum Status { draft, live }
 class Computed {
   final String? name;
@@ -174,6 +178,120 @@ class User {
 
       /// computed values are not read from the database
       expect(out, isNot(contains("m['full_name']")));
+    });
+
+    group('@Embed() |', () {
+      test('the columns, embedMissing() and search()', () async {
+        String out = await _generate('''
+@DoxModel(table: 'posts')
+class Post {
+  @Column()
+  @Embed()
+  String? bodyText;
+
+  @Scope()
+  static QueryBuilder<Post> live(QueryBuilder<Post> q) => q;
+}
+class QueryBuilder<T> {}
+''');
+        String code = out.replaceAll(RegExp(r'\s+'), ' ');
+        expect(
+          code,
+          contains(
+            "({String text, String vector})? get \$embed => "
+            "const (text: 'body_text', vector: 'body_text_vector');",
+          ),
+        );
+        expect(
+          code,
+          contains(r'Future<int> embedMissing() => $embedMissing()'),
+        );
+        expect(code, contains('extension PostScopes on QueryBuilder<Post> {'));
+        expect(
+          code,
+          contains(
+            'QueryBuilder<Post> search(String text) => '
+            "\$search('body_text_vector', text);",
+          ),
+        );
+        expect(code, contains('live() => Post.live(this);'));
+
+        /// the vector is not a field of the model
+        expect(out, isNot(contains("m['body_text_vector']")));
+      });
+
+      test('the given column names', () async {
+        String out = await _generate('''
+@DoxModel()
+class Post {
+  @Column(name: 'content')
+  @Embed(column: 'meaning')
+  String body = '';
+}
+''');
+        expect(out, contains("const (text: 'content', vector: 'meaning')"));
+        expect(out, contains(r"$search('meaning', text)"));
+      });
+
+      test('a model without it gets no new code', () async {
+        String out = await _generate('''
+@DoxModel()
+class Post {
+  @Column()
+  String? body;
+}
+''');
+        expect(out, isNot(contains('embed')));
+        expect(out, isNot(contains('search')));
+        expect(out, isNot(contains('extension')));
+      });
+
+      for (var (String name, String fields, String message)
+          in const <(String, String, String)>[
+            (
+              'two fields',
+              '@Column() @Embed() String? a; @Column() @Embed() String? b;',
+              'only one @Embed() field',
+            ),
+            ('no column', '@Embed() String? a;', 'needs @Column()'),
+            ('a number', '@Column() @Embed() int? a;', 'on a String field'),
+            (
+              'a cast',
+              '@Column(cast: JsonCast()) @Embed() String? a;',
+              'cast, beforeSave or beforeGet',
+            ),
+            (
+              'a scope with the name search',
+              '@Column() @Embed() String? a; '
+                  '@Scope() static String search(String q) => q;',
+              'a @Scope() can not have this name',
+            ),
+          ]) {
+        test('$name: a clear build error', () async {
+          TestBuilderResult result = await testBuilder(
+            buildDoxModel(BuilderOptions.empty),
+            <String, String>{
+              'dox_annotation|lib/dox_annotation.dart':
+                  "export 'src/dox_model.dart';",
+              'dox_annotation|lib/src/dox_model.dart': File(
+                '../dox-annotation/lib/src/dox_model.dart',
+              ).readAsStringSync(),
+              'a|lib/annotations.dart': _annotations,
+              'a|lib/user.dart':
+                  '''
+import 'package:dox_annotation/dox_annotation.dart';
+import 'annotations.dart';
+part 'user.g.dart';
+@DoxModel()
+class Post { $fields }
+''',
+            },
+            rootPackage: 'a',
+          );
+          expect(result.succeeded, false);
+          expect(result.errors.join(), contains(message));
+        });
+      }
     });
 
     test('onTrashed alone is a hook', () async {
