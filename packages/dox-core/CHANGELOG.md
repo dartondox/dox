@@ -1,5 +1,15 @@
 ## Unreleased
 
+- New: `Route.webhook()` adds a `POST` route for the webhooks of a different service, for example a payment service. Dox checks the signature of the body before your handler runs. It also drops an event that came before. The handler gets a `WebhookEvent` with the ID, the bytes of the body, the JSON, and the headers.
+  - `HmacWebhookVerifier` checks HMAC-SHA256 signatures in hex or base64. You can set more than one secret, thus you can change a secret and not lose events. For a different type of signature, write a class that implements `WebhookVerifier`.
+  - If the sender signs the time of the request, set `timestampHeader` or `timestampPrefix`. Dox then refuses a request with a time difference of more than 5 minutes. To change this limit, set `tolerance`.
+  - A bad signature, an old signature, or no signature gives `401`. The answer does not tell the cause.
+  - Set `eventIdHeader` or `eventId` to give the ID of the event. If the same event comes again in 24 hours, the sender gets `200` and the handler does not run. To change this time, set `ttl`.
+  - If the handler throws an error, or if its answer is not a 2xx, Dox does not keep the ID. When the sender sends the event again, the handler runs again.
+  - If the handler continues to run when the same event comes again, the sender gets `409`. If the server stops during the handler, the ID becomes free after 1 minute. If your handler can run for more than 1 minute, increase `claimTtl`.
+  - A body of more than 5 MB gives `413`. To change this limit, set `maxBodySize`. `AppConfig.maxBodySize` also applies.
+  - `CsrfMiddleware` does not run for the route. All other global middleware runs.
+  - With a `memory` cache store and more than one isolate, the server does not start. Use a `file` store, or a Redis store for more than one server. The server also does not start if `HmacWebhookVerifier` has no secret.
 - New: `Route.idempotent()` and the `Idempotent` middleware stop a second order or a second payment when a client sends a request again. A second request with the same `Idempotency-Key` header does not run the controller. It gets the stored status, headers, and body of the first request, and the header `Idempotent-Replayed: true`.
   - After `Route.resource()`, `.idempotent()` applies to all the routes of the resource.
   - The default cache store keeps the answer for 24 hours. To change this time, set `ttl`. A `RequestTimeout` does not release the key while the controller runs.

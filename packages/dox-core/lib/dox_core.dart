@@ -107,6 +107,7 @@ export 'middleware/request_timeout.dart';
 export 'middleware/security_headers.dart';
 export 'middleware/server_timing.dart' hide serverTimingOn, timeHandler;
 export 'middleware/validate_signature.dart';
+export 'middleware/webhook.dart' hide WebhookReceiver, checkWebhooks;
 
 /// Router
 export 'router/route.dart';
