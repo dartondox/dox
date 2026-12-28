@@ -209,6 +209,11 @@ class Route {
   /// all routes of the last [match], [any] or [redirect] call, for
   /// [where] and [timeout]. null when only [_last] was added.
   List<RouteData>? _lastGroup;
+
+  /// All routes of the last [resource] call, for [idempotent] only. The
+  /// other methods change only the last one of them. Null when another
+  /// route was added after it.
+  List<RouteData>? _lastResource;
   bool? _corsEnabled;
 
   List<dynamic> _preMiddleware = <dynamic>[];
@@ -436,6 +441,11 @@ class Route {
   /// Route.post('orders', controller).idempotent();
   /// Route.post('pay', controller).idempotent(ttl: Duration(hours: 1));
   /// ```
+  /// After [resource] it covers all routes of the resource, not only the
+  /// last one. With [required], its GET routes need a key too.
+  /// ```
+  /// Route.resource('orders', OrderController).idempotent();
+  /// ```
   Route idempotent({
     Duration ttl = const Duration(hours: 24),
     Duration claimTtl = const Duration(minutes: 1),
@@ -458,7 +468,8 @@ class Route {
       store: store,
       cacheStore: cacheStore,
     );
-    for (RouteData data in _lastGroup ?? <RouteData>[last]) {
+    List<RouteData> added = _lastResource ?? _lastGroup ?? <RouteData>[last];
+    for (RouteData data in added) {
       List<dynamic> controllers = data.controllers as List<dynamic>;
       controllers.insert(controllers.length - 1, middleware);
     }
@@ -643,6 +654,7 @@ class Route {
     _fallbacks.add(data);
     r._last = data;
     r._lastGroup = null;
+    r._lastResource = null;
     return r;
   }
 
@@ -1282,6 +1294,7 @@ class Route {
     String path = r._join(route);
     String item = '$path/{$parameter}';
     String base = name ?? route.split('/').where(_isNamePart).join('.');
+    int first = _routes.length;
     r._resourceRoute(
       HttpRequestMethod.GET,
       path,
@@ -1330,6 +1343,7 @@ class Route {
       () => controller.destroy,
       '$base.destroy',
     );
+    r._lastResource = _routes.sublist(first);
     return r;
   }
 
@@ -1378,6 +1392,7 @@ class Route {
     _routes.add(data);
     _last = data;
     _lastGroup = null;
+    _lastResource = null;
     return this;
   }
 

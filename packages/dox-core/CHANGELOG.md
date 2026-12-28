@@ -1,6 +1,7 @@
 ## Unreleased
 
 - New: `Route.idempotent()` and the `Idempotent` middleware stop a second order or a second payment when a client sends a request again. A second request with the same `Idempotency-Key` header does not run the controller. It gets the stored status, headers, and body of the first request, and the header `Idempotent-Replayed: true`.
+  - After `Route.resource()`, `.idempotent()` applies to all the routes of the resource.
   - The default cache store keeps the answer for 24 hours. To change this time, set `ttl`. A `RequestTimeout` does not release the key while the controller runs.
   - When the first request is not complete, the second request gets `409`. If the server stops during the first request, the key becomes free after 1 minute. If your controller can run for more than 1 minute, increase `claimTtl`.
   - When the key is the same but the request is different, the client gets `422`. This includes a different user, thus a user cannot get the answer of a different user.

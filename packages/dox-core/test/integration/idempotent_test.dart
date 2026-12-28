@@ -105,6 +105,12 @@ class FakeLogin implements IDoxMiddleware {
 
 String? userOf(DoxRequest req) => req.header('x-user');
 
+class OrderController {
+  String index(DoxRequest req) => 'run ${ran('index')}';
+  String store(DoxRequest req) => 'run ${ran('store')}';
+  String destroy(DoxRequest req) => 'run ${ran('destroy')}';
+}
+
 class CountingAuth implements IDoxMiddleware {
   @override
   Object? handle(IDoxRequest req) {
@@ -185,6 +191,7 @@ class TestRouter extends Router {
       FakeLogin(),
       (DoxRequest req) => 'run ${ran('user')}',
     ]).idempotent(user: userOf);
+    Route.resource('/resource', OrderController()).idempotent();
     Route.post('/token', <dynamic>[
       TokenLogin(),
       (DoxRequest req) => 'run ${ran('token')}',
@@ -334,6 +341,16 @@ void main() {
     await client.post('/ttl', headers: key);
     await Future<void>.delayed(const Duration(milliseconds: 200));
     (await client.post('/ttl', headers: key)).expectBody('run 2');
+  });
+
+  test('3. all routes of a resource', () async {
+    Map<String, String> key = newKey();
+    await client.post('/resource', headers: key);
+    (await client.post('/resource', headers: key)).expectBody('run 1');
+    key = newKey();
+    await client.delete('/resource/1', headers: key);
+    (await client.delete('/resource/1', headers: key)).expectBody('run 1');
+    expect(runs, <String, int>{'store': 1, 'destroy': 1});
   });
 
   test('4. two requests at the same time: one runs, one gets 409', () async {
@@ -629,7 +646,7 @@ void main() {
     (await client.post('/text', headers: key, body: 'a=2')).expectStatus(422);
 
     // small (held by the server) and big (not held)
-    for (String pad in <String>['', 'x' * 200000]) {
+    for (String pad in <String>['', 'x' * 2000000]) {
       runs.clear();
       Map<String, String> key = newKey();
       Map<String, Object> body = <String, Object>{'id': 1, 'pad': pad};
