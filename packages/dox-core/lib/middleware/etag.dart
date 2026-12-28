@@ -5,7 +5,8 @@ import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_response_handler.dart';
-import 'package:dox_core/http/response/dox_response.dart' show textBytesOf;
+import 'package:dox_core/http/response/dox_response.dart'
+    show jsonBytesOf, textBytesOf;
 import 'package:dox_core/server/dox_server.dart';
 
 /// Adds an `ETag` header to GET and HEAD answers, and answers
@@ -37,11 +38,17 @@ class ETag implements IDoxNextMiddleware {
     if (_skip(res, req.httpRequest.response.headers)) return res;
 
     Uint8List? textBytes = textBytesOf(res);
-    Object? content = textBytes == null ? res.getContent() : null;
+    List<int>? jsonBytes = jsonBytesOf(res);
+    Object? content = textBytes == null && jsonBytes == null
+        ? res.getContent()
+        : null;
     String tag;
     if (textBytes != null) {
       // the same tag as the text would get, with no decode
       tag = ETag.ofUtf8(textBytes);
+    } else if (jsonBytes != null) {
+      // eg. a shared answer of `SingleFlight`: encoded already
+      tag = ETag.of(jsonBytes);
     } else if (content is String) {
       tag = ETag.of(content.codeUnits);
     } else if (_isJson(content)) {
@@ -177,7 +184,6 @@ class ETag implements IDoxNextMiddleware {
         content is! StreamFile &&
         content is! DownloadableFile &&
         content is! WebSocket &&
-        content is! JsonBytes &&
         content is! DateTime &&
         content is! IHttpException &&
         content is! Exception &&

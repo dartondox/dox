@@ -60,6 +60,16 @@ class Arrive implements IDoxMiddleware {
   }
 }
 
+/// changes the value of the answer
+class Envelope implements IDoxNextMiddleware {
+  @override
+  Future<DoxResponse> handle(DoxRequest req, Next next) async {
+    DoxResponse res = await next();
+    (res.getContent() as Map<String, dynamic>)['more'] = true;
+    return res;
+  }
+}
+
 String? userOf(DoxRequest req) => req.header('x-user');
 
 /// waits for the gate, then answers with the number of the run
@@ -84,6 +94,57 @@ class TestRouter extends Router {
       SingleFlight(headers: <String>['Accept-Language']),
       slow,
     ]);
+    Route.get('/abilities', (DoxRequest req) async {
+      ran('abilities');
+      String? token = req.header('authorization');
+      await gate.future;
+      return token == 'full' ? 'secret' : 'limited';
+    }).singleFlight();
+    Route.get('/page', (DoxRequest req) async {
+      ran('page');
+      await gate.future;
+      String? part = req.header('x-inertia-partial-data');
+      if (req.header('x-inertia') != null) {
+        return response(<String, Object?>{'part': part})
+            .header('Vary', 'X-Inertia');
+      }
+      if (req.expectsJson()) return <String, String>{'is': 'json'};
+      return response('<p>page</p>').header('Vary', 'X-Inertia');
+    }).singleFlight();
+    Route.get('/vary', (DoxRequest req) async {
+      ran('vary');
+      String text = 'for ${req.header('accept-language')}';
+      await gate.future;
+      return response(text)
+          .header('Vary', <String>['X-Other, accept-language']);
+    }).singleFlight();
+    Route.get('/raw-vary', (DoxRequest req) async {
+      ran('raw-vary');
+      String text = 'for ${req.header('accept-language')}';
+      await gate.future;
+      req.httpRequest.response.headers.add('Vary', 'Accept-Language');
+      return text;
+    }).singleFlight();
+    Route.get('/vary-all', (DoxRequest req) async {
+      String text = await _slow('vary-all');
+      return response(text).header('Vary', '*');
+    }).singleFlight();
+    Route.get('/etag', <dynamic>[
+      const ETag(),
+      (DoxRequest req) async {
+        ran('etag');
+        await gate.future;
+        return <String, Object>{'n': 'é', 'price': 1.0};
+      },
+    ]).singleFlight();
+    Route.get('/changed', <dynamic>[
+      Envelope(),
+      (DoxRequest req) async {
+        ran('changed');
+        await gate.future;
+        return <String, Object>{'a': 1};
+      },
+    ]).singleFlight();
     Route.get('/cap', slow).singleFlight(maxWaiting: 2);
     Route.get('/json', (DoxRequest req) async {
       int run = ran('json');
@@ -228,7 +289,7 @@ void main() {
   test('two users never share an answer', () async {
     List<TestResponse> all = await together('/slow', <Map<String, String>>[
       <String, String>{'X-Login': '1', 'Authorization': 'a'},
-      // the same user with a new token
+      // another token of the same user can have other abilities
       <String, String>{'X-Login': '1', 'Authorization': 'b'},
       <String, String>{'X-Login': '2'},
       <String, String>{},
@@ -236,10 +297,81 @@ void main() {
       <String, String>{'Cookie': 'a=1'},
       <String, String>{'X-Api-Key': 'a'},
       <String, String>{'Host': 'other.example'},
+      <String, String>{'X-Login': '1', 'Authorization': 'a'},
     ]);
-    expect(runs['slow'], 7);
-    expect(all[0].body, all[1].body);
-    expect(all.map((TestResponse r) => r.body).toSet(), hasLength(7));
+    expect(runs['slow'], 8);
+    expect(all[0].body, all[8].body);
+    expect(all.map((TestResponse r) => r.body).toSet(), hasLength(8));
+  });
+
+  test('two tokens of one user: never the answer of the other', () async {
+    List<TestResponse> all = await together('/abilities', <Map<String, String>>[
+      <String, String>{'X-Login': '1', 'Authorization': 'full'},
+      <String, String>{'X-Login': '1', 'Authorization': 'limited'},
+    ]);
+    all[0].expectBody('secret');
+    all[1].expectBody('limited');
+  });
+
+  test('a page load never gets the JSON of Inertia or of an API', () async {
+    const Map<String, String> html = <String, String>{'Accept': 'text/html'};
+    List<TestResponse> all = await together('/page', <Map<String, String>>[
+      <String, String>{'X-Inertia': 'true', 'X-Inertia-Partial-Data': 'a'},
+      <String, String>{'X-Inertia': 'true', 'X-Inertia-Partial-Data': 'b'},
+      html,
+      <String, String>{'Accept': 'application/json'},
+      html,
+    ]);
+    all[0].expectBody('{"part":"a"}');
+    all[1].expectBody('{"part":"b"}');
+    all[2].expectBody('<p>page</p>');
+    all[3].expectBody('{"is":"json"}');
+    all[4].expectBody('<p>page</p>');
+    expect(runs['page'], 4);
+  });
+
+  test('Vary: shared only when those headers are the same', () async {
+    for (String name in <String>['vary', 'raw-vary']) {
+      arrived = 0;
+      gate = Completer<void>();
+      List<TestResponse> all = await together('/$name', <Map<String, String>>[
+        <String, String>{'Accept-Language': 'en'},
+        <String, String>{'Accept-Language': 'th'},
+        <String, String>{'Accept-Language': 'en'},
+      ]);
+      all[0].expectBody('for en');
+      all[1].expectBody('for th');
+      all[2].expectBody('for en');
+      expect(runs[name], 2, reason: name);
+    }
+  });
+
+  test('ETag and If-None-Match for a waiting request', () async {
+    gate.complete();
+    String tag = (await client.get('/etag')).header('etag')!;
+    gate = Completer<void>();
+    arrived = 0;
+    runs.clear();
+    List<Future<TestResponse>> sent = <Future<TestResponse>>[
+      client.get('/etag'),
+      client.get('/etag'),
+      client.get('/etag', headers: <String, String>{'If-None-Match': tag}),
+    ];
+    await inFlight(3);
+    gate.complete();
+    List<TestResponse> all = await Future.wait(sent);
+    all[0].expectStatus(200).expectHeader('etag', tag);
+    all[1].expectStatus(200).expectHeader('etag', tag);
+    expect(all[1].bodyBytes, all[0].bodyBytes);
+    all[2].expectStatus(304).expectHeader('etag', tag).expectBody('');
+    expect(runs['etag'], 1);
+  });
+
+  test('a middleware can change the value of a shared answer', () async {
+    for (TestResponse res in await together('/changed', same(4))) {
+      res.expectBody('{"a":1,"more":true}');
+    }
+    expect(runs['changed'], 1);
   });
 
   test('a login with no id is an error', () async {
@@ -314,7 +446,12 @@ void main() {
   });
 
   test('an answer that can not be shared: each request runs', () async {
-    for (String name in <String>['stream', 'cookie', 'not-modified']) {
+    for (String name in <String>[
+      'stream',
+      'cookie',
+      'not-modified',
+      'vary-all',
+    ]) {
       arrived = 0;
       gate = Completer<void>();
       List<TestResponse> all = await together('/$name', same(3));

@@ -25,7 +25,9 @@ class SameRequest {
 
   /// The texts that must be equal in two requests that are the same:
   /// method, path, query, host, user and [headers]. Not the body.
-  /// [everyone] leaves the user out. [option] is the name of the route
+  /// [everyone] leaves the user out. With [compareLogin] the login headers
+  /// must be the same for a user of `req.auth` too: two tokens of one user
+  /// can have different abilities. [option] is the name of the route
   /// method with the `user:` option, for the error text.
   static List<String> parts(
     DoxRequest req, {
@@ -33,6 +35,7 @@ class SameRequest {
     required List<String> headers,
     required String option,
     bool everyone = false,
+    bool compareLogin = false,
   }) {
     List<String>? login = everyone ? null : _login(req, user, option);
     return <String>[
@@ -43,7 +46,8 @@ class SameRequest {
       ...?login,
       for (String name in <String>[
         HttpHeaders.hostHeader,
-        if (login == null && !everyone) ..._loginHeaders,
+        if (!everyone && (login == null || (compareLogin && user == null)))
+          ..._loginHeaders,
         ...headers,
       ])
         (req.httpHeaders[name] ?? const <String>[]).join('\n'),
@@ -90,11 +94,11 @@ class SameRequest {
   /// The answer that the rest of the route gave for [req], as values for
   /// `loadResponse`. Null when it can not be copied: a stream, a file, a
   /// WebSocket, or an answer that the handler sent itself. An error or a
-  /// 5xx gives null too, but not with [errors].
+  /// 5xx gives null too, but not with [inMemory] (see `saveResponse`).
   static Map<String, Object?>? copyAnswer(
     DoxRequest req,
     DoxResponse res, {
-    bool errors = false,
+    bool inMemory = false,
   }) {
     HttpRequest raw = req.httpRequest;
     RequestState? state = RequestState.peek(raw);
@@ -104,8 +108,8 @@ class SameRequest {
         req.responseTakenOver ||
         (state?.started ?? false) ||
         (!late && answerStarted(raw.response));
-    if (sentByHandler || (!errors && isErrorAnswer(res))) return null;
+    if (sentByHandler || (!inMemory && isErrorAnswer(res))) return null;
     int status = late ? HttpStatus.ok : raw.response.statusCode;
-    return saveResponse(res, raw, status, errors: errors);
+    return saveResponse(res, raw, status, inMemory: inMemory);
   }
 }

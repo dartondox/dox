@@ -27,15 +27,19 @@ import 'package:dox_core/server/dox_server.dart';
 /// requests, so an app with 4 isolates can run the controller 4 times.
 ///
 /// Requests are identical when they have the same method, path, query,
-/// `Host`, user and [headers]. The user is the value of [user], or the id
-/// of `req.auth`. For a guest, the `Authorization`, `Cookie` and
-/// `X-Api-Key` headers must be the same. A logged-in user with no id is an
-/// error (`500`): set [user] then.
+/// `Host`, `req.expectsJson()`, user and [headers]. The user is the value
+/// of [user]. When it is not set, the id of `req.auth` and the
+/// `Authorization`, `Cookie` and `X-Api-Key` headers must be the same: two
+/// tokens of one user can have different abilities. A logged-in user with
+/// no id is an error (`500`): set [user] then.
 ///
 /// The answer must depend on nothing else. When the controller reads
-/// another header, eg. `Accept` or `Accept-Language`, add it to [headers].
-/// Do not use it for an answer with session data or a CSRF token: one user
-/// can have two sessions, and all guests with no cookie are the same guest.
+/// another header, eg. `Accept-Language`, add it to [headers]. If the
+/// answer names the header in `Vary`, it is only shared with requests that
+/// have the same value there, but [headers] is better: then the requests
+/// with the other value are merged too. Do not use it for an answer with
+/// session data or a CSRF token: all guests with no cookie are the same
+/// guest.
 ///
 /// What a waiting request gets:
 /// - the status, headers and body of the `DoxResponse`. Headers that the
@@ -47,11 +51,12 @@ import 'package:dox_core/server/dox_server.dart';
 /// A waiting request runs the controller itself when the answer can not be
 /// shared: a stream, a file, a WebSocket, an answer that the controller
 /// sends itself (`DoxRequest.takeOverResponse`), an answer that sets a
-/// cookie, or a `206`, `304`, `412` or `416` (they answer the headers of
-/// one client).
+/// cookie, an answer with `Vary: *`, or a `206`, `304`, `412` or `416`
+/// (they answer the headers of one client).
 ///
 /// These requests never wait and are never waited for: another method than
-/// `GET` and `HEAD`, and a request with a body.
+/// `GET` and `HEAD`, a request with a body, and an Inertia request (its
+/// `X-Inertia` headers select a part of the page).
 ///
 /// Put it last, just before the controller, like `Route.singleFlight`
 /// does. Then auth and rate limits run for every request, and each one has
@@ -84,10 +89,12 @@ class SingleFlight implements IDoxNextMiddleware {
   /// guests get to see it.
   final bool sameForEveryone;
 
-  /// Tells who the user is. Default: the id of `req.auth`. Set it when the
-  /// app has its own login, or an auth class with no `id()`. Null means a
-  /// guest, also when `req.auth` is set. Two users must never get the same
-  /// text.
+  /// Tells who the user is. Default: the id and the login headers of
+  /// `req.auth`. With it, the login headers of a user are not compared, so
+  /// put the abilities of a token in the text when they change the answer.
+  /// Set it when the app has its own login, or an auth class with no
+  /// `id()`. Null means a guest, also when `req.auth` is set. Two users
+  /// must never get the same text.
   ///
   /// Routes are sent to every isolate, so it must be a top-level or static
   /// function, or a function that captures nothing.
@@ -115,7 +122,9 @@ class SingleFlight implements IDoxNextMiddleware {
   @override
   Future<DoxResponse> handle(DoxRequest req, Next next) async {
     HttpRequest raw = req.httpRequest;
-    if ((req.method != 'GET' && req.method != 'HEAD') || _hasBody(raw)) {
+    if ((req.method != 'GET' && req.method != 'HEAD') ||
+        req.httpHeaders['x-inertia'] != null ||
+        _hasBody(raw)) {
       return next();
     }
     String key = _key(req);
@@ -124,16 +133,14 @@ class SingleFlight implements IDoxNextMiddleware {
     if (run.waiting >= maxWaiting) return next();
     run.waiting++;
     Map<String, Object?>? answer = await run.answer.future;
-    if (answer != null) {
-      DoxResponse copy = loadResponse(answer);
-      if (run.failed) markErrorAnswer(copy);
-      return copy;
-    }
     if (RequestState.peek(raw)?.timedOut ?? false) {
       // the client has its 503 already: do no work for nobody
       return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
     }
-    return next();
+    if (answer == null || !run.fits(req)) return next();
+    DoxResponse copy = loadResponse(answer);
+    if (run.failed) markErrorAnswer(copy);
+    return copy;
   }
 
   /// Run the controller, and give its answer to the requests that wait.
@@ -146,7 +153,7 @@ class SingleFlight implements IDoxNextMiddleware {
       // no request waits: make no copy
       if (run.waiting > 0 && !run.answer.isCompleted) {
         run.failed = isErrorAnswer(res);
-        answer = _copy(req, res);
+        answer = _copy(req, res, run);
       }
       return res;
     } finally {
@@ -162,10 +169,14 @@ class SingleFlight implements IDoxNextMiddleware {
   }
 
   /// [res] for the waiting requests, or null when they can not share it
-  static Map<String, Object?>? _copy(DoxRequest req, DoxResponse res) {
+  static Map<String, Object?>? _copy(
+    DoxRequest req,
+    DoxResponse res,
+    _Run run,
+  ) {
     Map<String, Object?>? answer;
     try {
-      answer = SameRequest.copyAnswer(req, res, errors: true);
+      answer = SameRequest.copyAnswer(req, res, inMemory: true);
     } catch (_) {
       // eg. an answer that is not JSON: each request reports its own 500
       return null;
@@ -178,22 +189,50 @@ class SingleFlight implements IDoxNextMiddleware {
           HttpStatus.requestedRangeNotSatisfiable:
         return null;
     }
-    // Two guests with no cookie are the same guest here. With the cookie of
-    // the other one (eg. a new cart) they would share it from then on.
-    for (String name in (answer['headers'] as Map<String, Object?>).keys) {
-      if (name.toLowerCase() == HttpHeaders.setCookieHeader) return null;
+    Set<String> vary = <String>{};
+    for (MapEntry<String, Object?> header
+        in (answer['headers'] as Map<String, Object?>).entries) {
+      String name = header.key.toLowerCase();
+      // Two guests with no cookie are the same guest here. With the cookie
+      // of the other one (eg. a new cart) they would share it from then on.
+      if (name == HttpHeaders.setCookieHeader) return null;
+      if (name != HttpHeaders.varyHeader) continue;
+      Object? value = header.value;
+      vary.addAll(_names(value is List<String> ? value : <String>['$value']));
+    }
+    // A middleware or the controller can set it on the response itself.
+    // `Origin` there is from the CORS headers, which each request has of
+    // its own.
+    vary.addAll(
+      _names(
+        req.httpRequest.response.headers[HttpHeaders.varyHeader] ??
+            const <String>[],
+      ).where((String name) => name != 'origin'),
+    );
+    if (vary.contains('*')) return null;
+    for (String name in vary) {
+      run.vary[name] = _Run.sent(req, name);
     }
     return answer;
   }
 
+  /// the header names in the `Vary` [values], in lower case
+  static Iterable<String> _names(List<String> values) => values
+      .join(',')
+      .split(',')
+      .map((String name) => name.trim().toLowerCase())
+      .where((String name) => name.isNotEmpty);
+
   String _key(DoxRequest req) {
-    StringBuffer key = StringBuffer();
+    // JSON or a page: many controllers and the error pages read it
+    StringBuffer key = StringBuffer(req.expectsJson() ? 'json ' : 'page ');
     for (String part in SameRequest.parts(
       req,
       user: user,
       headers: headers,
       option: 'singleFlight',
       everyone: sameForEveryone,
+      compareLogin: true,
     )) {
       // the length first, so text can not move from one part to the next
       key
@@ -226,6 +265,21 @@ class _Run {
 
   /// the answer was made from an error
   bool failed = false;
+
+  /// the headers that `Vary` of the answer names, with the values of the
+  /// first request
+  final Map<String, String> vary = <String, String>{};
+
+  /// true when [req] has the same values for the headers in [vary]
+  bool fits(DoxRequest req) {
+    for (MapEntry<String, String> header in vary.entries) {
+      if (sent(req, header.key) != header.value) return false;
+    }
+    return true;
+  }
+
+  static String sent(DoxRequest req, String name) =>
+      (req.httpHeaders[name] ?? const <String>[]).join(',');
 }
 
 /// Stops the start when a [SingleFlight] of [routes] can not work: on a
