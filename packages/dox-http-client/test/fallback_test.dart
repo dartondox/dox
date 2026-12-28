@@ -131,6 +131,25 @@ class PlainWrapper extends DoxHttpBaseClient {
   }
 }
 
+/// A wrapper that makes a new request, as the docs of [DoxHttpBaseClient]
+/// say: it copies the timeout and the `abortTrigger`.
+class CopyWrapper extends PlainWrapper {
+  CopyWrapper(super.inner);
+
+  @override
+  Future<DoxHttpClientStreamedResponse> sendRequest(
+    DoxHttpBaseRequest request,
+  ) {
+    return inner.sendRequest(
+      DoxHttpRequest(
+        request.method,
+        request.url,
+        abortTrigger: request.abortTrigger,
+      )..timeout = request.timeout,
+    );
+  }
+}
+
 const String silent = '';
 const String openFailure =
     'HTTP/1.1 503 Busy\r\ncontent-length: 100\r\n\r\nhalf';
@@ -757,18 +776,20 @@ void main() {
       expect(b.got, hasLength(1));
     });
 
-    for (bool retry in <bool>[false, true]) {
-      test('counts the timeout of a client around it, '
-          'retry client: $retry', () async {
+    for (var (String name, DoxHttpClient Function(DoxHttpClient) wrap)
+        in <(String, DoxHttpClient Function(DoxHttpClient))>[
+          ('same request', PlainWrapper.new),
+          ('new request', CopyWrapper.new),
+          ('retry client', DoxHttpRetryClient.new),
+        ]) {
+      test('counts the timeout of a client around it: $name', () async {
         RawProvider slow = RawProvider(silent);
         await slow.start();
         DoxHttpClient inner = clientOf(<Uri>[
           slow.base,
           b.base,
         ], coolDown: coolDown);
-        DoxHttpClient client = retry
-            ? DoxHttpRetryClient(inner)
-            : PlainWrapper(inner);
+        DoxHttpClient client = wrap(inner);
         for (int i = 0; i < 3; i++) {
           await expectLater(
             client.get(chat, timeout: soon * 3),

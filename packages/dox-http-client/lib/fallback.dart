@@ -15,6 +15,7 @@ import 'src/client.dart'
         runTry,
         sendCall,
         startWork,
+        stopsAtTimeout,
         targetRequest;
 
 /// One place that can answer the calls of a [DoxHttpFallbackClient].
@@ -556,7 +557,7 @@ class _FallbackCall {
       _winner?.cancel();
       return;
     }
-    if (isWholeCall(_request)) _countTimeout();
+    if (stopsAtTimeout(_request)) _countTimeout();
     _end(
       DoxHttpClientException(DoxHttpFailure.aborted, _request.url),
       StackTrace.current,

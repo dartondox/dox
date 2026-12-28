@@ -410,6 +410,7 @@ DoxHttpBaseRequest sendCall(
   int? maxRedirects,
 ) {
   Completer<void> stop = Completer<void>();
+  _callStops[stop.future] = true;
   return _wholeRequest(method, url, headers, body, bodyBytes, stop)
     .._direct = true
     .._timeout = timeout
@@ -456,6 +457,7 @@ DoxHttpRequest copyRequest(DoxHttpBaseRequest request, Uint8List bytes) {
   if (request._stop != null) {
     // each copy has its own timeout, and also stops with the first one
     Completer<void> own = stop = Completer<void>();
+    _callStops[own.future] = true;
     abort?.then((_) {
       if (!own.isCompleted) own.complete();
     });
@@ -518,9 +520,20 @@ DoxHttpRequest targetRequest(
 }
 
 /// If [request] is of `send`, `get`, `post` or the others: its answer is
-/// whole, and its `abortTrigger` completes when the call around it has a
-/// timeout. Not exported.
+/// whole. Not exported.
 bool isWholeCall(DoxHttpBaseRequest request) => request._stop != null;
+
+/// The `abortTrigger` futures that complete at the timeout of a call. The
+/// future is marked and not the request: a wrapper can make a new request and
+/// copy only its `abortTrigger`.
+final Expando<bool> _callStops = Expando<bool>();
+
+/// If an abort of [request] is the timeout of the call around it. Not
+/// exported.
+bool stopsAtTimeout(DoxHttpBaseRequest request) {
+  Future<void>? trigger = request.abortTrigger;
+  return trigger != null && _callStops[trigger] != null;
+}
 
 /// Cancels the body of an answer that nobody gets. This closes its
 /// connection when the body is not at its end. Not exported.
