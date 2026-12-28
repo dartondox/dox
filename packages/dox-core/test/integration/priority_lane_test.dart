@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:dox_cache/dox_cache.dart' show MemoryDriver;
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/dox_isolate.dart';
 import 'package:dox_core/router/route_data.dart';
@@ -23,6 +24,9 @@ Map<String, Completer<void>> gates = <String, Completer<void>>{};
 int arrived = 0;
 int running = 0;
 int mostRunning = 0;
+
+/// in memory: the default store keeps the keys on disk for the next run
+final CacheStore claims = CacheStore(MemoryDriver());
 
 Completer<void> gateOf(String id) => gates[id] ??= Completer<void>();
 
@@ -67,6 +71,33 @@ Stream<List<int>> _parts(String id) async* {
   yield utf8.encode('first ');
   await gateOf(id).future;
   yield utf8.encode('last');
+}
+
+/// sends its answer itself, also after it returned
+void takesOver(DoxRequest req) {
+  req.takeOverResponse();
+  String id = '${req.input('id')}';
+  started.add(id);
+  HttpResponse res = req.httpRequest.response;
+  gateOf(id).future.then((_) {
+    res.write(id);
+    return res.close();
+  });
+}
+
+/// holds the answer back until the gate `slow` opens
+class SlowAfter implements IDoxNextMiddleware {
+  @override
+  Future<DoxResponse> handle(DoxRequest req, Next next) async {
+    DoxResponse res = await next();
+    await gateOf('slow').future;
+    return res;
+  }
+}
+
+class AnyVerifier implements WebhookVerifier {
+  @override
+  bool verify(DoxRequest req, List<int> body) => true;
 }
 
 int random(DoxRequest req) => req.input('id').hashCode % 3;
@@ -123,6 +154,31 @@ class TestRouter extends Router {
     }).lane(max: 3, priority: random).timeout(const Duration(milliseconds: 60));
     Route.resource('/things', ThingController()).lane(max: 1);
     Route.get('/free', work);
+    Route.get('/takes-over', takesOver).lane(max: 1);
+    Route.get(
+      '/file',
+      (DoxRequest req) =>
+          StreamFile(ContentType.text, streamed(req) as Stream<List<int>>),
+    ).lane(max: 1);
+    Route.get('/retry', work).lane(max: 1);
+    Route.get('/average', work).lane(max: 1);
+    Route.get('/late-hold', work).lane(name: 'late', max: 1);
+    Route.get('/late', <dynamic>[
+      SlowAfter(),
+      const RequestTimeout(Duration(milliseconds: 100)),
+      work,
+    ]).lane(name: 'late', max: 1);
+    Route.get('/claimed', work)
+        .idempotent(claimTtl: const Duration(seconds: 1), cacheStore: claims)
+        .lane(max: 1);
+    Route.webhook(
+      '/hook',
+      work,
+      verifier: AnyVerifier(),
+      eventIdHeader: 'X-Event',
+      claimTtl: const Duration(seconds: 1),
+      cacheStore: claims,
+    ).lane(max: 1);
   }
 }
 
@@ -198,7 +254,10 @@ void main() {
     int before = arrived;
     Socket socket = await Socket.connect('127.0.0.1', client.baseUri.port);
     socket.listen((_) {}, onError: (_) {});
-    socket.write('GET $path HTTP/1.1\r\nHost: a\r\n\r\n');
+    // the same Host as the test client: SingleFlight compares it
+    socket.write(
+      'GET $path HTTP/1.1\r\nHost: ${client.baseUri.authority}\r\n\r\n',
+    );
     await socket.flush();
     await until(() => arrived > before, 'raw request');
     await Future<void>.delayed(const Duration(milliseconds: 5));
@@ -484,6 +543,173 @@ void main() {
     (await second).expectStatus(200).expectBody('b');
   });
 
+  for (bool leaves in <bool>[false, true]) {
+    test('merged requests stay merged when the first one '
+        '${leaves ? 'leaves' : 'gets a 429'} in the queue', () async {
+      Future<TestResponse> a = await send('/merged?id=a');
+      Socket? gone;
+      Future<TestResponse>? first;
+      if (leaves) {
+        gone = await raw('/merged?id=b');
+      } else {
+        first = await send('/merged?id=b', wait: 300);
+      }
+      List<Future<TestResponse>> rest = <Future<TestResponse>>[
+        for (int i = 0; i < 10; i++) await send('/merged?id=b'),
+      ];
+      gone?.destroy();
+      if (first != null) (await first).expectStatus(429);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      open('a');
+      await start('b');
+      open('b');
+      (await a).expectStatus(200);
+      for (Future<TestResponse> res in rest) {
+        (await res).expectStatus(200).expectBody('b');
+      }
+      expect(started, <String>['a', 'b']);
+    });
+  }
+
+  test(
+    'a handler that sends the answer itself has its slot until then',
+    () async {
+      Future<TestResponse> a = await send('/takes-over?id=a');
+      Future<TestResponse> b = await send('/takes-over?id=b');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(started, <String>['a']);
+      open('a');
+      (await a).expectBody('a');
+      await start('b');
+      open('b');
+      (await b).expectBody('b');
+    },
+  );
+
+  test('a StreamFile has its slot until it ends', () async {
+    Future<TestResponse> a = await send('/file?id=a');
+    Future<TestResponse> b = await send('/file?id=b');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(started, <String>['a']);
+    open('a');
+    (await a).expectBody('first last');
+    await start('b');
+    open('b');
+    (await b).expectBody('first last');
+  });
+
+  test('Retry-After is the expected wait', () async {
+    Future<TestResponse> a = await send('/retry?id=a');
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    open('a');
+    await a;
+    Future<TestResponse> b = await send('/retry?id=b');
+    Future<TestResponse> c = await send('/retry?id=c');
+    // 2 runs of 1.2 s
+    (await (await send(
+      '/retry?id=d',
+      wait: 100,
+    ))).expectStatus(429).expectHeader('retry-after', '3');
+    open('b');
+    open('c');
+    await Future.wait(<Future<TestResponse>>[b, c]);
+  });
+
+  test('one fast run does not make the expected wait short', () async {
+    Future<TestResponse> a = await send('/average?id=a');
+    await Future<void>.delayed(const Duration(milliseconds: 1000));
+    open('a');
+    await a;
+    open('b');
+    await (await send('/average?id=b'));
+    Future<TestResponse> c = await send('/average?id=c');
+    // approximately 880 ms are expected
+    Stopwatch watch = Stopwatch()..start();
+    (await (await send('/average?id=d', wait: 700))).expectStatus(429);
+    expect(watch.elapsedMilliseconds, lessThan(500));
+    open('c');
+    await c;
+  });
+
+  test('a timeout in the queue: no run, also when its 503 is late', () async {
+    Future<TestResponse> a = await send('/late-hold?id=a');
+    Future<TestResponse> b = await send('/late?id=b');
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    open('a');
+    (await a).expectStatus(200);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(started, <String>['a']);
+    open('slow');
+    (await b).expectStatus(503);
+    Future<TestResponse> c = await send('/late-hold?id=c');
+    await start('c');
+    open('c');
+    (await c).expectStatus(200);
+  });
+
+  for (String kind in <String>['idempotent', 'webhook']) {
+    /// one request with the key [key]
+    Future<Future<TestResponse>> claim(String id, String key) async {
+      int before = arrived;
+      Future<TestResponse> res = kind == 'webhook'
+          ? client.post(
+              '/hook?id=$id',
+              headers: <String, String>{'X-Event': key},
+            )
+          : client.get(
+              '/claimed?id=$id',
+              headers: <String, String>{'Idempotency-Key': key},
+            );
+      await until(() => arrived > before, 'request $id');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      return res;
+    }
+
+    test('$kind: the wait in the queue does not use up the claim', () async {
+      Future<TestResponse> a = await claim('a', '$kind-1');
+      Future<TestResponse> b = await claim('b', '$kind-2');
+      // the claim of b ends in the queue
+      await Future<void>.delayed(const Duration(milliseconds: 1300));
+      open('a');
+      await start('b');
+      (await (await claim('b', '$kind-2'))).expectStatus(409);
+      open('b');
+      (await a).expectStatus(200);
+      (await b).expectStatus(200);
+      (await (await claim('b', '$kind-2'))).expectStatus(200);
+      expect(started, <String>['a', 'b']);
+    });
+
+    test('$kind: a claim that still lives starts again with the run', () async {
+      Future<TestResponse> a = await claim('a', '$kind-3');
+      Future<TestResponse> b = await claim('b', '$kind-4');
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      open('a');
+      await start('b');
+      // more than 1 s after the arrival, less after the start
+      await Future<void>.delayed(const Duration(milliseconds: 650));
+      (await (await claim('b', '$kind-4'))).expectStatus(409);
+      open('b');
+      (await a).expectStatus(200);
+      (await b).expectStatus(200);
+      expect(started, <String>['a', 'b']);
+    });
+
+    test('$kind: a retry that took the key in the queue runs alone', () async {
+      Future<TestResponse> a = await claim('a', '$kind-5');
+      Future<TestResponse> b = await claim('b', '$kind-6');
+      await Future<void>.delayed(const Duration(milliseconds: 1300));
+      Future<TestResponse> retry = await claim('b', '$kind-6');
+      open('a');
+      (await a).expectStatus(200);
+      (await b).expectStatus(409);
+      await start('b');
+      open('b');
+      (await retry).expectStatus(200);
+      expect(started, <String>['a', 'b']);
+    });
+  }
+
   test('a route with no lane has no limit', () async {
     List<Future<TestResponse>> sent = <Future<TestResponse>>[
       for (int i = 0; i < 8; i++) await send('/free?id=$i', wait: 0),
@@ -596,6 +822,19 @@ void main() {
     test('the start fails for two lanes on one route', () async {
       Route.get('/twice', work).lane(max: 1).lane(name: 'b', max: 2);
       await expectLater(startApp(), failsWith('GET /twice has PriorityLane 2'));
+    });
+
+    test('the start fails for a RequestTimeout after the lane', () async {
+      const RequestTimeout limit = RequestTimeout(Duration(seconds: 1));
+      Route.get('/after', <dynamic>[PriorityLane(max: 1), limit, work]);
+      await expectLater(
+        startApp(),
+        failsWith('GET /after has a RequestTimeout after'),
+      );
+      Route().setRoutes(<RouteData>[]);
+      Route.get('/before', <dynamic>[limit, PriorityLane(max: 1), work]);
+      Route.get('/method', work).lane(max: 1).timeout(limit.duration);
+      await startApp();
     });
 
     test('the start fails for one name with two limits', () async {

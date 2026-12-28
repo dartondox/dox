@@ -27,6 +27,11 @@ class RequestState {
   /// client left). `SingleFlight` does not give that answer to others.
   bool refusedByLane = false;
 
+  /// What must run when the request waited in a `PriorityLane` and gets its
+  /// slot, before the controller. A throw stops the request. See
+  /// `SameRequest.keepClaim`.
+  List<Future<void> Function()>? afterWait;
+
   /// the body of a `Route.webhook` as it came, when it came in parts
   Uint8List? rawBody;
 

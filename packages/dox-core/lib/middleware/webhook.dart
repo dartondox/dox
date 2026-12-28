@@ -12,6 +12,7 @@ import 'package:dox_core/http/http_controller_handler.dart' show isErrorAnswer;
 import 'package:dox_core/http/request/http_request_body.dart'
     show BodyErrors, HttpBody;
 import 'package:dox_core/http/request_state.dart';
+import 'package:dox_core/middleware/same_request.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/dox_server.dart';
 
@@ -357,6 +358,15 @@ class WebhookReceiver implements IDoxNextMiddleware {
     // and the `get`
     for (int i = 0; i < 2; i++) {
       if (await events.add(key, owner, claimTtl)) {
+        SameRequest.keepClaim(
+          req,
+          events,
+          key,
+          claim: owner,
+          owner: owner,
+          ttl: claimTtl,
+          inUse: _inUse,
+        );
         return _run(req, next, events, key, owner);
       }
       Object? found = await events.get(key);
@@ -364,14 +374,16 @@ class WebhookReceiver implements IDoxNextMiddleware {
       if (found == _done) return DoxResponse(null);
       break;
     }
-    // Not a 2xx: the first request can still fail, and then the sender
-    // must send the event again.
-    throw HttpStatusException(
-      HttpStatus.conflict,
-      message: 'This event still runs',
-      errorCode: 'webhook_event_in_use',
-    );
+    throw _inUse();
   }
+
+  /// Not a 2xx: the first request can still fail, and then the sender must
+  /// send the event again.
+  static HttpStatusException _inUse() => HttpStatusException(
+    HttpStatus.conflict,
+    message: 'This event still runs',
+    errorCode: 'webhook_event_in_use',
+  );
 
   /// Run the controller. Then keep the id of the event, or free it.
   Future<DoxResponse> _run(

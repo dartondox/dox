@@ -133,12 +133,25 @@ class SingleFlight implements IDoxNextMiddleware {
     String key = _key(req);
     _Run? run = _runs[key];
     if (run == null || run.first.timedOut) return _lead(req, next, key);
-    if (run.waiting >= maxWaiting) return next();
-    run.waiting++;
-    Map<String, Object?>? answer = await run.answer.future;
-    if (RequestState.peek(raw)?.timedOut ?? false) {
-      // the client has its 503 already: do no work for nobody
-      return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
+    Stopwatch waited = Stopwatch()..start();
+    Map<String, Object?>? answer;
+    while (true) {
+      if (run!.waiting >= maxWaiting) return next();
+      run.waiting++;
+      answer = await run.answer.future;
+      if (RequestState.peek(raw)?.timedOut ?? false) {
+        // the client has its 503 already: do no work for nobody
+        return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
+      }
+      // A lane refused the first request, so nothing ran. One of those that
+      // wait is the new first one, and the others wait for it.
+      if (answer != null ||
+          !run.first.refusedByLane ||
+          waited.elapsed >= maxWait) {
+        break;
+      }
+      run = _runs[key];
+      if (run == null || run.first.timedOut) return _lead(req, next, key);
     }
     if (answer == null || !run.fits(req)) return next();
     DoxResponse copy = loadResponse(answer);

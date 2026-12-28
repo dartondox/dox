@@ -64,7 +64,9 @@ typedef RequestPriority = int Function(DoxRequest req);
 ///
 /// Put it last, just before the controller, like `Route.lane` does. With
 /// `.singleFlight()` or `.idempotent()`, call `.lane()` after it, so a
-/// request that does not run the controller takes no slot.
+/// request that does not run the controller takes no slot. A
+/// `RequestTimeout` must come before it, like `.timeout()` does: after the
+/// lane it would give the slot back while the controller still runs.
 class PriorityLane implements IDoxNextMiddleware {
   PriorityLane({
     required this.max,
@@ -149,7 +151,8 @@ class PriorityLane implements IDoxNextMiddleware {
     Duration wait = _deadline(req);
     int level = priority?.call(req) ?? 0;
     _Lane lane = _lane;
-    if (lane.running < max && lane.waiting.isEmpty) {
+    bool waited = lane.running >= max || lane.waiting.isNotEmpty;
+    if (!waited) {
       lane.running++;
     } else if (!await _turn(req, lane, wait, level)) {
       // the client left, or has its 503 of a `RequestTimeout`
@@ -159,6 +162,7 @@ class PriorityLane implements IDoxNextMiddleware {
     _Run run = _Run(this, lane);
     bool streams = false;
     try {
+      if (waited) await _afterWait(req);
       if (RequestState.peek(req.httpRequest)?.timedOut ?? false) {
         // the 503 is made, but a slow middleware did not send it yet
         return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
@@ -174,6 +178,16 @@ class PriorityLane implements IDoxNextMiddleware {
       return res;
     } finally {
       if (!streams) run.end();
+    }
+  }
+
+  /// eg. the claim of an `Idempotent` before the lane starts its time again
+  static Future<void> _afterWait(DoxRequest req) async {
+    List<Future<void> Function()>? steps = RequestState.peek(req.httpRequest)
+        ?.afterWait;
+    if (steps == null) return;
+    for (Future<void> Function() step in steps) {
+      await step();
     }
   }
 
@@ -346,7 +360,8 @@ class _Run {
 }
 
 /// Stops the start when a [PriorityLane] of [routes] can not work: two on
-/// one route, or one name with different limits. Not exported.
+/// one route, a [RequestTimeout] after it, or one name with different
+/// limits. Not exported.
 void checkLanes(Iterable<RouteData> routes) {
   Map<String, PriorityLane> named = <String, PriorityLane>{};
   for (RouteData route in routes) {
@@ -363,6 +378,14 @@ void checkLanes(Iterable<RouteData> routes) {
       );
     }
     for (PriorityLane lane in found) {
+      if (items.skip(items.indexOf(lane)).any(_isTimeout)) {
+        // its 503 would free the slot while the controller still runs
+        throw StateError(
+          'Route ${route.method} ${route.path} has a RequestTimeout after '
+          'its PriorityLane, so more than max requests could run. Put the '
+          'RequestTimeout before the lane, eg. with Route.timeout().',
+        );
+      }
       String? name = lane.name;
       if (name == null) continue;
       PriorityLane first = named[name] ??= lane;
@@ -380,3 +403,5 @@ void checkLanes(Iterable<RouteData> routes) {
     }
   }
 }
+
+bool _isTimeout(dynamic item) => item is RequestTimeout;

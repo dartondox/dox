@@ -48,7 +48,9 @@
   - The next request starts when the controller ends, also after an error. For a stream, it starts when the stream ends or when the client leaves.
   - After a `.timeout()`, the controller continues to run. Thus the next request starts when that controller ends. If a run is longer than 5 minutes, the next request starts and Dox does not stop the run. To change this time, set `maxRun`.
   - Call `.lane()` after `.singleFlight()` or `.idempotent()`.
+  - With `.idempotent()` or `Route.webhook()`, the `claimTtl` starts again when the request leaves the queue and runs. If a second request took the key during the wait, the first request gets `409` and does not run.
   - If a route has two lanes, or if one name has different limits, the server does not start.
+  - If a `RequestTimeout` comes after the lane, the server does not start. Put it before the lane, or use `.timeout()`.
 - Fixed: after the `ETag` middleware, `getContent()` of a JSON answer gave an internal object. Now it gives the value that the controller returned. To change the answer, use `content(...)`. Dox does not send a change that you make inside this value.
 - Fixed: the OpenAPI docs can read the method names that the next dartc release prints. Without this, the routes have no OpenAPI docs there.
 - Fixed: a route with a handler such as `(UserController c) => c.show` gave `500` with the next dartc release, because dartc prints the type of a function in a different form. Dox now reads the two forms.
