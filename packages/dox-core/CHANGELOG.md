@@ -44,10 +44,11 @@
   - Set `priority` to a function that gives a number for each request. A higher number goes first. If two numbers are the same, the first request goes first.
   - A request gets 1 more priority for each 10 seconds in the queue. Thus a request with a low priority does not wait for ever. To change this time, set `aging`.
   - A maximum of 1000 requests can wait. The next request gets `429` immediately. To change the limit, set `maxWaiting`.
-  - If a client closes its connection in the queue, the controller does not run for it.
+  - If a client closes its connection in the queue, the controller does not run for it. The default server always sees this. The native server sees only the reset of an HTTP/2 stream, and the `dart:io` server does not see it. On these servers, the controller can run for a client that closed its connection.
   - The next request starts when the controller ends, also after an error. For a stream, it starts when the stream ends or when the client leaves.
   - After a `.timeout()`, the controller continues to run. Thus the next request starts when that controller ends. If a run is longer than 5 minutes, the next request starts and Dox does not stop the run. To change this time, set `maxRun`.
   - Call `.lane()` after `.singleFlight()` or `.idempotent()`.
+  - With `.singleFlight()`, each request keeps its own `X-Max-Wait-Ms` until the run starts. The `maxWait` of `.singleFlight()` starts when the request leaves the queue.
   - With `.idempotent()` or `Route.webhook()`, the `claimTtl` starts again when the request leaves the queue and runs. If a second request took the key during the wait, the first request gets `409` and does not run.
   - If a route has two lanes, or if one name has different limits, the server does not start.
   - If a `RequestTimeout` comes after the lane, the server does not start. Put it before the lane, or use `.timeout()`.

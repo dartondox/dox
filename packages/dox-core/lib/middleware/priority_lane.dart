@@ -54,7 +54,11 @@ typedef RequestPriority = int Function(DoxRequest req);
 /// the requests of priority 0 that came less than [aging] before it.
 ///
 /// A client that leaves while it waits is taken out of the queue. A client
-/// that only closes its sending side counts as one that left (`503`).
+/// that only closes its sending side counts as one that left (`503`). Only
+/// the default server (`dox_http_server`) sees every client that closes. The
+/// native server sees a reset of an HTTP/2 stream, but not a closed HTTP/1.1
+/// connection, and `dart:io` sees neither: there the controller can run for a
+/// client that is gone. The deadline still takes it out of the queue.
 ///
 /// The slot is free again when the controller ends, also with an error. For
 /// a stream it is when the stream ends or the client leaves. After a
@@ -64,9 +68,10 @@ typedef RequestPriority = int Function(DoxRequest req);
 ///
 /// Put it last, just before the controller, like `Route.lane` does. With
 /// `.singleFlight()` or `.idempotent()`, call `.lane()` after it, so a
-/// request that does not run the controller takes no slot. A
-/// `RequestTimeout` must come before it, like `.timeout()` does: after the
-/// lane it would give the slot back while the controller still runs.
+/// request that does not run the controller takes no slot. Each merged
+/// request keeps its own deadline until the run starts. A `RequestTimeout`
+/// must come before the lane, like `.timeout()` does: after it, it would
+/// give the slot back while the controller still runs.
 class PriorityLane implements IDoxNextMiddleware {
   PriorityLane({
     required this.max,
@@ -147,14 +152,17 @@ class PriorityLane implements IDoxNextMiddleware {
 
   @override
   Future<DoxResponse> handle(DoxRequest req, Next next) async {
+    HttpRequest raw = req.httpRequest;
+    RequestState state = RequestState.of(raw)..heldByLane = true;
+    int arrival = state.laneArrival ??= _Lane.clock.elapsedMicroseconds;
     // also when a slot is free: a mistake shows before the busy hour
-    Duration wait = _deadline(req);
+    Duration wait = _timeLeft(req, arrival);
     int level = priority?.call(req) ?? 0;
     _Lane lane = _lane;
     bool waited = lane.running >= max || lane.waiting.isNotEmpty;
     if (!waited) {
       lane.running++;
-    } else if (!await _turn(req, lane, wait, level)) {
+    } else if (!await _turn(raw, lane, wait, _rank(arrival, level))) {
       // the client left, or has its 503 of a `RequestTimeout`
       return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
     }
@@ -162,16 +170,22 @@ class PriorityLane implements IDoxNextMiddleware {
     _Run run = _Run(this, lane);
     bool streams = false;
     try {
-      if (waited) await _afterWait(req);
-      if (RequestState.peek(req.httpRequest)?.timedOut ?? false) {
+      List<FutureOr<void> Function(bool waited)>? steps = state.onLaneStart;
+      if (steps != null) {
+        for (FutureOr<void> Function(bool waited) step in steps) {
+          await step(waited);
+        }
+      }
+      if (state.timedOut) {
         // the 503 is made, but a slow middleware did not send it yet
         return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
       }
+      state.heldByLane = false;
       DoxResponse res = await next();
       Object? content = res.getContent();
       if (content is Stream || content is StreamFile || req.responseTakenOver) {
         // the work goes on while the answer is sent
-        Future<void> sent = req.httpRequest.response.done;
+        Future<void> sent = raw.response.done;
         streams = true;
         unawaited(sent.then(run.end, onError: run.end));
       }
@@ -181,36 +195,27 @@ class PriorityLane implements IDoxNextMiddleware {
     }
   }
 
-  /// eg. the claim of an `Idempotent` before the lane starts its time again
-  static Future<void> _afterWait(DoxRequest req) async {
-    List<Future<void> Function()>? steps = RequestState.peek(req.httpRequest)
-        ?.afterWait;
-    if (steps == null) return;
-    for (Future<void> Function() step in steps) {
-      await step();
-    }
-  }
+  /// The order of the queue, the lowest one first. All requests gain
+  /// priority at the same speed, so the order of two of them never changes.
+  /// One number says it: the time of [arrival], earlier for a higher
+  /// priority. A double, so no priority is too large.
+  double _rank(int arrival, int level) =>
+      arrival - level.toDouble() * aging.inMicroseconds;
 
   /// Wait for a slot. True: this request has one now. False: nobody waits
   /// for the answer any more. Throws the `429`.
   Future<bool> _turn(
-    DoxRequest req,
+    HttpRequest raw,
     _Lane lane,
     Duration wait,
-    int level,
+    double rank,
   ) async {
-    HttpRequest raw = req.httpRequest;
-    // All requests gain priority at the same speed, so the order of two of
-    // them never changes. One number says it: the time of arrival, earlier
-    // for a higher priority. A double, so no priority is too large.
-    int now = _Lane.clock.elapsedMicroseconds;
-    double rank = now - level.toDouble() * aging.inMicroseconds;
     int place = lane.placeOf(rank);
     if (lane.waiting.length >= maxWaiting) {
-      throw _refuse(raw, lane, lane.waiting.length, 'lane_full');
+      throw _refuse(lane, lane.waiting.length, 'lane_full');
     }
     if (wait == Duration.zero || _expected(lane, place) > wait) {
-      throw _refuse(raw, lane, place, 'lane_wait_too_long');
+      throw _refuse(lane, place, 'lane_wait_too_long');
     }
     Future<void> left = DoxServer.adapter.clientLeft(raw);
     _Waiting me = _Waiting(lane, rank);
@@ -223,9 +228,8 @@ class PriorityLane implements IDoxNextMiddleware {
       case _Result.start:
         return true;
       case _Result.late:
-        throw _refuse(raw, lane, lane.placeOf(rank), 'lane_wait_too_long');
+        throw _refuse(lane, lane.placeOf(rank), 'lane_wait_too_long');
       case _Result.left:
-        RequestState.of(raw).refusedByLane = true;
         return false;
     }
   }
@@ -234,13 +238,7 @@ class PriorityLane implements IDoxNextMiddleware {
   Duration _expected(_Lane lane, int ahead) =>
       Duration(microseconds: (lane.runTime * (ahead + 1) / max).round());
 
-  HttpStatusException _refuse(
-    HttpRequest raw,
-    _Lane lane,
-    int ahead,
-    String errorCode,
-  ) {
-    RequestState.of(raw).refusedByLane = true;
+  HttpStatusException _refuse(_Lane lane, int ahead, String errorCode) {
     // after maxWait, all that wait now have started or left
     int ms = math.min(
       _expected(lane, ahead).inMilliseconds,
@@ -257,6 +255,13 @@ class PriorityLane implements IDoxNextMiddleware {
 
   static final RegExp _number = RegExp(r'^\d{1,15}$');
 
+  /// what is left of the deadline of [req], which came at [arrival]
+  Duration _timeLeft(DoxRequest req, int arrival) {
+    int used = _Lane.clock.elapsedMicroseconds - arrival;
+    int left = _deadline(req).inMicroseconds - used;
+    return Duration(microseconds: math.max(0, left));
+  }
+
   Duration _deadline(DoxRequest req) {
     List<String>? sent = req.httpHeaders[header];
     if (sent == null) return defaultWait ?? maxWait;
@@ -271,6 +276,24 @@ class PriorityLane implements IDoxNextMiddleware {
     );
   }
 }
+
+/// For [SingleFlight], when [lane] comes after it: [req] arrives now. Gives
+/// the time that it can wait for its start. A bad deadline is a `400`. Not
+/// exported.
+Duration arriveAtLane(PriorityLane lane, DoxRequest req) {
+  RequestState state = RequestState.of(req.httpRequest);
+  int arrival = state.laneArrival ??= _Lane.clock.elapsedMicroseconds;
+  return lane._timeLeft(req, arrival);
+}
+
+/// The `429` of a merged request that waited too long for the start of the
+/// run. Not exported.
+HttpStatusException refuseMerged(PriorityLane lane) => lane._refuse(
+  lane._lane,
+  // the run it waits for is one of these
+  math.max(0, lane._lane.waiting.length - 1),
+  'lane_wait_too_long',
+);
 
 /// The slots and the queue of one lane, in one isolate.
 class _Lane {

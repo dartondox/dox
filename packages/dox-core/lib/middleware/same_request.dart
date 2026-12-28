@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
@@ -96,15 +97,17 @@ class SameRequest {
     required Duration ttl,
     required HttpStatusException Function() inUse,
   }) {
-    Future<void> renew() async {
+    Future<void> renew(bool waited) async {
+      if (!waited) return;
       Object? found = await store.get(key);
       bool mine = (found is Map ? found['owner'] : found) == owner;
       if (mine && await store.touch(key, ttl)) return;
       if (!await store.add(key, claim, ttl)) throw inUse();
     }
 
-    (RequestState.of(req.httpRequest).afterWait ??= <Future<void> Function()>[])
-        .add(renew);
+    (RequestState.of(
+      req.httpRequest,
+    ).onLaneStart ??= <FutureOr<void> Function(bool waited)>[]).add(renew);
   }
 
   /// false only when it is sure that [req] has no body

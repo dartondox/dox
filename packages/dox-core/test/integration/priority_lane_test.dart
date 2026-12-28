@@ -95,6 +95,17 @@ class SlowAfter implements IDoxNextMiddleware {
   }
 }
 
+/// a short timeout, only for a request with the header `X-Short`
+class ShortTimeout implements IDoxNextMiddleware {
+  const ShortTimeout();
+
+  @override
+  Future<DoxResponse> handle(DoxRequest req, Next next) =>
+      req.header('x-short') == null
+      ? next()
+      : const RequestTimeout(Duration(milliseconds: 100)).handle(req, next);
+}
+
 class AnyVerifier implements WebhookVerifier {
   @override
   bool verify(DoxRequest req, List<int> body) => true;
@@ -154,6 +165,15 @@ class TestRouter extends Router {
     }).lane(max: 3, priority: random).timeout(const Duration(milliseconds: 60));
     Route.resource('/things', ThingController()).lane(max: 1);
     Route.get('/free', work);
+    Route.get('/merged-short', work)
+        .singleFlight(maxWait: const Duration(milliseconds: 500))
+        .lane(max: 2, maxWait: const Duration(seconds: 5));
+    Route.get('/merged-hold', work).lane(name: 'merged-late', max: 1);
+    Route.get('/merged-late', <dynamic>[
+      SlowAfter(),
+      const ShortTimeout(),
+      work,
+    ]).singleFlight().lane(name: 'merged-late', max: 1);
     Route.get('/takes-over', takesOver).lane(max: 1);
     Route.get(
       '/file',
@@ -187,16 +207,28 @@ class ThingController {
   Future<Object?> show(DoxRequest req, String id) => work(req);
 }
 
+/// the reason of a test where the server must see a closed HTTP/1.1
+/// connection, else null
+final String? skipNotSeen = testServerName == '' || testServerName == 'dox'
+    ? null
+    : 'only dox_http_server sees a client that closes';
+
 void main() {
   late DoxTestClient client;
 
   setUpAll(() async {
-    client = await DoxTestClient.start(
+    // not DoxTestClient.start: that is always the default server
+    await startHttpServer(
       AppConfig(
         appKey: testAppKey,
+        serverPort: 0,
+        totalIsolate: 1,
         routers: <Router>[TestRouter()],
         exceptionHandler: QuietHandler(),
       ),
+    );
+    client = DoxTestClient(
+      Uri.parse('http://127.0.0.1:${Dox().server.httpServer.port}'),
     );
   });
 
@@ -410,24 +442,28 @@ void main() {
     expect(started, <String>['a', 'b', 'c']);
   });
 
-  test('a client that closes in the queue leaves it and never runs', () async {
-    Future<TestResponse> a = await send('/small?id=a');
-    Socket gone = await raw('/small?id=gone');
-    Future<TestResponse> c = await send('/small?id=c');
-    (await (await send('/small?id=full'))).expectStatus(429);
-    gone.destroy();
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    // its place in the queue is free
-    Future<TestResponse> d = await send('/small?id=d');
-    for (String id in <String>['a', 'c', 'd']) {
-      await start(id);
-      open(id);
-    }
-    for (Future<TestResponse> res in <Future<TestResponse>>[a, c, d]) {
-      (await res).expectStatus(200);
-    }
-    expect(started, <String>['a', 'c', 'd']);
-  });
+  test(
+    'a client that closes in the queue leaves it and never runs',
+    skip: skipNotSeen,
+    () async {
+      Future<TestResponse> a = await send('/small?id=a');
+      Socket gone = await raw('/small?id=gone');
+      Future<TestResponse> c = await send('/small?id=c');
+      (await (await send('/small?id=full'))).expectStatus(429);
+      gone.destroy();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // its place in the queue is free
+      Future<TestResponse> d = await send('/small?id=d');
+      for (String id in <String>['a', 'c', 'd']) {
+        await start(id);
+        open(id);
+      }
+      for (Future<TestResponse> res in <Future<TestResponse>>[a, c, d]) {
+        (await res).expectStatus(200);
+      }
+      expect(started, <String>['a', 'c', 'd']);
+    },
+  );
 
   test('a throw frees the slot, also in the priority function', () async {
     for (int i = 0; i < 3; i++) {
@@ -544,32 +580,141 @@ void main() {
   });
 
   for (bool leaves in <bool>[false, true]) {
-    test('merged requests stay merged when the first one '
-        '${leaves ? 'leaves' : 'gets a 429'} in the queue', () async {
-      Future<TestResponse> a = await send('/merged?id=a');
-      Socket? gone;
-      Future<TestResponse>? first;
-      if (leaves) {
-        gone = await raw('/merged?id=b');
-      } else {
-        first = await send('/merged?id=b', wait: 300);
-      }
-      List<Future<TestResponse>> rest = <Future<TestResponse>>[
-        for (int i = 0; i < 10; i++) await send('/merged?id=b'),
-      ];
-      gone?.destroy();
-      if (first != null) (await first).expectStatus(429);
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      open('a');
-      await start('b');
-      open('b');
-      (await a).expectStatus(200);
-      for (Future<TestResponse> res in rest) {
-        (await res).expectStatus(200).expectBody('b');
-      }
-      expect(started, <String>['a', 'b']);
-    });
+    test(
+      'merged requests stay merged when the first one '
+      '${leaves ? 'leaves' : 'gets a 429'} in the queue',
+      skip: leaves ? skipNotSeen : null,
+      () async {
+        Future<TestResponse> a = await send('/merged?id=a');
+        Socket? gone;
+        Future<TestResponse>? first;
+        if (leaves) {
+          gone = await raw('/merged?id=b');
+        } else {
+          first = await send('/merged?id=b', wait: 300);
+        }
+        List<Future<TestResponse>> rest = <Future<TestResponse>>[
+          for (int i = 0; i < 10; i++) await send('/merged?id=b'),
+        ];
+        gone?.destroy();
+        if (first != null) (await first).expectStatus(429);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        open('a');
+        await start('b');
+        open('b');
+        (await a).expectStatus(200);
+        for (Future<TestResponse> res in rest) {
+          (await res).expectStatus(200).expectBody('b');
+        }
+        expect(started, <String>['a', 'b']);
+      },
+    );
   }
+
+  test('merged requests all end at their own deadline', () async {
+    List<int> ends = <int>[];
+    Future<void> timed(String id) async {
+      Stopwatch watch = Stopwatch()..start();
+      TestResponse res = await (await send('/merged?id=$id', wait: 500));
+      ends.add(watch.elapsedMilliseconds);
+      res.expectStatus(429);
+      expect(int.parse(res.header('retry-after')!), greaterThan(0));
+    }
+
+    Future<TestResponse> a = await send('/merged?id=a');
+    Future<TestResponse> patient = await send('/merged?id=b');
+    // behind a first one that waits longer, then with a first one of them
+    for (String id in <String>['b', 'c']) {
+      ends.clear();
+      await Future.wait(<Future<void>>[for (int i = 0; i < 6; i++) timed(id)]);
+      expect(ends, hasLength(6));
+      expect(ends, everyElement(inInclusiveRange(480, 900)));
+    }
+    open('a');
+    await start('b');
+    // the run started: a merged request with 0 gets its answer
+    Future<TestResponse> now = await send('/merged?id=b', wait: 0);
+    open('b');
+    (await a).expectStatus(200);
+    (await patient).expectBody('b');
+    (await now).expectStatus(200).expectBody('b');
+    expect(started, <String>['a', 'b']);
+  });
+
+  test('a merged request: 0 is a 429 at once, a bad deadline a 400', () async {
+    Future<TestResponse> a = await send('/merged?id=a');
+    Future<TestResponse> b = await send('/merged?id=b');
+    Stopwatch watch = Stopwatch()..start();
+    (await (await send('/merged?id=b', wait: 0))).expectStatus(429);
+    (await client.get(
+      '/merged?id=b',
+      headers: <String, String>{'X-Max-Wait-Ms': 'x'},
+    )).expectStatus(400);
+    expect(watch.elapsedMilliseconds, lessThan(1000));
+    open('a');
+    open('b');
+    (await a).expectStatus(200);
+    (await b).expectStatus(200);
+  });
+
+  test('the wait in the lane does not end the merge', () async {
+    List<Future<TestResponse>> hold = <Future<TestResponse>>[
+      await send('/merged-short?id=a1'),
+      await send('/merged-short?id=a2'),
+    ];
+    List<Future<TestResponse>> all = <Future<TestResponse>>[
+      for (int i = 0; i < 10; i++) await send('/merged-short?id=b'),
+    ];
+    // longer than the 500 ms of the single flight
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    open('a1');
+    open('a2');
+    await start('b');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    open('b');
+    await Future.wait(hold);
+    for (Future<TestResponse> res in all) {
+      (await res).expectStatus(200).expectBody('b');
+    }
+    expect(started, <String>['a1', 'a2', 'b']);
+  });
+
+  test('maxWait of the single flight still ends a merge that runs', () async {
+    Future<TestResponse> first = await send('/merged-short?id=b');
+    Future<TestResponse> second = await send('/merged-short?id=b');
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(started, <String>['b']);
+    // the first run does not end: the second request runs itself
+    await until(() => started.length == 2, 'second run');
+    open('b');
+    (await first).expectStatus(200);
+    (await second).expectStatus(200);
+  });
+
+  test('merged requests do not get the 503 of the first one', () async {
+    Future<TestResponse> a = await send('/merged-hold?id=a');
+    int before = arrived;
+    Future<TestResponse> first = client.get(
+      '/merged-late?id=b',
+      headers: <String, String>{'X-Short': '1'},
+    );
+    await until(() => arrived > before, 'first');
+    List<Future<TestResponse>> rest = <Future<TestResponse>>[
+      for (int i = 0; i < 3; i++) await send('/merged-late?id=b'),
+    ];
+    // the first one has its timeout, but its 503 is not sent yet
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    open('a');
+    await start('b');
+    open('b');
+    open('slow');
+    (await a).expectStatus(200);
+    (await first).expectStatus(503);
+    for (Future<TestResponse> res in rest) {
+      (await res).expectStatus(200).expectBody('b');
+    }
+    expect(started, <String>['a', 'b']);
+  });
 
   test(
     'a handler that sends the answer itself has its slot until then',

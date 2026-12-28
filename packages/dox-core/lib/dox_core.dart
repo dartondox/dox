@@ -101,7 +101,8 @@ export 'middleware/health_check.dart';
 export 'middleware/idempotent.dart' hide checkIdempotentStores;
 export 'middleware/log_middleware.dart';
 export 'middleware/method_override.dart';
-export 'middleware/priority_lane.dart' hide checkLanes;
+export 'middleware/priority_lane.dart'
+    hide arriveAtLane, checkLanes, refuseMerged;
 export 'middleware/rate_limit.dart';
 export 'middleware/request_id.dart';
 export 'middleware/request_timeout.dart';
