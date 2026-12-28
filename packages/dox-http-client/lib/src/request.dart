@@ -102,7 +102,8 @@ abstract class DoxHttpBaseRequest {
   Completer<void>? _stop;
 
   /// With [_stop]: [abortTrigger] also stops the request on the network,
-  /// before its timeout. See [targetRequest].
+  /// before its timeout. Not with a subclass of [DoxHttpClient]. See
+  /// [targetRequest].
   bool _abortable = false;
 
   /// The call that made this request, when it has a timer.
@@ -178,7 +179,8 @@ abstract class DoxHttpBaseRequest {
         if (!oneOff) _call?.pause();
         try {
           Uint8List? bytes = _hasBody ? self.bodyBytes : null;
-          res = _abortable
+          // a subclass can have its own `send`, and that one must run
+          res = _abortable && client.runtimeType == DoxHttpClient
               ? await client._sendWhole(
                   method,
                   url,

@@ -91,6 +91,32 @@ class RawProvider {
   }
 }
 
+/// A client with its own `send`.
+class KeyClient extends DoxHttpClient {
+  @override
+  Future<DoxHttpClientResponse> send(
+    String method,
+    Uri url, {
+    Map<String, String>? headers,
+    String? body,
+    Uint8List? bodyBytes,
+    Duration? timeout,
+    bool? followRedirects,
+    int? maxRedirects,
+  }) {
+    return super.send(
+      method,
+      url,
+      headers: <String, String>{...?headers, 'x-key': 'mine'},
+      body: body,
+      bodyBytes: bodyBytes,
+      timeout: timeout,
+      followRedirects: followRedirects,
+      maxRedirects: maxRedirects,
+    );
+  }
+}
+
 const String silent = '';
 const String cutBody = 'HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\nhalf';
 const Duration soon = Duration(milliseconds: 100);
@@ -331,6 +357,18 @@ void main() {
     });
   });
 
+  test('the `send` of a subclass runs', () async {
+    RawProvider slow = RawProvider(silent);
+    await slow.start();
+    DoxHttpClient client = clientOf(
+      <Uri>[slow.base, b.base],
+      inner: KeyClient(),
+      hedgeAfter: soon,
+    );
+    expect((await client.post(chat, body: 'hi')).body, 'b');
+    expect(b.got, <String>['POST /b/chat a=null key=mine hi']);
+  });
+
   group('targets', () {
     test('each has its URL, headers and request', () async {
       a.status = 500;
@@ -482,6 +520,70 @@ void main() {
       );
     });
 
+    test('one call at a time tries it again in second place too', () async {
+      Provider c = Provider('c');
+      await c.start();
+      a.status = 500;
+      b.status = 500;
+      DoxHttpClient client = clientOf(
+        <Uri>[a.base, b.base, c.base],
+        maxFailures: 1,
+        coolDown: coolDown,
+      );
+      expect((await client.get(chat)).body, 'c');
+      await Future<void>.delayed(coolDown);
+      a.status = 200;
+      expect((await client.get(chat)).body, 'a');
+
+      // the time of b is over, and all calls are at a when it fails
+      a
+        ..status = 500
+        ..delay = soon;
+      b.delay = soon;
+      b.got.clear();
+      List<DoxHttpClientResponse> all = await Future.wait(
+        <Future<DoxHttpClientResponse>>[
+          for (int i = 0; i < 10; i++) client.get(chat),
+        ],
+      );
+      for (DoxHttpClientResponse res in all) {
+        expect(res.body, 'c');
+      }
+      expect(b.got, hasLength(1));
+    });
+
+    test('a target in it is the last resort', () async {
+      a.status = 500;
+      DoxHttpClient client = clientOf(<Uri>[a.base, b.base], maxFailures: 1);
+      expect((await client.get(chat)).body, 'b');
+      a.status = 200;
+      expect((await client.get(chat)).body, 'b');
+      b.status = 503;
+      expect((await client.get(chat)).body, 'a');
+      // its good answer ended the cool-down
+      expect((await client.get(chat)).body, 'a');
+      expect(b.got, hasLength(3));
+    });
+
+    test('an aborted last resort does not end it', () async {
+      a.status = 500;
+      DoxHttpClient client = clientOf(<Uri>[a.base, b.base], maxFailures: 2);
+      await client.get(chat);
+      await client.get(chat);
+      a
+        ..status = 200
+        ..delay = const Duration(milliseconds: 400);
+      b.status = 503;
+      await expectLater(
+        client.sendStreamed('GET', chat, abort: Future<void>.delayed(soon * 2)),
+        failsWith(DoxHttpFailure.aborted),
+      );
+      expect(a.got, hasLength(3));
+      b.status = 200;
+      expect((await client.get(chat)).body, 'b');
+      expect(a.got, hasLength(3));
+    });
+
     test('an aborted try leaves the look to the next call', () async {
       a.status = 500;
       DoxHttpClient client = clientOf(
@@ -600,6 +702,27 @@ void main() {
         expect((await client.get(chat)).body, 'b');
       }
       expect(slow.requests, 2);
+    });
+
+    test('a target that lost gets the call when the other fails', () async {
+      a.delay = const Duration(milliseconds: 300);
+      DoxHttpClient client = clientOf(
+        <Uri>[a.base, b.base],
+        maxFailures: 2,
+        hedgeAfter: soon,
+      );
+      expect((await client.get(chat)).body, 'b');
+      expect((await client.get(chat)).body, 'b');
+      // no hedge to a target in its cool-down
+      b.delay = const Duration(milliseconds: 300);
+      expect((await client.get(chat)).body, 'b');
+      expect(a.got, hasLength(2));
+
+      b
+        ..delay = Duration.zero
+        ..status = 429;
+      expect((await client.get(chat)).body, 'a');
+      expect(a.got, hasLength(3));
     });
 
     test('all fail', () async {

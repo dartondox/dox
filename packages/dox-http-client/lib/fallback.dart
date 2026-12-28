@@ -110,23 +110,29 @@ class DoxHttpTarget {
 /// once, also for a `POST`. Use this client only for calls where that is
 /// safe.
 ///
-/// **Cool-down.** A target that fails some times one after the other gets no
-/// calls for some time. After it, one call tries the target again: a good
-/// answer brings it back, a failure starts the time again. When all targets
-/// are in their cool-down, a call goes to all of them in order, as if none
-/// were. Each client object counts for itself, so make one and keep it.
+/// **Cool-down.** A target that fails some times one after the other goes
+/// behind the others for some time: a call goes to it only when all others
+/// failed. After that time, one call tries the target in its normal place
+/// again, and the other calls still go past it. A good answer brings it back
+/// at once, a failure starts the time again. Each client object counts for
+/// itself, so make one and keep it.
 ///
 /// **Hedge.** Off by default. With `hedgeAfter`, a call that has no answer
 /// after that time also goes to the next target, and the first good answer
 /// counts. **This sends the request two times**: you can pay for both, and
 /// both servers can do the work. At most two targets work on a call at the
 /// same time. The client aborts the slower request and closes its connection
-/// (or its HTTP/2 stream), but its server can go on with the work. To hedge
-/// only some calls, make two of these clients with the same inner client.
+/// (or its HTTP/2 stream), but its server can go on with the work. When the
+/// inner client is your own subclass of [DoxHttpClient], a slower `get`,
+/// `post` or [send] is not stopped: its answer is dropped, and it can run
+/// until its timeout. A hedge never goes to a target in its cool-down. To
+/// hedge only some calls, make two of these clients with the same inner
+/// client.
 ///
-/// A target that lost to a later one counts as failed, because the client
-/// stops it before its timeout. Else each call would wait for a target that
-/// never answers.
+/// A target that lost to a later one counts one failure for the cool-down.
+/// The client stops it before its timeout, so it can not know if the target
+/// is slow or never answers. A target that is only slow stays in use: it
+/// gets the call when the others fail.
 ///
 /// **When a target has answered.** For `get`, `post`, [send] and the others,
 /// it is when the whole answer is there. For [sendStreamed] and
@@ -143,8 +149,8 @@ class DoxHttpFallbackClient extends DoxHttpBaseClient {
   /// - [when] says if an answer is a failure of the target. By default these
   ///   are the status 429 and each status of 500 or more. An error in it
   ///   fails the call.
-  /// - After [maxFailures] failures one after the other, a target gets no
-  ///   calls for [coolDown].
+  /// - After [maxFailures] failures one after the other, a target gets a
+  ///   call only when all others failed, for [coolDown].
   /// - [hedgeAfter] turns the hedge on: **it sends a slow request two
   ///   times**, see [DoxHttpFallbackClient].
   DoxHttpFallbackClient(
@@ -233,21 +239,10 @@ class DoxHttpFallbackClient extends DoxHttpBaseClient {
         length,
         request.timeout ?? _inner.timeout,
       );
-      return await _FallbackCall(this, request, body, _ready()).run();
+      return await _FallbackCall(this, request, body).run();
     } finally {
       endWork(request);
     }
-  }
-
-  /// The targets for a new call: those that are not in their cool-down, or
-  /// all when each one is.
-  List<_TargetState> _ready() {
-    Duration now = _clock.elapsed;
-    List<_TargetState> ready = <_TargetState>[
-      for (_TargetState target in _targets)
-        if (target.skipUntil <= now) target,
-    ];
-    return ready.isEmpty ? _targets : ready;
   }
 
   static bool _defaultWhen(DoxHttpClientResponseHead response) {
@@ -307,15 +302,18 @@ class _Try {
 
 /// One call of a [DoxHttpFallbackClient].
 class _FallbackCall {
-  _FallbackCall(this._client, this._request, this._body, this._targets);
+  _FallbackCall(this._client, this._request, this._body)
+    : _left = _client._targets.toList();
 
   final DoxHttpFallbackClient _client;
   final DoxHttpBaseRequest _request;
   final Uint8List _body;
-  final List<_TargetState> _targets;
 
-  /// The place of the next target in [_targets].
-  int _next = 0;
+  /// The targets that did not get the call yet, in order.
+  final List<_TargetState> _left;
+
+  /// How many targets got the call.
+  int _started = 0;
 
   /// The requests with no result yet: at most two.
   final Set<_Try> _open = <_Try>{};
@@ -334,11 +332,37 @@ class _FallbackCall {
     return _done.future;
   }
 
+  /// The first target in [_left] that is not in its cool-down, or null. It
+  /// looks now and not at the start of the call: another call can have
+  /// started a cool-down, or a try of the target, since then.
+  _TargetState? _firstReady() {
+    Duration now = _client._clock.elapsed;
+    for (_TargetState state in _left) {
+      if (state.skipUntil <= now) return state;
+    }
+    return null;
+  }
+
+  /// The next target gets the call because no other one works on it. One in
+  /// its cool-down is the last resort.
   void _startNext() {
+    _TargetState? ready = _firstReady();
+    _start(
+      ready ?? _left.first,
+      ready != null && ready.failures >= _client._maxFailures,
+    );
+  }
+
+  /// The hedge time is over.
+  void _hedge() {
+    _TargetState? ready = _firstReady();
+    if (ready != null) _start(ready, ready.failures >= _client._maxFailures);
+  }
+
+  void _start(_TargetState state, bool probe) {
     _timer?.cancel();
-    _TargetState state = _targets[_next];
-    bool probe = state.failures >= _client._maxFailures;
-    _Try attempt = _Try(state, _next++, probe);
+    _left.remove(state);
+    _Try attempt = _Try(state, _started++, probe);
     DoxHttpRequest request;
     try {
       request = targetRequest(
@@ -361,8 +385,8 @@ class _FallbackCall {
 
   void _startTimer() {
     Duration? after = _client._hedgeAfter;
-    if (after == null || _open.length != 1 || _next == _targets.length) return;
-    _timer = Timer(after, _startNext);
+    if (after == null || _open.length != 1 || _left.isEmpty) return;
+    _timer = Timer(after, _hedge);
   }
 
   Future<void> _send(_Try attempt, DoxHttpRequest request) async {
@@ -400,7 +424,7 @@ class _FallbackCall {
       _startTimer();
       return true;
     }
-    if (_next == _targets.length) return false;
+    if (_left.isEmpty) return false;
     _startNext();
     return true;
   }
@@ -412,7 +436,8 @@ class _FallbackCall {
       ..skipUntil = Duration.zero;
     for (_Try slow in _open.toList()) {
       if (slow.place > attempt.place) continue;
-      // it had more time than the winner
+      // It had more time than the winner. It may never answer, and it gets
+      // no timeout that says so: without this, each call waits for it.
       _open.remove(slow);
       _countFailure(slow.state);
       slow.cancel();
