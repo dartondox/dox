@@ -127,7 +127,7 @@ so a request never waits for another thread. See
 -   :material-database-outline: **ORM and query builder**
 
     Models, relations, migrations and transactions for Postgres, MySQL/MariaDB and SQLite.
-    Postgres and MySQL use native drivers. See [Database](database/index.md).
+    Postgres and MySQL use the drivers of Dox, written in Dart. See [Database](database/index.md).
 
 -   :material-check-decagram-outline: **Typed validation**
 
@@ -371,9 +371,7 @@ For the options of the command, see [`dox serve`](../reference/cli.md#dox-serve)
 
 ## Start the server with Docker
 
-The starter project has a Docker setup with a Postgres database. The project skips the Postgres driver, so first remove the `dox_postgres_native:` line and the `skip: true` line below it from `pubspec.yaml`. See [Skip unused drivers](../database/index.md#skip-unused-drivers).
-
-Then start the app, a queue worker and the database:
+The starter project has a Docker setup with a Postgres database. Start the app, a queue worker and the database:
 
 ```bash
 docker compose up -d --build
@@ -660,7 +658,7 @@ You can run `dox add` again. It adds only what is missing, and it never overwrit
 | `dox add pulse` | The queue dashboard. Needs `dox add orm` and `dox add queue` first. See [Pulse](../packages/pulse.md). |
 | `dox add audit` | The security audit of your code. See [Audit](../packages/audit.md). |
 
-The first `dox add orm` can take longer, because it gets the database drivers.
+The first `dox add orm` can take longer, because the build downloads the SQLite library.
 
 ## Next steps
 
@@ -1853,15 +1851,15 @@ An **isolate** is like a thread with its own memory. Dox starts one isolate for 
 
 ## Where the database pools live
 
-Each isolate runs `setup()` of the ORM provider, so each isolate asks for a pool. The native drivers give isolates with the same settings the same pool:
+Each isolate runs `setup()` of the ORM provider, so each isolate asks for a pool. The Postgres and MySQL drivers give isolates with the same settings the same pool:
 
 | Driver | Per isolate | Per process |
 | --- | --- | --- |
-| Postgres native (`dox_postgres_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
-| MySQL native (`dox_mysql_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
+| Postgres (`dox_postgres_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
+| MySQL (`dox_mysql_native`) | nothing | one pool of `maxConnectionCount` connections per settings |
 | SQLite | one connection | nothing shared |
 
-So for Postgres and MySQL, the app opens at most `maxConnectionCount` connections for all isolates. Set it below the max_connections of the database. See [Native Postgres driver](../database/postgres-native.md#options).
+So for Postgres and MySQL, the app opens at most `maxConnectionCount` connections for all isolates. An idle connection moves to an isolate that waits for one. Each process has its own pool: each app instance, the queue worker and the scheduler. Keep the total below the max_connections of the database. See [Pool settings](../database/index.md#pool-settings).
 
 ## The layout of a Dox app
 
@@ -2418,7 +2416,7 @@ Dox has no fake HTTP kernel. Instead, `DoxTestClient.start(appConfig)` starts th
 - Isolates, not PHP-FPM workers. One process runs one isolate per CPU core, and each isolate keeps its state between requests. Data that must be shared goes to the database, Redis or files. See [How Dox works](how-dox-works.md#isolates).
 - Code generation, not reflection. build_runner writes the model code, the DTO checks, the env class and the OpenAPI docs. Run `dox build_runner:build` after a change, or let `dox serve` watch.
 - One native binary. `dox build` makes an AOT binary in `build/bundle`, with no vendor folder on the server. The Docker image is approximately 11 MB.
-- Its own HTTP server, written in Dart, and native database drivers, written in Rust. The drivers come ready-built, so you do not need Rust.
+- Its own HTTP server and its own Postgres and MySQL drivers, all written in Dart.
 - Types everywhere. A DTO has typed fields, a path param is an integer, and the compiler finds many mistakes.
 - Explicit async. Database calls return a `Future`, and one isolate serves many requests while it waits.
 - JSON API first. For HTML pages, add [views](../the-basic/views.md) or [Inertia](../the-basic/inertia.md).
@@ -2566,8 +2564,8 @@ Each package has its own version, and some packages are in their own repos. See 
 | [`dox_pulse`](../packages/pulse.md) | Queue dashboard and supervisor for production: pending, completed and failed jobs, retries, metrics, tags, balanced worker processes and long-wait alerts | New |
 | `dox_http_server` | The default HTTP server: HTTP/1.1, HTTP/2 and WebSocket. See [HTTP server](../digging-deeper/http-server.md). | New |
 | `dox_http_native` | The HTTP/1.1 and WebSocket server that `DOX_SERVER=native` selects. See [Native server](../digging-deeper/native-server.md). | New |
-| `dox_postgres_native` | The Postgres driver. Has TLS (`sslmode`, `sslRootCert`). | New |
-| `dox_mysql_native` | The MySQL and MariaDB driver. Has TLS. | New |
+| `dox_postgres_native` | The Postgres driver, written in Dart. Has TLS (`sslmode`, `sslRootCert`). | New |
+| `dox_mysql_native` | The MySQL and MariaDB driver, written in Dart. Has TLS. | New |
 
 ## What Dox does not have yet
 
@@ -2700,19 +2698,21 @@ The HTTP client, `dox_http_client`, is in `packages/dox-http-client`. It is Dart
 
 To run the tests of `dox_core` on the native server, set `DOX_TEST_SERVER=native`. For the `dart:io` server, set `DOX_TEST_SERVER=io`.
 
-## Native packages
+## The native server and the database drivers
 
-The three native packages live in their own repos:
+These packages live in their own repos:
 
-| Package | Repo |
-| --- | --- |
-| `dox_http_native` | [dartondox/dox-http-native](https://github.com/dartondox/dox-http-native) |
-| `dox_postgres_native` | [dartondox/dox-postgres-native](https://github.com/dartondox/dox-postgres-native) |
-| `dox_mysql_native` | [dartondox/dox-mysql-native](https://github.com/dartondox/dox-mysql-native) |
+| Package | Repo | Code |
+| --- | --- | --- |
+| `dox_http_native` | [dartondox/dox-http-native](https://github.com/dartondox/dox-http-native) | Rust and Dart |
+| `dox_postgres_native` | [dartondox/dox-postgres-native](https://github.com/dartondox/dox-postgres-native) | Dart |
+| `dox_mysql_native` | [dartondox/dox-mysql-native](https://github.com/dartondox/dox-mysql-native) | Dart |
 
-Dox uses them from pub.dev. Their build hooks download ready-built libraries, so you do not need Rust to work on Dox.
+Dox uses them from pub.dev. The build hook of `dox_http_native` downloads a ready-built library, so you do not need Rust to work on Dox.
 
-To work on a native package and Dox together:
+The database drivers are Dart code on the sockets of `dox_io`. The code of their shared pool is in this repo, in `packages/dox-io` (`lib/pool.dart`, tests in `test/pool/`). Run the tests of a driver with `dart test --concurrency=1`. Its `CONTRIBUTING.md` shows the database that the tests need.
+
+To work on one of these packages and Dox together:
 
 1. Clone the package next to the Dox repo, like `../dox-http-native`.
 2. Add it to the root `pubspec_overrides.yaml` of the Dox repo. Git ignores this file.
@@ -2725,7 +2725,7 @@ To work on a native package and Dox together:
 
 3. Run `dart pub get`.
 
-The Rust code of a native package is in its `native` folder. Build and test it there. The build hook then uses your build:
+The Rust code of `dox_http_native` is in its `native` folder. Build and test it there. The build hook then uses your build:
 
 ```bash
 cd dox-http-native/native
@@ -13922,7 +13922,9 @@ dox build
 | `build/bundle/db/`          | your `db/` folder, with no SQLite database files |
 | `build/bundle/.env.example` | copy it to `build/bundle/.env`, or use env variables |
 
-Keep `bin/` and `lib/` together, because the binary loads the native libraries from `../lib`. Do not use `dart compile exe`: it does not run build hooks, so the app has no native libraries.
+Keep `bin/` and `lib/` together, because the binary loads the native libraries from `../lib`. Do not use `dart compile exe`: it stops with an error for an app with build hooks.
+
+The Postgres and MySQL drivers are Dart code, so `lib/` has no library for them. For TLS to the database, they use the TLS library of `dox_io` in `lib/`. A MySQL login with caching_sha2_password and no TLS uses this library too. The HTTP server uses the same library.
 
 ### Starting the server
 
@@ -13988,7 +13990,6 @@ docker compose up -d --build
 ```
 
 - The compose services set `DB_CONNECTION=postgres` and `DB_NAME=dox`. To use this Postgres with `dox s`, set the same two values in `.env`.
-- A new app skips the Postgres driver in `pubspec.yaml`. Remove the `dox_postgres_native` skip lines first. See [Skip unused drivers](../database/index.md#skip-unused-drivers).
 
 See [Docker](../guides/docker.md) for a health check in the image.
 
@@ -14492,7 +14493,7 @@ hooks:
       lib_path: /path/to/libdox_http_native.so
 ```
 
-The database drivers have the same setting, under `dox_postgres_native` and `dox_mysql_native`. See [Postgres driver](../database/postgres-native.md#when-the-library-does-not-load) and [MySQL driver](../database/mysql-native.md#when-the-library-does-not-load).
+The Postgres and MySQL drivers have no library of their own, so they have no setting here.
 
 ## Without Dox
 
@@ -14991,7 +14992,7 @@ To write the JSON of a class by hand, see [Write the JSON yourself](../the-basic
 
 ## Database drivers
 
-These are the times of one find-by-id query with the native database drivers. The test used an AOT build, one isolate and a database on the same machine (Apple M-series):
+These are the times of one find-by-id query with the Postgres and MySQL drivers. The test used an AOT build, one isolate and a database on the same machine (Apple M-series):
 
 | Database | One query at a time | Many queries in flight | App CPU time per query |
 | --- | --- | --- | --- |
@@ -15722,7 +15723,7 @@ The driver is sqlite (the default), postgres or mysql. The command writes the da
 | MySQL 8+ and MariaDB | `Driver.mysql` | [`dox_mysql_native`](mysql-native.md) | yes | production |
 | SQLite | `Driver.sqlite` | `sqlite3` | no, one connection per isolate | development, tests, small apps |
 
-Postgres and MySQL use a native driver. If its library does not load, the app stops with an error. See [Postgres](postgres-native.md#when-the-library-does-not-load) and [MySQL](mysql-native.md#when-the-library-does-not-load).
+The Postgres and MySQL drivers are Dart code. They have no library of their own to download or build. See [Postgres](postgres-native.md) and [MySQL](mysql-native.md).
 
 ## Configuration
 
@@ -15889,7 +15890,11 @@ extra: <String, dynamic>{
 },
 ```
 
-`maxConnectionCount` is for the whole process, not for each isolate.
+`maxConnectionCount` is for the whole process, not for each isolate. All isolates share one pool, and an idle connection moves to an isolate that waits for one.
+
+Start with the default of 10. A larger pool helps only when requests wait for a free connection. On a large app server, set a total of approximately 4 to 8 times the number of CPU cores, for example 64 to 128 on 16 cores. This is the total for the process, so do not divide it by the isolates.
+
+Each process has its own pool: each app instance, the queue worker and the scheduler. Each read host has its own pool too. Keep the total below the `max_connections` of the database. Leave some room: to stop queries, a pool can open a maximum of 4 more connections for a short time.
 
 ### All extra options
 
@@ -15899,7 +15904,7 @@ extra: <String, dynamic>{
 | `requestTimeout` | Postgres, MySQL | 300 s | The longest time for one request: the wait for a connection, the connect and the query. A transaction with no request for this time is rolled back. |
 | `maxConnectionAge` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection older than this, when it has no query. |
 | `idleTimeout` | Postgres, MySQL | no limit on Postgres, 12 hours on MySQL | Close a connection not used for this long. |
-| `serverKill` | MySQL | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. Set false [behind a proxy](mysql-native.md#behind-a-proxy). |
+| `serverKill` | MySQL | true | Stop a cancelled or timed out query on the server with `KILL QUERY`. Set false behind a proxy like ProxySQL. |
 | `preparedStatementCacheSize` | MySQL, SQLite | 100 | Prepared statements kept per connection. |
 | `sslMode` | Postgres | disable | TLS mode: disable, prefer, require, verify-ca or verify-full. |
 | `sslRootCert` | Postgres | none | PEM file with the CA certificates for verify-ca and verify-full. |
@@ -15914,22 +15919,18 @@ To stop one query, see [Cancelling a query](query-builder.md#cancelling-a-query)
 
 ## Skip unused drivers
 
-`dox_orm` brings all three drivers, and the build downloads a native library for each. To skip the drivers you do not use, add this block to the root `pubspec.yaml`. Keep only the lines of the databases that your app does not open:
+`dox_orm` brings all three drivers. The Postgres and MySQL drivers are Dart code, so the build gets no library for them. Only SQLite has a library. If your app does not open SQLite, add this block to the root `pubspec.yaml`. The build then uses the `libsqlite3` of the system and does not bring its own:
 
 ```yaml title="pubspec.yaml"
 hooks:
   user_defines:
-    dox_postgres_native:
-      skip: true        # no Postgres
-    dox_mysql_native:
-      skip: true        # no MySQL or MariaDB
     sqlite3:
       source: system    # no SQLite: use the libsqlite3 of the system
 ```
 
-A new app uses SQLite and already has the Postgres and MySQL lines. Do not add the `sqlite3` lines if your app opens SQLite, because an image without `libsqlite3` fails.
+Do not add these lines if your app opens SQLite, because an image without `libsqlite3` fails.
 
-When you change the database, remove the skip line of the new driver and run `dart pub get`.
+A `skip: true` line of `dox_postgres_native` or `dox_mysql_native` in `pubspec.yaml` has no effect. You can remove it.
 
 ## Running raw queries
 
@@ -17345,7 +17346,7 @@ docker run -d --name my_app_db -p 5432:5432 \
   pgvector/pgvector:pg18
 ```
 
-If your app uses SQLite, change it to Postgres first. Set the `DB_*` keys of [Environment values](index.md#environment-values), and remove the skip lines of `dox_postgres_native` from `pubspec.yaml`. See [Skip unused drivers](index.md#skip-unused-drivers).
+If your app uses SQLite, change it to Postgres first. Set the `DB_*` keys of [Environment values](index.md#environment-values).
 
 On a hosted database, turn on the pgvector extension in the settings of your provider.
 
@@ -18689,311 +18690,174 @@ When a replica read follows a write outside a scope, Dox prints one warning.
 
 ---
 
-# Native Postgres driver
+# Postgres driver
 
 Source: https://dartondox.dev/latest/database/postgres-native/
 
-# Native Postgres driver
+# Postgres driver
 
-`dox_postgres_native` is the Postgres driver of the Dox ORM.
-
-You use it through your models and queries. This page is for TLS, the types, the errors, and the driver with no ORM.
+`dox_postgres_native` is the Postgres driver of Dox. The ORM uses it, so your models and queries need no other code.
 
 ## Setup
 
-`dox_orm` already depends on `dox_postgres_native`. Add it yourself only to use `PgNativePool` without the ORM:
+`dox_orm` brings the driver. Add a Postgres connection to `lib/config/database.dart`:
 
-```bash
-dart pub add dox_postgres_native
+```dart title="lib/config/database.dart"
+'postgres': ConnectionConfig(
+  driver: Driver.postgres,
+  host: env.dbHost,
+  port: env.dbPort ?? 5432,
+  user: env.dbUsername,
+  password: env.dbPassword,
+  database: env.dbName,
+  extra: <String, dynamic>{'maxConnectionCount': 10},
+  debug: appConfig.isDevelopment,
+),
 ```
 
-You do not need Rust. The build downloads a ready library for your system.
+For the full file and `DATABASE_URL`, see [Configuration](index.md#configuration).
 
 ### Options
 
-Set the driver options in `extra` of the `ConnectionConfig`. See [All extra options](index.md#all-extra-options).
+Most apps change only these keys of `extra`:
 
-## When the library does not load
-
-If the native library does not load, the app stops at start with an `UnsupportedError`. A connection that is not the default one throws the error at its first query:
-
-```text
-dox_postgres_native did not load: <reason>.
-```
-
-To fix it:
-
-- Remove the `skip: true` lines of `dox_postgres_native` from `pubspec.yaml`, then run `dart pub get`. A new app has these lines. See [Skip unused drivers](index.md#skip-unused-drivers).
-- Run the app with `dox serve`, `dart run` or `dart test`, and build it with `dox build`. `dart compile exe` does not get the library.
-- If the build machine can not reach GitHub, install [Rust](https://rustup.rs). The build then makes the library from source.
-- Or give the build your own copy of the library, in the root `pubspec.yaml`:
-
-```yaml title="pubspec.yaml"
-hooks:
-  user_defines:
-    dox_postgres_native:
-      lib_path: /path/to/libdox_postgres_native.so
-```
-
-The file name is `libdox_postgres_native.so` on Linux, `libdox_postgres_native.dylib` on macOS and `dox_postgres_native.dll` on Windows. The file must be there and must fit your system.
+| Key | Default | What it does |
+|---|---|---|
+| `maxConnectionCount` | 10 | Most connections, for all isolates together. See [Pool settings](index.md#pool-settings). |
+| `sslMode` | disable | The TLS mode. See [TLS](#tls). |
+| `requestTimeout` | 300 s | The longest time for one request. A `Duration` or a number of seconds. |
 
 ## TLS
 
-Use TLS when the database is on another machine. Set the mode with `extra['sslMode']`, `useSSL`, or `sslmode` in `DATABASE_URL`:
+Use TLS when the database is on another machine. Mode verify-full is the safe one:
 
 ```dart
-ConnectionConfig(
-  driver: Driver.postgres,
-  // ... host, user, password, database
-  extra: <String, dynamic>{'sslMode': 'verify-full'},
-  debug: false,
-),
+extra: <String, dynamic>{'sslMode': 'verify-full'},
 ```
 
 | Mode | What it does |
 |---|---|
 | disable | No TLS. The default. |
 | prefer | TLS when the server has it. No certificate check. |
-| require | TLS. No certificate check, like libpq. `useSSL: true` gives this mode. |
-| verify-ca | TLS. The certificate is checked, the host name is not. |
-| verify-full | TLS. The certificate and the host name are checked. |
+| require | TLS. No certificate check. `useSSL: true` gives this mode. |
+| verify-ca | TLS with a certificate check. Without `sslRootCert`, it also checks the host name. |
+| verify-full | TLS with a check of the certificate and the host name. |
 
-!!! warning
-    Mode require does not check the server certificate. Use verify-full when your host supports it. Dox prints one warning per isolate for require.
-
-### Trusting your own CA
-
-verify-ca and verify-full trust the Mozilla roots and the roots of the system. For another CA, give a PEM file in `extra['sslRootCert']`:
-
-```dart
-extra: <String, dynamic>{
-  'sslMode': 'verify-full',
-  'sslRootCert': '/etc/ssl/certs/db-ca.pem',
-},
-```
-
-In the url, use `sslrootcert`:
-
-```bash
-DATABASE_URL=postgres://app:secret@db.example.com/blog?sslmode=verify-full&sslrootcert=/etc/ssl/certs/db-ca.pem
-```
-
-Then only the certificates in that file are trusted. A missing or bad file throws a `PgException` when the pool opens.
+If the database has a private CA, as many cloud databases have, set `extra['sslRootCert']` to its PEM file. Then the driver trusts only the certificates in that file. In `DATABASE_URL`, the keys are `sslmode` and `sslrootcert`.
 
 ## Values and types
 
-Rows come back with these Dart types. Send the same types as values. If Postgres can not pick the type of a value, add a cast, like `@id::int8`:
+Rows come back with these Dart types. Send the same types as values:
 
 | Postgres | Dart |
 |---|---|
 | int2, int4, int8 | `int` |
 | float4, float8 | `double` |
-| numeric | `String` |
+| numeric, uuid, time | `String` |
 | text, varchar, char | `String` |
 | bool | `bool` |
 | timestamp, timestamptz, date | `DateTime` in UTC |
-| infinity dates | the text 'infinity' or '-infinity' |
-| time | `String`, like '13:45:01.5' |
 | interval | `Duration` (a month is 30 days) |
 | json, jsonb | the decoded JSON value |
-| uuid | `String` |
 | bytea | `Uint8List` |
-| arrays of most types above | `List` |
-| NULL | null |
+| arrays | `List` |
 
-Other types come back as a `Uint8List`. On insert and update, the ORM sends a `List` as JSON text. A raw query and the pool alone send it as an array. So use a raw query for a `text[]` column, and send `jsonEncode(list)` to the pool for a json column.
-
-## Handling errors
-
-A server error throws a `PgServerException`. Its `code` is the SQLSTATE, like 23505 for a unique violation:
-
-```dart
-try {
-  await QueryBuilder.table('users')
-      .insert(<String, dynamic>{'email': email});
-} on PgServerException catch (error) {
-  if (error.code == '23505') print('taken: ${error.constraint}');
-}
-```
-
-It also has `severity` and `message`, and `detail`, `hint`, `schema`, `table`, `column` and `constraint` when the server sends them.
-
-Other errors, like a down server, TLS or a timeout, throw a `PgException`. A cancelled query throws a `PgQueryCancelledException`, which is a `PgException`. All of them come from `package:dox_orm/dox_orm.dart`.
+If Postgres can not find the type of a value, add a cast, like `@id::int8`.
 
 ## Without Dox
 
-### Opening a pool
-
-`PgNativePool.open` opens a pool. `query` runs SQL and returns a `PgNativeResult` with `columns` and `rows`:
+Add the package with `dart pub add dox_postgres_native`. Then open a pool, run a query and close the pool:
 
 ```dart
-PgNativePool pool = PgNativePool.open(
-  host: 'localhost',
-  user: 'postgres',
-  password: 'postgres',
-  database: 'postgres',
-);
+import 'package:dox_postgres_native/dox_postgres_native.dart';
 
-PgNativeResult result = await pool.query(
-  'SELECT id, name FROM users WHERE id = @id',
-  parameters: <String, dynamic>{'id': 1},
-);
-print(result.rows); // [{id: 1, name: Ada}]
-```
+Future<void> main() async {
+  PgNativePool pool = PgNativePool.open(
+    host: 'localhost',
+    user: 'postgres',
+    password: 'postgres',
+    database: 'postgres',
+  );
 
-`parameters` is a map for `@name`, or a list for `$1, $2`. A host that starts with `/` is a Unix socket folder.
+  PgNativeResult result = await pool.query(
+    'SELECT id, name FROM users WHERE id = @id',
+    parameters: <String, dynamic>{'id': 1},
+  );
+  print(result.rows); // [{id: 1, name: Ada}]
 
-### Pool settings
-
-`open` also takes `port` (5432), `maxConnections` (10), `timeZone`, `applicationName`, `sslMode`, `sslRootCert`, `requestTimeout`, `maxConnectionAge` and `idleTimeout`:
-
-```dart
-PgNativePool pool = PgNativePool.open(
-  host: 'localhost',
-  user: 'postgres',
-  password: 'postgres',
-  database: 'postgres',
-  maxConnections: 20,
-  requestTimeout: const Duration(seconds: 30),
-  idleTimeout: const Duration(minutes: 5),
-);
-```
-
-A request over `requestTimeout` fails with a timeout `PgException`.
-
-### Pool from a url
-
-`PgNativePool.fromUrl` reads sslmode, sslrootcert and application_name from the url:
-
-```dart
-PgNativePool pool = PgNativePool.fromUrl(
-    'postgres://user:pass@host:5432/db?sslmode=require');
-```
-
-### Transactions
-
-`begin` gives a transaction id. Pass it as `transaction` to each query:
-
-```dart
-int tx = await pool.begin();
-await pool.query('UPDATE users SET name = @n',
-    parameters: <String, dynamic>{'n': 'Bob'}, transaction: tx);
-await pool.commit(tx); // or pool.rollback(tx)
-```
-
-### Cancelling a query
-
-Pass a `PgCancelToken` and call `cancel()`. `isCancelled` is true after it:
-
-```dart
-PgCancelToken token = PgCancelToken();
-Future<PgNativeResult> slow =
-    pool.query('SELECT pg_sleep(60)', cancelToken: token);
-token.cancel();
-try {
-  await slow;
-} on PgQueryCancelledException {
-  print('stopped');
+  pool.close();
 }
 ```
 
-In a transaction, a cancelled query aborts the transaction, so roll it back. In the ORM, use [`cancelWith()`](query-builder.md#cancelling-a-query).
+Call `close()` only in the isolate that called `open`. Build the program with `dart build cli`. For transactions, streams and cancel tokens, see the [API reference](https://pub.dev/documentation/dox_postgres_native/latest/).
 
-### Streaming rows
+## Errors
 
-`stream` gives the rows in chunks of up to `chunkSize` rows, 1000 by default, so a large result does not fill the memory:
+A server error throws a `PgServerException`. Its `code` is the SQLSTATE, like 23505 for a unique violation. Other errors throw a `PgException`.
 
-```dart
-await for (PgNativeResult chunk in pool.stream(
-  'SELECT * FROM events WHERE day = @day',
-  parameters: <String, dynamic>{'day': '2026-01-01'},
-  chunkSize: 500,
-)) {
-  for (Map<String, dynamic> row in chunk.rows) {
-    // ...
-  }
-}
-```
+## More options
 
-Stop the loop with `break` to stop the query. In the ORM, use [`cursor()`](query-builder.md#streaming-results).
-
-### Sharing and closing a pool
-
-`pool.handle` is an `int` that works in every isolate of the process. Open the same pool there with `PgNativePool.fromHandle(handle)`. Call `close()` one time for each `open`. Do not close a pool from `fromHandle`:
-
-```dart
-PgNativePool other = PgNativePool.fromHandle(pool.handle);
-pool.close();
-```
+| Key of `extra` | Default | What it does |
+|---|---|---|
+| `sslRootCert` | none | PEM file with the CA certificates for verify-ca and verify-full. |
+| `sslWarning` | true | false hides the warning for mode require. |
+| `maxConnectionAge` | no limit | Close a connection older than this, when it has no query. |
+| `idleTimeout` | no limit | Close a connection not used for this long. |
+| `timeZone` | UTC | Time zone of the session. |
+| `applicationName` | none | Name of the app in `pg_stat_activity`. |
 
 ## Next steps
 
 - [Database](index.md): connections and settings.
-- [Native MySQL driver](mysql-native.md): the MySQL driver.
-- [Performance: database drivers](../digging-deeper/performance.md#database-drivers): driver speed.
+- [MySQL driver](mysql-native.md): the MySQL driver.
 
 
 ---
 
-# Native MySQL driver
+# MySQL driver
 
 Source: https://dartondox.dev/latest/database/mysql-native/
 
-# Native MySQL driver
+# MySQL driver
 
-`dox_mysql_native` is the MySQL and MariaDB driver of the Dox ORM.
-
-You use it through your models and queries. This page is for the types, the errors, and the driver with no ORM. The driver works with MySQL 8.4 and MariaDB 11.
+`dox_mysql_native` is the MySQL and MariaDB driver of Dox. The ORM uses it, so your models and queries need no other code.
 
 ## Setup
 
-`dox_orm` already depends on `dox_mysql_native`. Add it yourself only to use `MysqlNativePool` without the ORM:
+`dox_orm` brings the driver. Add a MySQL connection to `lib/config/database.dart`:
 
-```bash
-dart pub add dox_mysql_native
+```dart title="lib/config/database.dart"
+'mysql': ConnectionConfig(
+  driver: Driver.mysql, // also for MariaDB
+  host: env.dbHost,
+  port: env.dbPort ?? 3306,
+  user: env.dbUsername,
+  password: env.dbPassword,
+  database: env.dbName,
+  extra: <String, dynamic>{'maxConnectionCount': 10},
+  debug: appConfig.isDevelopment,
+),
 ```
 
-You do not need Rust. The build downloads a ready library for your system.
+For the full file and `DATABASE_URL`, see [Configuration](index.md#configuration).
 
 ### Options
 
-Set the driver options in `extra` of the `ConnectionConfig`. See [All extra options](index.md#all-extra-options).
+Most apps change only these:
 
-The connection uses utf8mb4. A login with sha256_password does not work. The default caching_sha2_password and mysql_native_password work.
+| Option | Default | What it does |
+|---|---|---|
+| `extra['maxConnectionCount']` | 10 | Most connections, for all isolates together. See [Pool settings](index.md#pool-settings). |
+| `useSSL` | false | Turn on TLS. See [TLS](#tls). |
+| `extra['requestTimeout']` | 300 s | The longest time for one request. A `Duration` or a number of seconds. |
 
-### Behind a proxy
+## TLS
 
-Behind a proxy like ProxySQL, turn off `serverKill`. There, the `KILL QUERY` of a cancelled query can reach another server:
+Use TLS when the database is on another machine. `useSSL: true` in the `ConnectionConfig` turns it on, with a check of the certificate and the host name:
 
-```dart
-extra: <String, dynamic>{'serverKill': false},
-```
-
-A cancelled query then fails in Dart at once, but it runs to its end on the server. In `DATABASE_URL`, use `?serverKill=false`.
-
-## When the library does not load
-
-If the native library does not load, the app stops at start with an `UnsupportedError`. A connection that is not the default one throws the error at its first query:
-
-```text
-dox_mysql_native did not load: <reason>.
-```
-
-To fix it:
-
-- Remove the `skip: true` lines of `dox_mysql_native` from `pubspec.yaml`, then run `dart pub get`. A new app has these lines. See [Skip unused drivers](index.md#skip-unused-drivers).
-- Run the app with `dox serve`, `dart run` or `dart test`, and build it with `dox build`. `dart compile exe` does not get the library.
-- If the build machine can not reach GitHub, install [Rust](https://rustup.rs). The build then makes the library from source.
-- Or give the build your own copy of the library, in the root `pubspec.yaml`:
-
-```yaml title="pubspec.yaml"
-hooks:
-  user_defines:
-    dox_mysql_native:
-      lib_path: /path/to/libdox_mysql_native.so
-```
-
-The file name is `libdox_mysql_native.so` on Linux, `libdox_mysql_native.dylib` on macOS and `dox_mysql_native.dll` on Windows. The file must be there and must fit your system.
+- The certificate must come from a public CA. For a private CA, open the pool yourself with `sslRootCert`. See [Without Dox](#without-dox).
+- For a self-signed certificate in development, set `extra['verifyCertificate']` to false. It stops the check.
+- In `DATABASE_URL`, use `?ssl=true`.
 
 ## Types
 
@@ -19009,135 +18873,62 @@ Rows come back with these Dart types:
 | TIME | `String`, like 12:34:56 |
 | JSON | the decoded JSON value |
 | BLOB, BINARY, VARBINARY | `Uint8List` |
-| NULL | null |
 
-MariaDB keeps JSON columns as LONGTEXT. So on MariaDB, TEXT that holds a JSON object or array comes back decoded.
-
-## Handling errors
-
-Every error throws a `MysqlException`. For a server error, `code` is the MySQL error number, like 1062 for a duplicate key:
-
-```dart
-try {
-  await QueryBuilder.table('users')
-      .insert(<String, dynamic>{'email': email});
-} on MysqlException catch (error) {
-  if (error.code == 1062) print('taken');
-}
-```
-
-`sqlState` is the 5 letter SQLSTATE. For other errors, like a down server, both are null. A cancelled query throws a `MysqlQueryCancelledException`. They come from `package:dox_orm/dox_orm.dart`.
+On MariaDB, a `Map` or `List` field needs a JSON column. For a TEXT column, use [`JsonCast()`](model/casts.md).
 
 ## Without Dox
 
-### Opening a pool
-
-`MysqlNativePool.open` opens a pool. `query` returns a `MysqlNativeResult` with `columns` and `rows`:
+Add the package with `dart pub add dox_mysql_native`. Then open a pool, run a query and close the pool:
 
 ```dart
-MysqlNativePool pool = MysqlNativePool.open(
-  host: 'localhost',
-  user: 'root',
-  password: 'password',
-  database: 'app',
-);
+import 'package:dox_mysql_native/dox_mysql_native.dart';
 
-MysqlNativeResult result = await pool.query(
-  'SELECT id, name FROM users WHERE id = ?',
-  parameters: <Object?>[1],
-);
-print(result.rows); // [{id: 1, name: Ada}]
-```
+Future<void> main() async {
+  MysqlNativePool pool = MysqlNativePool.open(
+    host: 'localhost',
+    user: 'root',
+    password: 'password',
+    database: 'app',
+    secure: true,
+    sslRootCert: '/etc/ssl/certs/db-ca.pem', // only for a private CA
+  );
 
-`parameters` is a list for `?`, or a map for `@name`. A write also gives the new id and the changed row count:
+  MysqlNativeResult result = await pool.query(
+    'SELECT id, name FROM users WHERE id = ?',
+    parameters: <Object?>[1],
+  );
+  print(result.rows); // [{id: 1, name: Ada}]
 
-```dart
-MysqlNativeResult insert = await pool.query(
-  'INSERT INTO users (name) VALUES (@name)',
-  parameters: <String, dynamic>{'name': 'Bob'},
-);
-print(insert.insertId);     // the new AUTO_INCREMENT id
-print(insert.affectedRows); // 1
-```
-
-### Pool settings
-
-`open` also takes `port` (3306), `maxConnections` (10), `secure` (TLS), `verifyCertificate`, `sslRootCert`, `statementCacheSize` (32), `requestTimeout`, `maxConnectionAge`, `idleTimeout` and `serverKill`:
-
-```dart
-MysqlNativePool pool = MysqlNativePool.open(
-  host: 'localhost',
-  user: 'root',
-  password: 'password',
-  database: 'app',
-  secure: true,
-  sslRootCert: '/etc/ssl/certs/db-ca.pem',
-  requestTimeout: const Duration(seconds: 30),
-);
-```
-
-A host that starts with `/` is a Unix socket file. Here `maxConnectionAge` has no limit by default.
-
-### Pool from a url
-
-`MysqlNativePool.fromUrl` takes a url with the mysql_async options, like `?pool_max=20`. The kill option there is `server_kill`:
-
-```dart
-MysqlNativePool pool =
-    MysqlNativePool.fromUrl('mysql://root:password@localhost:3306/app');
-```
-
-### Transactions
-
-`begin` gives a transaction id. `execute` is like `query`, but it sends no rows back:
-
-```dart
-int tx = await pool.begin();
-await pool.execute('UPDATE users SET name = ?',
-    parameters: <Object?>['Cy'], transaction: tx);
-await pool.commit(tx); // or pool.rollback(tx)
-```
-
-### Cancelling a query
-
-Pass a `MysqlCancelToken` to `query`, `execute` or `stream`, and call `cancel()`. `isCancelled` is true after it:
-
-```dart
-MysqlCancelToken token = MysqlCancelToken();
-Future<MysqlNativeResult> slow =
-    pool.query('SELECT SLEEP(10)', cancelToken: token);
-token.cancel(); // slow fails with MysqlQueryCancelledException
-```
-
-In the ORM, use [`cancelWith()`](query-builder.md#cancelling-a-query).
-
-### Streaming rows
-
-`stream` gives the rows in chunks of up to `chunkSize` rows, 1000 by default, so a large result does not fill the memory:
-
-```dart
-await for (MysqlNativeResult chunk
-    in pool.stream('SELECT * FROM logs', chunkSize: 1000)) {
-  print(chunk.rows.length);
+  pool.close();
 }
 ```
 
-Stop the loop with `break` to stop the query. Do not pause a stream for longer than the `net_write_timeout` of the server (60 s by default). In the ORM, use [`cursor()`](query-builder.md#streaming-results).
+Call `close()` only in the isolate that called `open`. Build the program with `dart build cli`. For transactions, streams and cancel tokens, see the [API reference](https://pub.dev/documentation/dox_mysql_native/latest/).
 
-### Sharing and closing a pool
+## Errors
 
-`pool.handle` works in every isolate of the process. Open the same pool there with `MysqlNativePool.fromHandle(handle)`. Call `close()` one time for each `open`. Do not close a pool from `fromHandle`:
+Each error throws a `MysqlException`. For a server error, `code` is the MySQL error number, like 1062 for a duplicate key.
 
-```dart
-MysqlNativePool other = MysqlNativePool.fromHandle(pool.handle);
-pool.close();
-```
+## More options
+
+| Option | Where | Default | What it does |
+|---|---|---|---|
+| `serverKill` | `extra` | true | Stop a cancelled or timed out query on the server. Set false behind a proxy like ProxySQL. |
+| `verifyCertificate` | `extra` | true | false stops the TLS certificate check. Development only. |
+| `preparedStatementCacheSize` | `extra` | 100 | Prepared statements kept per connection. |
+| `maxConnectionAge` | `extra` | 12 hours | Close a connection older than this, when it has no query. |
+| `idleTimeout` | `extra` | 12 hours | Close a connection not used for this long. |
+| `pool_max`, `pool_min` | url of `fromUrl` | 100, 10 | Most connections, and the idle connections that `inactive_connection_ttl` keeps. `pool_max` must not be below `pool_min`. |
+| `inactive_connection_ttl` | url of `fromUrl` | off | Seconds after which an idle connection above `pool_min` closes. |
+| `stmt_cache_size` | url of `fromUrl` | 32 | Prepared statements kept per connection. |
+| `server_kill` | url of `fromUrl` | true | Same as `serverKill`. |
+| `reset_connection` | url of `fromUrl` | true | Reset the session when a connection has no query left. |
+| `tcp_keepalive` | url of `fromUrl` | off | Milliseconds with no data before a TCP keepalive probe. |
 
 ## Next steps
 
 - [Database](index.md): connections and settings.
-- [Native Postgres driver](postgres-native.md): the Postgres driver.
-- [Performance: database drivers](../digging-deeper/performance.md#database-drivers): driver speed.
+- [Postgres driver](postgres-native.md): the Postgres driver.
 
 
 ---
@@ -34539,8 +34330,6 @@ DB_USERNAME=postgres
 DB_PASSWORD=<a real password>
 ```
 
-A new app skips the Postgres driver in `pubspec.yaml`. Remove the `dox_postgres_native` skip lines. See [Skip unused drivers](../database/index.md#skip-unused-drivers).
-
 ## 6. Build and run
 
 Build the image and start both services:
@@ -34637,10 +34426,9 @@ The result is in `build/bundle/`:
 ```text
 build/bundle/
   bin/server                         the AOT binary
-  lib/dox_io-linux-*.so              TLS and gzip for the HTTP server
+  lib/dox_io-linux-*.so              TLS and gzip
+  lib/dox_convert-linux-*.so         fast UTF-8
   lib/dox_http_native-linux-*.so     the server of DOX_SERVER=native
-  lib/dox_postgres_native-linux-*.so the native Postgres driver
-  lib/dox_mysql_native-linux-*.so    the native MySQL driver
   lib/libsqlite3.so                  SQLite
   db/                                the migrations
   .env.example
@@ -36331,7 +36119,7 @@ Compiles the app to a native binary for production, in `build/bundle`. It runs b
 | `build/bundle/db/` | your migrations and seeders. SQLite files are not copied. |
 | `build/bundle/.env.example` | copy it to `.env` or set real env vars |
 
-Do not use `dart compile exe`, because it cannot build the native libraries.
+Do not use `dart compile exe`: it stops with an error for an app with build hooks.
 
 ### `dox build_runner:build` and `dox build_runner:watch`
 
@@ -37528,7 +37316,6 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | AOT binary, not `dart run` | Run `dox build`, then `build/bundle/bin/server`. Keep `bin/` and `lib/` together. Do not use `dart compile exe`. | [Deployment](../digging-deeper/deployment.md) |
 | The server starts | The start line ends with `(DoxHttpServer)`. With `DOX_SERVER=native`, it ends with `(NativeHttpServer)`. | [HTTP server](../digging-deeper/http-server.md) |
 | Health check sends `Host` | The server gives 400 to an HTTP/1.1 request with no `Host` header. | [HTTP server](../digging-deeper/http-server.md#limits) |
-| Native database driver loads | The database works. If the library does not load, the app stops and prints the fix. | [Postgres native](../database/postgres-native.md) |
 | Isolates = cores | Keep the default `totalIsolate`. It uses the CPUs the container allows (cpuset and CPU quota). Use fewer when the database runs on the same machine. With SQLite, 1-2 isolates are enough. | [Isolate](../digging-deeper/isolate.md) |
 | More than 8 cores | Turn on `CoreFlags(isolateGroups: true)`. Each isolate then has its own heap and garbage collector. If not, the Dart VM runs only 8 isolates at the same time. | [Deployment](../digging-deeper/deployment.md#give-each-isolate-its-own-memory) |
 | Shared state across isolates | Use a `redis` cache, not `memory`. For Socket.IO, use `transports: ['websocket']` on the client, and a Redis adapter with many servers. | [Isolate](../digging-deeper/isolate.md) |
@@ -37544,7 +37331,7 @@ Go through each table one time before your first deploy. An item marked "Dox lim
 | Migrations run once per deploy | The new project runs migrations in `bin/server.dart` before `startServer()`. Or run `dox migrate` once in CI. With many machines, run migrations in one place only, so two machines do not migrate at the same time. | [Migration](../database/migration.md) |
 | Migrations use the right database | Migrations also read a `.env` file, so a key that is only in an old `.env` is still used. Do not ship a `.env` next to the binary, or give `Migrator(config: ...)` your own config. | [Migration](../database/migration.md) |
 | Small MySQL migrations | MySQL saves `CREATE`, `ALTER` and `DROP` at once, so a failed migration can leave half the changes. Make one table change per migration. | [Migration](../database/migration.md) |
-| Pool size fits the database | Set `extra: {'maxConnectionCount': 10}`. All isolates share one pool, so this is the total for the process. Keep it under the database `max_connections`. | [Database](../database/index.md) |
+| Pool size fits the database | Set `extra: {'maxConnectionCount': 10}`. All isolates share one pool, so this is the total for the process. Each process has its own pool: each app instance, the queue worker and the scheduler. Keep the total of all pools under the database `max_connections`. | [Database](../database/index.md) |
 | Query logging is off | `debug: true` prints every query. The new project turns it on only in `development`. | [Database](../database/index.md) |
 | Backups | Dox limit: Dox has no backup tool. Use `pg_dump`, `mysqldump`, managed snapshots, or `sqlite3 app.db ".backup x.db"`. Test a restore. | |
 
@@ -37646,7 +37433,6 @@ Cause: The package could not find, download or build its native library. Common 
 
 - There was no internet during `dart pub get`, or there is no ready build for your OS and CPU. Ready builds exist for macOS arm64 and x64, Linux x64 and arm64, and Windows x64.
 - Rust is not installed, so the library can not be built from source.
-- You compiled with `dart compile exe`. It does not run build hooks, so the binary has no native library.
 - The reason is `native library ABI <x>, expected <y>`: the library on disk is from another version of the package.
 
 Fix: Pick one:
@@ -37662,24 +37448,7 @@ Fix: Pick one:
           lib_path: /path/to/libdox_http_native.so
     ```
 
-4. Build with `dox build`, not with `dart compile exe`.
-
 See [Native server](../digging-deeper/native-server.md#where-the-library-comes-from).
-
-## A native database driver did not load
-
-Symptom: The app stops when it opens the database, with one of these errors:
-
-```
-dox_postgres_native did not load: <reason>.
-dox_mysql_native did not load: <reason>.
-```
-
-Cause: The driver could not find, download or build its native library. The reasons are the same as for the native HTTP library.
-
-Fix: Use the fixes of [The native HTTP library did not load](#the-native-http-library-did-not-load), with the `dox-postgres-native` or `dox-mysql-native` repo.
-
-See [Postgres native](../database/postgres-native.md) and [MySQL native](../database/mysql-native.md).
 
 ## Port already in use
 
@@ -37714,11 +37483,18 @@ TlsException: dox_io: no TLS library (libdox_tls.so). Build it with
 
 The error is one line. The line is broken here to fit the page.
 
-Cause: The default server uses the library `libdox_tls` for TLS. The build hook did not get it. Common reasons:
+A database connection with TLS shows the same text when the pool opens:
+
+```
+PgException: dox_io: no TLS library (...)
+Invalid argument(s): dox_mysql_native: bad connection config: TLS:
+  dox_io: no TLS library (...)
+```
+
+Cause: The default server uses the library `libdox_tls` for TLS. The build hook did not get it. A Postgres or MySQL connection with TLS uses the same library. A MySQL login with caching_sha2_password and no TLS uses it too, to encrypt the password. Common reasons:
 
 - The build computer has no access to GitHub.
 - There is no ready-built library for your OS and CPU.
-- You compiled with `dart compile exe`. It does not run build hooks.
 
 Fix: Do one of these:
 
@@ -37975,14 +37751,16 @@ An HTTP exception with a text message answers `{"code":"<errorCode>","message":"
 
 | Text | When | What to do |
 | --- | --- | --- |
-| `Unsupported operation: dox_postgres_native did not load: <reason>. Dox needs it to talk to Postgres. Fix: ...` | The native Postgres library did not load. The app stops. | Follow the fix in the message. See [Postgres native](../database/postgres-native.md#when-the-library-does-not-load). |
-| `Unsupported operation: dox_mysql_native did not load: <reason>. Dox needs it to talk to MySQL. Fix: ...` | The native MySQL library did not load. The app stops. | Follow the fix in the message. See [MySQL native](../database/mysql-native.md#when-the-library-does-not-load). |
-| `PgServerException(<code>): <message>` | The Postgres server refused the query, for example code `23505` for a unique violation. | Read `code`, `detail` and `constraint` on the exception. |
-| `MysqlException(<code>, <sqlState>): <message>` | An error from MySQL, for example code `1062` for a duplicate key. | Read `code` and `sqlState` on the exception. |
+| `Unsupported operation: The Postgres driver (dox_postgres_native) can not run on this operating system (<os>): <reason>.` | The operating system is not Linux, macOS or Windows. The app stops. | Run the app on one of these systems, or use SQLite there. |
+| `Unsupported operation: The MySQL driver (dox_mysql_native) can not run on this operating system (<os>): <reason>.` | Same, for MySQL. | Same. |
+| `Unsupported operation: dox_postgres_native is not available: no sockets for this system` | Same cause, for a `PgNativePool` with no ORM. For a `MysqlNativePool`, the text is `dox_mysql_native is not available: no sockets for <os>`. | Same. |
+| `PgServerException: ERROR 23505: <message>` | The Postgres server refused the query, for example code `23505` for a unique violation. | Read `code`, `detail` and `constraint` on the exception. |
+| `MysqlException(code 1062, sqlState 23000): <message>` | An error from MySQL, for example code `1062` for a duplicate key. | Read `code` and `sqlState` on the exception. |
 | `Exception: <name> not found` | `DatabaseConfig.connection` (or `withConnection()`) names a connection that is not in `connections`. | Fix `DB_CONNECTION` or the map. |
 | `Exception: Invalid driver or not supported` | A `ConnectionConfig.driver` Dox can not open. | Use `Driver.postgres`, `Driver.mysql` or `Driver.sqlite`. |
-| `Invalid argument(s): dox_postgres_native: bad connection config` | The native driver can not read the connection values. | Check `host`, `port`, `user`, `database`. |
-| `Invalid argument(s): dox_mysql_native: bad connection config` | Same, for MySQL. | Same. |
+| `Invalid argument(s): dox_postgres_native: bad connection config` | The `user`, `password`, `database`, `applicationName` or `timeZone` has a zero byte. | Remove the zero byte from the value. |
+| `Invalid argument (port): Must be 0 to 65535: <port>` | The Postgres port is not in the range. | Correct `DB_PORT`. |
+| `Invalid argument(s): dox_mysql_native: bad connection config: <reason>` | The MySQL driver can not use the connection values, a url option or the TLS settings. | Read the reason. Check `host`, `port`, `user`, `database` and the url options. |
 | `SqliteException` with `unable to open database file` | The SQLite folder does not exist. | See [Troubleshooting](troubleshooting.md#sqlite-the-database-file). |
 
 ## dox_orm: schema builder
@@ -38096,7 +37874,7 @@ These stop `dart run build_runner build`.
 
 ## Native libraries (build hooks)
 
-These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_http_native`, `dox_postgres_native` or `dox_mysql_native`. When the library of a database driver is missing, the app stops with the reason and the fix. For `dox_http_native`, see [Troubleshooting](troubleshooting.md#the-native-http-library-did-not-load).
+These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_http_native`. See [Troubleshooting](troubleshooting.md#the-native-http-library-did-not-load).
 
 | Text | When | What to do |
 | --- | --- | --- |
@@ -38105,8 +37883,7 @@ These show during `dart pub get`, `dox serve` or `dox build`. `<pkg>` is `dox_ht
 | `<pkg>: sha256 of <file> does not match` | The downloaded file is not the expected one. | Delete `.dart_tool` and try again. |
 | `<pkg>: cargo build failed` | The build from source failed. | Read the cargo output below it. |
 | `Bad state: <pkg>: <path> does not exist` | The `lib_path` user define points to a missing file. This also applies to `dox_io`. | Fix the path in `pubspec.yaml`. |
-| `dox_io: no TLS library for <os>-<arch> (<url>). Build it with tool/build_tls.sh, or set lib_path.` | The download of `libdox_tls` failed. The build continues. | If the app uses TLS, see [Troubleshooting](troubleshooting.md#the-tls-library-is-not-there). |
-| `<pkg> did not load: the native library is not in the build (...).` | The app opens Postgres or MySQL, but `pubspec.yaml` skips that driver. | Remove its `skip` line. See [Skip unused drivers](../database/index.md#skip-unused-drivers). |
+| `dox_io: no TLS library for <os>-<arch> (<url>). Build it with tool/build_tls.sh, or set lib_path.` | The download of `libdox_tls` failed. The build continues. | If the app uses TLS, a database with TLS, or a MySQL login with caching_sha2_password, see [Troubleshooting](troubleshooting.md#the-tls-library-is-not-there). |
 | `Unsupported operation: dox_http_native can not detach the socket. Use NativeWebSocket.upgrade for a WebSocket.` | Code called `detachSocket()` on a response with `DOX_SERVER=native`. Rust owns the socket. | For a WebSocket use `Route.websocket` or `upgradeWebSocket`. |
 
 See [HTTP server](../digging-deeper/http-server.md) and [Native server](../digging-deeper/native-server.md).
