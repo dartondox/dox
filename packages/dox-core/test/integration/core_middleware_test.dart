@@ -17,6 +17,28 @@ const String oldKey = 'old-key-old-key-old-key-old-key!';
 List<String?> reportedIds = <String?>[];
 List<Object> reportedErrors = <Object>[];
 
+/// counts how many times it is encoded
+class CountedModel {
+  static int encoded = 0;
+
+  Map<String, Object?> toJson() {
+    encoded++;
+    return <String, Object?>{'id': 1};
+  }
+}
+
+/// only reads the content of the answer
+class ContentReader implements IDoxNextMiddleware {
+  static Object? last;
+
+  @override
+  Future<DoxResponse> handle(DoxRequest req, Next next) async {
+    DoxResponse res = await next();
+    last = res.getContent();
+    return res;
+  }
+}
+
 class RecordingHandler extends ExceptionHandler {
   const RecordingHandler();
 
@@ -121,6 +143,11 @@ class CoreRouter extends Router {
         'a': 1,
         'b': <int>[1, 2],
       },
+    ]);
+    Route.get('/etag/read', <dynamic>[
+      ContentReader(),
+      const ETag(),
+      (DoxRequest req) => CountedModel(),
     ]);
     Route.get('/etag/own', <dynamic>[
       const ETag(),
@@ -354,6 +381,18 @@ void main() {
       expect(ETag.of('a'.codeUnits), isNot(ETag.of('b'.codeUnits)));
       expect(ETag.of('ab'.codeUnits), ETag.of('ab'.codeUnits));
     });
+
+    test(
+      'a middleware that reads the content costs no second encode',
+      () async {
+        CountedModel.encoded = 0;
+        TestResponse res = await client.get('/etag/read');
+        res.expectBody('{"id":1}');
+        expect(res.header('etag'), ETag.of(res.bodyBytes));
+        expect(ContentReader.last, isA<CountedModel>());
+        expect(CountedModel.encoded, 1);
+      },
+    );
 
     test('does not touch own ETag, no-store, 201, streams, POST', () async {
       (await client.get('/etag/own')).expectHeader('etag', '"mine"');
