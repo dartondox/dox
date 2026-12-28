@@ -6,18 +6,11 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show Hmac, sha256;
 import 'package:dox_cache/dox_cache.dart' show MemoryDriver, NullDriver;
 import 'package:dox_core/dox_core.dart';
-import 'package:dox_core/http/http_controller_handler.dart' show isErrorAnswer;
-import 'package:dox_core/http/http_response_handler.dart' show answerStarted;
 import 'package:dox_core/http/request/http_request_body.dart' show unreadJson;
-import 'package:dox_core/http/request_state.dart';
-import 'package:dox_core/http/response/dox_response.dart'
-    show loadResponse, saveResponse;
+import 'package:dox_core/http/response/dox_response.dart' show loadResponse;
+import 'package:dox_core/middleware/same_request.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/dox_server.dart';
-
-/// Gives a text that tells who the user of a request is, eg. the user id.
-/// Null (or an empty text) for a guest.
-typedef IdempotentUser = String? Function(DoxRequest req);
 
 /// Runs the controller one time for each `Idempotency-Key` header. A
 /// client that got no answer (eg. a timeout) sends the same request with
@@ -98,14 +91,6 @@ class Idempotent implements IDoxNextMiddleware {
   static const String _keyHeader = 'idempotency-key';
   static const String _replayedHeader = 'Idempotent-Replayed';
 
-  /// The headers that can hold a login. They are compared when nothing
-  /// else tells who the user is.
-  static const List<String> _loginHeaders = <String>[
-    HttpHeaders.authorizationHeader,
-    HttpHeaders.cookieHeader,
-    'x-api-key',
-  ];
-
   /// how long an answer is stored
   final Duration ttl;
 
@@ -129,7 +114,7 @@ class Idempotent implements IDoxNextMiddleware {
   ///   user: (DoxRequest req) => req.session.get('user_id')?.toString(),
   /// );
   /// ```
-  final IdempotentUser? user;
+  final RequestUser? user;
 
   /// More request headers that must be the same in a retry, eg.
   /// `X-Tenant`.
@@ -209,22 +194,11 @@ class Idempotent implements IDoxNextMiddleware {
     String print,
     String owner,
   ) async {
-    HttpRequest raw = req.httpRequest;
     DoxResponse res;
     Map<String, Object?>? answer;
     try {
       res = await next();
-      RequestState? state = RequestState.peek(raw);
-      // After a timeout the 503 is out, but [res] is the real answer.
-      bool late = state?.timedOut ?? false;
-      bool sentByHandler =
-          req.responseTakenOver ||
-          (state?.started ?? false) ||
-          (!late && answerStarted(raw.response));
-      if (!sentByHandler && !isErrorAnswer(res)) {
-        int status = late ? HttpStatus.ok : raw.response.statusCode;
-        answer = saveResponse(res, raw, status);
-      }
+      answer = SameRequest.copyAnswer(req, res);
     } catch (_) {
       // eg. an answer that is not JSON: the client gets a 500
       await _free(req, answers, key, owner);
@@ -293,49 +267,16 @@ class Idempotent implements IDoxNextMiddleware {
   /// `APP_KEY`: a person who can read the cache can not test passwords or
   /// tokens against it.
   Future<String> _fingerprint(DoxRequest req) async {
-    _Parts parts = _Parts()
-      ..text(req.method)
-      ..text(req.httpRequest.uri.toString());
-    List<String>? login = _login(req);
-    // the count first, so a guest can never look like a user
-    parts.text('${login?.length ?? 0}');
-    login?.forEach(parts.text);
-    for (String name in <String>[
-      HttpHeaders.hostHeader,
-      if (login == null) ..._loginHeaders,
-      ...headers,
-    ]) {
-      parts.text((req.httpHeaders[name] ?? const <String>[]).join('\n'));
-    }
+    _Parts parts = _Parts();
+    SameRequest.parts(
+      req,
+      user: user,
+      headers: headers,
+      option: 'idempotent',
+    ).forEach(parts.text);
     await _addBody(req, parts);
     List<int> secret = KeyDerivation.forAppKey('dox:idempotency');
     return Hmac(sha256, secret).convert(parts.hashes.toBytes()).toString();
-  }
-
-  /// What tells the user of [req], or null for a guest. Throws for a login
-  /// with no id.
-  List<String>? _login(DoxRequest req) {
-    IdempotentUser? user = this.user;
-    if (user != null) {
-      String? id = user(req);
-      return id == null || id.isEmpty ? null : <String>[id];
-    }
-    IAuth? auth = req.auth;
-    if (auth == null) return null;
-    Object? id = auth.id();
-    if (id == null || '$id'.isEmpty) {
-      if (!auth.isLoggedIn()) return null;
-      // Not a guest: the login can be in a header that is not compared, and
-      // then another user would get the answer of this one.
-      throw StateError(
-        'Route ${req.route.method} ${req.route.path}: Dox can not tell who '
-        'the user is, because the id() of ${auth.runtimeType} gives nothing. '
-        'Set user: on .idempotent() (or on Idempotent), a function that '
-        'gives the user id.',
-      );
-    }
-    // the type too: an `Admin` 5 is not the `User` 5 of another guard
-    return <String>['${auth.user<Object>().runtimeType}', '$id'];
   }
 
   static Future<void> _addBody(DoxRequest req, _Parts parts) async {
@@ -377,7 +318,7 @@ class Idempotent implements IDoxNextMiddleware {
         parts.bytes(_held(req) ?? JSON.bytes(body.json));
       case BodyKind.none || BodyKind.other:
         Uint8List? held = _held(req);
-        if (held == null && _hasBody(req.httpRequest)) {
+        if (held == null && SameRequest.mayHaveBody(req.httpRequest)) {
           throw UnsupportedMediaTypeException(
             message:
                 'A request with an Idempotency-Key needs a JSON or a form '
@@ -390,14 +331,6 @@ class Idempotent implements IDoxNextMiddleware {
 
   static Uint8List? _held(DoxRequest req) =>
       DoxServer.adapter.heldBody(req.httpRequest);
-
-  /// false only when it is sure that [req] has no body
-  static bool _hasBody(HttpRequest req) {
-    if (req.contentLength >= 0) return req.contentLength > 0;
-    // HTTP/2 can send a body with no length
-    return req.protocolVersion == '2.0' ||
-        req.headers[HttpHeaders.transferEncodingHeader] != null;
-  }
 }
 
 /// The hashes of the parts of a request. Each hash has the same length, so

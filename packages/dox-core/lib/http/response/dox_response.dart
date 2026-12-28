@@ -327,21 +327,23 @@ bool _hasControlChar(String s) {
 /// For internal use: `dox_core.dart` does not export it.
 Uint8List? textBytesOf(DoxResponse res) => res._textBytes;
 
-/// [res] as JSON values, for `Idempotent`: status, headers, cookies and
-/// body. Null for an answer that can not be kept: a 5xx, an error, a
-/// stream, a file or a WebSocket. [defaultStatus] is the status when [res]
-/// has none. For internal use, not exported.
+/// [res] as JSON values, for `Idempotent` and `SingleFlight`: status,
+/// headers, cookies and body. Null for an answer that can not be kept: a
+/// 5xx, an error, a stream, a file or a WebSocket. [defaultStatus] is the
+/// status when [res] has none. With [errors] a 5xx and an error are kept too. An error object
+/// is no JSON value, so that result is for the memory of this isolate only.
+/// For internal use, not exported.
 Map<String, Object?>? saveResponse(
   DoxResponse res,
   HttpRequest request,
-  int defaultStatus,
-) {
+  int defaultStatus, {
+  bool errors = false,
+}) {
   int status = res._statusCode ?? defaultStatus;
   Object? content = res._contentData;
-  if (status >= HttpStatus.internalServerError ||
-      content is IHttpException ||
-      content is Exception ||
-      content is Error ||
+  bool isError =
+      content is IHttpException || content is Exception || content is Error;
+  if ((!errors && (isError || status >= HttpStatus.internalServerError)) ||
       content is Stream ||
       content is File ||
       content is StreamFile ||
@@ -354,7 +356,7 @@ Map<String, Object?>? saveResponse(
   if (body == null && content is DateTime) {
     kind = 'date';
     body = utf8Bytes(content.toIso8601String());
-  } else if (body == null && content != null) {
+  } else if (body == null && content != null && !isError) {
     kind = 'json';
     body = content is JsonBytes ? content.bytes : encodeJson(content);
   }
@@ -391,6 +393,7 @@ Map<String, Object?>? saveResponse(
     'replaced': res._replaced?.toList(),
     'kind': kind,
     'body': body == null ? null : base64.encode(body),
+    if (isError) 'error': content,
   };
 }
 
@@ -398,7 +401,8 @@ Map<String, Object?>? saveResponse(
 /// exported.
 DoxResponse loadResponse(Map<String, dynamic> saved) {
   String? body = saved['body'] as String?;
-  DoxResponse res = DoxResponse(null).statusCode(saved['status'] as int);
+  DoxResponse res = DoxResponse(saved['error'])
+      .statusCode(saved['status'] as int);
   if (body != null) {
     Uint8List bytes = base64.decode(body);
     switch (saved['kind']) {

@@ -450,7 +450,7 @@ class Route {
     Duration ttl = const Duration(hours: 24),
     Duration claimTtl = const Duration(minutes: 1),
     bool required = false,
-    IdempotentUser? user,
+    RequestUser? user,
     List<String> headers = const <String>[],
     String? store,
     CacheStore? cacheStore,
@@ -470,6 +470,40 @@ class Route {
     );
     List<RouteData> added = _lastResource ?? _lastGroup ?? <RouteData>[last];
     for (RouteData data in added) {
+      List<dynamic> controllers = data.controllers as List<dynamic>;
+      controllers.insert(controllers.length - 1, middleware);
+    }
+    return this;
+  }
+
+  /// Merge identical requests to the `GET` route added last. Requests that
+  /// arrive while one runs do not run the controller: they wait, and get
+  /// the answer of that run. Use it for a slow answer that many clients ask
+  /// for at the same moment. It runs after all other middleware of the
+  /// route, just before the controller. See [SingleFlight] for the options.
+  /// ```
+  /// Route.get('report', controller).singleFlight();
+  /// Route.get('prices', controller).singleFlight(sameForEveryone: true);
+  /// ```
+  Route singleFlight({
+    bool sameForEveryone = false,
+    RequestUser? user,
+    List<String> headers = const <String>[],
+    int maxWaiting = 1000,
+    Duration maxWait = const Duration(seconds: 30),
+  }) {
+    RouteData? last = _last;
+    if (last == null) {
+      throw StateError('Route.singleFlight(): there is no route.');
+    }
+    SingleFlight middleware = SingleFlight(
+      sameForEveryone: sameForEveryone,
+      user: user,
+      headers: headers,
+      maxWaiting: maxWaiting,
+      maxWait: maxWait,
+    );
+    for (RouteData data in _lastGroup ?? <RouteData>[last]) {
       List<dynamic> controllers = data.controllers as List<dynamic>;
       controllers.insert(controllers.length - 1, middleware);
     }

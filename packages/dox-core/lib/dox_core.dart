@@ -104,8 +104,10 @@ export 'middleware/method_override.dart';
 export 'middleware/rate_limit.dart';
 export 'middleware/request_id.dart';
 export 'middleware/request_timeout.dart';
+export 'middleware/same_request.dart' show RequestUser;
 export 'middleware/security_headers.dart';
 export 'middleware/server_timing.dart' hide serverTimingOn, timeHandler;
+export 'middleware/single_flight.dart' hide checkSingleFlights;
 export 'middleware/validate_signature.dart';
 
 /// Router
