@@ -1,3 +1,7 @@
+// a slow machine must not fail a test
+@Timeout(Duration(minutes: 4))
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -35,6 +39,10 @@ class Picks {
   final List<Duration> times = <Duration>[];
 
   Duration get now => _clock.elapsed;
+
+  /// When the request of each pick went to the inner client. The fallback
+  /// client started the clock of the target before that. See [Sends].
+  final List<Duration> sent = <Duration>[];
 
   int count(String name) => names.where((String n) => n == name).length;
 
@@ -193,12 +201,33 @@ class CopyWrapper extends PlainWrapper {
   }
 }
 
+/// The inner client of a fallback client: it writes down the time of each
+/// request.
+class Sends extends PlainWrapper {
+  Sends(this.picks) : super(DoxHttpClient());
+
+  final Picks picks;
+
+  @override
+  Future<DoxHttpClientStreamedResponse> sendRequest(
+    DoxHttpBaseRequest request,
+  ) {
+    picks.sent.add(picks.now);
+    return super.sendRequest(request);
+  }
+
+  @override
+  void close() => inner.close();
+}
+
 const String silent = '';
 const String openFailure =
     'HTTP/1.1 503 Busy\r\ncontent-length: 100\r\n\r\nhalf';
 const String cutBody = 'HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\nhalf';
 const Duration soon = Duration(milliseconds: 100);
-const Duration limit = Duration(seconds: 5);
+
+/// Only ends a test that waits for something that never comes.
+const Duration limit = Duration(seconds: 20);
 
 Matcher failsWith(DoxHttpFailure failure) => throwsA(
   isA<DoxHttpClientException>().having(
@@ -219,6 +248,48 @@ Future<String?> bodyOrTimeout(Future<DoxHttpClientResponse> call) async {
     if (error.failure != DoxHttpFailure.timeout) rethrow;
     return null;
   }
+}
+
+/// Runs [scenario] until it says that its times were as planned. It gives
+/// false when the machine paused at a moment that changes the right result.
+Future<void> untilOnTime(Future<bool> Function() scenario) async {
+  for (int i = 0; i < 40; i++) {
+    if (await scenario()) return;
+  }
+  fail('the machine paused at a wrong moment in 40 tries');
+}
+
+/// Sends a call that ends after [timeout], to a fallback client whose first
+/// target never answers. [picks] is of this client, with [Sends].
+///
+/// The timer of the call and that of the target have the same length and can
+/// end in either order. The first target failed in both cases. When its own
+/// timer is first, the second one gets the call too, and can answer just
+/// before the call ends.
+///
+/// True when it is sure that the client counts one failure for the first
+/// target and none for the second one. A target counts when it had at least
+/// half of the time of the call. A pause of the machine can change that.
+Future<bool> shortCall(
+  DoxHttpClient client,
+  Picks picks,
+  Duration timeout,
+) async {
+  int pick = picks.times.length;
+  int send = picks.sent.length;
+  Duration start = picks.now;
+  String? body = await bodyOrTimeout(
+    client.get(Uri.parse('/chat'), timeout: timeout),
+  );
+  Duration end = picks.now;
+  expect(body, anyOf(isNull, 'b'));
+  // The call ends at [start] + [timeout] or later. So the first target had
+  // half of the time when it started in the first half.
+  if (picks.sent.length == send) return false;
+  if (picks.sent[send] - start > timeout ~/ 2) return false;
+  if (body != null || picks.times.length == pick + 1) return true;
+  Duration second = picks.times[pick + 1];
+  return end - second < second - picks.times[pick];
 }
 
 /// The URL of a port where nothing listens.
@@ -344,15 +415,22 @@ void main() {
     test('the timeout is for each target', () async {
       RawProvider slow = RawProvider(silent);
       await slow.start();
-      DoxHttpClient client = clientOf(<Uri>[slow.base, b.base]);
       // The first target uses up all of it. When it was for the whole call,
       // the second one had no time.
-      DoxHttpClientResponse res = await client.post(
-        chat,
-        body: 'hi',
-        timeout: const Duration(seconds: 1),
-      );
-      expect(res.body, 'b');
+      Future<bool> scenario() async {
+        DoxHttpClient client = clientOf(<Uri>[slow.base, b.base]);
+        String? body = await bodyOrTimeout(
+          client.post(
+            chat,
+            body: 'hi',
+            timeout: const Duration(milliseconds: 500),
+          ),
+        );
+        // null: a pause used up the time of the second one too
+        return body == 'b';
+      }
+
+      await untilOnTime(scenario);
       await slow.closed.future.timeout(limit);
     });
 
@@ -764,6 +842,19 @@ void main() {
   group('cool-down', () {
     const Duration coolDown = Duration(milliseconds: 400);
 
+    /// If the target [name] got more than [count] calls. Then a pause was so
+    /// long that its cool-down was over again: checks that it was.
+    bool triedAgain(Picks picks, String name, int count) {
+      List<Duration> at = <Duration>[
+        for (int i = 0; i < picks.names.length; i++)
+          if (picks.names[i] == name) picks.times[i],
+      ];
+      for (int i = count; i < at.length; i++) {
+        expect(at[i] - at[i - 1], greaterThanOrEqualTo(coolDown));
+      }
+      return at.length > count;
+    }
+
     test('skips a target that keeps failing, then tries it again', () async {
       a.status = 500;
       Picks picks = Picks();
@@ -794,63 +885,88 @@ void main() {
     });
 
     test('one call at a time tries it again', () async {
-      a.status = 500;
-      DoxHttpClient client = clientOf(
-        <Uri>[a.base, b.base],
-        maxFailures: 1,
-        coolDown: coolDown,
-      );
-      await client.get(chat);
-      // it answers when the other calls are at b
-      int others = b.requests + 3;
-      a
-        ..status = 200
-        ..before = () => b.asked(others);
-      await Future<void>.delayed(coolDown);
-      List<DoxHttpClientResponse> all = await Future.wait(
-        <Future<DoxHttpClientResponse>>[
-          for (int i = 0; i < 4; i++) client.get(chat),
-        ],
-      );
-      expect(
-        <String>[for (DoxHttpClientResponse res in all) res.body]..sort(),
-        <String>['a', 'b', 'b', 'b'],
-      );
+      Future<bool> scenario() async {
+        a
+          ..status = 500
+          ..before = null;
+        Picks picks = Picks();
+        DoxHttpClient client = clientFor(
+          <DoxHttpTarget>[picks.target('a', a.base), DoxHttpTarget(b.base)],
+          maxFailures: 1,
+          coolDown: coolDown,
+        );
+        await client.get(chat);
+        // it answers when the other calls are at b
+        int others = b.requests + 3;
+        int again = a.requests + 2;
+        a
+          ..status = 200
+          ..before = () =>
+              Future.any(<Future<void>>[b.asked(others), a.asked(again)]);
+        await Future<void>.delayed(coolDown);
+        List<DoxHttpClientResponse> all = await Future.wait(
+          <Future<DoxHttpClientResponse>>[
+            for (int i = 0; i < 4; i++) client.get(chat),
+          ],
+        );
+        if (triedAgain(picks, 'a', 2)) return false;
+        expect(
+          <String>[for (DoxHttpClientResponse res in all) res.body]..sort(),
+          <String>['a', 'b', 'b', 'b'],
+        );
+        return true;
+      }
+
+      await untilOnTime(scenario);
     });
 
     test('one call at a time tries it again in second place too', () async {
       Provider c = Provider('c');
       await c.start();
-      a.status = 500;
-      b.status = 500;
-      DoxHttpClient client = clientOf(
-        <Uri>[a.base, b.base, c.base],
-        maxFailures: 1,
-        coolDown: coolDown,
-      );
-      expect((await client.get(chat)).body, 'c');
-      await Future<void>.delayed(coolDown);
-      a.status = 200;
-      expect((await client.get(chat)).body, 'a');
+      Future<bool> scenario() async {
+        a
+          ..status = 500
+          ..before = null;
+        b
+          ..status = 500
+          ..before = null;
+        Picks picks = Picks();
+        DoxHttpClient client = clientFor(
+          <DoxHttpTarget>[
+            DoxHttpTarget(a.base),
+            picks.target('b', b.base),
+            DoxHttpTarget(c.base),
+          ],
+          maxFailures: 1,
+          coolDown: coolDown,
+        );
+        expect((await client.get(chat)).body, 'c');
+        await Future<void>.delayed(coolDown);
+        a.status = 200;
+        expect((await client.get(chat)).body, 'a');
 
-      // The time of b is over, and all calls are at a when it fails. The one
-      // that tries b waits there until the others are at c.
-      int atA = a.requests + 10;
-      int atC = c.requests + 9;
-      a
-        ..status = 500
-        ..before = () => a.asked(atA);
-      b.before = () => c.asked(atC);
-      b.got.clear();
-      List<DoxHttpClientResponse> all = await Future.wait(
-        <Future<DoxHttpClientResponse>>[
-          for (int i = 0; i < 10; i++) client.get(chat),
-        ],
-      );
-      for (DoxHttpClientResponse res in all) {
-        expect(res.body, 'c');
+        // The time of b is over, and all calls are at a when it fails. The
+        // one that tries b waits there until the others are at c.
+        int atA = a.requests + 10;
+        int atC = c.requests + 9;
+        int again = b.requests + 2;
+        a
+          ..status = 500
+          ..before = () => a.asked(atA);
+        b.before = () =>
+            Future.any(<Future<void>>[c.asked(atC), b.asked(again)]);
+        List<DoxHttpClientResponse> all = await Future.wait(
+          <Future<DoxHttpClientResponse>>[
+            for (int i = 0; i < 10; i++) client.get(chat),
+          ],
+        );
+        for (DoxHttpClientResponse res in all) {
+          expect(res.body, 'c');
+        }
+        return !triedAgain(picks, 'b', 2);
       }
-      expect(b.got, hasLength(1));
+
+      await untilOnTime(scenario);
     });
 
     for (var (String name, DoxHttpClient Function(DoxHttpClient) wrap)
@@ -859,62 +975,62 @@ void main() {
           ('new request', CopyWrapper.new),
           ('retry client', DoxHttpRetryClient.new),
         ]) {
-      // The timer of the call and that of the target have the same length and
-      // can end in either order. When the one of the target is first, b gets
-      // the call, and can answer just before the call ends. So a call gives a
-      // timeout or the answer of b, and the target failed in both cases.
       test('counts the timeout of a client around it: $name', () async {
         RawProvider slow = RawProvider(silent);
         await slow.start();
-        Picks picks = Picks();
-        DoxHttpClient client = wrap(
-          clientFor(<DoxHttpTarget>[
-            picks.target('slow', slow.base),
-            DoxHttpTarget(b.base),
-          ]),
-        );
-        for (int i = 0; i < 3; i++) {
-          expect(
-            await bodyOrTimeout(client.get(chat, timeout: soon)),
-            anyOf(isNull, 'b'),
+        Future<bool> scenario() async {
+          Picks picks = Picks();
+          DoxHttpClient client = wrap(
+            clientFor(<DoxHttpTarget>[
+              picks.target('slow', slow.base),
+              picks.target('b', b.base),
+            ], inner: Sends(picks)),
           );
+          for (int i = 0; i < 3; i++) {
+            if (!await shortCall(client, picks, soon)) return false;
+          }
+          expect(picks.count('slow'), 3);
+          for (int i = 0; i < 3; i++) {
+            expect((await client.get(chat, timeout: limit)).body, 'b');
+          }
+          expect(picks.count('slow'), 3);
+          return true;
         }
-        expect(picks.names, hasLength(3));
-        for (int i = 0; i < 3; i++) {
-          expect((await client.get(chat)).body, 'b');
-        }
-        expect(picks.names, hasLength(3));
+
+        await untilOnTime(scenario);
       });
 
       test('a timeout of a client around it starts the time again: '
           '$name', () async {
         RawProvider slow = RawProvider(silent);
         await slow.start();
-        Picks picks = Picks();
-        DoxHttpClient client = wrap(
-          clientFor(
-            <DoxHttpTarget>[
-              picks.target('slow', slow.base),
-              DoxHttpTarget(b.base),
-            ],
-            maxFailures: 2,
-            coolDown: coolDown,
-          ),
-        );
-        await bodyOrTimeout(client.get(chat, timeout: soon));
-        await bodyOrTimeout(client.get(chat, timeout: soon));
-        await Future<void>.delayed(coolDown);
-        // this one looks at the target
-        await bodyOrTimeout(client.get(chat, timeout: soon));
-        expect(picks.names, hasLength(3));
-        await bodyOrTimeout(client.get(chat, timeout: soon));
-        // on a very slow machine the time can be over again by now
-        if (picks.names.length > 3) {
-          expect(
-            picks.times[3] - picks.times[2],
-            greaterThanOrEqualTo(coolDown),
+        Future<bool> scenario() async {
+          Picks picks = Picks();
+          DoxHttpClient client = wrap(
+            clientFor(
+              <DoxHttpTarget>[
+                picks.target('slow', slow.base),
+                picks.target('b', b.base),
+              ],
+              inner: Sends(picks),
+              maxFailures: 2,
+              coolDown: coolDown,
+            ),
           );
+          for (int i = 0; i < 2; i++) {
+            if (!await shortCall(client, picks, soon)) return false;
+          }
+          await Future<void>.delayed(coolDown);
+          // this one looks at the target
+          if (!await shortCall(client, picks, soon)) return false;
+          expect(picks.count('slow'), 3);
+          await bodyOrTimeout(
+            client.get(chat, timeout: const Duration(seconds: 5)),
+          );
+          return !triedAgain(picks, 'slow', 3);
         }
+
+        await untilOnTime(scenario);
       });
     }
 
@@ -925,7 +1041,7 @@ void main() {
         ..status = 500
         ..before = () =>
             Future<void>.delayed(const Duration(milliseconds: 300));
-      while (true) {
+      Future<bool> scenario() async {
         Picks picks = Picks();
         DoxHttpClient inner = clientFor(<DoxHttpTarget>[
           picks.target('a', a.base),
@@ -936,15 +1052,18 @@ void main() {
               .get(chat, timeout: const Duration(milliseconds: 400)),
           failsWith(DoxHttpFailure.timeout),
         );
-        // b had less than half of the time, if the machine was not too slow
+        // b must have less than half of the time
         Duration end = picks.now;
         List<Duration> at = picks.times;
-        if (at.length < 2 || end - at[1] >= at[1] - at[0]) continue;
+        if (at.length < 2 || end - at[1] >= at[1] - at[0]) return false;
         // only a is in its cool-down, so b is the first one now
         await bodyOrTimeout(inner.get(chat, timeout: soon));
+        if (at.length < 3) return false;
         expect(picks.names[2], 'b');
-        return;
+        return true;
       }
+
+      await untilOnTime(scenario);
     });
 
     test('a target in it is the last resort', () async {
@@ -1050,7 +1169,7 @@ void main() {
 
   group('hedge', () {
     test('a fast first target gets the call alone', () async {
-      while (true) {
+      Future<bool> scenario() async {
         Picks picks = Picks();
         DoxHttpClient client = clientFor(<DoxHttpTarget>[
           picks.target('a', a.base),
@@ -1058,12 +1177,51 @@ void main() {
         ], hedgeAfter: soon);
         Duration start = picks.now;
         expect((await client.get(chat)).body, 'a');
-        // a slow machine: a hedge is right
-        if (picks.now - start >= soon) continue;
+        // it was not fast: a hedge is right
+        if (picks.now - start >= soon) return false;
         await Future<void>.delayed(soon * 2);
         expect(picks.names, <String>['a']);
-        return;
+        return true;
       }
+
+      await untilOnTime(scenario);
+    });
+
+    test('a timeout of a client around it counts for the oldest one', () async {
+      const Duration timeout = Duration(milliseconds: 400);
+      RawProvider slow = RawProvider(silent);
+      RawProvider second = RawProvider(silent);
+      await slow.start();
+      await second.start();
+      Future<bool> scenario() async {
+        Picks picks = Picks();
+        // The hedge starts in the second half of the call. So only the first
+        // target counts, in each order of the two timers. With a hedge in the
+        // first half:
+        // - The timer of the call is first: only the first target counts.
+        // - The timer of the first target is first: that one counts, and the
+        //   hedge is the oldest one when the call ends. It had half of the
+        //   time, so it counts too.
+        DoxHttpClient inner = clientFor(
+          <DoxHttpTarget>[
+            picks.target('slow', slow.base),
+            picks.target('b', second.base),
+          ],
+          inner: Sends(picks),
+          maxFailures: 1,
+          hedgeAfter: const Duration(milliseconds: 250),
+        );
+        bool onTime = await shortCall(PlainWrapper(inner), picks, timeout);
+        if (!onTime || picks.names.length < 2) return false;
+        expect(picks.names, <String>['slow', 'b']);
+        // slow is in its cool-down and b is not
+        await bodyOrTimeout(inner.get(chat, timeout: soon));
+        if (picks.names.length < 3) return false;
+        expect(picks.names[2], 'b');
+        return true;
+      }
+
+      await untilOnTime(scenario);
     });
 
     test('takes the faster answer and closes the slower request', () async {
@@ -1208,45 +1366,58 @@ void main() {
       const Duration coolDown = Duration(milliseconds: 400);
       Provider c = Provider('c');
       await c.start();
-      a.status = 500;
-      b.status = 500;
-      Picks picks = Picks();
-      DoxHttpClient client = clientFor(
-        <DoxHttpTarget>[
-          picks.target('a', a.base),
-          picks.target('b', b.base),
-          picks.target('c', c.base),
-        ],
-        maxFailures: 1,
-        coolDown: coolDown,
-        hedgeAfter: soon,
-      );
-      expect((await client.get(chat)).body, 'c');
-      a.status = 200;
-      // Now only b is down. On a slow machine a hedge can go to it here: then
-      // its time starts again.
-      int tries;
-      String body;
-      do {
+      Future<bool> scenario() async {
+        a
+          ..status = 500
+          ..before = null;
+        b
+          ..status = 500
+          ..before = null;
+        Picks picks = Picks();
+        DoxHttpClient client = clientFor(
+          <DoxHttpTarget>[
+            DoxHttpTarget(a.base),
+            picks.target('b', b.base),
+            DoxHttpTarget(c.base),
+          ],
+          maxFailures: 1,
+          coolDown: coolDown,
+          hedgeAfter: soon,
+        );
+        expect((await client.get(chat)).body, 'c');
+        a.status = 200;
         await Future<void>.delayed(coolDown);
-        tries = picks.count('b');
-        body = (await client.get(chat)).body;
-      } while (body != 'a' || picks.count('b') != tries);
+        String body = (await client.get(chat)).body;
+        // a was slow and a hedge went to b: its time starts again
+        if (body != 'a' || picks.times.length > 1) return false;
 
-      // b waits until the other hedge is at c
-      int atC = c.requests + 1;
-      a.before = never;
-      b
-        ..status = 200
-        ..before = () => c.asked(atC);
-      List<DoxHttpClientResponse> all = await Future.wait(
-        <Future<DoxHttpClientResponse>>[client.get(chat), client.get(chat)],
-      );
-      expect(
-        <String>[for (DoxHttpClientResponse res in all) res.body]..sort(),
-        <String>['b', 'c'],
-      );
-      expect(picks.count('b'), tries + 1);
+        // b waits until the other hedge is at c
+        int atC = c.requests + 1;
+        int again = b.requests + 2;
+        a.before = never;
+        b
+          ..status = 200
+          ..before = () =>
+              Future.any(<Future<void>>[c.asked(atC), b.asked(again)]);
+        List<DoxHttpClientResponse> all = await Future.wait(
+          <Future<DoxHttpClientResponse>>[client.get(chat), client.get(chat)],
+        );
+        if (picks.times.length > 2) {
+          // a pause was so long that the cool-down was over again
+          expect(
+            picks.times[2] - picks.times[1],
+            greaterThanOrEqualTo(coolDown),
+          );
+          return false;
+        }
+        expect(
+          <String>[for (DoxHttpClientResponse res in all) res.body]..sort(),
+          <String>['b', 'c'],
+        );
+        return true;
+      }
+
+      await untilOnTime(scenario);
     });
 
     test('all fail', () async {
