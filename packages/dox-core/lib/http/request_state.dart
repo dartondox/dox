@@ -23,6 +23,10 @@ class RequestState {
   /// `RequestTimeout` answered 503, and the controller may still run
   bool timedOut = false;
 
+  /// A `PriorityLane` did not let the request run (its own deadline, or its
+  /// client left). `SingleFlight` does not give that answer to others.
+  bool refusedByLane = false;
+
   /// the body of a `Route.webhook` as it came, when it came in parts
   Uint8List? rawBody;
 

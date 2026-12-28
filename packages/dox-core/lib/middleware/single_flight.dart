@@ -153,8 +153,11 @@ class SingleFlight implements IDoxNextMiddleware {
     Map<String, Object?>? answer;
     try {
       DoxResponse res = await next();
-      // no request waits: make no copy
-      if (run.waiting > 0 && !run.answer.isCompleted) {
+      // no request waits: make no copy. A lane refused only this request:
+      // the others can have more time.
+      if (run.waiting > 0 &&
+          !run.answer.isCompleted &&
+          !run.first.refusedByLane) {
         run.failed = isErrorAnswer(res);
         answer = _copy(req, res, run);
       }

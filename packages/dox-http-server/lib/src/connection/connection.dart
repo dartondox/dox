@@ -281,6 +281,7 @@ class Connection
     if (_inBody) _bodyFailed(400, 'the client closed the connection');
     // a half close: the answer still goes out, then the connection closes
     _closeAfter = true;
+    _req?.response.markReadEnded();
     if (_req == null) server.markDirty(this);
   }
 

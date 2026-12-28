@@ -294,6 +294,12 @@ abstract class ServerAdapter {
   /// dropped on HTTP/1.1. null when the server sends no trailers.
   HttpHeaders? trailers(HttpResponse res) => null;
 
+  /// Completes when the client of [req] left: it closed its side of the
+  /// connection, or reset the stream. At the latest it completes when the
+  /// answer is done. The default is [HttpResponse.done]: a server that does
+  /// not complete it when the client closes must override this.
+  Future<void> clientLeft(HttpRequest req) => req.response.done;
+
   /// The state that Dox keeps for [req] (set with [setStateOf]), or null.
   /// The default keeps it in an [Expando]. A server can keep it in a field
   /// of its request: an [Expando] costs a lookup, and GC work for each

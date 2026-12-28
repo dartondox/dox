@@ -211,7 +211,7 @@ class Route {
   /// [where] and [timeout]. null when only [_last] was added.
   List<RouteData>? _lastGroup;
 
-  /// All routes of the last [resource] call, for [idempotent] only. The
+  /// All routes of the last [resource] call, for [idempotent] and [lane]. The
   /// other methods change only the last one of them. Null when another
   /// route was added after it.
   List<RouteData>? _lastResource;
@@ -505,6 +505,49 @@ class Route {
       maxWait: maxWait,
     );
     for (RouteData data in _lastGroup ?? <RouteData>[last]) {
+      List<dynamic> controllers = data.controllers as List<dynamic>;
+      controllers.insert(controllers.length - 1, middleware);
+    }
+    return this;
+  }
+
+  /// Run at most [max] requests of the route added last at the same time, in
+  /// each isolate. The others wait in a queue, the highest [priority] first.
+  /// A client can say how long it waits (`X-Max-Wait-Ms`). When the queue is
+  /// longer, it gets `429` at once. Use it for slow, limited work, like a
+  /// call to a model. It runs after all other middleware of the route, just
+  /// before the controller. See [PriorityLane] for the options.
+  /// ```
+  /// Route.post('ask', controller).lane(max: 4, priority: planOf);
+  /// Route.post('draw', controller).lane(name: 'gpu', max: 4);
+  /// ```
+  /// After [resource], [match] or [any] all their routes share the lane.
+  Route lane({
+    required int max,
+    String? name,
+    RequestPriority? priority,
+    Duration? defaultWait,
+    Duration maxWait = const Duration(minutes: 1),
+    int maxWaiting = 1000,
+    Duration aging = const Duration(seconds: 10),
+    Duration maxRun = const Duration(minutes: 5),
+  }) {
+    RouteData? last = _last;
+    if (last == null) {
+      throw StateError('Route.lane(): there is no route.');
+    }
+    PriorityLane middleware = PriorityLane(
+      max: max,
+      name: name,
+      priority: priority,
+      defaultWait: defaultWait,
+      maxWait: maxWait,
+      maxWaiting: maxWaiting,
+      aging: aging,
+      maxRun: maxRun,
+    );
+    List<RouteData> added = _lastResource ?? _lastGroup ?? <RouteData>[last];
+    for (RouteData data in added) {
       List<dynamic> controllers = data.controllers as List<dynamic>;
       controllers.insert(controllers.length - 1, middleware);
     }

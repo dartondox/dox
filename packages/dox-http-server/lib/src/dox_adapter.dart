@@ -197,6 +197,10 @@ final class DoxServerAdapter extends ServerAdapter {
       req is DoxHttpRequest ? DoxGrpcStream(req) : null;
 
   @override
+  Future<void> clientLeft(HttpRequest req) =>
+      req is DoxHttpRequest ? req.response.clientLeft : super.clientLeft(req);
+
+  @override
   Object? stateOf(HttpRequest req) =>
       req is DoxHttpRequest ? req.doxState : super.stateOf(req);
 

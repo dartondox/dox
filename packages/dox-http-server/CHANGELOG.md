@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `DoxHttpResponse.clientLeft` completes when the client closes its side of the connection or resets the stream. If the client does not leave, it completes when the answer is done. `Route.lane()` of dox_core uses it to remove a request from its queue.
+
 ## 0.1.0
 
 - Faster: the server reads a WebSocket text message of 64 bytes or more with the UTF-8 code of `dox_convert`. On a local test of the decoder (Linux, AOT), a text of 1,000 characters is approximately 5 to 7 times faster to read. Shorter messages use the same code as before.

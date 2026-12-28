@@ -34,6 +34,21 @@
   - All these requests get the same object from `getContent()`. If a middleware changes the answer, it must set a new value with `content(...)`.
   - A maximum of 1000 requests can wait for one run, for a maximum of 30 seconds. After these limits, a request runs the controller. To change the limits, set `maxWaiting` and `maxWait`.
   - If a route is not a `GET` route, or has `SingleFlight` two times, the server does not start.
+- New: `Route.lane()` and the `PriorityLane` middleware limit how many requests of a route run at the same time. The other requests wait in a queue. Use it for slow, limited work, for example a call to a model or a GPU.
+  - `max` is the limit for each isolate. For a limit of the full server, divide the number by the number of isolates.
+  - To share one limit between routes, give the routes the same `name` and the same limits. After `Route.resource()`, all the routes of the resource share the lane.
+  - A client can send the header `X-Max-Wait-Ms`. It is the longest time in milliseconds that the client waits for its start. If the header is not a whole number, the client gets `400`.
+  - If the expected wait is longer than this time, the client gets `429` immediately. Dox calculates the expected wait from the queue and the average time of the recent runs. If the time ends in the queue, the client also gets `429`. In the two cases, the controller does not run.
+  - Each `429` has a `Retry-After` header. The error code is `lane_wait_too_long` or `lane_full`.
+  - If there is no header, the time is `defaultWait`. The maximum is `maxWait`, and its default is 1 minute. The time does not stop a request that runs. Use `.timeout()` for that.
+  - Set `priority` to a function that gives a number for each request. A higher number goes first. If two numbers are the same, the first request goes first.
+  - A request gets 1 more priority for each 10 seconds in the queue. Thus a request with a low priority does not wait for ever. To change this time, set `aging`.
+  - A maximum of 1000 requests can wait. The next request gets `429` immediately. To change the limit, set `maxWaiting`.
+  - If a client closes its connection in the queue, the controller does not run for it.
+  - The next request starts when the controller ends, also after an error. For a stream, it starts when the stream ends or when the client leaves.
+  - After a `.timeout()`, the controller continues to run. Thus the next request starts when that controller ends. If a run is longer than 5 minutes, the next request starts and Dox does not stop the run. To change this time, set `maxRun`.
+  - Call `.lane()` after `.singleFlight()` or `.idempotent()`.
+  - If a route has two lanes, or if one name has different limits, the server does not start.
 - Fixed: after the `ETag` middleware, `getContent()` of a JSON answer gave an internal object. Now it gives the value that the controller returned. To change the answer, use `content(...)`. Dox does not send a change that you make inside this value.
 - Fixed: the OpenAPI docs can read the method names that the next dartc release prints. Without this, the routes have no OpenAPI docs there.
 - Fixed: a route with a handler such as `(UserController c) => c.show` gave `500` with the next dartc release, because dartc prints the type of a function in a different form. Dox now reads the two forms.
