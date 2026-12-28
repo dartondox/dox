@@ -157,6 +157,42 @@ void main() {
       }
     });
 
+    test('a resumable stream continues in another group', () async {
+      bool other = false;
+      for (int i = 0; i < 20 && !other; i++) {
+        List<List<String>> parts = <List<String>>[];
+        String? last;
+        for (int stopAt in <int>[3, 1000]) {
+          HttpClient client = HttpClient();
+          HttpClientRequest req = await client.get(
+            '127.0.0.1',
+            port,
+            '/stream/$i',
+          );
+          if (last != null) req.headers.set('Last-Event-ID', last);
+          HttpClientResponse res = await req.close();
+          List<String> got = <String>[];
+          await for (String line
+              in res.transform(utf8.decoder).transform(const LineSplitter())) {
+            if (line.startsWith('id: ')) last = line.substring(4);
+            if (line.startsWith('data: ')) got.add(line.substring(6));
+            if (line.isEmpty && got.length == stopAt) break;
+          }
+          client.close(force: true);
+          parts.add(got);
+          String owner = parts.first.first.split(':').first;
+          if (res.headers.value('x-isolate') != owner) other = true;
+        }
+        String owner = parts.first.first.split(':').first;
+        expect(
+          <String>[...parts[0], ...parts[1]],
+          <String>[for (int n = 1; n <= 30; n++) '$owner:$n'],
+        );
+      }
+      // macOS sends all connections to one isolate
+      if (Platform.isLinux) expect(other, isTrue);
+    });
+
     test('all groups send files through the one file pool', () async {
       // at the same time, on new connections: the kernel spreads them
       // over the groups (Linux)

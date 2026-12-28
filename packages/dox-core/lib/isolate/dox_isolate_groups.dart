@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/group_identity.dart';
 import 'package:dox_core/isolate/isolate_spawner.dart';
+import 'package:dox_core/isolate/stream_directory.dart';
 import 'package:dox_core/middleware/rate_limit_counter.dart';
 import 'package:dox_core/session/session_memory_store.dart';
 
@@ -96,6 +97,7 @@ class DoxIsolateGroups extends IsolateSpawner {
         RateLimitCounter.instance.port,
         SessionMemoryStore.instance.port,
         IsolateBus.instance.port,
+        StreamDirectory.instance.port,
       ]);
     });
     GroupIdentity identity = GroupIdentity(

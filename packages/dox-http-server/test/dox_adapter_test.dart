@@ -366,6 +366,51 @@ void main() {
     expect(seen, <Object?>[false, true]);
   });
 
+  test('clientLeft: a close, a half close, or the end of the answer', () async {
+    HttpServer server = await adapter.bind(0, '127.0.0.1', settings());
+    addTearDown(() => server.close(force: true));
+    List<String> left = <String>[];
+    Map<String, HttpRequest> open = <String, HttpRequest>{};
+    server.listen((HttpRequest req) {
+      open[req.uri.path] = req;
+      adapter.clientLeft(req).then((_) => left.add(req.uri.path));
+    });
+    Future<Socket> call(String path) async {
+      Socket socket = await Socket.connect('127.0.0.1', server.port);
+      socket.write('GET $path HTTP/1.1\r\nHost: a\r\n\r\n');
+      await socket.flush();
+      while (!open.containsKey(path)) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      return socket;
+    }
+
+    Socket closed = await call('/closed');
+    Socket half = await call('/half');
+    Socket answered = await call('/answered');
+    addTearDown(answered.destroy);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(left, isEmpty);
+    closed.destroy();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(left, <String>['/closed']);
+    // the answer still reaches a client that closed one side only
+    Future<String> text = const SystemEncoding().decoder.bind(half).join();
+    await half.close();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(left, <String>['/closed', '/half']);
+    open['/half']!.response.write('late');
+    await open['/half']!.response.close();
+    expect(await text, endsWith('late'));
+    await open['/answered']!.response.close();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(left, <String>['/closed', '/half', '/answered']);
+    // asked after the client left
+    await adapter
+        .clientLeft(open['/half']!)
+        .timeout(const Duration(seconds: 1));
+  });
+
   test('the server names its adapter', () async {
     HttpServer server = await DoxHttpServer.bind(0, address: '127.0.0.1');
     addTearDown(() => server.close(force: true));

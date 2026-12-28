@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -22,6 +23,28 @@ class RequestState {
 
   /// `RequestTimeout` answered 503, and the controller may still run
   bool timedOut = false;
+
+  /// The request is in a `PriorityLane` that did not start it (yet). It
+  /// stays true when the lane refuses it: then nothing ran, and
+  /// `SingleFlight` does not give that answer to other requests.
+  bool heldByLane = false;
+
+  /// When the request came to its lane, on the clock of the lane. With a
+  /// `SingleFlight` before the lane: when it came there. The deadline
+  /// counts from it.
+  int? laneArrival;
+
+  /// The place of the request in the queue of its lane, the lowest goes
+  /// first. A merged request with a better one gives it to the first request.
+  double? laneRank;
+
+  /// Moves the request to [laneRank], while it is in the queue.
+  void Function()? moveInLane;
+
+  /// What must run when a `PriorityLane` starts the request, just before the
+  /// controller. `waited` is true when it was in the queue. A throw stops
+  /// the request.
+  List<FutureOr<void> Function(bool waited)>? onLaneStart;
 
   /// the body of a `Route.webhook` as it came, when it came in parts
   Uint8List? rawBody;

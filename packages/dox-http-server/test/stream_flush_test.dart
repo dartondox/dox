@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dox_http_server/dox_http_server.dart';
 import 'package:test/test.dart';
@@ -134,4 +135,106 @@ void main() {
     }
     expect(req.connectionInfo, isNull);
   });
+
+  // Only Linux tells the server of a reset at once. HTTP/2 has no such
+  // limit: see stream_client_left_test.dart of dox_core.
+  String? skip = Platform.isLinux ? null : 'needs Linux';
+
+  test(
+    'the source fails after the client left: addStream has the '
+    'error',
+    skip: skip,
+    () async {
+      Completer<void> gate = Completer<void>();
+      Stream<List<int>> source() async* {
+        yield utf8.encode('first');
+        await gate.future;
+        throw StateError('source');
+      }
+
+      Completer<Object?> result = Completer<Object?>();
+      handler = (HttpRequest req) async {
+        HttpResponse res = req.response..bufferOutput = false;
+        unawaited((res as DoxHttpResponse).gone.then((_) => gate.complete()));
+        try {
+          await res.addStream(source());
+          result.complete();
+        } catch (e) {
+          result.complete(e);
+        }
+        await res.close();
+      };
+      await _getAndLeave(server.port);
+      expect(
+        await result.future.timeout(const Duration(seconds: 20)),
+        isA<StateError>(),
+      );
+    },
+  );
+
+  test(
+    'a cancel that fails after the client left gives its error',
+    skip: skip,
+    () async {
+      Completer<Object?> result = Completer<Object?>();
+      handler = (HttpRequest req) async {
+        HttpResponse res = req.response..bufferOutput = false;
+        StreamController<List<int>> source = StreamController<List<int>>(
+          onCancel: () => throw StateError('cancel'),
+        );
+        source.add(utf8.encode('first'));
+        try {
+          await res.addStream(source.stream);
+          result.complete();
+        } catch (e) {
+          result.complete(e);
+        }
+      };
+      await _getAndLeave(server.port);
+      expect(
+        await result.future.timeout(const Duration(seconds: 20)),
+        isA<StateError>(),
+      );
+    },
+  );
+
+  test(
+    'a stream that starts after the client left is cancelled',
+    skip: skip,
+    () async {
+      Completer<void> cancelled = Completer<void>();
+      handler = (HttpRequest req) async {
+        HttpResponse res = req.response..bufferOutput = false;
+        res.write('first');
+        await (res as DoxHttpResponse).gone;
+        StreamController<List<int>> source = StreamController<List<int>>(
+          onCancel: cancelled.complete,
+        );
+        await res.addStream(source.stream);
+      };
+      await _getAndLeave(server.port);
+      await cancelled.future.timeout(const Duration(seconds: 20));
+    },
+  );
+}
+
+/// Gets the start of the answer, then resets the connection.
+Future<void> _getAndLeave(int port) async {
+  Socket socket = await Socket.connect('127.0.0.1', port);
+  socket.setRawOption(
+    RawSocketOption(
+      1, // SOL_SOCKET
+      13, // SO_LINGER
+      Uint8List.view(Int32List.fromList(<int>[1, 0]).buffer),
+    ),
+  );
+  Completer<void> got = Completer<void>();
+  StringBuffer text = StringBuffer();
+  socket.listen((Uint8List part) {
+    text.write(latin1.decode(part));
+    if ('$text'.contains('first') && !got.isCompleted) got.complete();
+  }, onError: (Object _) {});
+  socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n');
+  await got.future.timeout(const Duration(seconds: 20));
+  socket.destroy();
 }

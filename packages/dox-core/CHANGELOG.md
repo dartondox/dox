@@ -1,5 +1,16 @@
 ## Unreleased
 
+- New: `resumableStream()` sends server-sent events that continue after a lost connection, for example an AI answer. The client connects again and gets the events after the last event that it received. It gets no event two times, and there is no gap.
+  - Return `resumableStream(req, () => events, key: 'answer:$id')` from the controller. The stream gives `ServerSentEvent` objects. Dox gives each event an ID.
+  - A browser `EventSource` connects again automatically and sends the `Last-Event-ID` header. A different client must send this header itself.
+  - The source of the events continues when the client disconnects. If no client comes back in 5 minutes, Dox cancels the source. Dox also keeps a stream for 5 minutes after its end. To change this time, set `resumeWithin`.
+  - Use a different key for each answer or job. A request with the key of a stream that is in memory joins that stream. It does not start a new stream.
+  - A key applies to one user only. Dox uses the same rule as `Route.idempotent()`: the ID of `req.auth`, or the login headers of a guest. To identify the user in a different way, set `user`.
+  - If the client has all the events of a stream that ended, it gets `204`, and a browser does not connect again. If the stream or the next event is not in memory, the client gets `410`. Then start again with a new key. With the old key, a request without `Last-Event-ID` also gets `410` when the first events are not in memory.
+  - Dox keeps the last 1 MB of events for each stream. If a client is slow or away, Dox pauses the source when half of this buffer is not sent. To change the size, set `maxBuffer`.
+  - Dox can always continue a stream that is smaller than `maxBuffer`. In a larger stream, a slow client that loses its connection can be too far behind the buffer. It then gets `410`.
+  - Each isolate keeps a maximum of 1000 streams. At this limit, Dox removes the stream that ended first and that no client reads. If there is no such stream, a new stream gets `503`. To change the limit, set `maxStreams`.
+  - The client can come back to all isolates of the server, also with `CoreFlags.isolateGroups`. The events are in memory. Thus a restart removes them, and a different server does not have them.
 - New: `Route.webhook()` adds a `POST` route for the webhooks of a different service, for example a payment service. Dox checks the signature of the body before your handler runs. It also drops an event that came before. The handler gets a `WebhookEvent` with the ID, the bytes of the body, the JSON, and the headers.
   - `HmacWebhookVerifier` checks HMAC-SHA256 signatures in hex or base64. You can set more than one secret, thus you can change a secret and not lose events. For a different type of signature, write a class that implements `WebhookVerifier`.
   - If the sender signs the time of the request, set `timestampHeader` or `timestampPrefix`. Dox then refuses a request with a time difference of more than 5 minutes. To change this limit, set `tolerance`.
@@ -34,6 +45,26 @@
   - All these requests get the same object from `getContent()`. If a middleware changes the answer, it must set a new value with `content(...)`.
   - A maximum of 1000 requests can wait for one run, for a maximum of 30 seconds. After these limits, a request runs the controller. To change the limits, set `maxWaiting` and `maxWait`.
   - If a route is not a `GET` route, or has `SingleFlight` two times, the server does not start.
+- New: `Route.lane()` and the `PriorityLane` middleware limit how many requests of a route run at the same time. The other requests wait in a queue. Use it for slow, limited work, for example a call to a model or a GPU.
+  - `max` is the limit for each isolate. For a limit of the full server, divide the number by the number of isolates.
+  - To share one limit between routes, give the routes the same `name` and the same limits. After `Route.resource()`, all the routes of the resource share the lane.
+  - A client can send the header `X-Max-Wait-Ms`. It is the longest time in milliseconds that the client waits for its start. If the header is not a whole number, the client gets `400`.
+  - If the expected wait is longer than this time, the client gets `429` immediately. Dox calculates the expected wait from the queue and the average time of the recent runs. If the time ends in the queue, the client also gets `429`. In the two cases, the controller does not run.
+  - Each `429` has a `Retry-After` header. The error code is `lane_wait_too_long` or `lane_full`.
+  - If there is no header, the time is `defaultWait`. The maximum is `maxWait`, and its default is 1 minute. The time does not stop a request that runs. Use `.timeout()` for that.
+  - Set `priority` to a function that gives a number for each request. A higher number goes first. If two numbers are the same, the first request goes first.
+  - A request gets 1 more priority for each 10 seconds in the queue. Thus a request with a low priority does not wait for ever. To change this time, set `aging`.
+  - A maximum of 1000 requests can wait. The next request gets `429` immediately. To change the limit, set `maxWaiting`.
+  - If a client closes its connection in the queue, the controller does not run for it. The default server always sees this. The native server sees only the reset of an HTTP/2 stream, and the `dart:io` server does not see it. On these servers, the controller can run for a client that closed its connection.
+  - The next request starts when the controller ends, also after an error. For a stream, it starts when the stream ends or when the client leaves.
+  - A lane does not limit the sources of a `resumableStream()`. A source continues after the client leaves, thus more than `max` sources can run. A client that comes back also waits in the lane and can get `429`. To protect a GPU, limit the work in the source.
+  - After a `.timeout()`, the controller continues to run. Thus the next request starts when that controller ends. If a run is longer than 5 minutes, the next request starts and Dox does not stop the run. To change this time, set `maxRun`.
+  - Call `.lane()` after `.singleFlight()` or `.idempotent()`.
+  - With `.singleFlight()`, each request keeps its own `X-Max-Wait-Ms` until the run starts. The `maxWait` of `.singleFlight()` starts when the request leaves the queue.
+  - Requests that `.singleFlight()` merges use the highest `priority` of these requests.
+  - With `.idempotent()` or `Route.webhook()`, the `claimTtl` starts again when the request leaves the queue and runs. If a second request took the key during the wait, the first request gets `409` and does not run.
+  - If a route has two lanes, or if one name has different limits, the server does not start.
+  - If a `RequestTimeout` comes after the lane, the server does not start. Put it before the lane, or use `.timeout()`.
 - Fixed: after the `ETag` middleware, `getContent()` of a JSON answer gave an internal object. Now it gives the value that the controller returned. To change the answer, use `content(...)`. Dox does not send a change that you make inside this value.
 - Fixed: the OpenAPI docs can read the method names that the next dartc release prints. Without this, the routes have no OpenAPI docs there.
 - Fixed: a route with a handler such as `(UserController c) => c.show` gave `500` with the next dartc release, because dartc prints the type of a function in a different form. Dox now reads the two forms.

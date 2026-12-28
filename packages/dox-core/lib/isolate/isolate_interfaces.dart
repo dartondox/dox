@@ -31,6 +31,10 @@ class IsolateSpawnParameter {
   /// cache store, see `SessionMemoryStore`
   final SendPort? sessionPort;
 
+  /// the port of the main isolate that knows the owner of each resumable
+  /// stream, see `StreamDirectory`
+  final SendPort? streamsPort;
+
   /// the hub of the main isolate, see `IsolateBus`
   final SendPort? busPort;
 
@@ -59,6 +63,7 @@ class IsolateSpawnParameter {
     this.control,
     this.rateLimitPort,
     this.sessionPort,
+    this.streamsPort,
     this.busPort,
     this.computePort,
     this.isolateCount = 1,

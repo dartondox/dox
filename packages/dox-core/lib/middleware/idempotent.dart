@@ -96,7 +96,8 @@ class Idempotent implements IDoxNextMiddleware {
 
   /// How long a key stays taken when the server dies while the controller
   /// runs. Make it longer than the slowest run of the controller: after
-  /// this time a retry runs the controller again.
+  /// this time a retry runs the controller again. The wait in a
+  /// `Route.lane` does not count: the time starts again with the run.
   final Duration claimTtl;
 
   /// true: a request with no key gets `400`. false: it runs with no
@@ -163,6 +164,15 @@ class Idempotent implements IDoxNextMiddleware {
     // and the `get`
     for (int i = 0; i < 2; i++) {
       if (await answers.add(key, claim, claimTtl)) {
+        SameRequest.keepClaim(
+          req,
+          answers,
+          key,
+          claim: claim,
+          owner: owner,
+          ttl: claimTtl,
+          inUse: _inUse,
+        );
         return _run(req, next, answers, key, print, owner);
       }
       Object? found = await answers.get(key);
@@ -178,12 +188,14 @@ class Idempotent implements IDoxNextMiddleware {
       if (answer is! Map<String, dynamic>) break;
       return loadResponse(answer).header(_replayedHeader, 'true');
     }
-    throw _error(
-      HttpStatus.conflict,
-      'idempotency_key_in_use',
-      'A request with this Idempotency-Key still runs',
-    );
+    throw _inUse();
   }
+
+  static HttpStatusException _inUse() => _error(
+    HttpStatus.conflict,
+    'idempotency_key_in_use',
+    'A request with this Idempotency-Key still runs',
+  );
 
   /// Run the controller. Then store its answer, or free the key.
   Future<DoxResponse> _run(

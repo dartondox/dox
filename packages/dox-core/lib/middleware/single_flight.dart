@@ -6,6 +6,8 @@ import 'package:dox_core/http/http_controller_handler.dart'
     show isErrorAnswer, markErrorAnswer;
 import 'package:dox_core/http/request_state.dart';
 import 'package:dox_core/http/response/dox_response.dart' show loadResponse;
+import 'package:dox_core/middleware/priority_lane.dart'
+    show arriveAtLane, joinInLane, refuseMerged;
 import 'package:dox_core/middleware/same_request.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/dox_server.dart';
@@ -110,9 +112,10 @@ class SingleFlight implements IDoxNextMiddleware {
   /// controller itself.
   final int maxWaiting;
 
-  /// How long requests can wait for one run, from its start. After it, the
-  /// waiting requests run the controller themselves, and a new request
-  /// starts a new run. So one run that never ends does not block the route.
+  /// How long requests can wait for one run, from its start. The wait in a
+  /// `Route.lane` before it does not count. After it, the waiting requests
+  /// run the controller themselves, and a new request starts a new run. So
+  /// one run that never ends does not block the route.
   final Duration maxWait;
 
   /// The runs that new requests can wait for. Not a field: this object is
@@ -130,31 +133,83 @@ class SingleFlight implements IDoxNextMiddleware {
         _hasBody(raw)) {
       return next();
     }
+    PriorityLane? lane = req.route.laneOfMerge;
+    // for each request: the first one must not share its 400
+    if (lane != null) arriveAtLane(lane, req);
     String key = _key(req);
-    _Run? run = _runs[key];
-    if (run == null || run.first.timedOut) return _lead(req, next, key);
-    if (run.waiting >= maxWaiting) return next();
-    run.waiting++;
-    Map<String, Object?>? answer = await run.answer.future;
-    if (RequestState.peek(raw)?.timedOut ?? false) {
-      // the client has its 503 already: do no work for nobody
-      return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
-    }
+    _Run? run;
+    Map<String, Object?>? answer;
+    do {
+      run = _runs[key];
+      if (run == null || run.first.timedOut) {
+        return _lead(req, next, key, lane);
+      }
+      if (run.waiting >= maxWaiting) return next();
+      if (lane != null && !run.begun!.isCompleted) {
+        joinInLane(lane, req, run.first);
+      }
+      run.waiting++;
+      if (lane != null) await _untilStart(run, lane, req);
+      answer = await run.answer.future;
+      if (RequestState.peek(raw)?.timedOut ?? false) {
+        // the client has its 503 already: do no work for nobody
+        return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
+      }
+      // A lane refused the first request, so nothing ran. One of those that
+      // wait is the new first one, and the others wait for it. The deadline
+      // of each one counts from its own arrival, so this ends.
+    } while (answer == null && run.first.heldByLane);
     if (answer == null || !run.fits(req)) return next();
     DoxResponse copy = loadResponse(answer);
     if (run.failed) markErrorAnswer(copy);
     return copy;
   }
 
+  /// Wait until [run] starts or ends. Throws the `429` of [lane] when the
+  /// deadline of [req] passes before.
+  static Future<void> _untilStart(
+    _Run run,
+    PriorityLane lane,
+    DoxRequest req,
+  ) async {
+    try {
+      await run.begun?.future.timeout(arriveAtLane(lane, req));
+    } on TimeoutException {
+      run.waiting--;
+      throw refuseMerged(lane);
+    }
+  }
+
   /// Run the controller, and give its answer to the requests that wait.
-  Future<DoxResponse> _lead(DoxRequest req, Next next, String key) async {
-    _Run run = _runs[key] = _Run(RequestState.of(req.httpRequest));
-    Timer limit = Timer(maxWait, () => _end(key, run, null));
+  Future<DoxResponse> _lead(
+    DoxRequest req,
+    Next next,
+    String key,
+    PriorityLane? lane,
+  ) async {
+    RequestState state = RequestState.of(req.httpRequest);
+    _Run run = _runs[key] = _Run(state);
+    void end() => _end(key, run, null);
+    // the wait in the lane does not count, and has its own limit
+    Timer limit = Timer(lane == null ? maxWait : maxWait + lane.maxWait, end);
+    if (lane != null) {
+      run.begun = Completer<void>();
+      void begin(bool waited) {
+        run.begin();
+        limit.cancel();
+        limit = Timer(maxWait, end);
+      }
+
+      (state.onLaneStart ??= <FutureOr<void> Function(bool waited)>[]).add(
+        begin,
+      );
+    }
     Map<String, Object?>? answer;
     try {
       DoxResponse res = await next();
-      // no request waits: make no copy
-      if (run.waiting > 0 && !run.answer.isCompleted) {
+      // no request waits: make no copy. A lane refused only this request:
+      // the others can have more time.
+      if (run.waiting > 0 && !run.answer.isCompleted && !state.heldByLane) {
         run.failed = isErrorAnswer(res);
         answer = _copy(req, res, run);
       }
@@ -168,6 +223,7 @@ class SingleFlight implements IDoxNextMiddleware {
   void _end(String key, _Run run, Map<String, Object?>? answer) {
     // after a timeout, a newer run can have the key
     if (identical(_runs[key], run)) _runs.remove(key);
+    run.begin();
     if (!run.answer.isCompleted) run.answer.complete(answer);
   }
 
@@ -263,6 +319,15 @@ class _Run {
   /// null: the waiting requests run the controller themselves
   final Completer<Map<String, Object?>?> answer =
       Completer<Map<String, Object?>?>();
+
+  /// Completes when the lane of the route starts the run, or when the run
+  /// ends. Null for a route with no lane.
+  Completer<void>? begun;
+
+  void begin() {
+    Completer<void>? wait = begun;
+    if (wait != null && !wait.isCompleted) wait.complete();
+  }
 
   int waiting = 0;
 

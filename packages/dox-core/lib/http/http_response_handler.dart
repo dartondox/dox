@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request_state.dart';
+import 'package:dox_core/http/response/resumable_stream.dart' show StreamCut;
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/utils/json.dart' show giveBackJsonBytes, jsonBytesView;
 
@@ -315,6 +316,8 @@ Future<void> _pipe(HttpRequest request, Future<dynamic> body) async {
   HttpResponse res = request.response;
   try {
     await body;
+  } on StreamCut {
+    // the cause is reported already
   } catch (error, stackTrace) {
     ExceptionHandler.reportVia(
       Dox().config.exceptionHandler,

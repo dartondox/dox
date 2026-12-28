@@ -87,6 +87,18 @@ class RouteData {
     return false;
   }
 
+  /// The [PriorityLane] after the [SingleFlight] of this route, or null.
+  /// Read once.
+  late final PriorityLane? laneOfMerge = _findLaneOfMerge();
+
+  PriorityLane? _findLaneOfMerge() {
+    Object? list = controllers;
+    if (list is! List<dynamic>) return null;
+    int merge = list.indexWhere((dynamic item) => item is SingleFlight);
+    if (merge < 0) return null;
+    return list.skip(merge).whereType<PriorityLane>().firstOrNull;
+  }
+
   List<IDoxTerminableMiddleware>? _terminable;
 
   /// The middleware of this route with a `terminate` step

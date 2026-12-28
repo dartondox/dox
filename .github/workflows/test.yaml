@@ -106,15 +106,16 @@ jobs:
   # - text: true to build the library of dox_convert first. With no library,
   #   its Dart code runs.
   # - group: the job that runs it (`unit`).
-  # The dox-core suite runs on the default server (dox_http_server), on
-  # dox_http_native (DOX_TEST_SERVER=native) and on plain dart:io
-  # (DOX_TEST_SERVER=io, read in packages/dox-core/test/utils/backend.dart).
+  # The dox-core suite runs on the default server (dox_http_server) only.
+  # The runs on plain dart:io (DOX_TEST_SERVER=io) and on dox_http_native
+  # (DOX_TEST_SERVER=native, read in packages/dox-core/test/utils/backend.dart)
+  # are local runs, see CONTRIBUTING.md.
   # The database packages (dox_orm, dox_migration, dox_cache_database) and
   # their database tests live in dartondox/dox-orm. dox_auth, dox_openapi, dox_validation,
   # dox_socketio, dox_storage and the dox CLI have their own repos too.
   #
-  # One job per entry (matrix), on its own runner, so the 3 dox-core runs
-  # go at the same time. A failed entry does not cancel the others.
+  # One job per entry (matrix), on its own runner, so the entries go at
+  # the same time. A failed entry does not cancel the others.
   # The matrix is empty (job skipped) when no entry is picked.
   unit:
     needs: changes

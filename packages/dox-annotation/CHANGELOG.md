@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `ServerAdapter.clientLeft(req)` completes when the client of a request leaves. If the client does not leave, it completes when the answer is done. The default uses `HttpResponse.done`.
+
 ## 3.3.0
 
 - New: `ServerAdapter.remoteAddress(req)` gives the address of the client. The default uses `connectionInfo`. A server can also give the address after the connection closed.
