@@ -7,8 +7,10 @@ import 'dart:typed_data';
 
 import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/http/request_state.dart';
 import 'package:dox_core/isolate/port_calls.dart';
 import 'package:dox_core/isolate/stream_directory.dart';
+import 'package:dox_core/middleware/priority_lane.dart' show takeSourceSlot;
 import 'package:dox_core/middleware/same_request.dart';
 
 /// One event of a [resumableStream]. Dox sets the id.
@@ -107,11 +109,13 @@ class ServerSentEvent {
 ///   ended one goes, but not while a client still reads it. When none can go,
 ///   a new one gets `503`.
 ///
-/// A `Route.lane` does not limit the sources ([start]): they go on after the
-/// client left, so more than the `max` of the lane can run, up to
-/// [maxStreams]. A client that comes back also waits in the lane, and can get
-/// `429` while its own source still runs. To protect a GPU, limit the work
-/// inside [start].
+/// To limit how many sources ([start]) run at the same time, eg. for a GPU, put
+/// the route in a lane: `.lane(max: 4, resumable: true)`. A request that must
+/// run [start] waits for its turn. The source has its place until it ends, Dox
+/// cancels it, or the `maxRun` of the lane passes, also while the client is
+/// away or the source is paused. So set a short [resumeWithin] there, and a
+/// `maxRun` longer than the longest source plus [resumeWithin]. A request that reads a stream that is
+/// there does not wait. In a lane without `resumable: true` this throws.
 ///
 /// The events are in the memory of one isolate. All isolates of the server
 /// find them, but not another server, and a restart loses them. With more
@@ -129,6 +133,15 @@ Future<DoxResponse> resumableStream(
   _checkPositive(maxBuffer, 'maxBuffer');
   _checkPositive(maxStreams, 'maxStreams');
   _checkPositive(resumeWithin.inMilliseconds, 'resumeWithin');
+  PriorityLane? lane = RequestState.peek(req.httpRequest)?.lane;
+  if (lane != null && !lane.resumable) {
+    // the source would run on after the lane gave its slot away
+    throw StateError(
+      'Route ${req.route.method} ${req.route.path} gives a resumableStream in '
+      'a PriorityLane. Set resumable: true on the lane, eg. '
+      '.lane(max: ${lane.max}, resumable: true).',
+    );
+  }
   // a hash: it is a map key, and it holds the login of a guest
   String name = Hash.sha256(
     JSON.stringify(<String>[
@@ -151,12 +164,21 @@ Future<DoxResponse> resumableStream(
     if (from == null) throw _gone();
   }
   ResumableStreams streams = ResumableStreams.instance;
-  (SendPort?, _Page) found = await streams._open(
-    name,
-    from,
-    () => _Run(name, start, maxBuffer, resumeWithin),
-    maxStreams,
-  );
+  (SendPort?, _Page) found;
+  try {
+    found = await streams._open(
+      name,
+      from,
+      (void Function() free) =>
+          _Run(name, start, maxBuffer, resumeWithin, free),
+      maxStreams,
+      lane == null
+          ? null
+          : (Future<void> started) => takeSourceSlot(lane, req, started),
+    );
+  } on _NobodyWaits {
+    return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
+  }
   _Page first = found.$2;
   if (first.bytes.isEmpty) {
     if (first.state == _State.ended) {
@@ -193,6 +215,23 @@ class StreamCut implements Exception {
 
   @override
   String toString() => 'The resumable stream was cut';
+}
+
+/// Makes a stream. It calls `free` when its source does no more work.
+typedef _Create = _Run Function(void Function() free);
+
+/// Waits for a slot in the lane of the route, see [takeSourceSlot].
+typedef _TakeSlot = Future<void Function()?> Function(Future<void> started);
+
+/// The client left while its request waited in the lane.
+class _NobodyWaits implements Exception {
+  const _NobodyWaits();
+}
+
+/// The requests that wait in the lane to start the same stream.
+class _Starters {
+  final Completer<void> started = Completer<void>();
+  int count = 0;
 }
 
 /// `<run>-<number>`: the id of an event. The run is another one each time a
@@ -278,6 +317,9 @@ class ResumableStreams {
   /// the starts that ask the directory now
   final Map<String, Future<SendPort?>> _starts = <String, Future<SendPort?>>{};
 
+  /// the requests that wait in a lane, by the name of their stream
+  final Map<String, _Starters> _inLane = <String, _Starters>{};
+
   /// reads from other isolates come in here
   ReceivePort? _server;
 
@@ -299,6 +341,8 @@ class ResumableStreams {
     _closed = true;
     for (_Run run in _runs.values.toList()) {
       _drop(run);
+      // a source that does not stop must not keep the lane, and its timer
+      run._free();
     }
     _server?.close();
     _server = null;
@@ -306,12 +350,14 @@ class ResumableStreams {
   }
 
   /// Finds the stream [name], or starts it when there is no [from]. Gives
-  /// its isolate (null: this one) and its first page.
+  /// its isolate (null: this one) and its first page. With [takeSlot], only
+  /// a start waits in the lane.
   Future<(SendPort?, _Page)> _open(
     String name,
     _Position? from,
-    _Run Function() create,
+    _Create create,
     int maxStreams,
+    _TakeSlot? takeSlot,
   ) async {
     // again when the stream went away between the find and the read
     for (int i = 0; i < 3 && !_closed; i++) {
@@ -319,10 +365,16 @@ class ResumableStreams {
       if (!_runs.containsKey(name)) {
         if (from != null) {
           owner = await _ask(name, null);
+        } else if (takeSlot != null) {
+          owner = await _startInLane(name, create, maxStreams, takeSlot);
         } else if (Dox().isolateCount == 1) {
-          _start(create, maxStreams);
+          _start(() => create(_Run._nothing), maxStreams);
         } else {
-          owner = await (_starts[name] ??= _claim(name, create, maxStreams));
+          owner = await (_starts[name] ??= _claim(
+            name,
+            () => create(_Run._nothing),
+            maxStreams,
+          ));
         }
       }
       _Page page = await _read(owner, name, from, Duration.zero);
@@ -331,6 +383,56 @@ class ResumableStreams {
       if (from != null || page.next.run.isNotEmpty) throw _gone();
     }
     throw HttpStatusException(HttpStatus.serviceUnavailable);
+  }
+
+  /// Start the stream [name] with a slot of the lane. The slot belongs to the
+  /// source from then on. When the stream is there, or another request starts
+  /// it, no slot is kept. Gives the owner, like [_claim].
+  Future<SendPort?> _startInLane(
+    String name,
+    _Create create,
+    int maxStreams,
+    _TakeSlot takeSlot,
+  ) async {
+    SendPort? owner = await _ask(name, null);
+    if (owner != null || _runs.containsKey(name)) return owner;
+    _Starters starters = _inLane[name] ??= _Starters();
+    starters.count++;
+    void Function()? free;
+    try {
+      free = await takeSlot(starters.started.future);
+    } on HttpStatusException {
+      // The stream can be in another isolate by now. A browser never comes
+      // back after a 429, so look again.
+      owner = await _ask(name, null);
+      if (owner != null || _runs.containsKey(name)) return owner;
+      rethrow;
+    } finally {
+      starters.count--;
+      if (starters.count == 0 && identical(_inLane[name], starters)) {
+        _inLane.remove(name);
+      }
+    }
+    if (free == null) {
+      if (starters.started.isCompleted) return null;
+      throw const _NobodyWaits();
+    }
+    bool used = false;
+    _Run make() {
+      used = true;
+      return create(free!);
+    }
+
+    try {
+      if (_runs.containsKey(name)) return null;
+      if (Dox().isolateCount > 1) {
+        return await (_starts[name] ??= _claim(name, make, maxStreams));
+      }
+      _start(make, maxStreams);
+      return null;
+    } finally {
+      if (!used) free();
+    }
   }
 
   /// [_ask] to be the owner, and start the stream when this isolate is it
@@ -390,8 +492,10 @@ class ResumableStreams {
       run._listen();
     } catch (_) {
       _runs.remove(run.name);
+      run._free();
       rethrow;
     }
+    _inLane.remove(run.name)?.started.complete();
   }
 
   /// [run] ended: it goes behind the ones that ended before it
@@ -496,12 +600,15 @@ class ResumableStreams {
 /// One stream that runs or ended, with its last events. The readers take
 /// pages from it, so a slow one costs no memory.
 class _Run {
-  _Run(this.name, this._source, this._maxBuffer, this._keep);
+  _Run(this.name, this._source, this._maxBuffer, this._keep, this._free);
 
   final String name;
   final Stream<ServerSentEvent> Function() _source;
   final int _maxBuffer;
   final Duration _keep;
+
+  /// Gives the slot of the lane back. More than one call is fine.
+  final void Function() _free;
 
   /// most bytes of one page
   static const int _pageSize = 64 * 1024;
@@ -610,6 +717,7 @@ class _Run {
   void _end(_State state) {
     _state = state;
     _subscription = null;
+    _free();
     _seen = _clock.elapsed;
     ResumableStreams.instance._ended(this);
     _wake();
@@ -649,6 +757,9 @@ class _Run {
         error,
         stackTrace,
       );
+    } finally {
+      // here, not in [_stop]: the source can work until its cancel ends
+      _free();
     }
   }
 

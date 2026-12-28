@@ -57,7 +57,15 @@
   - A maximum of 1000 requests can wait. The next request gets `429` immediately. To change the limit, set `maxWaiting`.
   - If a client closes its connection in the queue, the controller does not run for it. The default server always sees this. The native server sees only the reset of an HTTP/2 stream, and the `dart:io` server does not see it. On these servers, the controller can run for a client that closed its connection.
   - The next request starts when the controller ends, also after an error. For a stream, it starts when the stream ends or when the client leaves.
-  - A lane does not limit the sources of a `resumableStream()`. A source continues after the client leaves, thus more than `max` sources can run. A client that comes back also waits in the lane and can get `429`. To protect a GPU, limit the work in the source.
+  - If the controller gives a `resumableStream()`, set `resumable: true`. The lane then limits the sources of the streams, also after the clients disconnect. The slot of a source becomes free when the source ends, when Dox cancels it, or after `maxRun`.
+  - After `maxRun`, a source continues without a slot, and more than `max` sources can run. Set `maxRun` to a longer time than the longest source plus `resumeWithin`.
+  - In such a lane, a client that comes back does not wait and gets no `429` from the lane. This also applies to a second client that reads the same stream. Only a request that starts a source waits.
+  - Two requests with the same new key can wait in different isolates. The second request then reads the stream when its turn or its deadline comes. A second source does not start.
+  - In such a lane, the controller runs immediately for each request. Thus put the slow work in the source. The lane does not limit an answer that is not a `resumableStream()`.
+  - In such a lane, a request that gets `429` did run the controller. Dox does not undo the work before `resumableStream()`, for example a new row in the database.
+  - On a route with `resumable: true`, `.singleFlight()` has no effect. This also applies to JSON answers.
+  - A source keeps its slot while its client is away. To make the slot free sooner, set a shorter `resumeWithin`.
+  - Without `resumable: true`, a `resumableStream()` in a lane throws an error, and the source does not start.
   - After a `.timeout()`, the controller continues to run. Thus the next request starts when that controller ends. If a run is longer than 5 minutes, the next request starts and Dox does not stop the run. To change this time, set `maxRun`.
   - Call `.lane()` after `.singleFlight()` or `.idempotent()`.
   - With `.singleFlight()`, each request keeps its own `X-Max-Wait-Ms` until the run starts. The `maxWait` of `.singleFlight()` starts when the request leaves the queue.

@@ -63,6 +63,9 @@ import 'package:dox_core/server/dox_server.dart';
 /// `GET` and `HEAD`, a request with a body, and an Inertia request (its
 /// `X-Inertia` headers select a part of the page).
 ///
+/// It does nothing on a route with `.lane(resumable: true)`, also for a JSON
+/// answer: there the stream merges the requests, by its key.
+///
 /// Put it last, just before the controller, like `Route.singleFlight`
 /// does. Then auth and rate limits run for every request, and each one has
 /// its own `RequestTimeout`. After a timeout of the first request, new
@@ -134,6 +137,11 @@ class SingleFlight implements IDoxNextMiddleware {
       return next();
     }
     PriorityLane? lane = req.route.laneOfMerge;
+    // Its answer is a stream, which can not be shared. The stream itself
+    // merges the requests, by its key.
+    if ((lane ?? RequestState.peek(raw)?.lane)?.resumable ?? false) {
+      return next();
+    }
     // for each request: the first one must not share its 400
     if (lane != null) arriveAtLane(lane, req);
     String key = _key(req);

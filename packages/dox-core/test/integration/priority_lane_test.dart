@@ -12,6 +12,8 @@ import 'package:http2/http2.dart';
 import 'package:test/test.dart';
 
 import '../utils/backend.dart';
+import '../utils/free_port.dart';
+import '../utils/isolate_ports.dart';
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
 
@@ -1101,11 +1103,11 @@ void main() {
       Route().setRoutes(<RouteData>[]);
     });
 
-    Future<void> startApp({int isolates = 1}) => startHttpServer(
+    Future<void> startApp() => startHttpServer(
       AppConfig(
         appKey: testAppKey,
         serverPort: 0,
-        totalIsolate: isolates,
+        totalIsolate: 1,
         http2: !onDartIo,
       ),
     );
@@ -1147,7 +1149,22 @@ void main() {
         '/isolates',
         (DoxRequest req) => 'ok',
       ).lane(name: 'many', max: 1, priority: level);
-      await startApp(isolates: 3);
+      // the value of the first start in this process stays, so set it again
+      Dox().totalIsolate(3);
+      addTearDown(() => Dox().totalIsolate(1));
+      IsolatePorts isolates = IsolatePorts();
+      await startHttpServer(
+        AppConfig(
+          appKey: testAppKey,
+          // not port 0: each isolate would get a port of its own
+          serverPort: await freePort(),
+          totalIsolate: 3,
+          providers: <DoxProvider>[isolates.provider],
+        ),
+      );
+      List<int> ports = await isolates.all(3);
+      expect(ports, hasLength(3));
+      expect(ports.toSet(), hasLength(1));
       Uri url = Uri.parse(
         'http://127.0.0.1:${Dox().server.httpServer.port}/isolates',
       );
