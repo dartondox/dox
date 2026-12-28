@@ -447,6 +447,62 @@ void main() {
       }
     });
 
+    test('idempotent goes before the controller, on every route', () {
+      Route.any('/pay', <dynamic>[
+        const ETag(),
+        (DoxRequest req) {},
+      ]).idempotent(ttl: Duration(hours: 1)).timeout(Duration(seconds: 1));
+      expect(Route().routes, isNotEmpty);
+      for (RouteData route in Route().routes) {
+        List<dynamic> items = route.controllers as List<dynamic>;
+        expect(items[0], isA<RequestTimeout>());
+        expect(items[1], isA<ETag>());
+        expect((items[2] as Idempotent).ttl, Duration(hours: 1));
+        expect(items[3], isA<Function>());
+      }
+    });
+
+    test('idempotent covers a resource, timeout only its last route', () {
+      Route.get('/before', (DoxRequest req) {});
+      Route.resource(
+        'blogs',
+        BlogController(),
+      ).idempotent().timeout(Duration(seconds: 1));
+      List<RouteData> routes = Route().routes;
+      expect(routes.length, greaterThan(2));
+      for (RouteData route in routes) {
+        List<dynamic> items = route.controllers as List<dynamic>;
+        expect(
+          items.whereType<Idempotent>().length,
+          route.path == '/before' ? 0 : 1,
+        );
+        expect(
+          items.whereType<RequestTimeout>().length,
+          identical(route, routes.last) ? 1 : 0,
+        );
+      }
+    });
+
+    test('idempotent after a route that follows a resource', () {
+      Route.resource('blogs', BlogController());
+      Route.post('/pay', (DoxRequest req) {}).idempotent();
+      expect(
+        <String>[
+          for (RouteData route in Route().routes)
+            if ((route.controllers as List<dynamic>).any(
+              (dynamic item) => item is Idempotent,
+            ))
+              route.path,
+        ],
+        <String>['/pay'],
+      );
+    });
+
+    test('idempotent refuses a ttl of zero', () {
+      expect(() => Idempotent(ttl: Duration.zero), throwsArgumentError);
+      expect(() => Idempotent(claimTtl: Duration.zero), throwsArgumentError);
+    });
+
     test('fallback is kept apart from the routes', () {
       Route().setFallbacks(<RouteData>[]);
       Route.group('admin', () {

@@ -64,7 +64,8 @@ export 'http/request/request_file.dart';
 
 /// Response
 export 'http/response/dox_cookie.dart';
-export 'http/response/dox_response.dart' hide textBytesOf;
+export 'http/response/dox_response.dart'
+    hide loadResponse, saveResponse, textBytesOf;
 export 'http/response/serializer.dart';
 export 'http/response/stream_file.dart';
 
@@ -97,6 +98,7 @@ export 'ioc/ioc_container.dart';
 export 'isolate/isolate_bus.dart';
 export 'middleware/etag.dart';
 export 'middleware/health_check.dart';
+export 'middleware/idempotent.dart' hide checkIdempotentStores;
 export 'middleware/log_middleware.dart';
 export 'middleware/method_override.dart';
 export 'middleware/rate_limit.dart';

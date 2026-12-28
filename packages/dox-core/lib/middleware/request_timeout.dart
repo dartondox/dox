@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/request/upload_temp_files.dart';
+import 'package:dox_core/http/request_state.dart';
 
 /// Answers `503 Service Unavailable` when the rest of the middleware
 /// and the controller take longer than [duration].
@@ -35,6 +36,8 @@ class RequestTimeout implements IDoxNextMiddleware {
     try {
       return await work.timeout(duration);
     } on TimeoutException {
+      RequestState.of(req.httpRequest).timedOut = true;
+
       /// the late handler may still read the upload temp files
       keepTempFilesUntil(req.httpRequest, work.then((_) {}, onError: (_) {}));
       throw HttpStatusException(
