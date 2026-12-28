@@ -4341,7 +4341,7 @@
   <span class="md-ellipsis">
     
   
-    Native Postgres driver
+    Postgres driver
   
 
     
@@ -4388,7 +4388,7 @@
   <span class="md-ellipsis">
     
   
-    Native MySQL driver
+    MySQL driver
   
 
     
@@ -8326,7 +8326,8 @@
 </tr>
 </tbody>
 </table>
-<p>Keep <code>bin/</code> and <code>lib/</code> together, because the binary loads the native libraries from <code>../lib</code>. Do not use <code>dart compile exe</code>: it does not run build hooks, so the app has no native libraries.</p>
+<p>Keep <code>bin/</code> and <code>lib/</code> together, because the binary loads the native libraries from <code>../lib</code>. Do not use <code>dart compile exe</code>: it stops with an error for an app with build hooks.</p>
+<p>The Postgres and MySQL drivers are Dart code, so <code>lib/</code> has no library for them. For TLS to the database, they use the TLS library of <code>dox_io</code> in <code>lib/</code>. A MySQL login with caching_sha2_password and no TLS uses this library too. The HTTP server uses the same library.</p>
 <h3 id="starting-the-server">Starting the server</h3>
 <p>Start the binary from the bundle folder. It reads <code>.env</code> and <code>db/</code> from the folder you start it in:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">cd</span><span class="w"> </span>build/bundle
@@ -8376,7 +8377,6 @@
 </span></code></pre></div>
 <ul>
 <li>The compose services set <code>DB_CONNECTION=postgres</code> and <code>DB_NAME=dox</code>. To use this Postgres with <code>dox s</code>, set the same two values in <code>.env</code>.</li>
-<li>A new app skips the Postgres driver in <code>pubspec.yaml</code>. Remove the <code>dox_postgres_native</code> skip lines first. See <a href="../../database/#skip-unused-drivers">Skip unused drivers</a>.</li>
 </ul>
 <p>See <a href="../../guides/docker/">Docker</a> for a health check in the image.</p>
 <h2 id="running-the-queue-worker-and-scheduler">Running the queue worker and scheduler</h2>

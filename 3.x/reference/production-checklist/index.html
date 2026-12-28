@@ -3974,7 +3974,7 @@
   <span class="md-ellipsis">
     
   
-    Native Postgres driver
+    Postgres driver
   
 
     
@@ -4021,7 +4021,7 @@
   <span class="md-ellipsis">
     
   
-    Native MySQL driver
+    MySQL driver
   
 
     
@@ -8054,11 +8054,6 @@
 <td><a href="../../digging-deeper/http-server/#limits">HTTP server</a></td>
 </tr>
 <tr>
-<td>Native database driver loads</td>
-<td>The database works. If the library does not load, the app stops and prints the fix.</td>
-<td><a href="../../database/postgres-native/">Postgres native</a></td>
-</tr>
-<tr>
 <td>Isolates = cores</td>
 <td>Keep the default <code>totalIsolate</code>. It uses the CPUs the container allows (cpuset and CPU quota). Use fewer when the database runs on the same machine. With SQLite, 1-2 isolates are enough.</td>
 <td><a href="../../digging-deeper/isolate/">Isolate</a></td>
@@ -8122,7 +8117,7 @@
 </tr>
 <tr>
 <td>Pool size fits the database</td>
-<td>Set <code>extra: {'maxConnectionCount': 10}</code>. All isolates share one pool, so this is the total for the process. Keep it under the database <code>max_connections</code>.</td>
+<td>Set <code>extra: {'maxConnectionCount': 10}</code>. All isolates share one pool, so this is the total for the process. Each process has its own pool: each app instance, the queue worker and the scheduler. Keep the total of all pools under the database <code>max_connections</code>.</td>
 <td><a href="../../database/">Database</a></td>
 </tr>
 <tr>

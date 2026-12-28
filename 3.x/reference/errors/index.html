@@ -3974,7 +3974,7 @@
   <span class="md-ellipsis">
     
   
-    Native Postgres driver
+    Postgres driver
   
 
     
@@ -4021,7 +4021,7 @@
   <span class="md-ellipsis">
     
   
-    Native MySQL driver
+    MySQL driver
   
 
     
@@ -8467,22 +8467,27 @@
 </thead>
 <tbody>
 <tr>
-<td><code>Unsupported operation: dox_postgres_native did not load: &lt;reason&gt;. Dox needs it to talk to Postgres. Fix: ...</code></td>
-<td>The native Postgres library did not load. The app stops.</td>
-<td>Follow the fix in the message. See <a href="../../database/postgres-native/#when-the-library-does-not-load">Postgres native</a>.</td>
+<td><code>Unsupported operation: The Postgres driver (dox_postgres_native) can not run on this operating system (&lt;os&gt;): &lt;reason&gt;.</code></td>
+<td>The operating system is not Linux, macOS or Windows. The app stops.</td>
+<td>Run the app on one of these systems, or use SQLite there.</td>
 </tr>
 <tr>
-<td><code>Unsupported operation: dox_mysql_native did not load: &lt;reason&gt;. Dox needs it to talk to MySQL. Fix: ...</code></td>
-<td>The native MySQL library did not load. The app stops.</td>
-<td>Follow the fix in the message. See <a href="../../database/mysql-native/#when-the-library-does-not-load">MySQL native</a>.</td>
+<td><code>Unsupported operation: The MySQL driver (dox_mysql_native) can not run on this operating system (&lt;os&gt;): &lt;reason&gt;.</code></td>
+<td>Same, for MySQL.</td>
+<td>Same.</td>
 </tr>
 <tr>
-<td><code>PgServerException(&lt;code&gt;): &lt;message&gt;</code></td>
+<td><code>Unsupported operation: dox_postgres_native is not available: no sockets for this system</code></td>
+<td>Same cause, for a <code>PgNativePool</code> with no ORM. For a <code>MysqlNativePool</code>, the text is <code>dox_mysql_native is not available: no sockets for &lt;os&gt;</code>.</td>
+<td>Same.</td>
+</tr>
+<tr>
+<td><code>PgServerException: ERROR 23505: &lt;message&gt;</code></td>
 <td>The Postgres server refused the query, for example code <code>23505</code> for a unique violation.</td>
 <td>Read <code>code</code>, <code>detail</code> and <code>constraint</code> on the exception.</td>
 </tr>
 <tr>
-<td><code>MysqlException(&lt;code&gt;, &lt;sqlState&gt;): &lt;message&gt;</code></td>
+<td><code>MysqlException(code 1062, sqlState 23000): &lt;message&gt;</code></td>
 <td>An error from MySQL, for example code <code>1062</code> for a duplicate key.</td>
 <td>Read <code>code</code> and <code>sqlState</code> on the exception.</td>
 </tr>
@@ -8498,13 +8503,18 @@
 </tr>
 <tr>
 <td><code>Invalid argument(s): dox_postgres_native: bad connection config</code></td>
-<td>The native driver can not read the connection values.</td>
-<td>Check <code>host</code>, <code>port</code>, <code>user</code>, <code>database</code>.</td>
+<td>The <code>user</code>, <code>password</code>, <code>database</code>, <code>applicationName</code> or <code>timeZone</code> has a zero byte.</td>
+<td>Remove the zero byte from the value.</td>
 </tr>
 <tr>
-<td><code>Invalid argument(s): dox_mysql_native: bad connection config</code></td>
-<td>Same, for MySQL.</td>
-<td>Same.</td>
+<td><code>Invalid argument (port): Must be 0 to 65535: &lt;port&gt;</code></td>
+<td>The Postgres port is not in the range.</td>
+<td>Correct <code>DB_PORT</code>.</td>
+</tr>
+<tr>
+<td><code>Invalid argument(s): dox_mysql_native: bad connection config: &lt;reason&gt;</code></td>
+<td>The MySQL driver can not use the connection values, a url option or the TLS settings.</td>
+<td>Read the reason. Check <code>host</code>, <code>port</code>, <code>user</code>, <code>database</code> and the url options.</td>
 </tr>
 <tr>
 <td><code>SqliteException</code> with <code>unable to open database file</code></td>
@@ -8927,7 +8937,7 @@
 </tbody>
 </table>
 <h2 id="native-libraries-build-hooks">Native libraries (build hooks)</h2>
-<p>These show during <code>dart pub get</code>, <code>dox serve</code> or <code>dox build</code>. <code>&lt;pkg&gt;</code> is <code>dox_http_native</code>, <code>dox_postgres_native</code> or <code>dox_mysql_native</code>. When the library of a database driver is missing, the app stops with the reason and the fix. For <code>dox_http_native</code>, see <a href="../troubleshooting/#the-native-http-library-did-not-load">Troubleshooting</a>.</p>
+<p>These show during <code>dart pub get</code>, <code>dox serve</code> or <code>dox build</code>. <code>&lt;pkg&gt;</code> is <code>dox_http_native</code>. See <a href="../troubleshooting/#the-native-http-library-did-not-load">Troubleshooting</a>.</p>
 <table>
 <thead>
 <tr>
@@ -8965,12 +8975,7 @@
 <tr>
 <td><code>dox_io: no TLS library for &lt;os&gt;-&lt;arch&gt; (&lt;url&gt;). Build it with tool/build_tls.sh, or set lib_path.</code></td>
 <td>The download of <code>libdox_tls</code> failed. The build continues.</td>
-<td>If the app uses TLS, see <a href="../troubleshooting/#the-tls-library-is-not-there">Troubleshooting</a>.</td>
-</tr>
-<tr>
-<td><code>&lt;pkg&gt; did not load: the native library is not in the build (...).</code></td>
-<td>The app opens Postgres or MySQL, but <code>pubspec.yaml</code> skips that driver.</td>
-<td>Remove its <code>skip</code> line. See <a href="../../database/#skip-unused-drivers">Skip unused drivers</a>.</td>
+<td>If the app uses TLS, a database with TLS, or a MySQL login with caching_sha2_password, see <a href="../troubleshooting/#the-tls-library-is-not-there">Troubleshooting</a>.</td>
 </tr>
 <tr>
 <td><code>Unsupported operation: dox_http_native can not detach the socket. Use NativeWebSocket.upgrade for a WebSocket.</code></td>

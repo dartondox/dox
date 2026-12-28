@@ -3974,7 +3974,7 @@
   <span class="md-ellipsis">
     
   
-    Native Postgres driver
+    Postgres driver
   
 
     
@@ -4021,7 +4021,7 @@
   <span class="md-ellipsis">
     
   
-    Native MySQL driver
+    MySQL driver
   
 
     
@@ -7522,17 +7522,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#a-native-database-driver-did-not-load" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A native database driver did not load
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#port-already-in-use" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7835,17 +7824,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#a-native-database-driver-did-not-load" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A native database driver did not load
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#port-already-in-use" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8018,7 +7996,6 @@
 <ul>
 <li>There was no internet during <code>dart pub get</code>, or there is no ready build for your OS and CPU. Ready builds exist for macOS arm64 and x64, Linux x64 and arm64, and Windows x64.</li>
 <li>Rust is not installed, so the library can not be built from source.</li>
-<li>You compiled with <code>dart compile exe</code>. It does not run build hooks, so the binary has no native library.</li>
 <li>The reason is <code>native library ABI &lt;x&gt;, expected &lt;y&gt;</code>: the library on disk is from another version of the package.</li>
 </ul>
 <p>Fix: Pick one:</p>
@@ -8033,42 +8010,35 @@
 </span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">      </span><span class="nt">lib_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/libdox_http_native.so</span>
 </span></code></pre></div>
 </li>
-<li>
-<p>Build with <code>dox build</code>, not with <code>dart compile exe</code>.</p>
-</li>
 </ol>
 <p>See <a href="../../digging-deeper/native-server/#where-the-library-comes-from">Native server</a>.</p>
-<h2 id="a-native-database-driver-did-not-load">A native database driver did not load</h2>
-<p>Symptom: The app stops when it opens the database, with one of these errors:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>dox_postgres_native did not load: &lt;reason&gt;.
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>dox_mysql_native did not load: &lt;reason&gt;.
-</span></code></pre></div>
-<p>Cause: The driver could not find, download or build its native library. The reasons are the same as for the native HTTP library.</p>
-<p>Fix: Use the fixes of <a href="#the-native-http-library-did-not-load">The native HTTP library did not load</a>, with the <code>dox-postgres-native</code> or <code>dox-mysql-native</code> repo.</p>
-<p>See <a href="../../database/postgres-native/">Postgres native</a> and <a href="../../database/mysql-native/">MySQL native</a>.</p>
 <h2 id="port-already-in-use">Port already in use</h2>
 <p>Symptom: At start:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>SocketException: dox_http_server: bind failed (OS Error: errno = &lt;errno&gt;), port = 3000
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>SocketException: dox_http_server: bind failed (OS Error: errno = &lt;errno&gt;), port = 3000
 </span></code></pre></div>
 <p>The <code>errno</code> is <code>48</code> on macOS and <code>98</code> on Linux. With <code>DOX_SERVER=native</code>, the text starts with <code>SocketException: dox_http_native: bind failed</code>.</p>
 <p>Cause: Another process listens on the port, like an old <code>bin/server.dart</code> or a second copy of the app.</p>
 <p>Fix: Find and stop the process, or use another port:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>lsof<span class="w"> </span>-i<span class="w"> </span>:3000<span class="w">          </span><span class="c1"># macOS and Linux: who has the port</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nb">kill</span><span class="w"> </span>&lt;pid&gt;
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>lsof<span class="w"> </span>-i<span class="w"> </span>:3000<span class="w">          </span><span class="c1"># macOS and Linux: who has the port</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">kill</span><span class="w"> </span>&lt;pid&gt;
 </span></code></pre></div>
 <p>Or set <code>APP_PORT=3001</code> in <code>.env</code>.</p>
 <h2 id="the-tls-library-is-not-there">The TLS library is not there</h2>
 <p>Symptom: An app with <code>AppConfig.tls</code> stops at start with this error:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>TlsException: dox_io: no TLS library (libdox_tls.so). Build it with
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>  tool/build_tls.sh of dox_io, or set the lib_path user define of dox_io
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>  in the root pubspec.yaml.
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>TlsException: dox_io: no TLS library (libdox_tls.so). Build it with
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>  tool/build_tls.sh of dox_io, or set the lib_path user define of dox_io
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>  in the root pubspec.yaml.
 </span></code></pre></div>
 <p>The error is one line. The line is broken here to fit the page.</p>
-<p>Cause: The default server uses the library <code>libdox_tls</code> for TLS. The build hook did not get it. Common reasons:</p>
+<p>A database connection with TLS shows the same text when the pool opens:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>PgException: dox_io: no TLS library (...)
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>Invalid argument(s): dox_mysql_native: bad connection config: TLS:
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>  dox_io: no TLS library (...)
+</span></code></pre></div>
+<p>Cause: The default server uses the library <code>libdox_tls</code> for TLS. The build hook did not get it. A Postgres or MySQL connection with TLS uses the same library. A MySQL login with caching_sha2_password and no TLS uses it too, to encrypt the password. Common reasons:</p>
 <ul>
 <li>The build computer has no access to GitHub.</li>
 <li>There is no ready-built library for your OS and CPU.</li>
-<li>You compiled with <code>dart compile exe</code>. It does not run build hooks.</li>
 </ul>
 <p>Fix: Do one of these:</p>
 <ol>

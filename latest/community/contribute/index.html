@@ -1680,10 +1680,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#native-packages" class="md-nav__link">
+  <a href="#the-native-server-and-the-database-drivers" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Native packages
+        The native server and the database drivers
       
     </span>
   </a>
@@ -4218,7 +4218,7 @@
   <span class="md-ellipsis">
     
   
-    Native Postgres driver
+    Postgres driver
   
 
     
@@ -4265,7 +4265,7 @@
   <span class="md-ellipsis">
     
   
-    Native MySQL driver
+    MySQL driver
   
 
     
@@ -7944,10 +7944,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#native-packages" class="md-nav__link">
+  <a href="#the-native-server-and-the-database-drivers" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Native packages
+        The native server and the database drivers
       
     </span>
   </a>
@@ -8085,32 +8085,37 @@
 <p>The server and the HTTP client share code in 2 packages of this repo. <code>packages/dox-convert</code> has the JSON and UTF-8 code. <code>packages/dox-io</code> has the socket code, the TLS code and the HTTP/2 header compression.</p>
 <p>The HTTP client, <code>dox_http_client</code>, is in <code>packages/dox-http-client</code>. It is Dart code too. Its library (<code>libdox_client</code>) decodes compressed bodies. For TLS, it uses <code>libdox_tls</code>, like the server. To build the library yourself, run <code>tool/build_native.sh</code> in the package, or <code>tool/build_native.ps1</code> on Windows. The build hook then uses your build from <code>build/native/</code>.</p>
 <p>To run the tests of <code>dox_core</code> on the native server, set <code>DOX_TEST_SERVER=native</code>. For the <code>dart:io</code> server, set <code>DOX_TEST_SERVER=io</code>.</p>
-<h2 id="native-packages">Native packages</h2>
-<p>The three native packages live in their own repos:</p>
+<h2 id="the-native-server-and-the-database-drivers">The native server and the database drivers</h2>
+<p>These packages live in their own repos:</p>
 <table>
 <thead>
 <tr>
 <th>Package</th>
 <th>Repo</th>
+<th>Code</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>dox_http_native</code></td>
 <td><a href="https://github.com/dartondox/dox-http-native">dartondox/dox-http-native</a></td>
+<td>Rust and Dart</td>
 </tr>
 <tr>
 <td><code>dox_postgres_native</code></td>
 <td><a href="https://github.com/dartondox/dox-postgres-native">dartondox/dox-postgres-native</a></td>
+<td>Dart</td>
 </tr>
 <tr>
 <td><code>dox_mysql_native</code></td>
 <td><a href="https://github.com/dartondox/dox-mysql-native">dartondox/dox-mysql-native</a></td>
+<td>Dart</td>
 </tr>
 </tbody>
 </table>
-<p>Dox uses them from pub.dev. Their build hooks download ready-built libraries, so you do not need Rust to work on Dox.</p>
-<p>To work on a native package and Dox together:</p>
+<p>Dox uses them from pub.dev. The build hook of <code>dox_http_native</code> downloads a ready-built library, so you do not need Rust to work on Dox.</p>
+<p>The database drivers are Dart code on the sockets of <code>dox_io</code>. The code of their shared pool is in this repo, in <code>packages/dox-io</code> (<code>lib/pool.dart</code>, tests in <code>test/pool/</code>). Run the tests of a driver with <code>dart test --concurrency=1</code>. Its <code>CONTRIBUTING.md</code> shows the database that the tests need.</p>
+<p>To work on one of these packages and Dox together:</p>
 <ol>
 <li>Clone the package next to the Dox repo, like <code>../dox-http-native</code>.</li>
 <li>
@@ -8124,7 +8129,7 @@
 <p>Run <code>dart pub get</code>.</p>
 </li>
 </ol>
-<p>The Rust code of a native package is in its <code>native</code> folder. Build and test it there. The build hook then uses your build:</p>
+<p>The Rust code of <code>dox_http_native</code> is in its <code>native</code> folder. Build and test it there. The build hook then uses your build:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nb">cd</span><span class="w"> </span>dox-http-native/native
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>cargo<span class="w"> </span>build<span class="w"> </span>--release
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>cargo<span class="w"> </span><span class="nb">test</span>

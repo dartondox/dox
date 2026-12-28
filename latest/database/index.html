@@ -3976,7 +3976,7 @@
   <span class="md-ellipsis">
     
   
-    Native Postgres driver
+    Postgres driver
   
 
     
@@ -4023,7 +4023,7 @@
   <span class="md-ellipsis">
     
   
-    Native MySQL driver
+    MySQL driver
   
 
     
@@ -7911,7 +7911,7 @@
 </tr>
 </tbody>
 </table>
-<p>Postgres and MySQL use a native driver. If its library does not load, the app stops with an error. See <a href="postgres-native/#when-the-library-does-not-load">Postgres</a> and <a href="mysql-native/#when-the-library-does-not-load">MySQL</a>.</p>
+<p>The Postgres and MySQL drivers are Dart code. They have no library of their own to download or build. See <a href="postgres-native/">Postgres</a> and <a href="mysql-native/">MySQL</a>.</p>
 <h2 id="configuration">Configuration</h2>
 <p>Put your connections in <code>lib/config/database.dart</code>. <code>connection</code> is the name of the default connection:</p>
 <div class="language-dart highlight"><span class="filename">lib/config/database.dart</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="s1">'package:dox_orm/dox_orm.dart'</span><span class="p">;</span>
@@ -8099,7 +8099,9 @@
 </span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span><span class="s1">'serverKill'</span><span class="o">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="c1">// MySQL only</span>
 </span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="p">},</span>
 </span></code></pre></div>
-<p><code>maxConnectionCount</code> is for the whole process, not for each isolate.</p>
+<p><code>maxConnectionCount</code> is for the whole process, not for each isolate. All isolates share one pool, and an idle connection moves to an isolate that waits for one.</p>
+<p>Start with the default of 10. A larger pool helps only when requests wait for a free connection. On a large app server, set a total of approximately 4 to 8 times the number of CPU cores, for example 64 to 128 on 16 cores. This is the total for the process, so do not divide it by the isolates.</p>
+<p>Each process has its own pool: each app instance, the queue worker and the scheduler. Each read host has its own pool too. Keep the total below the <code>max_connections</code> of the database. Leave some room: to stop queries, a pool can open a maximum of 4 more connections for a short time.</p>
 <h3 id="all-extra-options">All extra options</h3>
 <table>
 <thead>
@@ -8139,7 +8141,7 @@
 <td><code>serverKill</code></td>
 <td>MySQL</td>
 <td>true</td>
-<td>Stop a cancelled or timed out query on the server with <code>KILL QUERY</code>. Set false <a href="mysql-native/#behind-a-proxy">behind a proxy</a>.</td>
+<td>Stop a cancelled or timed out query on the server with <code>KILL QUERY</code>. Set false behind a proxy like ProxySQL.</td>
 </tr>
 <tr>
 <td><code>preparedStatementCacheSize</code></td>
@@ -8199,18 +8201,14 @@
 </table>
 <p>To stop one query, see <a href="query-builder/#cancelling-a-query">Cancelling a query</a>.</p>
 <h2 id="skip-unused-drivers">Skip unused drivers</h2>
-<p><code>dox_orm</code> brings all three drivers, and the build downloads a native library for each. To skip the drivers you do not use, add this block to the root <code>pubspec.yaml</code>. Keep only the lines of the databases that your app does not open:</p>
+<p><code>dox_orm</code> brings all three drivers. The Postgres and MySQL drivers are Dart code, so the build gets no library for them. Only SQLite has a library. If your app does not open SQLite, add this block to the root <code>pubspec.yaml</code>. The build then uses the <code>libsqlite3</code> of the system and does not bring its own:</p>
 <div class="language-yaml highlight"><span class="filename">pubspec.yaml</span><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nt">hooks</span><span class="p">:</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nt">user_defines</span><span class="p">:</span>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="nt">dox_postgres_native</span><span class="p">:</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">      </span><span class="nt">skip</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">        </span><span class="c1"># no Postgres</span>
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">    </span><span class="nt">dox_mysql_native</span><span class="p">:</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">      </span><span class="nt">skip</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">        </span><span class="c1"># no MySQL or MariaDB</span>
-</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">    </span><span class="nt">sqlite3</span><span class="p">:</span>
-</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">      </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">system</span><span class="w">    </span><span class="c1"># no SQLite: use the libsqlite3 of the system</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="nt">sqlite3</span><span class="p">:</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">      </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">system</span><span class="w">    </span><span class="c1"># no SQLite: use the libsqlite3 of the system</span>
 </span></code></pre></div>
-<p>A new app uses SQLite and already has the Postgres and MySQL lines. Do not add the <code>sqlite3</code> lines if your app opens SQLite, because an image without <code>libsqlite3</code> fails.</p>
-<p>When you change the database, remove the skip line of the new driver and run <code>dart pub get</code>.</p>
+<p>Do not add these lines if your app opens SQLite, because an image without <code>libsqlite3</code> fails.</p>
+<p>A <code>skip: true</code> line of <code>dox_postgres_native</code> or <code>dox_mysql_native</code> in <code>pubspec.yaml</code> has no effect. You can remove it.</p>
 <h2 id="running-raw-queries">Running raw queries</h2>
 <p><code>QueryBuilder.query()</code> runs your own SQL. Use <code>@name</code> for values, so they are bound:</p>
 <div class="language-dart highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">QueryBuilder</span><span class="p">.</span><span class="n">query</span><span class="p">(</span>

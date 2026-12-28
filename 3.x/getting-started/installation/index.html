@@ -4127,7 +4127,7 @@
   <span class="md-ellipsis">
     
   
-    Native Postgres driver
+    Postgres driver
   
 
     
@@ -4174,7 +4174,7 @@
   <span class="md-ellipsis">
     
   
-    Native MySQL driver
+    MySQL driver
   
 
     
@@ -7880,8 +7880,7 @@
 </span></code></pre></div>
 <p>For the options of the command, see <a href="../../reference/cli/#dox-serve"><code>dox serve</code></a>. For production, build a native binary with <code>dox build</code>. See <a href="../../digging-deeper/deployment/">Deployment</a>.</p>
 <h2 id="start-the-server-with-docker">Start the server with Docker</h2>
-<p>The starter project has a Docker setup with a Postgres database. The project skips the Postgres driver, so first remove the <code>dox_postgres_native:</code> line and the <code>skip: true</code> line below it from <code>pubspec.yaml</code>. See <a href="../../database/#skip-unused-drivers">Skip unused drivers</a>.</p>
-<p>Then start the app, a queue worker and the database:</p>
+<p>The starter project has a Docker setup with a Postgres database. Start the app, a queue worker and the database:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
 </span></code></pre></div>
 <p>To run only the database in Docker and the app with <code>dox s</code>, start only the database:</p>

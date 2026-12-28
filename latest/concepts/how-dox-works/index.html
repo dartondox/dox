@@ -4133,7 +4133,7 @@
   <span class="md-ellipsis">
     
   
-    Native Postgres driver
+    Postgres driver
   
 
     
@@ -4180,7 +4180,7 @@
   <span class="md-ellipsis">
     
   
-    Native MySQL driver
+    MySQL driver
   
 
     
@@ -7927,7 +7927,7 @@
 <h2 id="isolates">Isolates</h2>
 <p>An <strong>isolate</strong> is like a thread with its own memory. Dox starts one isolate for each CPU, and each isolate runs the full app. See <a href="../../digging-deeper/isolate/">Isolate</a>.</p>
 <h2 id="where-the-database-pools-live">Where the database pools live</h2>
-<p>Each isolate runs <code>setup()</code> of the ORM provider, so each isolate asks for a pool. The native drivers give isolates with the same settings the same pool:</p>
+<p>Each isolate runs <code>setup()</code> of the ORM provider, so each isolate asks for a pool. The Postgres and MySQL drivers give isolates with the same settings the same pool:</p>
 <table>
 <thead>
 <tr>
@@ -7938,12 +7938,12 @@
 </thead>
 <tbody>
 <tr>
-<td>Postgres native (<code>dox_postgres_native</code>)</td>
+<td>Postgres (<code>dox_postgres_native</code>)</td>
 <td>nothing</td>
 <td>one pool of <code>maxConnectionCount</code> connections per settings</td>
 </tr>
 <tr>
-<td>MySQL native (<code>dox_mysql_native</code>)</td>
+<td>MySQL (<code>dox_mysql_native</code>)</td>
 <td>nothing</td>
 <td>one pool of <code>maxConnectionCount</code> connections per settings</td>
 </tr>
@@ -7954,7 +7954,7 @@
 </tr>
 </tbody>
 </table>
-<p>So for Postgres and MySQL, the app opens at most <code>maxConnectionCount</code> connections for all isolates. Set it below the max_connections of the database. See <a href="../../database/postgres-native/#options">Native Postgres driver</a>.</p>
+<p>So for Postgres and MySQL, the app opens at most <code>maxConnectionCount</code> connections for all isolates. An idle connection moves to an isolate that waits for one. Each process has its own pool: each app instance, the queue worker and the scheduler. Keep the total below the max_connections of the database. See <a href="../../database/#pool-settings">Pool settings</a>.</p>
 <h2 id="the-layout-of-a-dox-app">The layout of a Dox app</h2>
 <p><code>dox create my_app</code> copies the <a href="https://github.com/dartondox/dox-sample">dox-sample</a> template:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>my_app/

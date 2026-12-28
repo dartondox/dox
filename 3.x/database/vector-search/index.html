@@ -4204,7 +4204,7 @@
   <span class="md-ellipsis">
     
   
-    Native Postgres driver
+    Postgres driver
   
 
     
@@ -4251,7 +4251,7 @@
   <span class="md-ellipsis">
     
   
-    Native MySQL driver
+    MySQL driver
   
 
     
@@ -8065,7 +8065,7 @@
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-e<span class="w"> </span><span class="nv">POSTGRES_DB</span><span class="o">=</span>dox<span class="w"> </span>-e<span class="w"> </span><span class="nv">POSTGRES_PASSWORD</span><span class="o">=</span>postgres<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>pgvector/pgvector:pg18
 </span></code></pre></div>
-<p>If your app uses SQLite, change it to Postgres first. Set the <code>DB_*</code> keys of <a href="../#environment-values">Environment values</a>, and remove the skip lines of <code>dox_postgres_native</code> from <code>pubspec.yaml</code>. See <a href="../#skip-unused-drivers">Skip unused drivers</a>.</p>
+<p>If your app uses SQLite, change it to Postgres first. Set the <code>DB_*</code> keys of <a href="../#environment-values">Environment values</a>.</p>
 <p>On a hosted database, turn on the pgvector extension in the settings of your provider.</p>
 <h3 id="2-get-an-embedding">2. Get an embedding</h3>
 <p>Dox does not make embeddings. Your app gets them from an embedding API. This example uses OpenAI, and it needs the HTTP client and an API key:</p>
