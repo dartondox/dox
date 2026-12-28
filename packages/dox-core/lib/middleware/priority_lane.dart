@@ -61,11 +61,16 @@ typedef RequestPriority = int Function(DoxRequest req);
 /// client that is gone. The deadline still takes it out of the queue.
 ///
 /// The slot is free again when the controller ends, also with an error. For
-/// a stream it is when the stream ends or the client leaves. The source of a
-/// `resumableStream` goes on after its client left, with no slot. After a
+/// a stream it is when the stream ends or the client leaves. After a
 /// `.timeout()`, or when the client leaves during the run, the controller
 /// still runs, so its slot is free when it ends. [maxRun] is the safety net
 /// for a run that never ends.
+///
+/// A lane does not limit the sources of a [resumableStream]: they go on
+/// after the client left, so more than [max] can run (up to its
+/// `maxStreams`). A client that comes back also waits in the lane, and can
+/// get `429` while its own source still runs. To protect a GPU, limit the
+/// work inside the source.
 ///
 /// Put it last, just before the controller, like `Route.lane` does. With
 /// `.singleFlight()` or `.idempotent()`, call `.lane()` after it, so a

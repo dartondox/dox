@@ -57,6 +57,7 @@
   - A maximum of 1000 requests can wait. The next request gets `429` immediately. To change the limit, set `maxWaiting`.
   - If a client closes its connection in the queue, the controller does not run for it. The default server always sees this. The native server sees only the reset of an HTTP/2 stream, and the `dart:io` server does not see it. On these servers, the controller can run for a client that closed its connection.
   - The next request starts when the controller ends, also after an error. For a stream, it starts when the stream ends or when the client leaves.
+  - A lane does not limit the sources of a `resumableStream()`. A source continues after the client leaves, thus more than `max` sources can run. A client that comes back also waits in the lane and can get `429`. To protect a GPU, limit the work in the source.
   - After a `.timeout()`, the controller continues to run. Thus the next request starts when that controller ends. If a run is longer than 5 minutes, the next request starts and Dox does not stop the run. To change this time, set `maxRun`.
   - Call `.lane()` after `.singleFlight()` or `.idempotent()`.
   - With `.singleFlight()`, each request keeps its own `X-Max-Wait-Ms` until the run starts. The `maxWait` of `.singleFlight()` starts when the request leaves the queue.

@@ -517,6 +517,11 @@ class Route {
   /// longer, it gets `429` at once. Use it for slow, limited work, like a
   /// call to a model. It runs after all other middleware of the route, just
   /// before the controller. See [PriorityLane] for the options.
+  ///
+  /// It does not limit the sources of a [resumableStream]: they go on after
+  /// the client left, so more than [max] can run. A client that comes back
+  /// also waits in the lane and can get `429`. To protect a GPU, limit the
+  /// work inside the source.
   /// ```
   /// Route.post('ask', controller).lane(max: 4, priority: planOf);
   /// Route.post('draw', controller).lane(name: 'gpu', max: 4);

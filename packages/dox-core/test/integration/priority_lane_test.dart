@@ -767,6 +767,20 @@ void main() {
       expect(started, <String>['a', 'paid', 'x', 'low1', 'low2']);
     });
 
+    test('a group does not pass an equal priority that came first', () async {
+      List<Future<TestResponse>> sent = <Future<TestResponse>>[
+        await send('/merged-level?id=a'),
+        await send('/merged-level?id=x'),
+        await send('/merged-level?id=paid', level: 1),
+        // its own arrival counts, not the one of the first x
+        await send('/merged-level?id=x', level: 1),
+      ];
+      await runsIn(<String>['a', 'paid', 'x']);
+      for (Future<TestResponse> res in sent) {
+        (await res).expectStatus(200);
+      }
+    });
+
     test('a lower or an equal one does not move it', () async {
       List<Future<TestResponse>> sent = <Future<TestResponse>>[
         await send('/merged-level?id=a'),
