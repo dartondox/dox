@@ -261,17 +261,11 @@ jobs:
         run: ci/pub-get-retry.sh
       # The package on pub.dev must have the hashes of the libraries of
       # this release. The PR below puts them on main.
-      # `dart run` runs the hook of the package first. Its hashes are still
-      # those of the last release, so a download of this release's library
-      # fails the check. The hook takes build/ first (git ignored, so not in
-      # the package): the linux library of this tag.
-      - name: The library of this release for the hook
-        if: startsWith(github.ref_name, 'dox_io-v') || startsWith(github.ref_name, 'dox_http_client-v') || startsWith(github.ref_name, 'dox_convert-v')
-        run: ci/release-library.sh
+      # `dart`, not `dart run`: that runs the build hooks of all packages of
+      # the workspace first. A hook fails when its hashes are not on main yet.
       - name: Fill the hashes of the libraries
         if: startsWith(github.ref_name, 'dox_io-v') || startsWith(github.ref_name, 'dox_http_client-v') || startsWith(github.ref_name, 'dox_convert-v')
-        working-directory: ${{ env.LIBRARY_PACKAGE }}
-        run: dart run ../dox-io/tool/native_hashes.dart "$GITHUB_REF_NAME"
+        run: ci/fill-hashes.sh
       - name: Check the package (dry run)
         run: ci/publish-dry-run.sh
       # Stops when a sibling this package needs is not on pub.dev yet.
@@ -299,15 +293,10 @@ jobs:
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
-      # `dart run` runs the hook of the package first. Its hashes are still
-      # those of the last release, so a download of this release's library
-      # fails the check. The hook takes build/ first (git ignored, so not in
-      # the package): the linux library of this tag.
-      - name: The library of this release for the hook
-        run: ci/release-library.sh
+      # `dart`, not `dart run`: that runs the build hooks of all packages of
+      # the workspace first. A hook fails when its hashes are not on main yet.
       - name: Fill the hashes
-        working-directory: ${{ env.LIBRARY_PACKAGE }}
-        run: dart run ../dox-io/tool/native_hashes.dart "$GITHUB_REF_NAME"
+        run: ci/fill-hashes.sh
       - name: Open a PR with the hashes
         env:
           GH_TOKEN: ${{ github.token }}
