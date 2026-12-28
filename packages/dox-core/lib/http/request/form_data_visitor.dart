@@ -397,6 +397,11 @@ class FormDataVisitor {
       ..scan(_whitespace)
       ..expect(_token);
 
+    /// RFC 7578 section 4.2: each part of a form is `form-data`
+    if (scanner.lastMatch![0]!.toLowerCase() != 'form-data') {
+      throw const FormatException('The disposition type is not form-data');
+    }
+
     Map<String, String> params = <String, String>{};
 
     while (scanner.scan(';')) {

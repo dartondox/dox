@@ -58,6 +58,9 @@ void main() {
     'a quote that never ends': part('Content-Disposition: form-data; name="a'),
     'text after the params': part('Content-Disposition: form-data; name="a" x'),
     'no disposition type': part('Content-Disposition: ; name="a"'),
+    'a disposition type that is not form-data': part(
+      'Content-Disposition: attachment; name="file"; filename="a"',
+    ),
     'text after the boundary': '--${boundary}xx\r\n\r\n',
     'the end mark right after the headers':
         '--$boundary\r\nContent-Disposition: form-data; name="a"\r\n\r\n'
@@ -94,6 +97,14 @@ void main() {
   test('text after the end mark of a body with parts is fine', () async {
     DoxHttpClientResponse res = await send(
       '${part('Content-Disposition: form-data; name="a"')}more text',
+    );
+    expect(res.statusCode, 200);
+    expect(res.body, contains('value'));
+  });
+
+  test('the disposition type in other letter case is fine', () async {
+    DoxHttpClientResponse res = await send(
+      part('Content-Disposition: Form-Data; name="a"'),
     );
     expect(res.statusCode, 200);
     expect(res.body, contains('value'));
