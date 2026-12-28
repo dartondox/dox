@@ -32,7 +32,7 @@ class OpenApiRouteReader {
   /// The Dart SDK writes `Closure: (Req) => String from Function 'login':.`
   /// and dartc writes `String AuthController.login(Req)`.
   static String? functionName(String text) {
-    if (text.startsWith('Closure')) {
+    if (text.startsWith('Closure: ')) {
       return _functionName.firstMatch(text)?.group(1);
     }
     if (!text.endsWith(')')) return null;

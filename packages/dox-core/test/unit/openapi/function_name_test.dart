@@ -22,6 +22,7 @@ void main() {
     'int Function() C.maker()': 'maker',
     'Future<List<int>> C.show(Req, String Function(int), (int, int))': 'show',
     'void top()': 'top',
+    'ClosureReport C.show(Req)': 'show',
     'int <closure>()': null,
     'Function': null,
     'Closure': null,
