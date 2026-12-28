@@ -532,13 +532,19 @@ class ControllerPlan {
 }
 
 /// Reads the parameter types of a function from its runtime type,
-/// like `(DoxRequest, int) => Future<User>`.
+/// like `(DoxRequest, int) => Future<User>`. dartc writes the same type
+/// as `Future<User> Function(DoxRequest, int)`, so the two forms are read.
 class ControllerTypes {
   const ControllerTypes._();
 
   /// The type names of the positional parameters of [fn].
   static List<String> parameters(Function fn, String where) {
-    String text = fn.runtimeType.toString();
+    return parametersOf(fn.runtimeType.toString(), where);
+  }
+
+  /// [parameters] for the text of a function type.
+  static List<String> parametersOf(String type, String where) {
+    String text = _arrowForm(type);
     if (text.startsWith('<')) {
       throw StateError('Route $where: a controller can not be generic.');
     }
@@ -562,14 +568,7 @@ class ControllerTypes {
   /// picks, with the controller from [ioc]. Null for a normal controller.
   /// Dox sees it from the type: the function gives a function.
   static Function? select(Function fn, IocContainer ioc, String where) {
-    String text = fn.runtimeType.toString();
-    int start = text.indexOf('(');
-    int end = _closing(text, start);
-    if (start != 0 || end < 0) return null;
-    String result = text.substring(end + 1).trim();
-    if (!result.startsWith('=>')) return null;
-    result = result.substring(2).trim();
-    if (!result.startsWith('(') && !result.startsWith('<')) return null;
+    if (!givesFunction(fn.runtimeType.toString())) return null;
     List<String> types = parameters(fn, where);
     Type? type = types.length == 1 ? ioc.typeNamed(types.first) : null;
     if (type == null) {
@@ -582,6 +581,43 @@ class ControllerTypes {
     }
     Object? method = (fn as dynamic)(ioc.getByType(type));
     return method as Function;
+  }
+
+  /// True when a function of the type [type] gives a function.
+  static bool givesFunction(String type) {
+    String text = _arrowForm(type);
+    int start = text.indexOf('(');
+    int end = _closing(text, start);
+    if (start != 0 || end < 0) return false;
+    String result = text.substring(end + 1).trim();
+    if (!result.startsWith('=>')) return false;
+    result = _arrowForm(result.substring(2).trim());
+    return result.startsWith('(') || result.startsWith('<');
+  }
+
+  /// `R Function(A)` of dartc as `(A) => R`, the form of the Dart SDK.
+  /// A text in another form stays as it is.
+  static String _arrowForm(String type) {
+    if (!type.endsWith(')')) return type;
+    // the `(` of the parameters: the result type can have a `(` too
+    int depth = 0;
+    int open = -1;
+    for (int i = type.length - 1; i >= 0 && open < 0; i--) {
+      if (type[i] == ')') depth++;
+      if (type[i] == '(' && --depth == 0) open = i;
+    }
+    if (open < 0) return type;
+    String head = type.substring(0, open);
+    // `T0 Function<T0>(T0)`: the type parameters go in front
+    int generic = head.endsWith('>') ? head.lastIndexOf(' Function<') : -1;
+    String typeParameters = '';
+    if (generic >= 0) {
+      typeParameters = head.substring(generic + ' Function'.length);
+      head = head.substring(0, generic + ' Function'.length);
+    }
+    if (!head.endsWith(' Function')) return type;
+    String result = head.substring(0, head.length - ' Function'.length);
+    return '$typeParameters${type.substring(open)} => $result';
   }
 
   static int _closing(String text, int start) {
