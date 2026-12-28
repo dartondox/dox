@@ -32,6 +32,22 @@ Future<DoxResponse> _stream(DoxRequest req, String key) async {
   return res.header('X-Isolate', '${Dox().isolateId}');
 }
 
+/// the buffer holds about 10 events, so a client that is behind is cut
+Future<DoxResponse> _small(DoxRequest req, String key) => resumableStream(
+  req,
+  _fast,
+  key: key,
+  maxBuffer: 1000,
+  resumeWithin: const Duration(seconds: 2),
+);
+
+Stream<ServerSentEvent> _fast() async* {
+  for (int i = 1; i <= 3000; i++) {
+    yield ServerSentEvent('${Dox().isolateId}:$i');
+    if (i % 10 == 0) await Future<void>.delayed(Duration.zero);
+  }
+}
+
 String _die(DoxRequest req, String id) {
   if ('${Dox().isolateId}' != id) return 'no';
   Timer(
@@ -89,6 +105,7 @@ void main() {
     _port = await freePort();
     Route().setRoutes(<RouteData>[]);
     Route.get('/stream/{key}', _stream);
+    Route.get('/small/{key}', _small);
     Route.get('/die/{id}', _die);
     Dox().initialize(
       AppConfig(
@@ -133,6 +150,33 @@ void main() {
       expect(a.ids, all.first.ids);
       expect(a.ids, hasLength(60));
     }
+  });
+
+  test('clients that leave and are cut do not end an isolate', () async {
+    List<Isolate> before = DoxIsolate().isolates.values.toList();
+    Future<void> client(String path, int stopAt) async {
+      String? last;
+      for (int i = 0; i < 60; i++) {
+        try {
+          _Answer a = await _get(path, after: last, stopAt: stopAt);
+          if (a.status == 410) last = null;
+          if (a.ids.isNotEmpty) last = a.ids.last;
+        } on HttpException {
+          // cut: it was too far behind
+          last = null;
+        }
+      }
+    }
+
+    await Future.wait(<Future<void>>[
+      for (int i = 0; i < 10; i++) ...<Future<void>>[
+        client('/small/$i', 7),
+        client('/small/$i', 20),
+      ],
+    ]);
+    // the streams that still wait end now
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(DoxIsolate().isolates.values.toList(), before);
   });
 
   test('an unknown stream is 410 in every isolate', () async {

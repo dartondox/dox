@@ -50,7 +50,7 @@ class ServerSentEvent {
 
 /// Sends events to the client as server-sent events (`text/event-stream`).
 /// A client that loses the connection comes back and continues after the last
-/// event it got: no event is lost, and none comes twice.
+/// event it got, with no gap and no event twice.
 ///
 /// ```
 /// Route.get('/answers/{id}', (DoxRequest req, String id) {
@@ -82,8 +82,10 @@ class ServerSentEvent {
 /// - the stream ended and the client has all of it: `204`. A browser then
 ///   does not come back again. After an error of [start]: `500`.
 /// - the stream is gone, or the next event is not in the buffer: `410`.
-///   [start] does not run, as the client would get the events twice. The
-///   client can send a request with no `Last-Event-ID`.
+///   [start] does not run, as the client would get the events twice. Start
+///   again with a new [key]. With the old key, a request with no
+///   `Last-Event-ID` gets `410` too while the stream is there and its first
+///   events are not in the buffer.
 /// - too many streams: `503`.
 ///
 /// The user is the value of [user], or the id of `req.auth`. For a guest, the
@@ -94,11 +96,16 @@ class ServerSentEvent {
 /// Limits:
 /// - [maxBuffer]: the bytes of events that Dox keeps for a stream. The oldest
 ///   ones go first. Dox pauses [start] when half of it is not sent yet, eg.
-///   because the client is away. So a short break loses nothing.
+///   because the client is away. "Sent" means that the server took the
+///   events, not that the client got them. A stream that is smaller than
+///   [maxBuffer] can always continue. In a larger one, a slow client that loses
+///   its connection can miss events that are not in the buffer any more. It
+///   then gets `410`, never a gap.
 /// - [resumeWithin]: how long a client can be away. Then Dox cancels the
 ///   stream of [start]. An ended stream is kept as long.
 /// - [maxStreams]: the streams that one isolate keeps. At the limit the oldest
-///   ended one goes. When all of them still run, a new one gets `503`.
+///   ended one goes, but not while a client still reads it. When none can go,
+///   a new one gets `503`.
 ///
 /// The events are in the memory of one isolate. All isolates of the server
 /// find them, but not another server, and a restart loses them. With more
@@ -258,7 +265,8 @@ class ResumableStreams {
 
   static final Uint8List _comment = DoxUtf8.encode(':\n\n');
 
-  /// in the order of their start
+  /// the running ones in the order of their start, the ended ones in the
+  /// order of their end
   final Map<String, _Run> _runs = <String, _Run>{};
 
   /// the starts that ask the directory now
@@ -350,9 +358,7 @@ class ResumableStreams {
 
   void _start(_Run Function() create, int maxStreams) {
     if (_runs.length >= maxStreams) {
-      _Run? ended = _runs.values
-          .where((_Run run) => run._state != _State.running)
-          .firstOrNull;
+      _Run? ended = _runs.values.where((_Run run) => run._canGo).firstOrNull;
       if (ended == null) {
         throw HttpStatusException(
           HttpStatus.serviceUnavailable,
@@ -372,6 +378,13 @@ class ResumableStreams {
     }
   }
 
+  /// [run] ended: it goes behind the ones that ended before it
+  void _ended(_Run run) {
+    if (!identical(_runs[run.name], run)) return;
+    _runs.remove(run.name);
+    _runs[run.name] = run;
+  }
+
   void _drop(_Run run) {
     if (!identical(_runs[run.name], run)) return;
     _runs.remove(run.name);
@@ -388,18 +401,35 @@ class ResumableStreams {
     _Page page,
     Duration wait,
   ) async* {
-    while (true) {
-      if (page.state == _State.gone) throw const StreamCut();
-      if (page.bytes.isNotEmpty) {
-        yield page.bytes;
-      } else if (page.state == _State.running) {
-        yield _comment;
+    String run = page.next.run;
+    _tell(owner, name, run, 1);
+    try {
+      while (page.state == _State.running) {
+        yield page.bytes.isEmpty ? _comment : page.bytes;
+        // Only here the server took the page. A client that left stops at the
+        // `yield`, so what it did not get counts as not sent.
+        page = await _read(owner, name, page.next, wait);
       }
-      if (page.state == _State.ended) return;
-      if (page.state == _State.failed) throw const StreamCut();
-      // Only here the server took the page. A client that left stops at the
-      // `yield`, so what it did not get counts as not sent.
-      page = await _read(owner, name, page.next, wait);
+    } finally {
+      _tell(owner, name, run, -1);
+    }
+    // the last page is here, so the stream itself can go
+    if (page.bytes.isNotEmpty) yield page.bytes;
+    if (page.state != _State.ended) {
+      // Not a `throw`: the client can be gone since the last `yield`, and
+      // then nobody gets the error. This stops with no error then.
+      yield* Stream<List<int>>.error(const StreamCut());
+    }
+  }
+
+  /// One reader more ([change] 1) or less (-1) for the run [run] of [name],
+  /// in this isolate or in [owner].
+  void _tell(SendPort? owner, String name, String run, int change) {
+    if (owner == null) {
+      _runs[name]?._count(run, change);
+    } else {
+      // no answer: that isolate ended, and the stream with it
+      _reads.send(owner, <Object?>[name, run, change]).ignore();
     }
   }
 
@@ -432,6 +462,10 @@ class ResumableStreams {
 
   Future<Object?> _answer(List<Object?> m) async {
     String? run = m[1] as String?;
+    if (m.length == 3) {
+      _tell(null, m[0] as String, run!, m[2] as int);
+      return null;
+    }
     _Page page = await _read(
       null,
       m[0] as String,
@@ -475,8 +509,31 @@ class _Run {
 
   _State _state = _State.running;
   StreamSubscription<ServerSentEvent>? _subscription;
+  void Function() _cancel = _nothing;
   Completer<void>? _news;
   Timer? _timer;
+
+  /// clients that read now
+  int _readers = 0;
+
+  /// When a client got a first page and has to come back for the next one.
+  /// It is not in [_readers] until its answer starts.
+  Duration? _opened;
+
+  /// false when a client would lose the rest of the stream
+  bool get _canGo {
+    Duration? opened = _opened;
+    return _state != _State.running &&
+        _readers == 0 &&
+        (opened == null ||
+            _clock.elapsed - opened > const Duration(seconds: 5));
+  }
+
+  void _count(String run, int change) {
+    if (run != _id) return;
+    _readers += change;
+    if (change > 0) _opened = null;
+  }
 
   /// when a client last asked, or when the source ended
   Duration _seen = _clock.elapsed;
@@ -484,7 +541,10 @@ class _Run {
   /// the number of the oldest event in the buffer
   int get _first => _last - _events.length + 1;
 
+  /// Here the zone is the one of the request. [_cancel] runs in it too, else
+  /// an error of the source goes to nobody.
   void _listen() {
+    _cancel = Zone.current.bindCallback(_cancelSource);
     _subscription = _source().listen(
       _add,
       onError: _fail,
@@ -534,6 +594,7 @@ class _Run {
     _state = state;
     _subscription = null;
     _seen = _clock.elapsed;
+    ResumableStreams.instance._ended(this);
     _wake();
   }
 
@@ -555,21 +616,23 @@ class _Run {
   void _stop() {
     _timer?.cancel();
     _state = _State.gone;
-    Future<void>? cancelled = _subscription?.cancel();
-    _subscription = null;
-    if (cancelled != null) {
-      unawaited(
-        cancelled.catchError((Object error, StackTrace stackTrace) {
-          ExceptionHandler.reportVia(
-            Dox().config.exceptionHandler,
-            error,
-            stackTrace,
-          );
-        }),
-      );
-    }
+    _cancel();
     _events.clear();
     _wake();
+  }
+
+  Future<void> _cancelSource() async {
+    StreamSubscription<ServerSentEvent>? events = _subscription;
+    _subscription = null;
+    try {
+      await events?.cancel();
+    } catch (error, stackTrace) {
+      ExceptionHandler.reportVia(
+        Dox().config.exceptionHandler,
+        error,
+        stackTrace,
+      );
+    }
   }
 
   Future<_Page> _read(_Position? after, Duration wait) async {
@@ -592,11 +655,11 @@ class _Run {
       bytes.add(_events.elementAt(next + 1 - _first));
       next++;
     }
-    return _Page(
-      next < _last ? _State.running : _state,
-      _Position(_id, next),
-      bytes.takeBytes(),
-    );
+    _State state = next < _last ? _State.running : _state;
+    if (wait == Duration.zero && state == _State.running) {
+      _opened = _clock.elapsed;
+    }
+    return _Page(state, _Position(_id, next), bytes.takeBytes());
   }
 
   /// this stream is there, but not the events after that id

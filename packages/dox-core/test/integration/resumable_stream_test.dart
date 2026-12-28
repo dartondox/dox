@@ -22,6 +22,10 @@ class QuietHandler extends ExceptionHandler {
 /// the source of the next stream, and what happened to it
 late StreamController<ServerSentEvent> source;
 int starts = 0;
+
+/// the sources of `/two/{key}`
+Map<String, StreamController<ServerSentEvent>> sources =
+    <String, StreamController<ServerSentEvent>>{};
 bool cancelled = false;
 
 Stream<ServerSentEvent> open() {
@@ -149,6 +153,16 @@ void main() {
       '/few/{key}',
       (DoxRequest req, String key) =>
           resumableStream(req, open, key: key, maxStreams: 1),
+    );
+    Route.get(
+      '/two/{key}',
+      (DoxRequest req, String key) => resumableStream(
+        req,
+        () => sources[key]!.stream,
+        key: key,
+        maxStreams: 2,
+        maxBuffer: 64 * 1024 * 1024,
+      ),
     );
     Route.get(
       '/throws',
@@ -401,6 +415,63 @@ void main() {
     source = StreamController<ServerSentEvent>();
     expect((await Reader.open('/few/b')).status, 200);
     expect(ResumableStreams.instance.length, 1);
+  });
+
+  test('at maxStreams the stream that ended first goes first', () async {
+    for (String key in <String>['long', 'short', 'new']) {
+      sources[key] = StreamController<ServerSentEvent>();
+    }
+    Reader long = await Reader.open('/two/long');
+    sources['long']!.add(ServerSentEvent('1'));
+    await long.count(1);
+    Reader short = await Reader.open('/two/short');
+    sources['short']!.add(ServerSentEvent('1'));
+    unawaited(sources['short']!.close());
+    await short.end;
+    // `long` ends while its client is away
+    await long.leave();
+    sources['long']!.add(ServerSentEvent('2'));
+    unawaited(sources['long']!.close());
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect((await Reader.open('/two/new')).status, 200);
+    Reader back = await Reader.open('/two/long', after: long.ids[0]);
+    await back.end;
+    expect(back.numbers, <int>[2]);
+    expect((await Reader.open('/two/short', after: short.ids[0])).status, 410);
+  });
+
+  test('at maxStreams a client that still reads the end is not cut', () async {
+    for (String key in <String>['big', 'done', 'new', 'last']) {
+      sources[key] = StreamController<ServerSentEvent>();
+    }
+    HttpClient client = HttpClient();
+    HttpClientRequest req = await client.get(
+      '127.0.0.1',
+      Dox().server.httpServer.port,
+      '/two/big',
+    );
+    // more than the sockets and the server hold: it ended, but the client
+    // does not have it all
+    for (int i = 1; i <= 20000; i++) {
+      sources['big']!.add(ServerSentEvent('$i${'x' * 1000}'));
+    }
+    unawaited(sources['big']!.close());
+    StringBuffer text = StringBuffer();
+    Completer<void> ended = Completer<void>();
+    StreamSubscription<String> reading = utf8.decoder
+        .bind(await req.close())
+        .listen(text.write, onDone: ended.complete);
+    await until(() => text.isNotEmpty);
+    reading.pause();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    Reader done = await Reader.open('/two/done');
+    unawaited(sources['done']!.close());
+    await done.end;
+    expect((await Reader.open('/two/new')).status, 200);
+    reading.resume();
+    await ended.future.timeout(const Duration(seconds: 20));
+    expect('data: '.allMatches('$text'), hasLength(20000));
+    client.close(force: true);
   });
 
   test('an error of the source: one report, the client is cut', () async {

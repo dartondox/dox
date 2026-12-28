@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
@@ -7,13 +8,15 @@ import '../../utils/backend.dart';
 
 /// a small app for the SIGTERM test. Args: port, isolates.
 /// `/slow` prints `slow start` and answers after 700 ms. Prints `ready`
-/// when it serves and `cleanup <isolate>` when a provider shutdown runs.
+/// when it serves, `cleanup <isolate>` when a provider shutdown runs, and
+/// `cleaned <isolate>` at its end. `/events` is a stream with no end.
 void main(List<String> args) async {
   Dox().initialize(
     AppConfig(
       appKey: testAppKey,
       serverPort: int.parse(args[0]),
       totalIsolate: int.parse(args[1]),
+      shutdownTimeout: const Duration(seconds: 2),
       routers: <Router>[SlowRouter()],
       logger: const LoggerConfig(enabled: true),
       providers: <DoxProvider>[CleanupProvider()],
@@ -27,6 +30,15 @@ class SlowRouter extends Router {
   @override
   void register() {
     Route.get('/slow', slow);
+    Route.get(
+      '/events',
+      (DoxRequest req) => resumableStream(req, events, key: 'a'),
+    );
+  }
+
+  static Stream<ServerSentEvent> events() async* {
+    yield ServerSentEvent('first');
+    await Completer<void>().future;
   }
 
   static Future<String> slow(DoxRequest req) async {
@@ -41,8 +53,10 @@ class CleanupProvider extends DoxProvider {
   void setup() {}
 
   @override
-  void shutdown() {
+  Future<void> shutdown() async {
     stdout.writeln('cleanup ${Dox().isolateId}');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    stdout.writeln('cleaned ${Dox().isolateId}');
     Logger.info('bye ${Dox().isolateId}');
   }
 }

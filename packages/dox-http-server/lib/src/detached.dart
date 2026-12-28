@@ -192,21 +192,21 @@ class DoxDetachedSocket extends Stream<Uint8List> implements Socket {
     sub = stream.listen(
       (List<int> chunk) {
         if (_conn.destroyed) {
-          unawaited(sub.cancel());
-          if (!finished.isCompleted) finished.complete();
+          if (!finished.isCompleted) {
+            finished.complete(DoxHttpResponse.cancelSource(sub));
+          }
           return;
         }
         add(chunk);
         if (_conn.unsent > DoxHttpResponse.window) sub.pause(_conn.room());
       },
       onError: (Object e, StackTrace s) {
-        unawaited(sub.cancel());
+        DoxHttpResponse.cancelSource(sub).ignore();
         if (!finished.isCompleted) finished.completeError(e, s);
       },
       onDone: () {
         if (!finished.isCompleted) finished.complete();
       },
-      cancelOnError: true,
     );
     return finished.future;
   }

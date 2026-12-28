@@ -173,5 +173,46 @@ void main() {
         app.kill(ProcessSignal.sigkill);
       }
     }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('open resumable streams: exit 0, and shutdown() ends', () async {
+      int port = await freePort();
+      Process app = await Process.start(Platform.resolvedExecutable, <String>[
+        'run',
+        'test/integration/requirements/shutdown_app.dart',
+        '$port',
+        '3',
+      ]);
+      StringBuffer out = StringBuffer();
+      Completer<void> ready = Completer<void>();
+      app.stdout.transform(utf8.decoder).listen((String text) {
+        out.write(text);
+        if ('$out'.contains('ready') && !ready.isCompleted) ready.complete();
+      });
+      app.stderr.transform(utf8.decoder).listen(out.write);
+      HttpClient client = HttpClient();
+      try {
+        await ready.future.timeout(const Duration(seconds: 60));
+        List<Future<void>> open = <Future<void>>[];
+        for (int i = 0; i < 6; i++) {
+          HttpClientRequest req = await client.get(
+            '127.0.0.1',
+            port,
+            '/events',
+          );
+          open.add((await req.close()).drain<void>().catchError((Object _) {}));
+        }
+        app.kill(); // SIGTERM
+        int code = await app.exitCode.timeout(const Duration(seconds: 15));
+        expect(code, 0, reason: '$out');
+        for (int id = 1; id <= 3; id++) {
+          expect('$out', contains('cleaned $id'));
+        }
+        expect('$out', isNot(contains('Unhandled')));
+        await Future.wait(open).timeout(const Duration(seconds: 10));
+      } finally {
+        client.close(force: true);
+        app.kill(ProcessSignal.sigkill);
+      }
+    }, timeout: const Timeout(Duration(minutes: 2)));
   });
 }

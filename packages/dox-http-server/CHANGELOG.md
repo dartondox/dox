@@ -1,3 +1,9 @@
+## Unreleased
+
+- Fixed: an error in a streamed answer could stop the isolate or the process. This occurred when the client disconnected and the source of the stream then failed. Now the future of `addStream` gives this error, and the server continues to operate.
+- Changed: when the client disconnects, the future of `addStream` completes after the source stops. Before, it completed immediately.
+- Fixed: if the client disconnected before `addStream` started, the source continued to run until its end. Now the server cancels the source.
+
 ## 0.1.0
 
 - Faster: the server reads a WebSocket text message of 64 bytes or more with the UTF-8 code of `dox_convert`. On a local test of the decoder (Linux, AOT), a text of 1,000 characters is approximately 5 to 7 times faster to read. Shorter messages use the same code as before.

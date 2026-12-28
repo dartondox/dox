@@ -177,8 +177,10 @@ class DoxHttpResponse implements HttpResponse {
 
   Completer<HttpResponse>? _done;
 
-  /// the source of [addStream] while it runs
-  StreamSubscription<List<int>>? _source;
+  /// Stops the source of [addStream], null when none runs. The client left:
+  /// the Future of [addStream] ends when the source stopped, with the error
+  /// of its cancel.
+  void Function()? _stopSource;
 
   /// true after [close]
   bool get isClosed => _closed;
@@ -326,8 +328,8 @@ class DoxHttpResponse implements HttpResponse {
   Uint8List takeBody() => _bodyTake();
 
   /// For the connection: the client is gone (or the server closed).
-  /// Writes are dropped from now on, [addStream] stops and [done]
-  /// completes (with no error).
+  /// Writes are dropped from now on, [addStream] cancels its source and
+  /// [done] completes (with no error).
   void markGone() {
     if (_gone) return;
     _gone = true;
@@ -337,11 +339,14 @@ class DoxHttpResponse implements HttpResponse {
     onGone = null;
     if (goneCall != null && !_closed) goneCall();
     _bodyClear();
-    unawaited(_source?.cancel());
-    _source = null;
-    Completer<void>? sourceDone = _sourceDone;
-    if (sourceDone != null && !sourceDone.isCompleted) sourceDone.complete();
+    _endSource();
     _complete();
+  }
+
+  void _endSource() {
+    void Function()? stop = _stopSource;
+    _stopSource = null;
+    stop?.call();
   }
 
   void _complete() {
@@ -429,8 +434,8 @@ class DoxHttpResponse implements HttpResponse {
           add(chunk);
           if (!_streaming && _bodyLength >= streamAt) _startStream();
         } catch (e, s) {
-          _source = null;
-          unawaited(sub.cancel());
+          _stopSource = null;
+          cancelSource(sub).ignore();
           _failed();
           finished.completeError(e, s);
           return;
@@ -440,25 +445,32 @@ class DoxHttpResponse implements HttpResponse {
         }
       },
       onError: (Object e, StackTrace s) {
-        _source = null;
-        unawaited(sub.cancel());
+        _stopSource = null;
+        cancelSource(sub).ignore();
         _failed();
         finished.completeError(e, s);
       },
       onDone: () {
-        _source = null;
+        _stopSource = null;
         if (!finished.isCompleted) finished.complete();
       },
-      cancelOnError: true,
     );
-    _source = sub;
-    _sourceDone = finished;
-    if (_gone) markGone();
+    // In the zone of the caller: an error can not go from the zone of the
+    // connection to a zone with its own error handler.
+    _stopSource = Zone.current.bindCallback(
+      () => finished.complete(cancelSource(sub)),
+    );
+    // the client left before the body
+    if (_gone) _endSource();
     return finished.future;
   }
 
-  /// the Future of [addStream]: a cancel because the client left ends it
-  Completer<void>? _sourceDone;
+  /// Cancels [source]. All errors are in the Future, also one that
+  /// `cancel()` throws. A source that waits (eg. an `async*` function) can
+  /// fail long after the cancel.
+  static Future<void> cancelSource(
+    StreamSubscription<List<int>> source,
+  ) async => await source.cancel();
 
   /// [addStream] failed: a started body is cut, else 500 is sent
   void _failed() {
@@ -515,7 +527,7 @@ class DoxHttpResponse implements HttpResponse {
 
   @override
   Future<void> flush() {
-    if (_closed || _gone || _source != null) return Future<void>.value();
+    if (_closed || _gone || _stopSource != null) return Future<void>.value();
     if (!_streaming) {
       try {
         _startStream();

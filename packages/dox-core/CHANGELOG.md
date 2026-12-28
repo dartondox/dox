@@ -1,14 +1,15 @@
 ## Unreleased
 
-- New: `resumableStream()` sends server-sent events that continue after a lost connection, for example an AI answer. The client connects again and gets the events after the last event that it received. It loses no event and gets no event two times.
+- New: `resumableStream()` sends server-sent events that continue after a lost connection, for example an AI answer. The client connects again and gets the events after the last event that it received. It gets no event two times, and there is no gap.
   - Return `resumableStream(req, () => events, key: 'answer:$id')` from the controller. The stream gives `ServerSentEvent` objects. Dox gives each event an ID.
   - A browser `EventSource` connects again automatically and sends the `Last-Event-ID` header. A different client must send this header itself.
   - The source of the events continues when the client disconnects. If no client comes back in 5 minutes, Dox cancels the source. Dox also keeps a stream for 5 minutes after its end. To change this time, set `resumeWithin`.
   - Use a different key for each answer or job. A request with the key of a stream that is in memory joins that stream. It does not start a new stream.
   - A key applies to one user only. Dox uses the same rule as `Route.idempotent()`: the ID of `req.auth`, or the login headers of a guest. To identify the user in a different way, set `user`.
-  - If the client has all the events of a stream that ended, it gets `204`, and a browser does not connect again. If the stream or the next event is not in memory, the client gets `410`.
+  - If the client has all the events of a stream that ended, it gets `204`, and a browser does not connect again. If the stream or the next event is not in memory, the client gets `410`. Then start again with a new key. With the old key, a request without `Last-Event-ID` also gets `410` when the first events are not in memory.
   - Dox keeps the last 1 MB of events for each stream. If a client is slow or away, Dox pauses the source when half of this buffer is not sent. To change the size, set `maxBuffer`.
-  - Each isolate keeps a maximum of 1000 streams. When all of them continue to run, a new stream gets `503`. To change the limit, set `maxStreams`.
+  - Dox can always continue a stream that is smaller than `maxBuffer`. In a larger stream, a slow client that loses its connection can be too far behind the buffer. It then gets `410`.
+  - Each isolate keeps a maximum of 1000 streams. At this limit, Dox removes the stream that ended first and that no client reads. If there is no such stream, a new stream gets `503`. To change the limit, set `maxStreams`.
   - The client can come back to all isolates of the server, also with `CoreFlags.isolateGroups`. The events are in memory. Thus a restart removes them, and a different server does not have them.
 - New: `Route.webhook()` adds a `POST` route for the webhooks of a different service, for example a payment service. Dox checks the signature of the body before your handler runs. It also drops an event that came before. The handler gets a `WebhookEvent` with the ID, the bytes of the body, the JSON, and the headers.
   - `HmacWebhookVerifier` checks HMAC-SHA256 signatures in hex or base64. You can set more than one secret, thus you can change a secret and not lose events. For a different type of signature, write a class that implements `WebhookVerifier`.
