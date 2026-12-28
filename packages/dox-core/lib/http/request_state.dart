@@ -29,6 +29,9 @@ class RequestState {
   /// `SingleFlight` does not give that answer to other requests.
   bool heldByLane = false;
 
+  /// The `PriorityLane` of the route, once the request came to it.
+  PriorityLane? lane;
+
   /// When the request came to its lane, on the clock of the lane. With a
   /// `SingleFlight` before the lane: when it came there. The deadline
   /// counts from it.

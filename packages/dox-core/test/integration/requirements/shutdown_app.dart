@@ -9,7 +9,8 @@ import '../../utils/backend.dart';
 /// a small app for the SIGTERM test. Args: port, isolates.
 /// `/slow` prints `slow start` and answers after 700 ms. Prints `ready`
 /// when it serves, `cleanup <isolate>` when a provider shutdown runs, and
-/// `cleaned <isolate>` at its end. `/events/{key}` is a stream with no end.
+/// `cleaned <isolate>` at its end. `/events/{key}` is a stream with no end, in a
+/// lane: a source that never stops must not keep the process alive.
 ///
 /// With a third arg `twice`: a line on stdin calls `Dox().stop()`, with no
 /// `exit()`, and prints `stopped`. The first time the app starts again.
@@ -51,7 +52,7 @@ class SlowRouter extends Router {
         events,
         key: key,
       )).header('X-Isolate', '${Dox().isolateId}'),
-    );
+    ).lane(max: 100, resumable: true);
   }
 
   static Stream<ServerSentEvent> events() async* {

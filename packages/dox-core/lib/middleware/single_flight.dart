@@ -134,6 +134,11 @@ class SingleFlight implements IDoxNextMiddleware {
       return next();
     }
     PriorityLane? lane = req.route.laneOfMerge;
+    // Its answer is a stream, which can not be shared. The stream itself
+    // merges the requests, by its key.
+    if ((lane ?? RequestState.peek(raw)?.lane)?.resumable ?? false) {
+      return next();
+    }
     // for each request: the first one must not share its 400
     if (lane != null) arriveAtLane(lane, req);
     String key = _key(req);

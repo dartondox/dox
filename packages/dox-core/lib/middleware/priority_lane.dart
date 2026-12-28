@@ -66,11 +66,20 @@ typedef RequestPriority = int Function(DoxRequest req);
 /// still runs, so its slot is free when it ends. [maxRun] is the safety net
 /// for a run that never ends.
 ///
-/// A lane does not limit the sources of a [resumableStream]: they go on
-/// after the client left, so more than [max] can run (up to its
-/// `maxStreams`). A client that comes back also waits in the lane, and can
-/// get `429` while its own source still runs. To protect a GPU, limit the
-/// work inside the source.
+/// For a route that gives a [resumableStream], set [resumable]. The lane then
+/// limits the sources of the streams, not the requests:
+/// ```
+/// Route.get('/answers/{id}', controller.answer).lane(max: 4, resumable: true);
+/// ```
+/// - A request that starts a source waits for its turn in [resumableStream].
+///   The source has the slot until it ends or Dox cancels it, also when the
+///   client left. When Dox cancels a source that is busy, the slot is free
+///   when that work stops.
+/// - A request that reads a stream that is there (a client that comes back,
+///   a second tab) takes no slot and does not wait.
+/// - The controller runs at once for each request, so put the slow work in
+///   the source. An answer that is not a [resumableStream] has no limit:
+///   give it a route of its own, with the same [name].
 ///
 /// Put it last, just before the controller, like `Route.lane` does. With
 /// `.singleFlight()` or `.idempotent()`, call `.lane()` after it, so a
@@ -88,6 +97,7 @@ class PriorityLane implements IDoxNextMiddleware {
     this.maxWaiting = 1000,
     this.aging = const Duration(seconds: 10),
     this.maxRun = const Duration(minutes: 5),
+    this.resumable = false,
   }) {
     if (max < 1) throw ArgumentError.value(max, 'max', 'must be 1 or more');
     if (name?.isEmpty ?? false) {
@@ -147,6 +157,11 @@ class PriorityLane implements IDoxNextMiddleware {
   /// more than [max] can then run. Set it longer than the slowest good run.
   final Duration maxRun;
 
+  /// True for a route that gives a [resumableStream]: the lane limits the
+  /// sources, and a client that comes back does not wait. Without it,
+  /// [resumableStream] throws in a lane. Routes with one [name] can differ.
+  final bool resumable;
+
   /// The lanes of this isolate. Not a field: this object is sent to new
   /// isolates with its route, and a request that waits can not be sent.
   static final Map<String, _Lane> _named = <String, _Lane>{};
@@ -161,7 +176,9 @@ class PriorityLane implements IDoxNextMiddleware {
   @override
   Future<DoxResponse> handle(DoxRequest req, Next next) async {
     HttpRequest raw = req.httpRequest;
-    RequestState state = RequestState.of(raw)..heldByLane = true;
+    RequestState state = RequestState.of(raw)
+      ..heldByLane = true
+      ..lane = this;
     int arrival = state.laneArrival ??= _Lane.clock.elapsedMicroseconds;
     // also when a slot is free: a mistake shows before the busy hour
     Duration wait = _timeLeft(req, arrival);
@@ -169,29 +186,19 @@ class PriorityLane implements IDoxNextMiddleware {
     // a merged request can have a better one already
     double? merged = state.laneRank;
     state.laneRank = merged == null ? rank : math.min(rank, merged);
-    _Lane lane = _lane;
-    bool waited = lane.running >= max || lane.waiting.isNotEmpty;
-    if (!waited) {
-      lane.running++;
-    } else if (!await _turn(raw, state, lane, wait)) {
+    if (resumable) {
+      // Only `resumableStream` knows if this request starts work or reads a
+      // stream that is there. It takes the slot, see [takeSourceSlot].
+      state.heldByLane = false;
+      return next();
+    }
+    _Run? run = await _begin(raw, state, wait);
+    if (run == null) {
       // the client left, or has its 503 of a `RequestTimeout`
       return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
     }
-    // no await between the slot and this line: the slot can not get lost
-    _Run run = _Run(this, lane);
     bool streams = false;
     try {
-      List<FutureOr<void> Function(bool waited)>? steps = state.onLaneStart;
-      if (steps != null) {
-        for (FutureOr<void> Function(bool waited) step in steps) {
-          await step(waited);
-        }
-      }
-      if (state.timedOut) {
-        // the 503 is made, but a slow middleware did not send it yet
-        return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
-      }
-      state.heldByLane = false;
       DoxResponse res = await next();
       Object? content = res.getContent();
       if (content is Stream || content is StreamFile || req.responseTakenOver) {
@@ -206,6 +213,43 @@ class PriorityLane implements IDoxNextMiddleware {
     }
   }
 
+  /// Wait for a slot and take it. Null: this request must not start, because
+  /// nobody waits for the answer or [unneeded] came first. Throws the `429`.
+  Future<_Run?> _begin(
+    HttpRequest raw,
+    RequestState state,
+    Duration wait, [
+    Future<void>? unneeded,
+  ]) async {
+    _Lane lane = _lane;
+    bool waited = lane.running >= max || lane.waiting.isNotEmpty;
+    if (!waited) {
+      lane.running++;
+    } else if (!await _turn(raw, state, lane, wait, unneeded)) {
+      return null;
+    }
+    // no await between the slot and this line: the slot can not get lost
+    _Run run = _Run(this, lane);
+    try {
+      List<FutureOr<void> Function(bool waited)>? steps = state.onLaneStart;
+      if (steps != null) {
+        for (FutureOr<void> Function(bool waited) step in steps) {
+          await step(waited);
+        }
+      }
+    } catch (_) {
+      run.end();
+      rethrow;
+    }
+    if (state.timedOut) {
+      // the 503 is made, but a slow middleware did not send it yet
+      run.end();
+      return null;
+    }
+    state.heldByLane = false;
+    return run;
+  }
+
   /// The order of the queue, the lowest one first. All requests gain
   /// priority at the same speed, so the order of two of them never changes.
   /// One number says it: the time of [arrival], earlier for a higher
@@ -214,12 +258,13 @@ class PriorityLane implements IDoxNextMiddleware {
       arrival - level.toDouble() * aging.inMicroseconds;
 
   /// Wait for a slot. True: this request has one now. False: nobody waits
-  /// for the answer any more. Throws the `429`.
+  /// for the answer any more, or [unneeded] came. Throws the `429`.
   Future<bool> _turn(
     HttpRequest raw,
     RequestState state,
     _Lane lane,
     Duration wait,
+    Future<void>? unneeded,
   ) async {
     int place = lane.placeOf(state.laneRank!);
     if (lane.waiting.length >= maxWaiting) {
@@ -236,6 +281,7 @@ class PriorityLane implements IDoxNextMiddleware {
     state.moveInLane = me.move;
     me.limit = Timer(wait, me.late);
     unawaited(left.then(me.leave, onError: me.leave));
+    if (unneeded != null) unawaited(unneeded.then(me.leave));
     switch (await me.result.future) {
       case _Result.start:
         return true;
@@ -287,6 +333,22 @@ class PriorityLane implements IDoxNextMiddleware {
       milliseconds: math.min(int.parse(text), maxWait.inMilliseconds),
     );
   }
+}
+
+/// For [resumableStream] in a [PriorityLane.resumable] lane: wait for a slot
+/// for the source that [req] starts. Gives the function that frees it. Null:
+/// [started] came first (another request started the stream), or nobody waits
+/// for the answer. Throws the `429`. Not exported.
+Future<void Function()?> takeSourceSlot(
+  PriorityLane lane,
+  DoxRequest req,
+  Future<void> started,
+) async {
+  HttpRequest raw = req.httpRequest;
+  RequestState state = RequestState.of(raw)..heldByLane = true;
+  // the time that the controller used counts too
+  Duration wait = lane._timeLeft(req, state.laneArrival!);
+  return (await lane._begin(raw, state, wait, started))?.end;
 }
 
 /// For [SingleFlight], when [lane] comes after it: [req] arrives now. Gives

@@ -518,13 +518,13 @@ class Route {
   /// call to a model. It runs after all other middleware of the route, just
   /// before the controller. See [PriorityLane] for the options.
   ///
-  /// It does not limit the sources of a [resumableStream]: they go on after
-  /// the client left, so more than [max] can run. A client that comes back
-  /// also waits in the lane and can get `429`. To protect a GPU, limit the
-  /// work inside the source.
+  /// Set [resumable] when the controller gives a [resumableStream]. At most
+  /// [max] sources then run, also when their clients left. A client that
+  /// comes back does not wait.
   /// ```
   /// Route.post('ask', controller).lane(max: 4, priority: planOf);
   /// Route.post('draw', controller).lane(name: 'gpu', max: 4);
+  /// Route.get('answers/{id}', controller).lane(max: 4, resumable: true);
   /// ```
   /// After [resource], [match] or [any] all their routes share the lane.
   Route lane({
@@ -536,6 +536,7 @@ class Route {
     int maxWaiting = 1000,
     Duration aging = const Duration(seconds: 10),
     Duration maxRun = const Duration(minutes: 5),
+    bool resumable = false,
   }) {
     RouteData? last = _last;
     if (last == null) {
@@ -550,6 +551,7 @@ class Route {
       maxWaiting: maxWaiting,
       aging: aging,
       maxRun: maxRun,
+      resumable: resumable,
     );
     List<RouteData> added = _lastResource ?? _lastGroup ?? <RouteData>[last];
     for (RouteData data in added) {
