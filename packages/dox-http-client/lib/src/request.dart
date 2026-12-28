@@ -101,6 +101,10 @@ abstract class DoxHttpBaseRequest {
   /// completes [abortTrigger] when the call gets a timeout.
   Completer<void>? _stop;
 
+  /// With [_stop]: [abortTrigger] also stops the request on the network,
+  /// before its timeout. See [targetRequest].
+  bool _abortable = false;
+
   /// The call that made this request, when it has a timer.
   _WholeCall? _call;
 
@@ -173,15 +177,28 @@ abstract class DoxHttpBaseRequest {
         DoxHttpClientResponse res;
         if (!oneOff) _call?.pause();
         try {
-          res = await client.send(
-            method,
-            url,
-            headers: out,
-            bodyBytes: _hasBody ? self.bodyBytes : null,
-            timeout: _timeout,
-            followRedirects: _followRedirects,
-            maxRedirects: _maxRedirects,
-          );
+          Uint8List? bytes = _hasBody ? self.bodyBytes : null;
+          res = _abortable
+              ? await client._sendWhole(
+                  method,
+                  url,
+                  out,
+                  null,
+                  bytes,
+                  _timeout,
+                  _followRedirects,
+                  _maxRedirects,
+                  abortTrigger,
+                )
+              : await client.send(
+                  method,
+                  url,
+                  headers: out,
+                  bodyBytes: bytes,
+                  timeout: _timeout,
+                  followRedirects: _followRedirects,
+                  maxRedirects: _maxRedirects,
+                );
         } finally {
           if (!oneOff) _call?.resume();
         }
@@ -439,6 +456,7 @@ DoxHttpRequest copyRequest(DoxHttpBaseRequest request, Uint8List bytes) {
   }
   return DoxHttpRequest(request.method, request.url, abortTrigger: abort)
     .._stop = stop
+    .._abortable = request._abortable
     ..headers.addAll(request.headers)
     ..bodyBytes = bytes
     .._persistentConnection = request._persistentConnection
@@ -447,6 +465,50 @@ DoxHttpRequest copyRequest(DoxHttpBaseRequest request, Uint8List bytes) {
     .._maxRedirects = request._maxRedirects
     .._direct = request._direct
     .._hasBody = request._hasBody;
+}
+
+/// The request of the call [request] for one target of a fallback client:
+/// its [url], the headers of the call and then [headers], and the whole body
+/// in [bytes]. [build] can change it or give another one. It stops when
+/// [stop] completes. Not exported.
+DoxHttpRequest targetRequest(
+  DoxHttpBaseRequest request,
+  Uri url,
+  Map<String, String> headers,
+  Uint8List bytes,
+  DoxHttpRequest Function(DoxHttpRequest request)? build,
+  Completer<void> stop,
+) {
+  DoxHttpRequest made = DoxHttpRequest(request.method, url)
+    ..headers.addAll(request.headers)
+    ..headers.addAll(headers)
+    .._bodyBytes = bytes
+    .._hasBody = request._hasBody
+    .._persistentConnection = request._persistentConnection
+    .._timeout = request._timeout
+    .._followRedirects = request._followRedirects
+    .._maxRedirects = request._maxRedirects;
+  if (build != null) made = build(made);
+  // A new object of `build` has only what the caller set. The options of the
+  // call and the way to stop it come from here.
+  return DoxHttpRequest(made.method, made.url, abortTrigger: stop.future)
+    ..headers.addAll(made.headers)
+    .._bodyBytes = made._bodyBytes
+    .._hasBody = made._hasBody
+    .._persistentConnection =
+        made._persistentConnection && request._persistentConnection
+    .._timeout = made._timeout ?? request._timeout
+    .._followRedirects = made._followRedirects ?? request._followRedirects
+    .._maxRedirects = made._maxRedirects ?? request._maxRedirects
+    .._direct = request._direct
+    .._stop = request._stop == null ? null : stop
+    .._abortable = true;
+}
+
+/// Cancels the body of an answer that nobody gets. This closes its
+/// connection when the body is not at its end. Not exported.
+void dropAnswer(DoxHttpClientStreamedResponse response) {
+  _dropBody(response.body);
 }
 
 /// A request with a body stream of the caller.

@@ -181,6 +181,8 @@ class _WholePending extends _Pending {
 
   @override
   void fail(Object error, StackTrace trace) {
+    // aborted while the lookup ran: that one fails it too
+    if (completer.isCompleted) return;
     completer.completeError(error, trace);
   }
 }
@@ -742,6 +744,32 @@ class DoxHttpClient with DoxHttpMethods {
     bool? followRedirects,
     int? maxRedirects,
   }) {
+    return _sendWhole(
+      method,
+      url,
+      headers,
+      body,
+      bodyBytes,
+      timeout,
+      followRedirects,
+      maxRedirects,
+      null,
+    );
+  }
+
+  /// [send], with an [abort] future like that of [sendStreamed]. Null: the
+  /// call can not be aborted.
+  Future<DoxHttpClientResponse> _sendWhole(
+    String method,
+    Uri url,
+    Map<String, String>? headers,
+    String? body,
+    Uint8List? bodyBytes,
+    Duration? timeout,
+    bool? followRedirects,
+    int? maxRedirects,
+    Future<void>? abort,
+  ) {
     DoxHttpRequestHeaders? hook = requestHeaders;
     if (hook != null) headers = _headersOf(hook, method, url, headers);
     DoxHttpRequestListener? listener = requestListener;
@@ -760,6 +788,7 @@ class DoxHttpClient with DoxHttpMethods {
           timeout,
           followRedirects,
           maxRedirects,
+          abort,
         ),
       );
     }
@@ -772,6 +801,7 @@ class DoxHttpClient with DoxHttpMethods {
       timeout,
       followRedirects,
       maxRedirects,
+      abort,
     );
   }
 
@@ -822,6 +852,7 @@ class DoxHttpClient with DoxHttpMethods {
     Duration? timeout,
     bool? followRedirects,
     int? maxRedirects,
+    Future<void>? abort,
   ) {
     int wait = (timeout ?? this.timeout).inMicroseconds;
     int deadline = wait > 0 ? _clock.elapsedMicroseconds + wait : 0;
@@ -832,6 +863,7 @@ class DoxHttpClient with DoxHttpMethods {
       body,
       bodyBytes,
       deadline,
+      abort,
     );
     if (!(followRedirects ?? this.followRedirects)) return first;
     return _follow(
@@ -842,6 +874,7 @@ class DoxHttpClient with DoxHttpMethods {
       bodyBytes,
       deadline,
       maxRedirects ?? this.maxRedirects,
+      abort,
     );
   }
 
@@ -983,6 +1016,7 @@ class DoxHttpClient with DoxHttpMethods {
     Uint8List? bodyBytes,
     int deadline,
     int maxRedirects,
+    Future<void>? abort,
   ) async {
     DoxHttpClientResponse start = await first;
     DoxHttpClientResponse res = start;
@@ -998,7 +1032,15 @@ class DoxHttpClient with DoxHttpMethods {
         body = null;
         bodyBytes = null;
       }
-      res = await _once(method, next.url, headers, body, bodyBytes, deadline);
+      res = await _once(
+        method,
+        next.url,
+        headers,
+        body,
+        bodyBytes,
+        deadline,
+        abort,
+      );
     }
   }
 
@@ -1138,6 +1180,7 @@ class DoxHttpClient with DoxHttpMethods {
     String? body,
     Uint8List? bodyBytes,
     int deadline,
+    Future<void>? abort,
   ) {
     if (_closed) throw StateError('the client is closed');
     bool tls = url.scheme == 'https';
@@ -1185,7 +1228,16 @@ class DoxHttpClient with DoxHttpMethods {
       body ?? bodyBytes,
     );
     _start(pending);
+    abort?.then((_) => _abortWhole(pending));
     return pending.completer.future;
+  }
+
+  /// Stops a request of [_once]: the engine forgets it and closes its
+  /// connection, or its HTTP/2 stream.
+  void _abortWhole(_WholePending pending) {
+    if (pending.completer.isCompleted) return;
+    _engine.cancel(pending);
+    _fail(pending, DoxHttpFailure.aborted);
   }
 
   /// Sends one streamed request, see [sendStreamed].
@@ -1458,6 +1510,7 @@ class DoxHttpClient with DoxHttpMethods {
   void _submit(_Pending pending) {
     // aborted while the lookup ran
     if (pending is _StreamPending && pending.finished) return;
+    if (pending is _WholePending && pending.completer.isCompleted) return;
     if (pending.index >= pending.addresses.length) {
       return _fail(pending, DoxHttpFailure.lookupFailed);
     }
