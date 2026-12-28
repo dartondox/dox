@@ -26,6 +26,14 @@ Every new feature and every bug fix must add tests.
 
 Run the tests with `melos run test`. CI runs them on every push and pull request.
 
+CI runs the `dox_core` tests on the default server (`dox_http_server`) only. A change to code that is specific to a different server is not tested in CI. For such a change, run the `dox_core` tests on that server on your computer:
+
+```bash
+cd packages/dox-core
+DOX_TEST_SERVER=io dart test --concurrency=1      # plain dart:io
+DOX_TEST_SERVER=native dart test --concurrency=1  # dox_http_native
+```
+
 ## Fuzz tests
 
 A fuzz target gives many changed inputs to a parser of client input. It fails when the parser throws an error that is not a 4xx answer, when the result is wrong, or when the parser does not end. The targets are in `packages/dox-core/fuzz`. One file is one target. They use the [covfuzz](https://pub.dev/packages/covfuzz) package.
