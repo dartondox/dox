@@ -60,6 +60,7 @@
   - After a `.timeout()`, the controller continues to run. Thus the next request starts when that controller ends. If a run is longer than 5 minutes, the next request starts and Dox does not stop the run. To change this time, set `maxRun`.
   - Call `.lane()` after `.singleFlight()` or `.idempotent()`.
   - With `.singleFlight()`, each request keeps its own `X-Max-Wait-Ms` until the run starts. The `maxWait` of `.singleFlight()` starts when the request leaves the queue.
+  - Requests that `.singleFlight()` merges use the highest `priority` of these requests.
   - With `.idempotent()` or `Route.webhook()`, the `claimTtl` starts again when the request leaves the queue and runs. If a second request took the key during the wait, the first request gets `409` and does not run.
   - If a route has two lanes, or if one name has different limits, the server does not start.
   - If a `RequestTimeout` comes after the lane, the server does not start. Put it before the lane, or use `.timeout()`.

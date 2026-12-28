@@ -7,7 +7,7 @@ import 'package:dox_core/http/http_controller_handler.dart'
 import 'package:dox_core/http/request_state.dart';
 import 'package:dox_core/http/response/dox_response.dart' show loadResponse;
 import 'package:dox_core/middleware/priority_lane.dart'
-    show arriveAtLane, refuseMerged;
+    show arriveAtLane, joinInLane, refuseMerged;
 import 'package:dox_core/middleware/same_request.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/dox_server.dart';
@@ -145,6 +145,9 @@ class SingleFlight implements IDoxNextMiddleware {
         return _lead(req, next, key, lane);
       }
       if (run.waiting >= maxWaiting) return next();
+      if (lane != null && !run.begun!.isCompleted) {
+        joinInLane(lane, req, run.first);
+      }
       run.waiting++;
       if (lane != null) await _untilStart(run, lane, req);
       answer = await run.answer.future;

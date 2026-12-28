@@ -34,6 +34,13 @@ class RequestState {
   /// counts from it.
   int? laneArrival;
 
+  /// The place of the request in the queue of its lane, the lowest goes
+  /// first. A merged request with a better one gives it to the first request.
+  double? laneRank;
+
+  /// Moves the request to [laneRank], while it is in the queue.
+  void Function()? moveInLane;
+
   /// What must run when a `PriorityLane` starts the request, just before the
   /// controller. `waited` is true when it was in the queue. A throw stops
   /// the request.

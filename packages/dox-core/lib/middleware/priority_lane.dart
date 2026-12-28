@@ -61,7 +61,8 @@ typedef RequestPriority = int Function(DoxRequest req);
 /// client that is gone. The deadline still takes it out of the queue.
 ///
 /// The slot is free again when the controller ends, also with an error. For
-/// a stream it is when the stream ends or the client leaves. After a
+/// a stream it is when the stream ends or the client leaves. The source of a
+/// `resumableStream` goes on after its client left, with no slot. After a
 /// `.timeout()`, or when the client leaves during the run, the controller
 /// still runs, so its slot is free when it ends. [maxRun] is the safety net
 /// for a run that never ends.
@@ -116,7 +117,9 @@ class PriorityLane implements IDoxNextMiddleware {
   final String? name;
 
   /// The priority of a request, eg. from `req.auth`. Default: 0 for all.
-  /// It runs for each request, also when nobody waits.
+  /// It runs for each request, also when nobody waits. Requests that
+  /// `SingleFlight` merges go with the best priority of them, until the run
+  /// starts.
   ///
   /// Routes are sent to every isolate, so it must be a top-level or static
   /// function, or a function that captures nothing.
@@ -157,12 +160,15 @@ class PriorityLane implements IDoxNextMiddleware {
     int arrival = state.laneArrival ??= _Lane.clock.elapsedMicroseconds;
     // also when a slot is free: a mistake shows before the busy hour
     Duration wait = _timeLeft(req, arrival);
-    int level = priority?.call(req) ?? 0;
+    double rank = _rank(arrival, priority?.call(req) ?? 0);
+    // a merged request can have a better one already
+    double? merged = state.laneRank;
+    state.laneRank = merged == null ? rank : math.min(rank, merged);
     _Lane lane = _lane;
     bool waited = lane.running >= max || lane.waiting.isNotEmpty;
     if (!waited) {
       lane.running++;
-    } else if (!await _turn(raw, lane, wait, _rank(arrival, level))) {
+    } else if (!await _turn(raw, state, lane, wait)) {
       // the client left, or has its 503 of a `RequestTimeout`
       return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
     }
@@ -206,11 +212,11 @@ class PriorityLane implements IDoxNextMiddleware {
   /// for the answer any more. Throws the `429`.
   Future<bool> _turn(
     HttpRequest raw,
+    RequestState state,
     _Lane lane,
     Duration wait,
-    double rank,
   ) async {
-    int place = lane.placeOf(rank);
+    int place = lane.placeOf(state.laneRank!);
     if (lane.waiting.length >= maxWaiting) {
       throw _refuse(lane, lane.waiting.length, 'lane_full');
     }
@@ -218,17 +224,18 @@ class PriorityLane implements IDoxNextMiddleware {
       throw _refuse(lane, place, 'lane_wait_too_long');
     }
     Future<void> left = DoxServer.adapter.clientLeft(raw);
-    _Waiting me = _Waiting(lane, rank);
+    _Waiting me = _Waiting(lane, state);
     // ponytail: a sorted list, so an insert moves up to [maxWaiting]
     // entries. Use a heap if queues of 100 000 are ever real.
     lane.waiting.insert(place, me);
+    state.moveInLane = me.move;
     me.limit = Timer(wait, me.late);
     unawaited(left.then(me.leave, onError: me.leave));
     switch (await me.result.future) {
       case _Result.start:
         return true;
       case _Result.late:
-        throw _refuse(lane, lane.placeOf(rank), 'lane_wait_too_long');
+        throw _refuse(lane, lane.placeOf(me.rank), 'lane_wait_too_long');
       case _Result.left:
         return false;
     }
@@ -286,6 +293,20 @@ Duration arriveAtLane(PriorityLane lane, DoxRequest req) {
   return lane._timeLeft(req, arrival);
 }
 
+/// [req] waits for the run of the request of [first], which [lane] did not
+/// start yet. When [req] has the better place, [first] gets it: the group
+/// goes with the best priority of its requests. Not exported.
+void joinInLane(PriorityLane lane, DoxRequest req, RequestState first) {
+  // with no time left it gets its `429` now, and must not move the others
+  if (arriveAtLane(lane, req) == Duration.zero) return;
+  int arrival = RequestState.of(req.httpRequest).laneArrival!;
+  double rank = lane._rank(arrival, lane.priority?.call(req) ?? 0);
+  double? best = first.laneRank;
+  if (best != null && best <= rank) return;
+  first.laneRank = rank;
+  first.moveInLane?.call();
+}
+
 /// The `429` of a merged request that waited too long for the start of the
 /// run. Not exported.
 HttpStatusException refuseMerged(PriorityLane lane) => lane._refuse(
@@ -337,12 +358,21 @@ enum _Result { start, late, left }
 
 /// One request in the queue. It leaves the queue one time.
 class _Waiting {
-  _Waiting(this.lane, this.rank);
+  _Waiting(this.lane, this.state) : rank = state.laneRank!;
 
   final _Lane lane;
-  final double rank;
+  final RequestState state;
+  double rank;
   final Completer<_Result> result = Completer<_Result>();
   Timer? limit;
+
+  /// go to the new rank of the request
+  void move() {
+    if (result.isCompleted) return;
+    lane.waiting.remove(this);
+    rank = state.laneRank!;
+    lane.waiting.insert(lane.placeOf(rank), this);
+  }
 
   void late() => finish(_Result.late);
 

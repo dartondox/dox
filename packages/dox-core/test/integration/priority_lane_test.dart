@@ -106,6 +106,15 @@ class ShortTimeout implements IDoxNextMiddleware {
       : const RequestTimeout(Duration(milliseconds: 100)).handle(req, next);
 }
 
+/// between the single flight and the lane: waits for the gate `between`
+class WaitBetween implements IDoxNextMiddleware {
+  @override
+  Future<DoxResponse> handle(DoxRequest req, Next next) async {
+    await gateOf('between').future;
+    return next();
+  }
+}
+
 class AnyVerifier implements WebhookVerifier {
   @override
   bool verify(DoxRequest req, List<int> body) => true;
@@ -165,6 +174,16 @@ class TestRouter extends Router {
     }).lane(max: 3, priority: random).timeout(const Duration(milliseconds: 60));
     Route.resource('/things', ThingController()).lane(max: 1);
     Route.get('/free', work);
+    Route.get(
+      '/merged-level',
+      work,
+    ).singleFlight().lane(name: 'merged-level', max: 1, priority: level);
+    Route.get('/merged-between', <dynamic>[
+      SingleFlight(),
+      WaitBetween(),
+      PriorityLane(name: 'merged-level', max: 1, priority: level),
+      work,
+    ]);
     Route.get('/merged-short', work)
         .singleFlight(maxWait: const Duration(milliseconds: 500))
         .lane(max: 2, maxWait: const Duration(seconds: 5));
@@ -689,6 +708,127 @@ void main() {
     open('b');
     (await first).expectStatus(200);
     (await second).expectStatus(200);
+  });
+
+  test(
+    'a merged request that is the new first one keeps its arrival',
+    () async {
+      Future<TestResponse> a = await send('/merged?id=a');
+      Stopwatch watch = Stopwatch()..start();
+      Future<TestResponse> first = await send('/merged?id=b', wait: 200);
+      Future<TestResponse> second = await send('/merged?id=b', wait: 400);
+      (await first).expectStatus(429);
+      (await second).expectStatus(429);
+      expect(watch.elapsedMilliseconds, inInclusiveRange(380, 560));
+      open('a');
+      (await a).expectStatus(200);
+    },
+  );
+
+  group('the priority of merged requests:', () {
+    /// open the gates in [order], and expect that the runs start like that
+    Future<void> runsIn(List<String> order) async {
+      for (String id in order) {
+        await start(id);
+        expect(started.last, id);
+        open(id);
+      }
+      expect(started, order);
+    }
+
+    test('a higher one moves the group forward', () async {
+      List<Future<TestResponse>> sent = <Future<TestResponse>>[
+        await send('/merged-level?id=a'),
+        await send('/merged-level?id=low1'),
+        await send('/merged-level?id=low2'),
+        await send('/merged-level?id=paid', level: 1),
+        await send('/merged-level?id=x'),
+      ];
+      Future<TestResponse> x = await send(
+        '/merged-level?id=x',
+        level: 1,
+        wait: 1000,
+      );
+      open('a');
+      // not before the paid one that came first
+      await start('paid');
+      open('paid');
+      await start('x');
+      open('x');
+      // its deadline holds, with the low ones still in the queue
+      (await x).expectStatus(200).expectBody('x');
+      for (String id in <String>['low1', 'low2']) {
+        await start(id);
+        open(id);
+      }
+      for (Future<TestResponse> res in sent) {
+        (await res).expectStatus(200);
+      }
+      expect(started, <String>['a', 'paid', 'x', 'low1', 'low2']);
+    });
+
+    test('a lower or an equal one does not move it', () async {
+      List<Future<TestResponse>> sent = <Future<TestResponse>>[
+        await send('/merged-level?id=a'),
+        await send('/merged-level?id=low'),
+        await send('/merged-level?id=x', level: 5),
+        await send('/merged-level?id=mid', level: 5),
+        await send('/merged-level?id=x'),
+        await send('/merged-level?id=x', level: 5),
+        await send('/merged-level?id=low'),
+      ];
+      await runsIn(<String>['a', 'x', 'mid', 'low']);
+      for (Future<TestResponse> res in sent) {
+        (await res).expectStatus(200);
+      }
+    });
+
+    test('one with no time does not move it', () async {
+      List<Future<TestResponse>> sent = <Future<TestResponse>>[
+        await send('/merged-level?id=a'),
+        await send('/merged-level?id=low'),
+        await send('/merged-level?id=x'),
+      ];
+      (await (await send(
+        '/merged-level?id=x',
+        level: 5,
+        wait: 0,
+      ))).expectStatus(429);
+      await runsIn(<String>['a', 'low', 'x']);
+      for (Future<TestResponse> res in sent) {
+        (await res).expectStatus(200);
+      }
+    });
+
+    test('it holds when the first one leaves the queue', () async {
+      List<Future<TestResponse>> sent = <Future<TestResponse>>[
+        await send('/merged-level?id=a'),
+        await send('/merged-level?id=low'),
+      ];
+      Future<TestResponse> first = await send('/merged-level?id=x', wait: 200);
+      sent.add(await send('/merged-level?id=x'));
+      sent.add(await send('/merged-level?id=x', level: 1));
+      (await first).expectStatus(429);
+      await runsIn(<String>['a', 'x', 'low']);
+      for (Future<TestResponse> res in sent) {
+        (await res).expectStatus(200);
+      }
+    });
+
+    test('it holds before the first one is in the lane', () async {
+      List<Future<TestResponse>> sent = <Future<TestResponse>>[
+        await send('/merged-level?id=a'),
+        await send('/merged-level?id=low'),
+        await send('/merged-between?id=x'),
+        await send('/merged-between?id=x', level: 1),
+      ];
+      open('between');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await runsIn(<String>['a', 'x', 'low']);
+      for (Future<TestResponse> res in sent) {
+        (await res).expectStatus(200);
+      }
+    });
   });
 
   test('merged requests do not get the 503 of the first one', () async {
