@@ -56,7 +56,7 @@ class OpenApiDocument {
 
   /// The document for [routes].
   OpenApi build(Iterable<RouteData> routes) {
-    OpenApiRouteReader reader = OpenApiRouteReader(config);
+    OpenApiRouteReader reader = OpenApiRouteReader(config, routes: routes);
     ApiDoc docs = ApiDoc();
     for (RouteData route in routes) {
       if (_paths.contains(route.path) ||

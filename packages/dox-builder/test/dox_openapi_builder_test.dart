@@ -53,14 +53,23 @@ class MorphMany {
 class MorphTo {
   const MorphTo();
 }
-class Router {}
+class Router {
+  String get prefix => '';
+}
 class Route {
   static void group(String prefix, Function() callback) {}
+  static void prefix(String prefix) {}
   static Route get<T extends Object>(String path, dynamic c) => Route();
   static Route post(String path, dynamic c, {Object? body}) => Route();
-  static Route resource(String path, dynamic c) => Route();
+  static Route any(String path, dynamic c) => Route();
+  static Route match(List<String> m, String path, dynamic c) => Route();
+  static Route resource(String path, dynamic c, {String parameter = 'id'}) =>
+      Route();
   static Route delete(String path, dynamic c) => Route();
   static void middleware(List<dynamic> m, Function() callback) {}
+}
+class OpenApiRouteBinding {
+  final bool fullPath = false;
 }
 ''';
 
@@ -908,7 +917,7 @@ void main() {
         out,
         contains(
           _flat(
-            "OpenApiRouteBinding('GET', 'api/teams/', 'TeamController.index')",
+            "OpenApiRouteBinding('GET', 'api/teams/', 'TeamController.index', fullPath: true)",
           ),
         ),
       );
@@ -917,7 +926,7 @@ void main() {
         out,
         contains(
           _flat(
-            "OpenApiRouteBinding('GET', 'api/typed', 'TeamController.index')",
+            "OpenApiRouteBinding('GET', 'api/typed', 'TeamController.index', fullPath: true)",
           ),
         ),
       );
@@ -925,7 +934,7 @@ void main() {
         out,
         contains(
           _flat(
-            "OpenApiRouteBinding('GET', 'api/untyped', 'TeamController.index')",
+            "OpenApiRouteBinding('GET', 'api/untyped', 'TeamController.index', fullPath: true)",
           ),
         ),
       );
@@ -933,7 +942,7 @@ void main() {
         out,
         contains(
           _flat(
-            "OpenApiRouteBinding('GET', 'api/teams', 'TeamController.index')",
+            "OpenApiRouteBinding('GET', 'api/teams', 'TeamController.index', fullPath: true)",
           ),
         ),
       );
@@ -942,7 +951,7 @@ void main() {
         out,
         contains(
           _flat(
-            "OpenApiRouteBinding('GET', 'api/blogs/all', 'TeamController.index')",
+            "OpenApiRouteBinding('GET', 'api/blogs/all', 'TeamController.index', fullPath: true)",
           ),
         ),
       );
@@ -953,7 +962,7 @@ void main() {
         out,
         contains(
           _flat(
-            "OpenApiRouteBinding('POST', 'api/auth/login', 'AuthController.login')",
+            "OpenApiRouteBinding('POST', 'api/auth/login', 'AuthController.login', fullPath: true)",
           ),
         ),
       );
@@ -962,7 +971,7 @@ void main() {
         contains(
           _flat(
             "OpenApiRouteBinding('POST', '/web-auth/login', "
-            "'WebAuthController.login')",
+            "'WebAuthController.login', fullPath: true)",
           ),
         ),
       );
@@ -971,7 +980,7 @@ void main() {
         contains(
           _flat(
             "OpenApiRouteBinding('POST', '/web-auth/v2/login', "
-            "'WebAuthController.login')",
+            "'WebAuthController.login', fullPath: true)",
           ),
         ),
       );
@@ -1024,7 +1033,7 @@ class ApiRouter extends Router {
           code,
           contains(
             _flat(
-              "OpenApiRouteBinding('GET', '$path', 'HomeController.index')",
+              "OpenApiRouteBinding('GET', '$path', 'HomeController.index', fullPath: true)",
             ),
           ),
         );
@@ -1036,10 +1045,185 @@ class ApiRouter extends Router {
         ),
       );
       String warning = logs.singleWhere(
-        (String line) => line.contains('not a constant string'),
+        (String line) => line.contains('cannot read the full path'),
       );
-      expect(warning, contains('POST HomeController.late.'));
+      expect(warning, contains('POST  (HomeController.late).'));
       expect(warning, isNot(contains('HomeController.index')));
+    });
+
+    group('the full path of a route |', () {
+      Future<String> routes(
+        Map<String, String> files, {
+        List<String>? logs,
+      }) async {
+        String code = await _generate(<String, String>{
+          'a|lib/home.dart': """
+import 'package:dox_core/dox_core.dart';
+class HomeController {
+  String index(DoxRequest req) => '';
+  String show(DoxRequest req, String id) => '';
+}
+HomeController home = HomeController();
+""",
+          for (MapEntry<String, String> file in files.entries)
+            'a|lib/${file.key}.dart':
+                "import 'package:dox_core/dox_core.dart';\n"
+                "import 'home.dart';\n${file.value}",
+        }, logs: logs);
+        int start = code.indexOf('routes:<OpenApiRouteBinding>');
+        return code.substring(start, code.indexOf('schemas:', start));
+      }
+
+      Matcher full(String method, String path, [String name = 'index']) {
+        return contains(
+          _flat(
+            "OpenApiRouteBinding('$method', '$path', "
+            "'HomeController.$name', fullPath: true)",
+          ),
+        );
+      }
+
+      Matcher unsure(String method, String path) {
+        return contains(
+          _flat(
+            "OpenApiRouteBinding('$method', '$path', 'HomeController.index')",
+          ),
+        );
+      }
+
+      test('groups and calls go on in other files', () async {
+        String code = await routes(<String, String>{
+          'a_users': """
+void userRoutes() {
+  Route.get('/', home.index);
+}
+class PostRoutes {
+  void register() => more();
+  void more() => Route.get('/posts', home.index);
+}
+""",
+          'b_api': """
+import 'a_users.dart';
+class Api extends Router {
+  String get prefix => 'api';
+  void register() {
+    Route.group('users', userRoutes);
+    Route.group('blog', PostRoutes().register);
+    Route.group('list', () {
+      for (int i = 0; i < 2; i++) helper();
+      <int>[1].forEach((int i) { Route.get('/each', home.index); });
+    });
+    PostRoutes()..register();
+    void local() => Route.get('/local', home.index);
+    Route.group('in', local);
+  }
+}
+void helper() => Route.post('/helped', home.index);
+""",
+        });
+        expect(code, full('GET', 'api/users/'));
+        expect(code, full('GET', 'api/blog/posts'));
+        expect(code, full('POST', 'api/list/helped'));
+        expect(code, full('GET', 'api/list/each'));
+        expect(code, full('GET', 'api/posts'));
+        expect(code, full('GET', 'api/in/local'));
+        expect(code, isNot(contains("'HomeController.index')")));
+      });
+
+      test('prefix: a field, a parent class and an override', () async {
+        String code = await routes(<String, String>{
+          'c': """
+class Field extends Router {
+  final String prefix = 'field';
+  void register() => Route.get('/a', home.index);
+}
+abstract class V2 extends Router {
+  String get prefix => 'v2';
+  void register() => routes();
+  void routes() => Route.get('/base', home.index);
+}
+class Child extends V2 {
+  void routes() => Route.get('/child', home.index);
+}
+class Changes extends Router {
+  String get prefix {
+    if (DateTime.now().year > 2000) return 'new';
+    return 'old';
+  }
+  void register() => Route.get('/changes', home.index);
+}
+""",
+        });
+        expect(code, full('GET', 'field/a'));
+        expect(code, full('GET', 'v2/child'));
+        expect(code, isNot(full('GET', 'v2/base')));
+        expect(code, isNot(contains('changes')));
+      });
+
+      test('a place that is not known gives no full path', () async {
+        List<String> logs = <String>[];
+        String code = await routes(<String, String>{
+          'd': """
+void inAdmin(void Function() run) => Route.group('admin', run);
+class Web extends Router {
+  void register() {
+    inAdmin(() { Route.get('/x', home.index); });
+  }
+}
+void main() {
+  Route.group('boot', () { Route.get('/y', home.index); });
+}
+""",
+        }, logs: logs);
+        expect(code, unsure('GET', '/x'));
+        expect(code, unsure('GET', '/boot//y'.replaceAll('//', '/')));
+        expect(code, isNot(contains('fullPath')));
+        expect(
+          logs.singleWhere(
+            (String line) => line.contains('cannot read the full path'),
+          ),
+          contains('GET /x (HomeController.index)'),
+        );
+      });
+
+      test('Route.prefix() in the app: no full path', () async {
+        String code = await routes(<String, String>{
+          'e': """
+class Web extends Router {
+  void register() {
+    Route.prefix('moved');
+    Route.get('/x', home.index);
+  }
+}
+""",
+        });
+        expect(code, unsure('GET', '/x'));
+      });
+
+      test('any, match, resource and joined strings', () async {
+        String code = await routes(<String, String>{
+          'f': r"""
+const int version = 2;
+const String api = '/api';
+class Web extends Router {
+  void register() {
+    Route.any('/any', home.index);
+    Route.match(<String>['get', 'POST'], '/match', home.index);
+    Route.resource('photos', home, parameter: 'photo');
+    Route.get(api + '/plus', home.index);
+    Route.get('/v$version' '/next', home.index);
+  }
+}
+""",
+        });
+        expect(code, full('DELETE', '/any'));
+        expect(code, full('GET', '/match'));
+        expect(code, full('POST', '/match'));
+        expect(code, full('GET', 'photos/{photo}', 'show'));
+        expect(code, isNot(contains('{id}')));
+        expect(code, full('GET', '/api/plus'));
+        expect(code, full('GET', '/v2/next'));
+      });
     });
 
     test('doc comment gives summary and description, class gives tag', () {
@@ -1295,12 +1479,12 @@ class Routes {
       () async {
         String qr = await _generate(<String, String>{'a|lib/qr.dart': _qrApp});
         for (String binding in <String>[
-          "OpenApiRouteBinding('GET', 'api/links', 'LinkApiController.index')",
+          "OpenApiRouteBinding('GET', 'api/links', 'LinkApiController.index', fullPath: true)",
           "OpenApiRouteBinding('DELETE', 'api/links/{id}', "
-              "'LinkApiController.destroy')",
-          "OpenApiRouteBinding('GET', '/links', 'LinkPageController.index')",
+              "'LinkApiController.destroy', fullPath: true)",
+          "OpenApiRouteBinding('GET', '/links', 'LinkPageController.index', fullPath: true)",
           "OpenApiRouteBinding('DELETE', '/links/{id}', "
-              "'LinkPageController.destroy')",
+              "'LinkPageController.destroy', fullPath: true)",
         ]) {
           expect(qr, contains(_flat(binding)));
         }
@@ -1541,14 +1725,16 @@ class ApiRouter extends dox.Router {
       expect(
         out,
         contains(
-          _flat("OpenApiRouteBinding('GET', '/ping', 'PingController.ping')"),
+          _flat(
+            "OpenApiRouteBinding('GET', '/ping', 'PingController.ping', fullPath: true)",
+          ),
         ),
       );
       expect(
         out,
         contains(
           _flat(
-            "OpenApiRouteBinding('GET', '/v1/again', 'PingController.ping')",
+            "OpenApiRouteBinding('GET', '/v1/again', 'PingController.ping', fullPath: true)",
           ),
         ),
       );

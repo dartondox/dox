@@ -36,9 +36,19 @@ const OpenApiRegistry _registry = OpenApiRegistry(
     ),
   ],
   routes: <OpenApiRouteBinding>[
-    OpenApiRouteBinding('GET', 'users', 'UserController.index'),
-    OpenApiRouteBinding('GET', 'users/{id}', 'UserController.show'),
-    OpenApiRouteBinding('GET', '/teams', 'TeamController.index'),
+    OpenApiRouteBinding('GET', 'users', 'UserController.index', fullPath: true),
+    OpenApiRouteBinding(
+      'GET',
+      'users/{id}',
+      'UserController.show',
+      fullPath: true,
+    ),
+    OpenApiRouteBinding(
+      'GET',
+      '/teams',
+      'TeamController.index',
+      fullPath: true,
+    ),
   ],
 );
 
@@ -58,6 +68,7 @@ void main() {
   List<String?> summaries({required bool? namesReadable}) {
     OpenApiRouteReader reader = OpenApiRouteReader(
       const OpenApiConfig(registry: _registry),
+      routes: Route().routes,
       namesReadable: namesReadable,
     );
     return <String?>[
@@ -84,5 +95,20 @@ void main() {
   test('with names, a closure on a known path gets no docs', () {
     Route.get('/teams', (DoxRequest req) => '');
     expect(summaries(namesReadable: null), <String>['GET /teams']);
+  });
+
+  test('without names, two routes with one path get no docs', () {
+    Route.get('/teams', TeamController().index);
+    Route.domain('admin.example.com', () {
+      Route.get('/teams', (DoxRequest req) => '');
+    });
+    expect(summaries(namesReadable: null), <String>[
+      'List teams',
+      'GET /teams',
+    ]);
+    expect(summaries(namesReadable: false), <String>[
+      'GET /teams',
+      'GET /teams',
+    ]);
   });
 }

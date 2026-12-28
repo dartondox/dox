@@ -7,9 +7,15 @@ import 'security_data.dart';
 /// Writes the Dart code of `lib/generated/openapi.g.dart`: one const
 /// `openApiRegistry` with the operations, route calls and schemas.
 class RegistryWriter {
-  const RegistryWriter({this.literal = const DartLiteral()});
+  const RegistryWriter({
+    this.literal = const DartLiteral(),
+    this.writeFullPath = true,
+  });
 
   final DartLiteral literal;
+
+  /// write `fullPath: true` of a route call
+  final bool writeFullPath;
 
   /// The file content (not formatted yet).
   String write(
@@ -36,12 +42,12 @@ class RegistryWriter {
     out.writeln('],');
     out.writeln('routes: <OpenApiRouteBinding>[');
     for (RouteCall call in calls) {
-      String id = '${call.controller.displayName}.${call.action}';
-      if (!ids.contains(id)) continue;
+      if (!ids.contains(call.id)) continue;
+      String full = writeFullPath && call.fullPath ? ', fullPath: true' : '';
       String path = call.path == null ? 'null' : literal.string(call.path!);
       out.writeln(
         'OpenApiRouteBinding(${literal.string(call.method)}, $path, '
-        '${literal.string(id)}),',
+        '${literal.string(call.id)}$full),',
       );
     }
     out.writeln('],');

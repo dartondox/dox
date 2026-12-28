@@ -1,11 +1,20 @@
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:analyzer/dart/constant/value.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
+import '../util.dart';
+
 /// One `Route.get('path', controller.method)` call.
 class RouteCall {
-  const RouteCall(this.method, this.path, this.controller, this.action);
+  const RouteCall(
+    this.method,
+    this.path,
+    this.controller,
+    this.action, {
+    this.fullPath = false,
+  });
 
   /// HTTP method in upper case.
   final String method;
@@ -18,115 +27,299 @@ class RouteCall {
 
   /// The handler method name.
   final String action;
+
+  /// True when [path] is all of the path. False when the scanner does not
+  /// know if a prefix comes before it.
+  final bool fullPath;
+
+  /// `Class.method`
+  String get id => '${controller.displayName}.$action';
+}
+
+/// A function, method or initial value that can have route calls.
+class _Code {
+  _Code(this.node, this.element, this.owner);
+
+  final AstNode node;
+  final Element? element;
+
+  /// the class that the code is in
+  final InterfaceElement? owner;
 }
 
 /// Finds `Route.<method>(path, handler)` and `Route.resource(path, c)`
-/// calls in a library, and the controller method each one points to.
+/// calls, and the controller method each one points to.
 ///
-/// The path has the prefixes of `Route.group('/users', ...)` and of the
-/// `prefix` getter of a `Router` class, when they are plain strings,
-/// the same way the router joins them at runtime. So two `'/'` routes in
-/// two groups get two full paths.
+/// It follows the code as the app runs it: from `register()` of each
+/// `Router`, into the groups and into the functions and methods that it
+/// calls, also in other files. So each path has the prefix of the router
+/// and of all groups, and [RouteCall.fullPath] is true.
 ///
-/// The group callback can be a closure or a method or function of the
-/// same file, like `Route.group('/auth', registerAuth)`. A method used
-/// this way is read at the group, with the prefix, and not on its own.
-class RouteScanner extends RecursiveAstVisitor<void> {
+/// Then it reads the route calls that no router reaches, for example in a
+/// function that `main()` calls. A prefix can be missing there, so
+/// [RouteCall.fullPath] is false.
+///
+/// Use [add] for each file, then [scan].
+class RouteScanner {
   final List<RouteCall> calls = <RouteCall>[];
 
-  /// the prefix of the current router class and groups, or null when one
-  /// of them is not a constant string
-  String? _prefix = '';
+  final List<_Code> _codes = <_Code>[];
+  final Map<Element, _Code> _byElement = <Element, _Code>{};
 
-  /// methods and functions of the current file, by element
-  final Map<Element, FunctionBody> _bodies = <Element, FunctionBody>{};
+  /// first values of fields
+  final Map<Element, Expression> _values = <Element, Expression>{};
+  final List<InterfaceElement> _classes = <InterfaceElement>[];
 
-  /// methods and functions of the current file used as a group callback
-  final Set<Element> _groupCallbacks = <Element>{};
+  /// names of functions with a route call, or that call such a function
+  final Set<String> _routing = <String>{};
 
-  /// group callbacks being read now, so a callback that groups itself
-  /// does not loop
-  final Set<Element> _reading = <Element>{};
+  /// a `Route.prefix(...)` call in the app changes the paths of the calls
+  /// after it: then no path is sure
+  bool _movesPrefix = false;
 
-  @override
-  void visitCompilationUnit(CompilationUnit node) {
-    _bodies.clear();
-    _groupCallbacks.clear();
-    for (CompilationUnitMember member in node.declarations) {
-      if (member is FunctionDeclaration) {
-        _addBody(
-          member.declaredFragment?.element,
-          member.functionExpression.body,
-        );
-      } else if (member is ClassDeclaration) {
-        for (ClassMember inner in member.body.members) {
-          if (inner is MethodDeclaration) {
-            _addBody(inner.declaredFragment?.element, inner.body);
-          }
+  /// reads the functions of a file
+  void add(AstNode unit) {
+    unit.accept(_CodeFinder(this));
+  }
+
+  /// finds the route calls of all files
+  void scan() {
+    List<_Code> routing = _findRouting();
+    Set<_Code> read = <_Code>{};
+    for (InterfaceElement type in _classes) {
+      if (!_isRouter(type)) continue;
+      _Code? register = _method(type, 'register');
+      if (register == null || !routing.contains(register)) continue;
+      _RouteReader(
+        this,
+        read,
+        type,
+        _routerPrefix(type),
+        fullPath: !_movesPrefix,
+      ).follow(register);
+    }
+    // the rest: first the code that no other code names, because it can
+    // call the others inside a group
+    Set<Element> named = <Element>{};
+    for (_Code code in routing) {
+      _References references = _References();
+      code.node.accept(references);
+      named.addAll(references.elements);
+    }
+    for (bool leaf in <bool>[false, true]) {
+      for (_Code code in routing) {
+        if (read.contains(code) || named.contains(code.element) != leaf) {
+          continue;
         }
+        InterfaceElement? owner = code.owner;
+        _RouteReader(
+          this,
+          read,
+          owner,
+          owner == null ? '' : _routerPrefix(owner),
+          fullPath: false,
+        ).follow(code);
       }
     }
-    node.accept(_GroupCallbackFinder(this));
-    super.visitCompilationUnit(node);
   }
 
-  void _addBody(Element? element, FunctionBody body) {
-    if (element != null) _bodies[element] = body;
+  void _addCall(RouteCall call) {
+    for (RouteCall other in calls) {
+      if (other.method == call.method &&
+          other.path == call.path &&
+          other.id == call.id &&
+          other.fullPath == call.fullPath) {
+        return;
+      }
+    }
+    calls.add(call);
   }
 
-  @override
-  void visitMethodDeclaration(MethodDeclaration node) {
-    // ponytail: a group callback that is also called on its own is only
-    // read with the group prefix. Rare in route files.
-    if (_groupCallbacks.contains(node.declaredFragment?.element)) return;
-    super.visitMethodDeclaration(node);
-  }
-
-  @override
-  void visitFunctionDeclaration(FunctionDeclaration node) {
-    if (_groupCallbacks.contains(node.declaredFragment?.element)) return;
-    super.visitFunctionDeclaration(node);
-  }
-
-  /// the method or function a group callback points to, when it is in
-  /// this file
-  Element? _groupCallback(MethodInvocation node) {
-    List<Expression> args = <Expression>[
-      for (Argument arg in node.argumentList.arguments)
-        if (arg is! NamedArgument) arg.argumentExpression,
+  /// the code with route calls, and the code that leads to it
+  List<_Code> _findRouting() {
+    Map<_Code, Set<String>> names = <_Code, Set<String>>{};
+    Set<_Code> found = <_Code>{};
+    for (_Code code in _codes) {
+      _References references = _References();
+      code.node.accept(references);
+      names[code] = references.names;
+      if (references.movesPrefix) _movesPrefix = true;
+      if (references.hasRoute) _mark(code, found);
+    }
+    int before;
+    do {
+      before = found.length;
+      for (_Code code in _codes) {
+        if (!found.contains(code) && names[code]!.any(_routing.contains)) {
+          _mark(code, found);
+        }
+      }
+    } while (found.length > before);
+    return <_Code>[
+      for (_Code code in _codes)
+        if (found.contains(code)) code,
     ];
-    if (args.length < 2) return null;
-    Element? element = _element(args[1].unParenthesized);
-    return _bodies.containsKey(element) ? element : null;
+  }
+
+  void _mark(_Code code, Set<_Code> found) {
+    found.add(code);
+    String? name = code.element?.name;
+    if (name != null) _routing.add(name);
+  }
+
+  /// the method that runs for `name()` on an object of [type]
+  _Code? _method(InterfaceElement type, String name) {
+    MethodElement? method = type.thisType.lookUpMethod(
+      name,
+      type.library,
+      concrete: true,
+    );
+    return _byElement[method?.baseElement];
+  }
+
+  static bool _isRouter(InterfaceElement type) {
+    if (type is! ClassElement || type.isAbstract) return false;
+    for (InterfaceType parent in type.allSupertypes) {
+      if (parent.element.name == 'Router' &&
+          isDoxCore(parent.element.library)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// `String get prefix => 'api';` of a Router, or of its parent: `api/`,
+  /// like `Route.prefix()` does at runtime. Null when it is not a constant.
+  String? _routerPrefix(InterfaceElement type) {
+    PropertyAccessorElement? getter = type.thisType
+        .lookUpGetter('prefix', type.library, concrete: true)
+        ?.baseElement;
+    if (getter == null || isDoxCore(getter.library)) return '';
+    AstNode? body = _byElement[getter]?.node;
+    Expression? value;
+    if (body is ExpressionFunctionBody) {
+      value = body.expression;
+    } else if (body is BlockFunctionBody) {
+      List<Statement> statements = body.block.statements;
+      Statement? only = statements.length == 1 ? statements.first : null;
+      if (only is ReturnStatement) value = only.expression;
+    } else if (getter.variable.isFinal || getter.variable.isConst) {
+      value = _values[getter.variable];
+    }
+    String? text = value == null ? null : ConstantText.of(value);
+    return text == null ? null : '$text/';
+  }
+}
+
+/// Collects the functions, methods and first values of a file.
+class _CodeFinder extends RecursiveAstVisitor<void> {
+  _CodeFinder(this.scanner);
+
+  final RouteScanner scanner;
+  InterfaceElement? _owner;
+
+  void _add(AstNode node, Element? element) {
+    _Code code = _Code(node, element, _owner);
+    scanner._codes.add(code);
+    if (element != null) scanner._byElement[element] = code;
   }
 
   @override
   void visitClassDeclaration(ClassDeclaration node) {
-    String? old = _prefix;
-    _prefix = _routerPrefix(node);
+    _owner = node.declaredFragment?.element;
+    if (_owner != null) scanner._classes.add(_owner!);
     super.visitClassDeclaration(node);
-    _prefix = old;
+    _owner = null;
   }
 
-  /// `String get prefix => 'api';` of a Router: `api/`, like
-  /// `Route.prefix()` does at runtime
-  String? _routerPrefix(ClassDeclaration node) {
-    for (ClassMember member in node.body.members) {
-      if (member is! MethodDeclaration || !member.isGetter) continue;
-      if (member.name.lexeme != 'prefix') continue;
-      FunctionBody body = member.body;
-      Expression? value;
-      if (body is ExpressionFunctionBody) value = body.expression;
-      if (body is BlockFunctionBody) {
-        for (Statement statement in body.block.statements) {
-          if (statement is ReturnStatement) value = statement.expression;
-        }
-      }
-      String? text = value == null ? null : _path(value);
-      return text == null ? null : '$text/';
-    }
-    return '';
+  @override
+  void visitMethodDeclaration(MethodDeclaration node) {
+    _add(node.body, node.declaredFragment?.element);
+    super.visitMethodDeclaration(node);
   }
+
+  @override
+  void visitConstructorDeclaration(ConstructorDeclaration node) {
+    _add(node.body, node.declaredFragment?.element);
+    super.visitConstructorDeclaration(node);
+  }
+
+  /// also a function inside a function
+  @override
+  void visitFunctionDeclaration(FunctionDeclaration node) {
+    _add(node.functionExpression.body, node.declaredFragment?.element);
+    super.visitFunctionDeclaration(node);
+  }
+
+  @override
+  void visitVariableDeclaration(VariableDeclaration node) {
+    Element? element = node.declaredFragment?.element;
+    Expression? value = node.initializer;
+    if (element is PropertyInducingElement && value != null) {
+      scanner._values[element] = value;
+      _add(value, null);
+    }
+    super.visitVariableDeclaration(node);
+  }
+}
+
+/// The names and functions that a piece of code uses.
+class _References extends RecursiveAstVisitor<void> {
+  final Set<String> names = <String>{};
+  final Set<Element> elements = <Element>{};
+  bool hasRoute = false;
+  bool movesPrefix = false;
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    Element? element = node.element;
+    if (element is! ExecutableElement) return;
+    names.add(node.name);
+    elements.add(element.baseElement);
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (_RouteReader._isRoute(node.target)) {
+      hasRoute = true;
+      if (node.methodName.name == 'prefix') movesPrefix = true;
+    }
+    super.visitMethodInvocation(node);
+  }
+
+  /// it has its own [_Code]
+  @override
+  void visitFunctionDeclaration(FunctionDeclaration node) {}
+}
+
+/// Reads the route calls of one router, with the prefix of the place
+/// where the app runs each call.
+class _RouteReader extends RecursiveAstVisitor<void> {
+  _RouteReader(
+    this.scanner,
+    this.read,
+    this.self,
+    this.prefix, {
+    required this.fullPath,
+  });
+
+  final RouteScanner scanner;
+
+  /// all code that a reader went through
+  final Set<_Code> read;
+
+  /// the class of `this`
+  InterfaceElement? self;
+
+  /// the prefix of the router and the groups, or null when one of them is
+  /// not a constant string
+  String? prefix;
+
+  /// see [RouteCall.fullPath]
+  bool fullPath;
+
+  /// the code being read now, so a function that calls itself does not loop
+  final Set<_Code> _open = <_Code>{};
 
   static const Set<String> _methods = <String>{
     'get',
@@ -135,6 +328,24 @@ class RouteScanner extends RecursiveAstVisitor<void> {
     'patch',
     'delete',
     'options',
+  };
+
+  /// the methods of `Route.any`
+  static const List<String> _anyMethods = <String>[
+    'GET',
+    'POST',
+    'PUT',
+    'PATCH',
+    'DELETE',
+  ];
+
+  /// `Route` methods that run a callback at once
+  static const Set<String> _scopes = <String>{
+    'group',
+    'domain',
+    'middleware',
+    'enabledCors',
+    'disabledCors',
   };
 
   /// The methods of `Route.resource` and their routes, by method name.
@@ -164,40 +375,157 @@ class RouteScanner extends RecursiveAstVisitor<void> {
         ],
       };
 
+  void follow(_Code code) {
+    if (!_open.add(code)) return;
+    read.add(code);
+    code.node.accept(this);
+    _open.remove(code);
+  }
+
+  /// goes on in the function [element], called on [target]
+  void _call(Element? element, Expression? target) {
+    if (element is! ExecutableElement) return;
+    InterfaceElement? before = self;
+    _Code? code = scanner._byElement[element.baseElement];
+    if (element is MethodElement && !element.isStatic) {
+      DartType? type = target?.staticType;
+      if (target != null && target is! ThisExpression) {
+        if (target is! SuperExpression) {
+          self = type is InterfaceType ? type.element : null;
+        }
+      }
+      if (target is! SuperExpression && self != null) {
+        code = scanner._method(self!, element.displayName);
+      }
+    }
+    if (code != null && scanner._routing.contains(code.element?.name)) {
+      follow(code);
+    }
+    self = before;
+  }
+
+  /// it is read where it is called
+  @override
+  void visitFunctionDeclaration(FunctionDeclaration node) {}
+
+  /// a closure that is not run by `Route` or by the Dart library: nobody
+  /// knows when it runs, so a prefix can be missing
+  @override
+  void visitFunctionExpression(FunctionExpression node) {
+    bool before = fullPath;
+    fullPath = false;
+    super.visitFunctionExpression(node);
+    fullPath = before;
+  }
+
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    if (_isGroup(node)) {
-      String? old = _prefix;
-      Expression first = node.argumentList.arguments.first.argumentExpression;
-      String? group = _path(first);
-      _prefix = old == null || group == null ? null : '$old/$group';
-      super.visitMethodInvocation(node);
-      Element? callback = _groupCallback(node);
-      if (callback != null && _reading.add(callback)) {
-        _bodies[callback]!.accept(this);
-        _reading.remove(callback);
+    if (_isRoute(node.target)) {
+      if (_scopes.contains(node.methodName.name)) {
+        _readScope(node);
+      } else {
+        _readRoute(node);
       }
-      _prefix = old;
       return;
     }
-    super.visitMethodInvocation(node);
-    if (!_isRoute(node.target)) return;
-    List<Expression> args = <Expression>[
+    Element? element = node.methodName.element;
+    node.target?.accept(this);
+    for (Argument argument in node.argumentList.arguments) {
+      Expression value = argument.argumentExpression.unParenthesized;
+      if (value is FunctionExpression &&
+          (element?.library?.uri.isScheme('dart') ?? false)) {
+        // like `guards.forEach((String guard) { ... })`
+        value.body.accept(this);
+      } else {
+        value.accept(this);
+      }
+    }
+    _call(element, node.realTarget);
+  }
+
+  void _readScope(MethodInvocation node) {
+    List<Expression> args = _positional(node);
+    if (args.isEmpty) return;
+    String? before = prefix;
+    if (node.methodName.name == 'group') {
+      String? group = ConstantText.of(args.first);
+      prefix = before == null || group == null ? null : '$before/$group';
+    }
+    Expression callback = args.last.unParenthesized;
+    if (callback is FunctionExpression) {
+      callback.body.accept(this);
+    } else {
+      _call(_element(callback), _target(callback));
+    }
+    prefix = before;
+  }
+
+  /// `users` of `users.register`. Null for `register`.
+  static Expression? _target(Expression node) {
+    if (node is PropertyAccess) return node.realTarget;
+    if (node is PrefixedIdentifier && node.prefix.element is! PrefixElement) {
+      return node.prefix;
+    }
+    return null;
+  }
+
+  static List<Expression> _positional(MethodInvocation node) {
+    return <Expression>[
       for (Argument arg in node.argumentList.arguments)
         if (arg is! NamedArgument) arg.argumentExpression,
     ];
-    if (args.length < 2) return;
+  }
+
+  void _readRoute(MethodInvocation node) {
+    List<Expression> args = _positional(node);
     String name = node.methodName.name;
-    String? written = _path(args[0]);
-    String? prefix = _prefix;
-    String? path = written == null || prefix == null || prefix.isEmpty
-        ? written
-        : '$prefix/$written'.replaceAll(RegExp('/+'), '/');
-    if (name == 'resource') {
-      _addResource(path, args[1]);
-    } else if (_methods.contains(name)) {
-      _addRoute(name.toUpperCase(), path, args[1], _typeArgument(node));
+    if (name == 'match') {
+      if (args.length < 3) return;
+      List<String>? methods = _matchMethods(args[0]);
+      if (methods == null) return;
+      _addRoute(methods, _path(args[1]), args[2], _typeArgument(node));
+      return;
     }
+    if (args.length < 2) return;
+    String? path = _path(args[0]);
+    if (name == 'resource') {
+      _addResource(path, args[1], _parameter(node));
+    } else if (name == 'any') {
+      _addRoute(_anyMethods, path, args[1], _typeArgument(node));
+    } else if (_methods.contains(name)) {
+      List<String> methods = <String>[name.toUpperCase()];
+      _addRoute(methods, path, args[1], _typeArgument(node));
+    }
+  }
+
+  /// the path [node] with the prefix in front
+  String? _path(Expression node) {
+    String? written = ConstantText.of(node);
+    String? before = prefix;
+    if (written == null || before == null) return null;
+    if (before.isEmpty) return written;
+    return '$before/$written'.replaceAll(RegExp('/+'), '/');
+  }
+
+  static List<String>? _matchMethods(Expression node) {
+    if (node is! ListLiteral) return null;
+    List<String> methods = <String>[];
+    for (CollectionElement item in node.elements) {
+      String? text = item is Expression ? ConstantText.of(item) : null;
+      if (text == null) return null;
+      methods.add(text.toUpperCase());
+    }
+    return methods;
+  }
+
+  /// `parameter:` of `Route.resource`, null when it is not a constant
+  static String? _parameter(MethodInvocation node) {
+    for (Argument arg in node.argumentList.arguments) {
+      if (arg is NamedArgument && arg.name.lexeme == 'parameter') {
+        return ConstantText.of(arg.argumentExpression);
+      }
+    }
+    return 'id';
   }
 
   /// `C` of `Route.get<C>(...)`, or null
@@ -211,7 +539,7 @@ class RouteScanner extends RecursiveAstVisitor<void> {
   }
 
   void _addRoute(
-    String method,
+    List<String> methods,
     String? path,
     Expression handler,
     ClassElement? typed,
@@ -236,10 +564,24 @@ class RouteScanner extends RecursiveAstVisitor<void> {
     if (element is! MethodElement || element.isStatic) return;
     Element? owner = element.enclosingElement;
     if (owner is! ClassElement) return;
-    calls.add(RouteCall(method, path, owner, element.displayName));
+    for (String method in methods) {
+      _add(method, path, owner, element.displayName);
+    }
   }
 
-  void _addResource(String? path, Expression controller) {
+  void _add(String method, String? path, ClassElement owner, String action) {
+    scanner._addCall(
+      RouteCall(
+        method,
+        path,
+        owner,
+        action,
+        fullPath: fullPath && path != null,
+      ),
+    );
+  }
+
+  void _addResource(String? path, Expression controller, String? parameter) {
     // `Route.resource('blogs', BlogController)`: a class from the container
     Element? literal = controller is TypeLiteral
         ? controller.type.element
@@ -257,26 +599,20 @@ class RouteScanner extends RecursiveAstVisitor<void> {
       List<List<String>>? routes = _resource[method.displayName];
       if (routes == null || method.isStatic) continue;
       for (List<String> route in routes) {
-        calls.add(
-          RouteCall(
-            route[0],
-            path == null ? null : '$path${route[1]}',
-            element,
-            method.displayName,
-          ),
+        bool known = parameter != null || !route[1].contains('{id}');
+        String end = route[1].replaceFirst('{id}', '{$parameter}');
+        _add(
+          route[0],
+          path == null || !known ? null : '$path$end',
+          element,
+          method.displayName,
         );
       }
     }
   }
 
-  bool _isGroup(MethodInvocation node) {
-    return _isRoute(node.target) &&
-        node.methodName.name == 'group' &&
-        node.argumentList.arguments.isNotEmpty;
-  }
-
   /// true for `Route` and `dox.Route`: the `Route` class of dox_core
-  bool _isRoute(Expression? target) {
+  static bool _isRoute(Expression? target) {
     Element? element = target is SimpleIdentifier
         ? target.element
         : target is PrefixedIdentifier
@@ -284,60 +620,70 @@ class RouteScanner extends RecursiveAstVisitor<void> {
         : null;
     return element is ClassElement &&
         element.name == 'Route' &&
-        element.library.uri.toString().startsWith('package:dox_core/');
+        isDoxCore(element.library);
   }
 
-  Element? _element(Expression node) {
+  static Element? _element(Expression node) {
     if (node is SimpleIdentifier) return node.element;
     if (node is PrefixedIdentifier) return node.identifier.element;
     if (node is PropertyAccess) return node.propertyName.element;
     return null;
   }
 
-  String? _memberName(Expression node) {
+  static String? _memberName(Expression node) {
     if (node is PrefixedIdentifier) return node.identifier.name;
     if (node is PropertyAccess) return node.propertyName.name;
     return null;
   }
+}
+
+/// Reads constant strings from code.
+class ConstantText {
+  const ConstantText._();
 
   /// The text of a plain string, of a constant, or of a string with only
   /// constants in it. Null for each other expression.
-  String? _path(Expression node) {
+  static String? of(Expression node) {
     Expression plain = node.unParenthesized;
+    if (plain is SimpleStringLiteral) return plain.value;
+    if (plain is AdjacentStrings) return _join(plain.strings);
     if (plain is StringInterpolation) return _interpolation(plain);
-    if (plain is StringLiteral) return plain.stringValue;
-    Element? element = _element(plain);
-    if (element is PropertyAccessorElement) element = element.variable;
-    if (element is! VariableElement || !element.isConst) return null;
-    return element.computeConstantValue()?.toStringValue();
+    if (plain is BinaryExpression) {
+      if (plain.operator.lexeme != '+') return null;
+      return _join(<Expression>[plain.leftOperand, plain.rightOperand]);
+    }
+    return _constant(plain)?.toStringValue();
   }
 
-  String? _interpolation(StringInterpolation node) {
+  static DartObject? _constant(Expression node) {
+    Element? element = _RouteReader._element(node);
+    if (element is PropertyAccessorElement) element = element.variable;
+    if (element is! VariableElement || !element.isConst) return null;
+    return element.computeConstantValue();
+  }
+
+  static String? _join(List<Expression> parts) {
     StringBuffer text = StringBuffer();
-    for (InterpolationElement part in node.elements) {
-      String? value = part is InterpolationExpression
-          ? _path(part.expression)
-          : (part as InterpolationString).value;
+    for (Expression part in parts) {
+      String? value = of(part);
       if (value == null) return null;
       text.write(value);
     }
     return text.toString();
   }
-}
 
-/// Finds the group callbacks of a file before the routes are read, so a
-/// method above its `Route.group` call is also read with the prefix.
-class _GroupCallbackFinder extends RecursiveAstVisitor<void> {
-  _GroupCallbackFinder(this.scanner);
-
-  final RouteScanner scanner;
-
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    if (scanner._isGroup(node)) {
-      Element? callback = scanner._groupCallback(node);
-      if (callback != null) scanner._groupCallbacks.add(callback);
+  static String? _interpolation(StringInterpolation node) {
+    StringBuffer text = StringBuffer();
+    for (InterpolationElement part in node.elements) {
+      if (part is InterpolationString) {
+        text.write(part.value);
+      } else if (part is InterpolationExpression) {
+        Object? value =
+            of(part.expression) ?? _constant(part.expression)?.toIntValue();
+        if (value == null) return null;
+        text.write(value);
+      }
     }
-    super.visitMethodInvocation(node);
+    return text.toString();
   }
 }

@@ -9,15 +9,38 @@ import 'package:dox_openapi/dox_openapi.dart';
 /// It joins what the route knows at runtime (method, path, middleware)
 /// with what `dox_builder` found in the code ([OpenApiRegistry]).
 class OpenApiRouteReader {
-  /// [namesReadable] is for tests: false reads the routes as if the
+  /// [routes] are all routes of the app. [namesReadable] is for tests: false reads the routes as if the
   /// compiler does not give the names of functions.
-  OpenApiRouteReader(this.config, {bool? namesReadable})
-    : _namesReadable = namesReadable ?? _probeNames(),
-      _adapter = DoxRouteAdapter(
-        securityByMiddleware: config.securityByMiddleware,
-      );
+  OpenApiRouteReader(
+    this.config, {
+    this.routes = const <RouteData>[],
+    bool? namesReadable,
+  }) : _namesReadable = namesReadable ?? _probeNames(),
+       _adapter = DoxRouteAdapter(
+         securityByMiddleware: config.securityByMiddleware,
+       );
 
   final OpenApiConfig config;
+
+  final Iterable<RouteData> routes;
+
+  /// The routes with one HTTP method and one path, for example on two
+  /// domains. The path does not tell which method such a route calls.
+  late final Set<String> _samePath = _findSamePath();
+
+  Set<String> _findSamePath() {
+    Set<String> seen = <String>{};
+    return <String>{
+      for (RouteData route in routes)
+        if (!seen.add(_key(route))) _key(route),
+    };
+  }
+
+  static String _key(RouteData route) {
+    return '${route.method} '
+        '${PathConverter.path(route.path, colonParams: false)}';
+  }
+
   final DoxRouteAdapter _adapter;
 
   /// name of the schema for the 422 answer
@@ -149,6 +172,7 @@ class OpenApiRouteReader {
     String? name = _namesReadable ? _nameOf(handler) : null;
     // the names are readable and this one has none: a closure
     if (_namesReadable && name == null) return null;
+    if (name == null && _samePath.contains(_key(route))) return null;
     List<String> types;
     try {
       types = ControllerTypes.parameters(handler as Function, route.path);

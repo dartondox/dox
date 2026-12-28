@@ -337,3 +337,17 @@ bool declaresAboveBase(
   }
   return false;
 }
+
+/// True for a library of dox_core.
+bool isDoxCore(LibraryElement library) {
+  return library.uri.toString().startsWith('package:dox_core/');
+}
+
+/// The class [name] that dox_core gives to the app, or null.
+Future<ClassElement?> doxCoreClass(Resolver resolver, String name) async {
+  AssetId core = AssetId('dox_core', 'lib/dox_core.dart');
+  if (!await resolver.isLibrary(core)) return null;
+  LibraryElement library = await resolver.libraryFor(core);
+  Element? found = library.exportNamespace.get2(name);
+  return found is ClassElement ? found : null;
+}

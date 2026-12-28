@@ -73,7 +73,7 @@ class DoxOpenApiBuilder implements Builder {
         // generated parts have no routes
         if (fragment.source.uri.path.endsWith('.g.dart')) continue;
         AstNode? unit = await resolver.astNodeFor(fragment, resolve: true);
-        unit?.accept(scanner);
+        if (unit != null) scanner.add(unit);
       }
       for (ClassElement element in library.classes) {
         if (annotations.has(element, 'DoxController')) {
@@ -89,6 +89,7 @@ class DoxOpenApiBuilder implements Builder {
         }
       }
     }
+    scanner.scan();
     for (RouteCall call in scanner.calls) {
       if (!controllers.contains(call.controller)) {
         controllers.add(call.controller);
@@ -112,12 +113,11 @@ class DoxOpenApiBuilder implements Builder {
       operations.addAll(await reader.read(controller));
     }
     _warnUnknownPaths(scanner.calls, operations);
-    String code = const RegistryWriter().write(
-      operations,
-      scanner.calls,
-      types.components,
-      security,
-    );
+    ClassElement? binding = await doxCoreClass(resolver, 'OpenApiRouteBinding');
+    String code = RegistryWriter(
+      // false for an older dox_openapi
+      writeFullPath: binding?.getField('fullPath') != null,
+    ).write(operations, scanner.calls, types.components, security);
     DartFormatter formatter = DartFormatter(
       languageVersion: DartFormatter.latestLanguageVersion,
     );
@@ -166,7 +166,7 @@ class DoxOpenApiBuilder implements Builder {
     }
   }
 
-  /// Warns about the routes whose path is only known when the app runs.
+  /// Warns about the routes whose full path is not known at build time.
   /// Their docs need the method name in the text of a function, and not
   /// every compiler gives it.
   void _warnUnknownPaths(
@@ -179,16 +179,16 @@ class DoxOpenApiBuilder implements Builder {
     };
     Set<String> unknown = <String>{};
     for (RouteCall call in calls) {
-      String id = '${call.controller.displayName}.${call.action}';
-      if (call.path == null && ids.contains(id)) {
-        unknown.add('${call.method} $id');
+      if (!call.fullPath && ids.contains(call.id)) {
+        unknown.add('${call.method} ${call.path ?? ''} (${call.id})');
       }
     }
     if (unknown.isEmpty) return;
     log.warning(
-      'The path of these routes is not a constant string: '
+      'The build cannot read the full path of these routes: '
       '${unknown.join(', ')}. In an obfuscated build, or with another '
-      'compiler, they can have no OpenAPI docs. Use constant strings for '
+      'compiler, they can have no OpenAPI docs. Add them in register() of '
+      'a Router, or in a function that it calls. Use constant strings for '
       'the path, the group prefix and the router prefix.',
     );
   }
