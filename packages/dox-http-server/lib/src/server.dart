@@ -1209,6 +1209,11 @@ class DoxHttpServer extends Stream<HttpRequest>
       _poller.remove(_listenFd);
       SharedListener? listener = _listener;
       if (listener == null) {
+        // A child process that starts now (eg. `Process.run`) has a copy of
+        // the socket until its exec, and the copy still takes clients. This
+        // stops the socket itself. Not on macOS: the servers of the process
+        // share it there.
+        if (c.isLinux) c.shutdown(_listenFd, 0);
         c.stopListening(_listenFd);
         c.closeSocket(_listenFd);
       } else {

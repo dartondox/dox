@@ -4,6 +4,7 @@
 - Fixed: an error in a streamed answer could stop the isolate or the process. This occurred when the client disconnected and the source of the stream then failed. Now the future of `addStream` gives this error, and the server continues to operate. The same applies to `addStream` of a detached socket.
 - Changed: when the client disconnects, the future of `addStream` completes after the source stops. Before, it completed immediately.
 - Fixed: if the client disconnected before `addStream` started, the source continued to run until its end. Now the server cancels the source.
+- Fixed: on Linux, a closed port could still accept clients for some milliseconds. This occurred when the app started a process at the same time, for example with `Process.run`. These clients then got no answer. Now the port closes immediately.
 
 ## 0.1.0
 
