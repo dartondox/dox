@@ -134,16 +134,19 @@ void _withMethodOverride(HttpRequest req) {
     _runOverridden(req, now, contentType);
     return;
   }
-  // a webhook is always a POST, and its check needs the body as it came
+  // A webhook is always a POST, and its check needs the body as it came.
+  // An app with no webhook does not look for one.
   RouteIndex index = Route().index;
-  RouteMatch? match = index.match(
-    requestPath(req),
-    req.method,
-    index.requestHost(req),
-  );
-  if (match != null && match.route.webhook != null) {
-    runRoute(req, match);
-    return;
+  if (index.hasWebhook) {
+    RouteMatch? match = index.match(
+      requestPath(req),
+      req.method,
+      index.requestHost(req),
+    );
+    if (match != null && match.route.webhook != null) {
+      runRoute(req, match);
+      return;
+    }
   }
   HttpBody.read(req, contentType).then(
     (RequestBody body) {

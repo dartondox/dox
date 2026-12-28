@@ -37,6 +37,12 @@ Map<String, String> signed(
   ...more,
 };
 
+/// the claim time of `/claim`
+const Duration claimTtl = Duration(milliseconds: 700);
+
+/// longer than [claimTtl]
+const Duration claimEnd = Duration(milliseconds: 900);
+
 int _ids = 0;
 
 /// a new event
@@ -153,6 +159,20 @@ class TestRouter extends Router {
       verifier: hmacVerifier(),
       eventId: idOf,
     ).timeout(const Duration(milliseconds: 100));
+    Route.webhook(
+      '/claim',
+      handle,
+      verifier: hmacVerifier(),
+      eventId: idOf,
+      claimTtl: claimTtl,
+    );
+    Route.webhook(
+      '/ttl',
+      handle,
+      verifier: hmacVerifier(),
+      eventId: idOf,
+      ttl: const Duration(milliseconds: 100),
+    );
     // the CSRF check of the app still works on another route
     Route.post('/form', (DoxRequest req) => 'ok');
   }
@@ -327,6 +347,110 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     (await post('/slow', body, signed(body))).expectStatus(200);
     expect(got, hasLength(1));
+  });
+
+  /// wait until the controller started [runs] times
+  Future<void> started(int runs) async {
+    while (got.length < runs) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  }
+
+  test('a run that does not end holds the event for claimTtl', () async {
+    String body = newBody();
+    answer = () => gate.future;
+    Future<TestResponse> first = post('/claim', body, signed(body));
+    await started(1);
+    answer = _nothing;
+    (await post('/claim', body, signed(body))).expectStatus(409);
+    await Future<void>.delayed(claimEnd);
+    (await post('/claim', body, signed(body))).expectStatus(200);
+    expect(got, hasLength(2));
+    gate.complete();
+    (await first).expectStatus(200);
+  });
+
+  test('an event that is done is dropped for ttl', () async {
+    String body = newBody();
+    // longer than claimTtl
+    (await post('/claim', body, signed(body))).expectStatus(200);
+    await Future<void>.delayed(claimEnd);
+    (await post('/claim', body, signed(body))).expectStatus(200);
+    expect(got, hasLength(1));
+
+    // a short ttl ends, also with a longer claimTtl
+    got.clear();
+    (await post('/ttl', body, signed(body))).expectStatus(200);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    (await post('/ttl', body, signed(body))).expectStatus(200);
+    expect(got, hasLength(2));
+  });
+
+  test('a slow run that fails does not free the claim of the next', () async {
+    String body = newBody();
+    answer = () async {
+      await gate.future;
+      throw StateError('late');
+    };
+    Future<TestResponse> first = post('/claim', body, signed(body));
+    await started(1);
+    await Future<void>.delayed(claimEnd);
+    Completer<void> secondGate = Completer<void>();
+    answer = () => secondGate.future;
+    Future<TestResponse> second = post('/claim', body, signed(body));
+    await started(2);
+    gate.complete();
+    (await first).expectStatus(500);
+    answer = _nothing;
+    (await post('/claim', body, signed(body))).expectStatus(409);
+    expect(got, hasLength(2));
+    secondGate.complete();
+    (await second).expectStatus(200);
+  });
+
+  /// a POST with the header [twice] sent two times, each on its own line
+  Future<int> postTwice(
+    String path,
+    String body,
+    Map<String, String> headers,
+    String twice,
+  ) async {
+    HttpClient http = HttpClient();
+    HttpClientRequest req = await http.postUrl(client.baseUri.resolve(path));
+    headers.forEach(req.headers.set);
+    req.headers
+      ..noFolding(twice)
+      ..add(twice, headers[twice]!);
+    req.write(body);
+    HttpClientResponse res = await req.close();
+    await res.drain<void>();
+    http.close();
+    return res.statusCode;
+  }
+
+  test('an id or a time that is sent two times is refused', () async {
+    String body = newBody();
+    Map<String, String> one = signed(
+      body,
+      more: <String, String>{'X-Event-Id': 'twice'},
+    );
+    expect(await postTwice('/header-id', body, one, 'X-Event-Id'), 400);
+
+    int time = now();
+    String good = base64.encode(
+      hmac(<int>[1, 2, 255], 'twice.$time.$body').bytes,
+    );
+    Map<String, String> three = <String, String>{
+      'webhook-id': 'twice',
+      'webhook-timestamp': '$time',
+      'webhook-signature': 'v1,$good',
+    };
+    for (String name in <String>['webhook-id', 'webhook-timestamp']) {
+      expect(await postTwice('/three-headers', body, three, name), 401);
+    }
+    expect(got, isEmpty);
+    (await post('/header-id', body, one)).expectStatus(200);
+    (await post('/three-headers', body, three)).expectStatus(200);
   });
 
   test('the id from a header, and a missing id', () async {
