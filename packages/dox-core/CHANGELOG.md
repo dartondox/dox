@@ -1,4 +1,4 @@
-## Unreleased
+## 3.3.1
 
 - Fixed: a part of a `multipart/form-data` body with a disposition type that is not `form-data`, for example `Content-Disposition: attachment; name="file"; filename="a"`, was read as a field or a file. Now the client gets `400`. The letter case of `form-data` has no effect.
 
