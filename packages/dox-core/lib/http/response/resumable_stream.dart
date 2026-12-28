@@ -107,6 +107,12 @@ class ServerSentEvent {
 ///   ended one goes, but not while a client still reads it. When none can go,
 ///   a new one gets `503`.
 ///
+/// A `Route.lane` does not limit the sources ([start]): they go on after the
+/// client left, so more than the `max` of the lane can run, up to
+/// [maxStreams]. A client that comes back also waits in the lane, and can get
+/// `429` while its own source still runs. To protect a GPU, limit the work
+/// inside [start].
+///
 /// The events are in the memory of one isolate. All isolates of the server
 /// find them, but not another server, and a restart loses them. With more
 /// servers, send a client back to the same one.

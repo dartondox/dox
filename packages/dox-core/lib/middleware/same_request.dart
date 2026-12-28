@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dox_core/dox_core.dart';
@@ -103,6 +104,32 @@ class SameRequest {
     }
     // the type too: an `Admin` 5 is not the `User` 5 of another guard
     return <String>['${auth.user<Object>().runtimeType}', '$id'];
+  }
+
+  /// Keep the claim of [req] on [key] when it waits in a `PriorityLane`:
+  /// [ttl] then starts again with the run. The claim can end in the queue.
+  /// When another request has the key by then, [req] must not run too: it
+  /// gets the error of [inUse]. [owner] is [claim], or its `owner`.
+  static void keepClaim(
+    DoxRequest req,
+    CacheStore store,
+    String key, {
+    required Object claim,
+    required String owner,
+    required Duration ttl,
+    required HttpStatusException Function() inUse,
+  }) {
+    Future<void> renew(bool waited) async {
+      if (!waited) return;
+      Object? found = await store.get(key);
+      bool mine = (found is Map ? found['owner'] : found) == owner;
+      if (mine && await store.touch(key, ttl)) return;
+      if (!await store.add(key, claim, ttl)) throw inUse();
+    }
+
+    (RequestState.of(
+      req.httpRequest,
+    ).onLaneStart ??= <FutureOr<void> Function(bool waited)>[]).add(renew);
   }
 
   /// false only when it is sure that [req] has no body

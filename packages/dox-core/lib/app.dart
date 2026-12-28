@@ -5,6 +5,7 @@ import 'dart:isolate' show IsolateSpawnException;
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/middleware/idempotent.dart' show checkIdempotentStores;
+import 'package:dox_core/middleware/priority_lane.dart' show checkLanes;
 import 'package:dox_core/middleware/single_flight.dart' show checkSingleFlights;
 import 'package:dox_core/middleware/webhook.dart' show checkWebhooks;
 import 'package:dox_core/http/http_static_handler.dart';
@@ -751,6 +752,7 @@ class Dox {
     _resolveControllers();
     checkIdempotentStores(Route().routes.followedBy(Route().fallbacks));
     checkSingleFlights(Route().routes.followedBy(Route().fallbacks));
+    checkLanes(Route().routes.followedBy(Route().fallbacks));
     checkWebhooks(Route().routes);
     if (config.openApi.isEnabled) OpenApiDocument(config.openApi).register();
     for (DoxProvider provider in doxProviders) {

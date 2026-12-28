@@ -208,6 +208,25 @@ class DoxHttpResponse implements HttpResponse {
     return (_goneWait ??= Completer<void>()).future;
   }
 
+  bool _readEnded = false;
+  Completer<void>? _leftWait;
+
+  /// Completes when the client closed its side of the connection, and at
+  /// the latest with [done]. A half close counts too: the answer can still
+  /// reach that client.
+  Future<void> get clientLeft {
+    if (_readEnded) return Future<void>.value();
+    Completer<void> left = _leftWait ??= Completer<void>();
+    return Future.any(<Future<void>>[left.future, done]);
+  }
+
+  /// For the connection: the client sends nothing more.
+  void markReadEnded() {
+    _readEnded = true;
+    Completer<void>? left = _leftWait;
+    if (left != null && !left.isCompleted) left.complete();
+  }
+
   DoxHttpHeaders? _trailers;
 
   /// Trailers: HTTP/2 sends them after the body (gRPC puts its status
