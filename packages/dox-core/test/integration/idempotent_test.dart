@@ -40,7 +40,8 @@ class QuietHandler extends ExceptionHandler {
   }
 }
 
-/// a login by the `X-Login` header: `User:5`, or `User:` for no id
+/// a login by the `X-Login` header: `User:5`, `User:` for a login with no
+/// id, or `Guest:` for an auth that is not logged in
 class FakeAuth implements IAuth {
   FakeAuth(this.model, this._id);
 
@@ -50,7 +51,7 @@ class FakeAuth implements IAuth {
   String? id() => _id;
 
   @override
-  bool isLoggedIn() => _id != null;
+  bool isLoggedIn() => model is! Guest;
   @override
   T? user<T>() => model as T;
   @override
@@ -58,6 +59,30 @@ class FakeAuth implements IAuth {
   @override
   Future<void> verifyToken(IDoxRequest req) async {}
 }
+
+/// the own auth class of an app: it has no `id()`
+class TokenAuth implements IAuth {
+  @override
+  bool isLoggedIn() => true;
+  @override
+  T? user<T>() => null;
+  @override
+  Map<String, dynamic>? toJson() => null;
+  @override
+  Future<void> verifyToken(IDoxRequest req) async {}
+}
+
+class TokenLogin implements IDoxMiddleware {
+  @override
+  Object? handle(IDoxRequest req) {
+    if ((req as DoxRequest).header('x-token') == null) abort(401);
+    return req..auth = TokenAuth();
+  }
+}
+
+String? tokenOf(DoxRequest req) => req.header('x-token');
+
+class Guest {}
 
 class User {}
 
@@ -69,10 +94,11 @@ class FakeLogin implements IDoxMiddleware {
     String? login = (req as DoxRequest).header('x-login');
     if (login == null) return req;
     List<String> parts = login.split(':');
-    req.auth = FakeAuth(
-      parts[0] == 'Admin' ? Admin() : User(),
-      parts[1].isEmpty ? null : parts[1],
-    );
+    req.auth = FakeAuth(switch (parts[0]) {
+      'Admin' => Admin(),
+      'Guest' => Guest(),
+      _ => User(),
+    }, parts[1].isEmpty ? null : parts[1]);
     return req;
   }
 }
@@ -159,6 +185,14 @@ class TestRouter extends Router {
       FakeLogin(),
       (DoxRequest req) => 'run ${ran('user')}',
     ]).idempotent(user: userOf);
+    Route.post('/token', <dynamic>[
+      TokenLogin(),
+      (DoxRequest req) => 'run ${ran('token')}',
+    ]).idempotent();
+    Route.post('/token-user', <dynamic>[
+      TokenLogin(),
+      (DoxRequest req) => 'run ${ran('token-user')}',
+    ]).idempotent(user: tokenOf);
     Route.post('/session', <dynamic>[
       SessionMiddleware(),
       FakeLogin(),
@@ -320,6 +354,30 @@ void main() {
     (await client.post('/slow', headers: key)).expectBody('run 1');
   });
 
+  test('3. the client leaves while the controller runs, and retries', () async {
+    Map<String, String> key = newKey();
+    HttpClient http = HttpClient();
+    HttpClientRequest req = await http.postUrl(client.baseUri.resolve('/slow'));
+    req.headers.set('Idempotency-Key', key.values.single);
+    // no body, like the retry
+    req.contentLength = 0;
+    Future<void> gone = expectLater(req.close(), throwsA(isA<Exception>()));
+    while (runs['slow'] == null) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    http.close(force: true);
+    await gone;
+    // the server sees the closed connection first
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    gate.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    (await client.post('/slow', headers: key))
+        .expectStatus(200)
+        .expectBody('run 1')
+        .expectHeader('idempotent-replayed', 'true');
+    expect(runs['slow'], 1);
+  });
+
   test('4. a claim ends on its own', () async {
     Map<String, String> key = newKey();
     Future<TestResponse> first = client.post('/claim', headers: key);
@@ -405,8 +463,8 @@ void main() {
 
   test('5. two users with one key: never the answer of the other', () async {
     for ((String, String, List<String>) c in <(String, String, List<String>)>[
-      // another id, another guard with the same id, no id, and a guest
-      ('login', 'X-Login', <String>['User:6', 'Admin:5', 'User:', '']),
+      // another id, another guard with the same id, and guests
+      ('login', 'X-Login', <String>['User:6', 'Admin:5', 'Guest:', '']),
       ('user', 'X-User', <String>['6', '']),
     ]) {
       Map<String, String> key = newKey(<String, String>{'Cookie': 's=1'});
@@ -435,8 +493,8 @@ void main() {
     })).expectBody('run 1');
   });
 
-  test('5. a guest, or a login with no id, compares the headers', () async {
-    for (String? login in <String?>[null, 'User:']) {
+  test('5. a guest compares the headers', () async {
+    for (String? login in <String?>[null, 'Guest:']) {
       runs.clear();
       Map<String, String> key = newKey(<String, String>{'X-Login': ?login});
       await sendAs('/login', key, <String, String>{'Cookie': 's=1'});
@@ -451,6 +509,44 @@ void main() {
       }
       expect(runs['login'], 1);
     }
+  });
+
+  test('5. a login with no id is an error, never a guest', () async {
+    for ((String, String, String) c in <(String, String, String)>[
+      ('/token', 'X-Token', 'alice'),
+      ('/login', 'X-Login', 'User:'),
+    ]) {
+      QuietHandler.reported.clear();
+      Map<String, String> key = newKey();
+      (await sendAs(c.$1, key, <String, String>{c.$2: c.$3})).expectStatus(500);
+      expect(
+        QuietHandler.reported.single,
+        isA<StateError>().having(
+          (StateError e) => e.message,
+          'message',
+          allOf(contains('Route POST ${c.$1}'), contains('Set user:')),
+        ),
+      );
+      String cacheKey = 'idempotency:${Hash.sha256(key.values.first)}';
+      expect(await Dox().cache.store().has(cacheKey), isFalse);
+    }
+    expect(runs, isEmpty);
+    // with no key there is nothing to compare
+    (await client.post(
+      '/token',
+      headers: <String, String>{'X-Token': 'alice'},
+    )).expectBody('run 1');
+  });
+
+  test('5. user: for an auth class with no id()', () async {
+    Map<String, String> key = newKey();
+    Map<String, String> alice = <String, String>{'X-Token': 'alice'};
+    await sendAs('/token-user', key, alice);
+    (await sendAs('/token-user', key, alice)).expectBody('run 1');
+    (await sendAs('/token-user', key, <String, String>{
+      'X-Token': 'bob',
+    })).expectStatus(422).expectBody(isNot(contains('run')));
+    expect(runs['token-user'], 1);
   });
 
   test('5. a session cookie that the first answer changed', () async {

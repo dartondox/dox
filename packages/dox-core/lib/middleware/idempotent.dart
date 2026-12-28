@@ -44,7 +44,9 @@ typedef IdempotentUser = String? Function(DoxRequest req);
 ///
 /// The user is the value of [user], or the id of `req.auth`. So a new token
 /// or a new cookie of the same user is still a retry. For a guest, the
-/// `Authorization`, `Cookie` and `X-Api-Key` headers must be the same.
+/// `Authorization`, `Cookie` and `X-Api-Key` headers must be the same. A
+/// logged-in user with no id is an error (`500`), and the controller does
+/// not run: set [user] then.
 ///
 /// Nothing is stored, and the client can use the key again, when:
 /// - the controller throws, also a 4xx like a validation error. To store
@@ -117,7 +119,7 @@ class Idempotent implements IDoxNextMiddleware {
   final bool required;
 
   /// Tells who the user is. Default: the id of `req.auth`. Set it when the
-  /// app has its own login. Null means a guest, also when `req.auth` is
+  /// app has its own login, or an auth class with no `id()`. Null means a guest, also when `req.auth` is
   /// set. Two users must never get the same text.
   ///
   /// Routes are sent to every isolate, so it must be a top-level or static
@@ -238,8 +240,11 @@ class Idempotent implements IDoxNextMiddleware {
         'answer': answer,
       }, ttl);
     } catch (error, stackTrace) {
-      // The work is done, so the client gets its answer. The key stays
-      // taken for [ttl], with no answer: a retry gets 409, not a second run.
+      // The work is done, so the client gets its answer. When the store
+      // works but refuses the value (eg. it is too big), the key stays taken
+      // for [ttl] with no answer: a retry gets 409, not a second run. When
+      // the store is down, this fails too, and the key is free again after
+      // [claimTtl].
       _report(req, error, stackTrace);
       await _ifOwned(req, answers, key, owner, () => answers.touch(key, ttl));
     }
@@ -307,7 +312,8 @@ class Idempotent implements IDoxNextMiddleware {
     return Hmac(sha256, secret).convert(parts.hashes.toBytes()).toString();
   }
 
-  /// what tells the user of [req], or null for a guest
+  /// What tells the user of [req], or null for a guest. Throws for a login
+  /// with no id.
   List<String>? _login(DoxRequest req) {
     IdempotentUser? user = this.user;
     if (user != null) {
@@ -315,8 +321,19 @@ class Idempotent implements IDoxNextMiddleware {
       return id == null || id.isEmpty ? null : <String>[id];
     }
     IAuth? auth = req.auth;
-    Object? id = auth?.id();
-    if (auth == null || id == null || '$id'.isEmpty) return null;
+    if (auth == null) return null;
+    Object? id = auth.id();
+    if (id == null || '$id'.isEmpty) {
+      if (!auth.isLoggedIn()) return null;
+      // Not a guest: the login can be in a header that is not compared, and
+      // then another user would get the answer of this one.
+      throw StateError(
+        'Route ${req.route.method} ${req.route.path}: Dox can not tell who '
+        'the user is, because the id() of ${auth.runtimeType} gives nothing. '
+        'Set user: on .idempotent() (or on Idempotent), a function that '
+        'gives the user id.',
+      );
+    }
     // the type too: an `Admin` 5 is not the `User` 5 of another guard
     return <String>['${auth.user<Object>().runtimeType}', '$id'];
   }

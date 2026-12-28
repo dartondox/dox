@@ -5,8 +5,10 @@
   - When the first request is not complete, the second request gets `409`. If the server stops during the first request, the key becomes free after 1 minute. If your controller can run for more than 1 minute, increase `claimTtl`.
   - When the key is the same but the request is different, the client gets `422`. This includes a different user, thus a user cannot get the answer of a different user.
   - For a request with a login, the ID of `req.auth` identifies the user. The client can then send a new token or a new cookie with the same key. If your app identifies the user in a different way, set `user`.
+  - If a user has a login but `req.auth` gives no ID, the client gets `500` and the controller does not run. Set `user` to correct this.
   - For a request with no login, Dox compares the `Authorization`, `Cookie`, and `X-Api-Key` headers. To compare more headers, add their names to `headers`.
   - Dox does not store an error that the controller throws, a 5xx answer, a stream, or a file. The client can then use the key again.
+  - If the cache store refuses the answer, for example because it is too large, a second request gets `409` until the end of `ttl`. If the cache store does not operate, the key becomes free after `claimTtl`.
   - If a route has `Idempotent` two times, the server does not start.
   - With a `memory` cache store and more than one isolate, the server does not start. Use a `file` store, or a Redis store for more than one server.
 - Fixed: the OpenAPI docs can read the method names that the next dartc release prints. Without this, the routes have no OpenAPI docs there.
