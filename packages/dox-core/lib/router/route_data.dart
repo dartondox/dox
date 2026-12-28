@@ -1,5 +1,6 @@
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_controller_handler.dart';
+import 'package:dox_core/middleware/webhook.dart' show WebhookReceiver;
 import 'package:dox_core/router/route_path.dart';
 
 class RouteData {
@@ -34,6 +35,9 @@ class RouteData {
 
   /// true for a route added with `Route.websocket`
   bool isWebSocket = false;
+
+  /// the checks of a route added with `Route.webhook`
+  WebhookReceiver? webhook;
 
   /// renders the errors of this route, see `Route.renderErrorsWith`
   RouteErrorRenderer? errorRenderer;

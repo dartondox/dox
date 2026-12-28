@@ -87,7 +87,11 @@ void _readThenRun(
   Map<String, dynamic>? params,
   ContentType contentType,
 ) {
-  HttpBody.read(req, contentType).then(
+  int? webhookMax = route.webhook?.maxBodySize;
+  Future<RequestBody> read = webhookMax == null
+      ? HttpBody.read(req, contentType)
+      : HttpBody.readWebhook(req, contentType, webhookMax);
+  read.then(
     (RequestBody body) {
       try {
         _run(req, _doxRequest(req, route, params, body, contentType));
@@ -128,6 +132,17 @@ void _withMethodOverride(HttpRequest req) {
       : HttpBody.readNow(req, contentType);
   if (now != null) {
     _runOverridden(req, now, contentType);
+    return;
+  }
+  // a webhook is always a POST, and its check needs the body as it came
+  RouteIndex index = Route().index;
+  RouteMatch? match = index.match(
+    requestPath(req),
+    req.method,
+    index.requestHost(req),
+  );
+  if (match != null && match.route.webhook != null) {
+    runRoute(req, match);
     return;
   }
   HttpBody.read(req, contentType).then(

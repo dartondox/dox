@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/server/dox_server.dart';
@@ -21,6 +22,9 @@ class RequestState {
 
   /// `RequestTimeout` answered 503, and the controller may still run
   bool timedOut = false;
+
+  /// the body of a `Route.webhook` as it came, when it came in parts
+  Uint8List? rawBody;
 
   /// the state of [req], made on first use
   static RequestState of(HttpRequest req) {
