@@ -802,7 +802,10 @@ String _annotationFile(String name) {
   return File('../dox-annotation/lib/src/$name').readAsStringSync();
 }
 
-Future<String> _generate(Map<String, String> sources) async {
+Future<String> _generate(
+  Map<String, String> sources, {
+  List<String>? logs,
+}) async {
   String output = '';
   await testBuilder(
     buildDoxOpenApi(BuilderOptions.empty),
@@ -840,6 +843,7 @@ export 'src/inject_annotation.dart';
       ...sources,
     },
     rootPackage: 'a',
+    onLog: logs == null ? null : (log) => logs.add(log.message),
     outputs: <String, Object>{
       'a|lib/generated/openapi.g.dart': decodedMatches(
         predicate<String>((String s) {
@@ -974,6 +978,68 @@ void main() {
       // no binding without the group prefix
       expect(out, isNot(contains(_flat("'POST', '/login'"))));
       expect(out, isNot(contains(_flat("'POST', 'api/login'"))));
+    });
+
+    test('constants in a path are read, other paths give a warning', () async {
+      List<String> logs = <String>[];
+      String code = await _generate(<String, String>{
+        'a|lib/paths.dart': """
+const String api = 'api';
+class Paths {
+  static const String users = '/users';
+  static String now = '/now';
+}
+""",
+        'a|lib/routes.dart': r"""
+import 'package:dox_core/dox_core.dart';
+import 'paths.dart';
+import 'paths.dart' as p;
+
+class HomeController {
+  String index(DoxRequest req) => '';
+  String late(DoxRequest req) => '';
+}
+
+class ApiRouter extends Router {
+  String get prefix => api;
+  void register() {
+    HomeController home = HomeController();
+    Route.get(Paths.users, home.index);
+    Route.group('v1${Paths.users}', () {
+      Route.get('/{id}', home.index);
+      Route.get(p.Paths.users, home.index);
+    });
+    Route.post(Paths.now, home.late);
+    Route.post('/x${Paths.now}', home.late);
+  }
+}
+""",
+      }, logs: logs);
+      for (String path in <String>[
+        'api/users',
+        'api/v1/users/{id}',
+        'api/v1/users/users',
+      ]) {
+        expect(
+          code,
+          contains(
+            _flat(
+              "OpenApiRouteBinding('GET', '$path', 'HomeController.index')",
+            ),
+          ),
+        );
+      }
+      expect(
+        code,
+        contains(
+          _flat("OpenApiRouteBinding('POST', null, 'HomeController.late')"),
+        ),
+      );
+      String warning = logs.singleWhere(
+        (String line) => line.contains('not a constant string'),
+      );
+      expect(warning, contains('POST HomeController.late.'));
+      expect(warning, isNot(contains('HomeController.index')));
     });
 
     test('doc comment gives summary and description, class gives tag', () {

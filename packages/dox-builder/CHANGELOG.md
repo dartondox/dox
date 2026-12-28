@@ -1,3 +1,8 @@
+## Unreleased
+
+- New: the OpenAPI builder reads a constant in a route path, for example `Route.get(Paths.users, ...)` or `Route.group('$api/users', ...)`. Before, it read only plain strings.
+- New: the build gives a warning for a route whose path is not a constant string. In an obfuscated build, such a route can have no OpenAPI docs.
+
 ## 3.3.0
 
 - Fix: a `double`, `num` or `String` field of a model reads a decimal column on each database. Before, a `double?` field failed on Postgres, a `String?` field failed on MySQL and SQLite, and a `double?` field failed on SQLite for a whole number. A value that already has the type of the field does not change. `update()` and `forceFill()` on a model set the field with the same conversion, so `forceFill({'title': 5})` on a `String` field now sets `'5'`. Before, it threw an error. `increment()` does the same for a number field. It does not change a `String` field: call `refresh()` to read the new value. The builder makes this code only when the file of the model imports a dox_orm that has `$decimalColumns`. With an older dox_orm, the code of these fields does not change. Run build_runner again to get the fix.

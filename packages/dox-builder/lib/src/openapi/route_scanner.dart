@@ -10,7 +10,7 @@ class RouteCall {
   /// HTTP method in upper case.
   final String method;
 
-  /// The path as written, or null when it is not a plain string.
+  /// The path, or null when it is not a constant string.
   final String? path;
 
   /// The class of the handler method.
@@ -35,7 +35,7 @@ class RouteScanner extends RecursiveAstVisitor<void> {
   final List<RouteCall> calls = <RouteCall>[];
 
   /// the prefix of the current router class and groups, or null when one
-  /// of them is not a plain string
+  /// of them is not a constant string
   String? _prefix = '';
 
   /// methods and functions of the current file, by element
@@ -300,8 +300,28 @@ class RouteScanner extends RecursiveAstVisitor<void> {
     return null;
   }
 
+  /// The text of a plain string, of a constant, or of a string with only
+  /// constants in it. Null for each other expression.
   String? _path(Expression node) {
-    return node is StringLiteral ? node.stringValue : null;
+    Expression plain = node.unParenthesized;
+    if (plain is StringInterpolation) return _interpolation(plain);
+    if (plain is StringLiteral) return plain.stringValue;
+    Element? element = _element(plain);
+    if (element is PropertyAccessorElement) element = element.variable;
+    if (element is! VariableElement || !element.isConst) return null;
+    return element.computeConstantValue()?.toStringValue();
+  }
+
+  String? _interpolation(StringInterpolation node) {
+    StringBuffer text = StringBuffer();
+    for (InterpolationElement part in node.elements) {
+      String? value = part is InterpolationExpression
+          ? _path(part.expression)
+          : (part as InterpolationString).value;
+      if (value == null) return null;
+      text.write(value);
+    }
+    return text.toString();
   }
 }
 

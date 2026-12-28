@@ -9,8 +9,11 @@ import 'package:dox_openapi/dox_openapi.dart';
 /// It joins what the route knows at runtime (method, path, middleware)
 /// with what `dox_builder` found in the code ([OpenApiRegistry]).
 class OpenApiRouteReader {
-  OpenApiRouteReader(this.config)
-    : _adapter = DoxRouteAdapter(
+  /// [namesReadable] is for tests: false reads the routes as if the
+  /// compiler does not give the names of functions.
+  OpenApiRouteReader(this.config, {bool? namesReadable})
+    : _namesReadable = namesReadable ?? _probeNames(),
+      _adapter = DoxRouteAdapter(
         securityByMiddleware: config.securityByMiddleware,
       );
 
@@ -24,6 +27,23 @@ class OpenApiRouteReader {
   static const String bearerAuth = 'bearerAuth';
 
   static final RegExp _functionName = RegExp(r"from Function '([^']+)'");
+
+  /// True when [Function.toString] gives the method name.
+  ///
+  /// The Dart language does not promise that text. Another compiler or an
+  /// obfuscated build can print something else. So the reader looks at the
+  /// text of a method that it knows. If the name is not there, the routes
+  /// find their docs by HTTP method and path.
+  final bool _namesReadable;
+
+  static bool _probeNames() {
+    Function known = const _NameProbe().doxNameProbe;
+    return _nameOf(known) == 'doxNameProbe';
+  }
+
+  static String? _nameOf(Object handler) {
+    return _functionName.firstMatch(handler.toString())?.group(1);
+  }
 
   static const Set<String> _bodyMethods = <String>{'post', 'put', 'patch'};
 
@@ -126,8 +146,9 @@ class OpenApiRouteReader {
 
   OpenApiOperation? _find(RouteData route, Object handler) {
     if (config.registry.operations.isEmpty) return null;
-    String? name = _functionName.firstMatch(handler.toString())?.group(1);
-    if (name == null) return null;
+    String? name = _namesReadable ? _nameOf(handler) : null;
+    // the names are readable and this one has none: a closure
+    if (_namesReadable && name == null) return null;
     List<String> types;
     try {
       types = ControllerTypes.parameters(handler as Function, route.path);
@@ -320,4 +341,11 @@ class OpenApiRouteReader {
   void _add(Map<int, ResponseDoc> responses, int status, ResponseDoc doc) {
     if (!responses.containsKey(status)) responses[status] = doc;
   }
+}
+
+/// A class with one method, whose name [OpenApiRouteReader] knows.
+class _NameProbe {
+  const _NameProbe();
+
+  void doxNameProbe() {}
 }

@@ -111,6 +111,7 @@ class DoxOpenApiBuilder implements Builder {
     for (ClassElement controller in controllers) {
       operations.addAll(await reader.read(controller));
     }
+    _warnUnknownPaths(scanner.calls, operations);
     String code = const RegistryWriter().write(
       operations,
       scanner.calls,
@@ -163,6 +164,33 @@ class DoxOpenApiBuilder implements Builder {
         extended.add(name.group(0)!);
       }
     }
+  }
+
+  /// Warns about the routes whose path is only known when the app runs.
+  /// Their docs need the method name in the text of a function, and not
+  /// every compiler gives it.
+  void _warnUnknownPaths(
+    List<RouteCall> calls,
+    List<OperationData> operations,
+  ) {
+    Set<String> ids = <String>{
+      for (OperationData op in operations)
+        if (!op.ignore) op.id,
+    };
+    Set<String> unknown = <String>{};
+    for (RouteCall call in calls) {
+      String id = '${call.controller.displayName}.${call.action}';
+      if (call.path == null && ids.contains(id)) {
+        unknown.add('${call.method} $id');
+      }
+    }
+    if (unknown.isEmpty) return;
+    log.warning(
+      'The path of these routes is not a constant string: '
+      '${unknown.join(', ')}. In an obfuscated build, or with another '
+      'compiler, they can have no OpenAPI docs. Use constant strings for '
+      'the path, the group prefix and the router prefix.',
+    );
   }
 
   /// stop the build when two classes of one kind have one name

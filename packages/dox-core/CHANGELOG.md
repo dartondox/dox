@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fixed: routes had no OpenAPI docs in an obfuscated build, or with a compiler that does not print the names of functions. In these builds, Dox now finds the docs by the HTTP method and the path of the route.
+
 ## 3.3.0
 
 - Changed: the warning for more isolates than the Dart VM runs at the same time does not tell you to set `DART_VM_OPTIONS`. It tells you to turn on `CoreFlags(isolateGroups: true)` and to run the bundle of `dox build` on Linux.
