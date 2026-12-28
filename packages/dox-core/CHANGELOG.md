@@ -21,9 +21,10 @@
   - When the controller throws an error or gives a 5xx answer, the requests that wait get the same answer.
   - Dox does not merge Inertia requests or requests with a body.
   - A stream, a file, or an answer that sets a cookie is not shared. The requests that wait then run the controller.
+  - All these requests get the same object from `getContent()`. If a middleware changes the answer, it must set a new value with `content(...)`.
   - A maximum of 1000 requests can wait for one run, for a maximum of 30 seconds. After these limits, a request runs the controller. To change the limits, set `maxWaiting` and `maxWait`.
   - If a route is not a `GET` route, or has `SingleFlight` two times, the server does not start.
-- Fixed: after the `ETag` middleware, `getContent()` of a JSON answer gave an internal object. Now it gives the decoded JSON value.
+- Fixed: after the `ETag` middleware, `getContent()` of a JSON answer gave an internal object. Now it gives the value that the controller returned. To change the answer, use `content(...)`. Dox does not send a change that you make inside this value.
 - Fixed: the OpenAPI docs can read the method names that the next dartc release prints. Without this, the routes have no OpenAPI docs there.
 - Fixed: a route with a handler such as `(UserController c) => c.show` gave `500` with the next dartc release, because dartc prints the type of a function in a different form. Dox now reads the two forms.
 

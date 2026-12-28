@@ -55,7 +55,9 @@ class ETag implements IDoxNextMiddleware {
       List<int> bytes = encodeJson(content);
       tag = ETag.of(bytes);
       // a custom response handler may change the content, so keep it
-      if (DoxServer().responseHandler == null) res.content(JsonBytes(bytes));
+      if (DoxServer().responseHandler == null) {
+        res.content(JsonBytes(bytes, content));
+      }
     } else {
       return res;
     }

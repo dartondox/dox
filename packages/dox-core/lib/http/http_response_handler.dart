@@ -95,9 +95,12 @@ List<int> encodeJson(dynamic payload) => JSON.bytes(payload);
 /// A JSON body that is already encoded, so it is not encoded twice
 /// (`ETag` hashes the bytes first). For internal use.
 class JsonBytes {
-  const JsonBytes(this.bytes);
+  const JsonBytes(this.bytes, this.value);
 
   final List<int> bytes;
+
+  /// what [bytes] was made from, for `DoxResponse.getContent`
+  final Object? value;
 }
 
 /// A text body that is already UTF-8 (`DoxResponse.contentBytes`). It is

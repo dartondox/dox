@@ -44,6 +44,9 @@ import 'package:dox_core/server/dox_server.dart';
 /// What a waiting request gets:
 /// - the status, headers and body of the `DoxResponse`. Headers that the
 ///   controller sets on `httpRequest.response` are not copied.
+///   `getContent()` gives all of them the same object, so a middleware or
+///   a `responseHandler` must not change it: set a new value with
+///   `content(...)`.
 /// - the same error, when the controller throws or gives a 5xx. So a
 ///   backend that is down gets one call, not one for each request. The
 ///   error is reported one time.

@@ -92,18 +92,21 @@ class DoxResponse {
   }
 
   /// Get original content data. For a body set with [contentBytes], the
-  /// text of the bytes. For a body that Dox keeps as encoded JSON (after
-  /// `ETag`, or a shared answer of `SingleFlight`), the decoded value.
+  /// text of the bytes.
   /// ```
   /// res.getContent();
   /// ```
+  /// Only read the value. To change the answer, set a new one with
+  /// [content]. A change inside the value (eg. a new key in the map) is
+  /// not sent when the body is encoded already: after `ETag`, and in a
+  /// shared answer of `SingleFlight`, where other requests have the same
+  /// value.
   dynamic getContent() {
     Uint8List? bytes = _textBytes;
     if (bytes == null) {
       dynamic content = _contentData;
-      if (content is! JsonBytes) return content;
-      // kept as the value: the caller can change the map or the list
-      return _contentData = JSON.parse(DoxUtf8.decode(content.bytes));
+      // the bytes stay: a read does not cost a second encode
+      return content is JsonBytes ? content.value : content;
     }
     return _decoded ??= DoxUtf8.decode(bytes, allowMalformed: true);
   }
@@ -344,7 +347,8 @@ List<int>? jsonBytesOf(DoxResponse res) {
 /// headers, cookies and body. Null for an answer that can not be kept: a
 /// 5xx, an error, a stream, a file or a WebSocket. [defaultStatus] is the
 /// status when [res] has none. With [inMemory] the result is no
-/// JSON: the body stays as bytes, and a 5xx and an error object are kept too.
+/// JSON: the body stays as bytes, with the value it was made from, and a 5xx
+/// and an error object are kept too.
 /// For internal use, not exported.
 Map<String, Object?>? saveResponse(
   DoxResponse res,
@@ -405,7 +409,15 @@ Map<String, Object?>? saveResponse(
     'headers': headers,
     'replaced': res._replaced?.toList(),
     'kind': kind,
-    'body': body == null || inMemory ? body : base64.encode(body),
+    'body': body == null
+        ? null
+        : !inMemory
+        ? base64.encode(body)
+        : kind != 'json'
+        ? body
+        : content is JsonBytes
+        ? content
+        : JsonBytes(body, content),
     if (isError) 'error': content,
   };
 }
@@ -416,15 +428,14 @@ DoxResponse loadResponse(Map<String, dynamic> saved) {
   Object? body = saved['body'];
   DoxResponse res = DoxResponse(saved['error'])
       .statusCode(saved['status'] as int);
-  if (body is List<int>) {
+  if (body is JsonBytes) {
     // the same bytes for each copy, with no decode and no second encode
-    switch (saved['kind']) {
-      case 'json':
-        res.content(JsonBytes(body));
-      case 'date':
-        res.content(DateTime.parse(DoxUtf8.decode(body)));
-      default:
-        res.contentBytes(body is Uint8List ? body : Uint8List.fromList(body));
+    res.content(body);
+  } else if (body is List<int>) {
+    if (saved['kind'] == 'date') {
+      res.content(DateTime.parse(DoxUtf8.decode(body)));
+    } else {
+      res.contentBytes(body is Uint8List ? body : Uint8List.fromList(body));
     }
   } else if (body is String) {
     Uint8List bytes = base64.decode(body);

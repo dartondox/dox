@@ -22,6 +22,7 @@ int ran(String name) => runs[name] = (runs[name] ?? 0) + 1;
 int arrived = 0;
 
 Completer<void> gate = Completer<void>();
+Completer<void> secondGate = Completer<void>();
 int failWith = 0;
 
 class QuietHandler extends ExceptionHandler {
@@ -65,8 +66,29 @@ class Envelope implements IDoxNextMiddleware {
   @override
   Future<DoxResponse> handle(DoxRequest req, Next next) async {
     DoxResponse res = await next();
-    (res.getContent() as Map<String, dynamic>)['more'] = true;
-    return res;
+    return res.content(<String, Object?>{
+      ...res.getContent() as Map<String, Object?>,
+      'more': true,
+    });
+  }
+}
+
+class Post {
+  Map<String, Object?> toJson() {
+    ran('toJson');
+    return <String, Object?>{'id': 1};
+  }
+}
+
+/// checks the type of the answer
+class PostHandler extends ResponseHandlerInterface {
+  const PostHandler();
+
+  @override
+  DoxResponse handle(DoxResponse res) {
+    Object? content = res.getContent();
+    if (content is! Post) return res;
+    return res.content(<String, Object?>{'data': content});
   }
 }
 
@@ -145,6 +167,20 @@ class TestRouter extends Router {
         return <String, Object>{'a': 1};
       },
     ]).singleFlight();
+    Route.get('/post', (DoxRequest req) async {
+      ran('post');
+      await gate.future;
+      return Post();
+    }).singleFlight();
+    Route.get('/status', (DoxRequest req) async {
+      String text = await _slow('status');
+      return response(text).statusCode(int.parse('${req.input('code')}'));
+    }).singleFlight();
+    Route.get('/newer', (DoxRequest req) async {
+      int run = ran('newer');
+      await (run == 1 ? gate : secondGate).future;
+      return 'run $run';
+    }).singleFlight().timeout(const Duration(seconds: 1));
     Route.get('/cap', slow).singleFlight(maxWaiting: 2);
     Route.get('/json', (DoxRequest req) async {
       int run = ran('json');
@@ -200,6 +236,10 @@ void main() {
     appKey: testAppKey,
     routers: <Router>[TestRouter()],
     exceptionHandler: QuietHandler(),
+    // a list: each answer has `Vary: Origin`
+    cors: const CORSConfig(
+      origin: <String>['https://a.example', 'https://b.example'],
+    ),
   );
 
   setUpAll(() async => client = await DoxTestClient.start(config()));
@@ -210,6 +250,7 @@ void main() {
     runs.clear();
     arrived = 0;
     gate = Completer<void>();
+    secondGate = Completer<void>();
     failWith = 0;
     QuietHandler.reported.clear();
   });
@@ -344,6 +385,56 @@ void main() {
       all[2].expectBody('for en');
       expect(runs[name], 2, reason: name);
     }
+  });
+
+  test('the Vary: Origin of CORS does not stop the merge', () async {
+    List<TestResponse> all = await together('/slow', <Map<String, String>>[
+      <String, String>{'Origin': 'https://a.example'},
+      <String, String>{'Origin': 'https://b.example'},
+    ]);
+    expect(runs['slow'], 1);
+    all[0]
+        .expectHeader('vary', 'Origin')
+        .expectHeader('access-control-allow-origin', 'https://a.example');
+    all[1]
+        .expectBody('run 1')
+        .expectHeader('access-control-allow-origin', 'https://b.example');
+  });
+
+  test('a 206 or a 412 is not shared', () async {
+    for (int code in <int>[206, 412]) {
+      arrived = 0;
+      runs.clear();
+      gate = Completer<void>();
+      for (TestResponse res in await together('/status?code=$code', same(3))) {
+        res.expectStatus(code);
+      }
+      expect(runs['status'], 3);
+    }
+  });
+
+  test('a model answer is encoded one time for all that wait', () async {
+    for (TestResponse res in await together('/post', same(4))) {
+      res.expectBody('{"id":1}');
+    }
+    expect(runs['post'], 1);
+    // for the first request, and for the shared bytes
+    expect(runs['toJson'], 2);
+  });
+
+  test('an old run does not remove a newer one', () async {
+    (await client.get('/newer')).expectStatus(503);
+    Future<TestResponse> second = client.get('/newer');
+    await inFlight(2);
+    // the first run ends now
+    gate.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    Future<TestResponse> third = client.get('/newer');
+    await inFlight(3);
+    secondGate.complete();
+    (await second).expectBody('run 2');
+    (await third).expectBody('run 2');
+    expect(runs['newer'], 2);
   });
 
   test('ETag and If-None-Match for a waiting request', () async {
@@ -542,14 +633,16 @@ void main() {
       Route().fallbacks.clear();
     });
 
-    Future<void> start({int isolates = 1}) => startHttpServer(
-      AppConfig(
-        appKey: testAppKey,
-        serverPort: 0,
-        totalIsolate: isolates,
-        http2: !onDartIo,
-      ),
-    );
+    Future<void> start({int isolates = 1, ResponseHandlerInterface? handler}) =>
+        startHttpServer(
+          AppConfig(
+            appKey: testAppKey,
+            serverPort: 0,
+            totalIsolate: isolates,
+            responseHandler: handler,
+            http2: !onDartIo,
+          ),
+        );
 
     test('the start fails for another method, or two on one route', () async {
       Route.post('/pay', slow).singleFlight();
@@ -591,6 +684,31 @@ void main() {
       expect(runs['slow'], 2);
       gate.complete();
       await Future.wait(sent);
+      await own.close();
+    });
+
+    test('a responseHandler sees the same type for each request', () async {
+      Route.get('/post', <dynamic>[
+        Arrive(),
+        (DoxRequest req) async {
+          ran('post');
+          await gate.future;
+          return Post();
+        },
+      ]).singleFlight();
+      await start(handler: const PostHandler());
+      DoxTestClient own = DoxTestClient(
+        Uri.parse('http://127.0.0.1:${Dox().server.httpServer.port}'),
+      );
+      List<Future<TestResponse>> sent = <Future<TestResponse>>[
+        for (int i = 0; i < 4; i++) own.get('/post'),
+      ];
+      await inFlight(4);
+      gate.complete();
+      for (TestResponse res in await Future.wait(sent)) {
+        res.expectBody('{"data":{"id":1}}');
+      }
+      expect(runs['post'], 1);
       await own.close();
     });
 
