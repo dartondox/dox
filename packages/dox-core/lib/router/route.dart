@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dox_core/constants/http_request_method.dart';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_static_handler.dart';
+import 'package:dox_core/middleware/webhook.dart' show WebhookReceiver;
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/router/route_index.dart';
 import 'package:dox_core/utils/utils.dart';
@@ -450,7 +451,7 @@ class Route {
     Duration ttl = const Duration(hours: 24),
     Duration claimTtl = const Duration(minutes: 1),
     bool required = false,
-    IdempotentUser? user,
+    RequestUser? user,
     List<String> headers = const <String>[],
     String? store,
     CacheStore? cacheStore,
@@ -470,6 +471,40 @@ class Route {
     );
     List<RouteData> added = _lastResource ?? _lastGroup ?? <RouteData>[last];
     for (RouteData data in added) {
+      List<dynamic> controllers = data.controllers as List<dynamic>;
+      controllers.insert(controllers.length - 1, middleware);
+    }
+    return this;
+  }
+
+  /// Merge identical requests to the `GET` route added last. Requests that
+  /// arrive while one runs do not run the controller: they wait, and get
+  /// the answer of that run. Use it for a slow answer that many clients ask
+  /// for at the same moment. It runs after all other middleware of the
+  /// route, just before the controller. See [SingleFlight] for the options.
+  /// ```
+  /// Route.get('report', controller).singleFlight();
+  /// Route.get('prices', controller).singleFlight(sameForEveryone: true);
+  /// ```
+  Route singleFlight({
+    bool sameForEveryone = false,
+    RequestUser? user,
+    List<String> headers = const <String>[],
+    int maxWaiting = 1000,
+    Duration maxWait = const Duration(seconds: 30),
+  }) {
+    RouteData? last = _last;
+    if (last == null) {
+      throw StateError('Route.singleFlight(): there is no route.');
+    }
+    SingleFlight middleware = SingleFlight(
+      sameForEveryone: sameForEveryone,
+      user: user,
+      headers: headers,
+      maxWaiting: maxWaiting,
+      maxWait: maxWait,
+    );
+    for (RouteData data in _lastGroup ?? <RouteData>[last]) {
       List<dynamic> controllers = data.controllers as List<dynamic>;
       controllers.insert(controllers.length - 1, middleware);
     }
@@ -978,6 +1013,92 @@ class Route {
     r._last!.isWebSocket = true;
     if (allowedOrigins == null) _noOriginCheck[r._last!] = true;
     return r;
+  }
+
+  /// A POST route for the webhooks of another service, like a payment
+  /// service. Before [handler] runs, Dox checks the signature with
+  /// [verifier], and drops an event that came before.
+  /// ```
+  /// Route.webhook(
+  ///   'webhooks/payments',
+  ///   (WebhookEvent event) =>
+  ///       PaymentJob(event.read(Payment.fromJson)).dispatch(),
+  ///   verifier: HmacWebhookVerifier(
+  ///     header: 'X-Signature-256',
+  ///     secrets: <String>[Env.get('PAYMENT_WEBHOOK_SECRET')],
+  ///     prefix: 'sha256=',
+  ///   ),
+  ///   eventId: (WebhookEvent event) => event.json['id'] as String?,
+  /// );
+  /// ```
+  /// Do the slow work in a queue job, like here: a sender waits only a few
+  /// seconds for the answer. Return the `Future` of the dispatch (or
+  /// `await` it), so an event that did not reach the queue is an error.
+  /// With a type `T`, [handler] picks a controller method, as in [get]. It
+  /// can take a [WebhookEvent], and all that other controllers take.
+  ///
+  /// What the sender gets:
+  /// - a good new event: the answer of [handler], or an empty `200`.
+  /// - an event that came before: an empty `200`. [handler] does not run.
+  /// - an event that still runs in another request: `409`. The sender sends
+  ///   it again later, so it is not lost when the first run fails.
+  /// - a bad, old or missing signature: `401`, with no reason in it.
+  /// - an event with no id: `400`.
+  /// - a body over [maxBodySize]: `413`. `AppConfig.maxBodySize` is a limit
+  ///   here too.
+  ///
+  /// When [handler] throws, or its answer is not a 2xx, the event is not
+  /// kept: the sender sends it again, and [handler] runs again.
+  ///
+  /// The id of an event is in the header [eventIdHeader], or [eventId]
+  /// gives it. Set one of them. When the signature does not cover that
+  /// header, a person who copied a request can send it again with another
+  /// id. So use an id from the body when the body has one. An id counts for
+  /// this route and its params only.
+  ///
+  /// The ids are kept for [ttl], in the default cache store, or in [store]
+  /// or [cacheStore]. All isolates must share it, so the start fails with a
+  /// `memory` store and more than one isolate. When the server dies while
+  /// [handler] runs, the event can run again after [claimTtl]. Make it
+  /// longer than the slowest run of [handler].
+  ///
+  /// The global, router and group middleware run first. [CsrfMiddleware]
+  /// does not: the signature does its work. A middleware that needs a
+  /// login stops the sender, so put the route outside of its group, or take
+  /// it out with [withoutMiddleware]. An own CSRF middleware too.
+  ///
+  /// Routes are sent to every isolate, so [handler] and [eventId] must be
+  /// top-level or static functions, or functions that capture nothing.
+  static Route webhook<T extends Object>(
+    String route,
+    Function handler, {
+    required WebhookVerifier verifier,
+    String? eventIdHeader,
+    WebhookEventId? eventId,
+    List<dynamic> middleware = const <dynamic>[],
+    Duration ttl = const Duration(hours: 24),
+    Duration claimTtl = const Duration(minutes: 1),
+    int maxBodySize = 5 * 1024 * 1024,
+    String? store,
+    CacheStore? cacheStore,
+  }) {
+    WebhookReceiver receiver = WebhookReceiver(
+      verifier: verifier,
+      eventIdHeader: eventIdHeader,
+      eventId: eventId,
+      ttl: ttl,
+      claimTtl: claimTtl,
+      maxBodySize: maxBodySize,
+      store: store,
+      cacheStore: cacheStore,
+    );
+    Route r = post(route, <dynamic>[
+      ...middleware,
+      receiver,
+      _action<T>(handler),
+    ]);
+    r._last!.webhook = receiver;
+    return r.withoutMiddleware<CsrfMiddleware>();
   }
 
   /// true when a [websocket] route has no `allowedOrigins`.

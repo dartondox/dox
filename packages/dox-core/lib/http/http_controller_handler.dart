@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_error_handler.dart';
 import 'package:dox_core/middleware/server_timing.dart';
+import 'package:dox_core/middleware/webhook.dart' show WebhookReceiver;
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/utils/strict_mode.dart';
 
@@ -168,7 +169,7 @@ Future<DoxResponse> _chain(DoxRequest req, int start) async {
     DoxResponse res = asResponse(
       renderError(req.httpRequest, error, stackTrace),
     );
-    _errorAnswers[res] = true;
+    markErrorAnswer(res);
     return res;
   }
 }
@@ -179,6 +180,9 @@ final Expando<bool> _errorAnswers = Expando<bool>();
 /// True when a [Next] gave [res] because the rest of the route threw. An
 /// app can render an error with any status, so the status does not tell.
 bool isErrorAnswer(DoxResponse res) => _errorAnswers[res] ?? false;
+
+/// Make [isErrorAnswer] true for [res], eg. for a copy of an error answer.
+void markErrorAnswer(DoxResponse res) => _errorAnswers[res] = true;
 
 /// [value] as a [DoxResponse]. An http exception becomes its JSON body
 /// with its status, so a middleware can still change the status.
@@ -364,6 +368,12 @@ class ControllerPlan {
       }
       if (name == 'DoxRequest' || name == 'IDoxRequest') {
         args.add(const ControllerArg(ArgKind.request));
+        continue;
+      }
+      if (name == 'WebhookEvent' && route.webhook != null) {
+        args.add(
+          const ControllerArg(ArgKind.bound, param: WebhookReceiver.boundName),
+        );
         continue;
       }
       // an untyped first parameter `(req)` is the request

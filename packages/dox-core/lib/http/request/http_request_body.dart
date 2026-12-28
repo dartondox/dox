@@ -313,6 +313,22 @@ class HttpBody {
     );
   }
 
+  /// [read] for a `Route.webhook`. The bytes stay in `RequestState.rawBody`,
+  /// because the signature is made from them and a middleware can parse the
+  /// body before the check. A multipart body is not parsed.
+  static Future<RequestBody> readWebhook(
+    HttpRequest request,
+    ContentType contentType,
+    int max,
+  ) async {
+    int most = Dox().config.maxBodySize;
+    Uint8List bytes = await readBytes(request, max < most ? max : most);
+    RequestState.of(request).rawBody = bytes;
+    if (isJson(contentType)) return _json(bytes, _UnreadJson(request, bytes));
+    if (isUrlEncoded(contentType)) return _urlEncoded(request, bytes);
+    return RequestBody(<String, dynamic>{}, kind: BodyKind.other);
+  }
+
   /// The body, when it can be made with no wait: a JSON or a form body
   /// on the native server (it holds the whole body already, up to 1 MiB),
   /// or a body type that Dox does not read. null when it needs [read]

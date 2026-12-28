@@ -96,9 +96,18 @@ class DoxResponse {
   /// ```
   /// res.getContent();
   /// ```
+  /// Only read the value. To change the answer, set a new one with
+  /// [content]. A change inside the value (eg. a new key in the map) is
+  /// not sent when the body is encoded already: after `ETag`, and in a
+  /// shared answer of `SingleFlight`, where other requests have the same
+  /// value.
   dynamic getContent() {
     Uint8List? bytes = _textBytes;
-    if (bytes == null) return _contentData;
+    if (bytes == null) {
+      dynamic content = _contentData;
+      // the bytes stay: a read does not cost a second encode
+      return content is JsonBytes ? content.value : content;
+    }
     return _decoded ??= DoxUtf8.decode(bytes, allowMalformed: true);
   }
 
@@ -327,21 +336,31 @@ bool _hasControlChar(String s) {
 /// For internal use: `dox_core.dart` does not export it.
 Uint8List? textBytesOf(DoxResponse res) => res._textBytes;
 
-/// [res] as JSON values, for `Idempotent`: status, headers, cookies and
-/// body. Null for an answer that can not be kept: a 5xx, an error, a
-/// stream, a file or a WebSocket. [defaultStatus] is the status when [res]
-/// has none. For internal use, not exported.
+/// the bytes of a body that is already JSON, null for any other body. For
+/// internal use, not exported.
+List<int>? jsonBytesOf(DoxResponse res) {
+  Object? content = res._contentData;
+  return content is JsonBytes ? content.bytes : null;
+}
+
+/// [res] as JSON values, for `Idempotent` and `SingleFlight`: status,
+/// headers, cookies and body. Null for an answer that can not be kept: a
+/// 5xx, an error, a stream, a file or a WebSocket. [defaultStatus] is the
+/// status when [res] has none. With [inMemory] the result is no
+/// JSON: the body stays as bytes, with the value it was made from, and a 5xx
+/// and an error object are kept too.
+/// For internal use, not exported.
 Map<String, Object?>? saveResponse(
   DoxResponse res,
   HttpRequest request,
-  int defaultStatus,
-) {
+  int defaultStatus, {
+  bool inMemory = false,
+}) {
   int status = res._statusCode ?? defaultStatus;
   Object? content = res._contentData;
-  if (status >= HttpStatus.internalServerError ||
-      content is IHttpException ||
-      content is Exception ||
-      content is Error ||
+  bool isError =
+      content is IHttpException || content is Exception || content is Error;
+  if ((!inMemory && (isError || status >= HttpStatus.internalServerError)) ||
       content is Stream ||
       content is File ||
       content is StreamFile ||
@@ -354,7 +373,7 @@ Map<String, Object?>? saveResponse(
   if (body == null && content is DateTime) {
     kind = 'date';
     body = utf8Bytes(content.toIso8601String());
-  } else if (body == null && content != null) {
+  } else if (body == null && content != null && !isError) {
     kind = 'json';
     body = content is JsonBytes ? content.bytes : encodeJson(content);
   }
@@ -390,16 +409,35 @@ Map<String, Object?>? saveResponse(
     'headers': headers,
     'replaced': res._replaced?.toList(),
     'kind': kind,
-    'body': body == null ? null : base64.encode(body),
+    'body': body == null
+        ? null
+        : !inMemory
+        ? base64.encode(body)
+        : kind != 'json'
+        ? body
+        : content is JsonBytes
+        ? content
+        : JsonBytes(body, content),
+    if (isError) 'error': content,
   };
 }
 
 /// The answer that [saveResponse] made [saved] from. For internal use, not
 /// exported.
 DoxResponse loadResponse(Map<String, dynamic> saved) {
-  String? body = saved['body'] as String?;
-  DoxResponse res = DoxResponse(null).statusCode(saved['status'] as int);
-  if (body != null) {
+  Object? body = saved['body'];
+  DoxResponse res = DoxResponse(saved['error'])
+      .statusCode(saved['status'] as int);
+  if (body is JsonBytes) {
+    // the same bytes for each copy, with no decode and no second encode
+    res.content(body);
+  } else if (body is List<int>) {
+    if (saved['kind'] == 'date') {
+      res.content(DateTime.parse(DoxUtf8.decode(body)));
+    } else {
+      res.contentBytes(body is Uint8List ? body : Uint8List.fromList(body));
+    }
+  } else if (body is String) {
     Uint8List bytes = base64.decode(body);
     switch (saved['kind']) {
       case 'json':

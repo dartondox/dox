@@ -1,5 +1,15 @@
 ## Unreleased
 
+- New: `Route.webhook()` adds a `POST` route for the webhooks of a different service, for example a payment service. Dox checks the signature of the body before your handler runs. It also drops an event that came before. The handler gets a `WebhookEvent` with the ID, the bytes of the body, the JSON, and the headers.
+  - `HmacWebhookVerifier` checks HMAC-SHA256 signatures in hex or base64. You can set more than one secret, thus you can change a secret and not lose events. For a different type of signature, write a class that implements `WebhookVerifier`.
+  - If the sender signs the time of the request, set `timestampHeader` or `timestampPrefix`. Dox then refuses a request with a time difference of more than 5 minutes. To change this limit, set `tolerance`.
+  - A bad signature, an old signature, or no signature gives `401`. The answer does not tell the cause.
+  - Set `eventIdHeader` or `eventId` to give the ID of the event. If the same event comes again in 24 hours, the sender gets `200` and the handler does not run. To change this time, set `ttl`.
+  - If the handler throws an error, or if its answer is not a 2xx, Dox does not keep the ID. When the sender sends the event again, the handler runs again.
+  - If the handler continues to run when the same event comes again, the sender gets `409`. If the server stops during the handler, the ID becomes free after 1 minute. If your handler can run for more than 1 minute, increase `claimTtl`.
+  - A body of more than 5 MB gives `413`. To change this limit, set `maxBodySize`. `AppConfig.maxBodySize` also applies.
+  - `CsrfMiddleware` does not run for the route. All other global middleware runs.
+  - With a `memory` cache store and more than one isolate, the server does not start. Use a `file` store, or a Redis store for more than one server. The server also does not start if `HmacWebhookVerifier` has no secret.
 - New: `Route.idempotent()` and the `Idempotent` middleware stop a second order or a second payment when a client sends a request again. A second request with the same `Idempotency-Key` header does not run the controller. It gets the stored status, headers, and body of the first request, and the header `Idempotent-Replayed: true`.
   - After `Route.resource()`, `.idempotent()` applies to all the routes of the resource.
   - The default cache store keeps the answer for 24 hours. To change this time, set `ttl`. A `RequestTimeout` does not release the key while the controller runs.
@@ -12,6 +22,19 @@
   - If the cache store refuses the answer, for example because it is too large, a second request gets `409` until the end of `ttl`. If the cache store does not operate, the key becomes free after `claimTtl`.
   - If a route has `Idempotent` two times, the server does not start.
   - With a `memory` cache store and more than one isolate, the server does not start. Use a `file` store, or a Redis store for more than one server.
+- New: `Route.singleFlight()` and the `SingleFlight` middleware merge identical `GET` requests that arrive at the same time. The first request runs the controller. The other requests wait and get a copy of its answer. Use it for a slow answer that many clients ask for when a cache entry ends.
+  - Dox does not keep the answer. After the run ends, the next request runs the controller again. Each isolate merges only its own requests.
+  - Two requests are identical when the method, the path, the query, the `Host` header, and the user are the same. Also, the two clients must want JSON, or the two must want a page.
+  - A user cannot get the answer of a different user. Dox compares the ID of `req.auth` and the `Authorization`, `Cookie`, and `X-Api-Key` headers. Thus two tokens of one user do not share an answer. If you set `user`, Dox compares only the text from `user`, but for a guest it compares the three headers.
+  - If the answer is the same for all users, set `sameForEveryone: true`. Use this only for public data.
+  - If the answer changes with a different request header, for example `Accept-Language`, add its name to `headers`. If the answer has a `Vary` header, Dox shares it only with requests that have the same values for those headers. Do not use `.singleFlight()` for an answer that contains session data or a CSRF token.
+  - When the controller throws an error or gives a 5xx answer, the requests that wait get the same answer.
+  - Dox does not merge Inertia requests or requests with a body.
+  - A stream, a file, or an answer that sets a cookie is not shared. The requests that wait then run the controller.
+  - All these requests get the same object from `getContent()`. If a middleware changes the answer, it must set a new value with `content(...)`.
+  - A maximum of 1000 requests can wait for one run, for a maximum of 30 seconds. After these limits, a request runs the controller. To change the limits, set `maxWaiting` and `maxWait`.
+  - If a route is not a `GET` route, or has `SingleFlight` two times, the server does not start.
+- Fixed: after the `ETag` middleware, `getContent()` of a JSON answer gave an internal object. Now it gives the value that the controller returned. To change the answer, use `content(...)`. Dox does not send a change that you make inside this value.
 - Fixed: the OpenAPI docs can read the method names that the next dartc release prints. Without this, the routes have no OpenAPI docs there.
 - Fixed: a route with a handler such as `(UserController c) => c.show` gave `500` with the next dartc release, because dartc prints the type of a function in a different form. Dox now reads the two forms.
 

@@ -11,6 +11,7 @@ typedef RouteMatch = ({RouteData route, Map<String, dynamic>? params});
 class RouteIndex {
   RouteIndex(List<RouteData> routes, List<RouteData> fallbacks)
     : hasDomain = routes.any(_hasDomain) || fallbacks.any(_hasDomain),
+      hasWebhook = routes.any((RouteData r) => r.webhook != null),
       _hasFallbackWhen = fallbacks.any(
         (RouteData r) => r.fallbackWhen != null,
       ) {
@@ -29,6 +30,9 @@ class RouteIndex {
   }
 
   final bool hasDomain;
+
+  /// one of the routes is a `Route.webhook`
+  final bool hasWebhook;
   static bool _hasDomain(RouteData r) => r.domain != null;
   final bool _hasFallbackWhen;
   final Map<String, _RouteTree> _methods = <String, _RouteTree>{};
