@@ -10,6 +10,8 @@ import 'package:dox_core/middleware/single_flight.dart' show checkSingleFlights;
 import 'package:dox_core/middleware/webhook.dart' show checkWebhooks;
 import 'package:dox_core/http/http_static_handler.dart';
 import 'package:dox_core/http/request/upload_temp_files.dart';
+import 'package:dox_core/http/response/resumable_stream.dart'
+    show ResumableStreams;
 import 'package:dox_core/isolate/compute_pool.dart';
 import 'package:dox_core/isolate/dox_isolate.dart';
 import 'package:dox_core/isolate/group_identity.dart';
@@ -556,6 +558,8 @@ class Dox {
 
   Future<void> _stopIsolate() async {
     await DoxServer().shutdown(_drainTime);
+    // before the providers: a stream with no client may use them
+    ResumableStreams.instance.close();
     for (DoxProvider provider in doxProviders) {
       try {
         await provider.shutdown();
@@ -737,6 +741,7 @@ class Dox {
   /// this is internal core use only
   /// your app do not need to call this function
   Future<void> startProviders() async {
+    ResumableStreams.instance.open();
     // a restart builds the package middleware again
     GlobalMiddleware.clear();
     _addContainerProviders();

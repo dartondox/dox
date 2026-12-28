@@ -49,6 +49,46 @@ void main() {
     c.destroy();
   });
 
+  for (String end in <String>['fails', 'loses its client']) {
+    test('addStream has the error when it $end and onCancel throws', () async {
+      Completer<Object?> result = Completer<Object?>();
+      handler = (HttpRequest req) async {
+        Socket s = await req.response.detachSocket(writeHeaders: false);
+        StreamController<List<int>> source = StreamController<List<int>>(
+          onCancel: () => throw StateError('cancel'),
+        );
+        source.add(utf8.encode('first'));
+        Timer? timer;
+        if (end == 'fails') {
+          source.addError(StateError('source'));
+        } else {
+          timer = Timer.periodic(
+            const Duration(milliseconds: 10),
+            (_) => source.add(Uint8List(1000)),
+          );
+        }
+        try {
+          await s.addStream(source.stream);
+          result.complete();
+        } catch (e) {
+          result.complete(e);
+        }
+        timer?.cancel();
+        s.destroy();
+      };
+      Socket c = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      c.listen((_) => c.destroy(), onError: (Object _) {});
+      c.write(head);
+      Object? error = await result.future.timeout(limit);
+      expect('$error', 'Bad state: ${end == 'fails' ? 'source' : 'cancel'}');
+      // an error that nobody handles comes later
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+  }
+
   test('writeHeaders true writes the head as set, no framing', () async {
     handler = (HttpRequest req) async {
       req.response

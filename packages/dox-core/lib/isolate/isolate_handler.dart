@@ -4,6 +4,7 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/compute_pool.dart';
 import 'package:dox_core/isolate/isolate_interfaces.dart';
 import 'package:dox_core/isolate/isolate_spawner.dart';
+import 'package:dox_core/isolate/stream_directory.dart';
 import 'package:dox_core/middleware/rate_limit_counter.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/session/session_memory_store.dart';
@@ -31,6 +32,9 @@ void isolateHandler(IsolateSpawnParameter param) async {
 
   /// sessions of a memory cache store live in the main isolate
   SessionMemoryStore.instance.connect(param.sessionPort);
+
+  /// the main isolate knows which isolate has which resumable stream
+  StreamDirectory.instance.connect(param.streamsPort);
   IsolateBus.instance.connect(param.busPort, param.isolateId);
   ComputePool.instance.connect(param.computePort);
   Dox().initialize(appConfig);

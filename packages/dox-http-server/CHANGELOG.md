@@ -1,6 +1,9 @@
 ## Unreleased
 
 - New: `DoxHttpResponse.clientLeft` completes when the client closes its side of the connection or resets the stream. If the client does not leave, it completes when the answer is done. `Route.lane()` of dox_core uses it to remove a request from its queue.
+- Fixed: an error in a streamed answer could stop the isolate or the process. This occurred when the client disconnected and the source of the stream then failed. Now the future of `addStream` gives this error, and the server continues to operate. The same applies to `addStream` of a detached socket.
+- Changed: when the client disconnects, the future of `addStream` completes after the source stops. Before, it completed immediately.
+- Fixed: if the client disconnected before `addStream` started, the source continued to run until its end. Now the server cancels the source.
 
 ## 0.1.0
 

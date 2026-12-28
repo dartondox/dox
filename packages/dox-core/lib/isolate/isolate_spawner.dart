@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:dox_core/app.dart';
 import 'package:dox_core/isolate/isolate_bus.dart';
+import 'package:dox_core/isolate/stream_directory.dart';
 import 'package:dox_core/middleware/rate_limit_counter.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/session/session_memory_store.dart';
@@ -150,6 +151,7 @@ abstract class IsolateSpawner {
     killIsolates(now: now);
     RateLimitCounter.instance.close();
     SessionMemoryStore.instance.close();
+    StreamDirectory.instance.close();
     IsolateBus.instance.close();
   }
 
@@ -170,6 +172,7 @@ abstract class IsolateSpawner {
     // the exit ports are closed, so the bus is told here
     for (int id in receivePorts.keys) {
       IsolateBus.instance.drop(id);
+      StreamDirectory.instance.drop(id);
     }
     isolates.clear();
     receivePorts.clear();
@@ -222,6 +225,7 @@ abstract class IsolateSpawner {
       sendPorts.remove(isolateId);
       _stopPorts.remove(isolateId);
       IsolateBus.instance.drop(isolateId);
+      StreamDirectory.instance.drop(isolateId);
       bool early = !isReady.isCompleted;
       if (early) isReady.complete(false);
       if (stopped || (firstStart && early)) return;

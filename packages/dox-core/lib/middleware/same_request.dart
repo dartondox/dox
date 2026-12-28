@@ -38,10 +38,32 @@ class SameRequest {
     bool everyone = false,
     bool compareLogin = false,
   }) {
-    List<String>? login = everyone ? null : _login(req, user, option);
     return <String>[
       req.method,
       req.httpRequest.uri.toString(),
+      ...userParts(
+        req,
+        user: user,
+        headers: headers,
+        option: option,
+        everyone: everyone,
+        compareLogin: compareLogin,
+      ),
+    ];
+  }
+
+  /// The [parts] that tell the user: not the method, the path and the query.
+  /// `resumableStream` uses it alone.
+  static List<String> userParts(
+    DoxRequest req, {
+    required RequestUser? user,
+    required String option,
+    List<String> headers = const <String>[],
+    bool everyone = false,
+    bool compareLogin = false,
+  }) {
+    List<String>? login = everyone ? null : _login(req, user, option);
+    return <String>[
       // the count first, so a guest can never look like a user
       '${login?.length ?? 0}',
       ...?login,
