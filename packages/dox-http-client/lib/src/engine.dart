@@ -1571,8 +1571,8 @@ class _Engine {
     }
   }
 
-  /// Forgets a streamed request and closes its connection, or its stream.
-  void cancel(_StreamPending req) {
+  /// Forgets a request and closes its connection, or its stream.
+  void cancel(_Pending req) {
     if (client._closed) return;
     _Stream? stream = req.stream;
     if (stream != null) {

@@ -1,3 +1,16 @@
+## Unreleased
+
+- New: `package:dox_http_client/fallback.dart` with `DoxHttpFallbackClient`. It sends a call to the next target when a target fails.
+  - A target fails when it gives no answer, or when its status is 429 or 500 and higher. `when` changes the statuses.
+  - `DoxHttpTarget` has the base URL and the headers of one target. Its `build` function can change the request for this target.
+  - After `maxFailures` failures in sequence, the cool-down of a target starts. In this time, it gets a call only when all other targets fail. The defaults are 3 failures and 30 seconds (`coolDown`).
+  - When all targets fail, the caller gets the last answer that a target sent. If no target sent an answer, the call fails with the last error.
+  - After a redirect to a different server, the client removes the headers of the target from the request.
+  - A failed target can complete the work after the client stops the request. Thus more than one target can do the work of one call.
+- New: `hedgeAfter` of `DoxHttpFallbackClient`. When a call has no answer after this time, the client also sends it to the next target.
+  - The caller gets the first good answer. The client stops the slower request, and counts it as a failure when it started first.
+  - The default is off, because this option sends a slow request two times. Both servers can do the work, and you can pay for both.
+
 ## 0.1.0
 
 - The client is Dart code now. It contains no Rust. Your code does not change, and the public API stays the same.
