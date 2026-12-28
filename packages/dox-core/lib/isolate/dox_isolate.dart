@@ -6,6 +6,7 @@ import 'package:dox_core/isolate/compute_pool.dart';
 import 'package:dox_core/isolate/isolate_handler.dart';
 import 'package:dox_core/isolate/isolate_interfaces.dart';
 import 'package:dox_core/isolate/isolate_spawner.dart';
+import 'package:dox_core/isolate/stream_directory.dart';
 import 'package:dox_core/middleware/rate_limit_counter.dart';
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/session/session_memory_store.dart';
@@ -67,6 +68,7 @@ class DoxIsolate extends IsolateSpawner {
         control: control,
         rateLimitPort: RateLimitCounter.instance.port,
         sessionPort: SessionMemoryStore.instance.port,
+        streamsPort: StreamDirectory.instance.port,
         busPort: IsolateBus.instance.port,
         computePort: ComputePool.instance.port,
         isolateCount: Dox().isolateCount,

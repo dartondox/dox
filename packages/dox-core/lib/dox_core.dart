@@ -66,6 +66,8 @@ export 'http/request/request_file.dart';
 export 'http/response/dox_cookie.dart';
 export 'http/response/dox_response.dart'
     hide jsonBytesOf, loadResponse, saveResponse, textBytesOf;
+export 'http/response/resumable_stream.dart'
+    show ServerSentEvent, resumableStream;
 export 'http/response/serializer.dart';
 export 'http/response/stream_file.dart';
 

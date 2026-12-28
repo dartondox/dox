@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/isolate/group_identity.dart';
 import 'package:dox_core/isolate/isolate_spawner.dart';
+import 'package:dox_core/isolate/stream_directory.dart';
 import 'package:dox_core/middleware/rate_limit_counter.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_core/session/session_memory_store.dart';
@@ -36,6 +37,7 @@ class GroupWorker {
       RateLimitCounter.instance.connect(ports[1] as SendPort?);
       SessionMemoryStore.instance.connect(ports[2] as SendPort?);
       IsolateBus.instance.connect(ports[3] as SendPort?, identity.isolateId);
+      StreamDirectory.instance.connect(ports[4] as SendPort?);
       SendPort control = ports[0] as SendPort;
       RawReceivePort stop = IsolateSpawner.takeStop(control);
 

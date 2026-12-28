@@ -92,6 +92,14 @@ void main() async {
   }
 }
 
+/// 30 events in about 0.3 seconds, with the isolate that makes them
+Stream<ServerSentEvent> _count() async* {
+  for (int i = 1; i <= 30; i++) {
+    yield ServerSentEvent('${Dox().isolateId}:$i');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 class GroupsRouter extends Router {
   @override
   void register() {
@@ -110,6 +118,14 @@ class GroupsRouter extends Router {
       Route.staticFiles('files', files);
       Route.get('/download', (DoxRequest req) => File('$files/big.bin'));
     }
+    Route.get(
+      '/stream/{key}',
+      (DoxRequest req, String key) async => (await resumableStream(
+        req,
+        _count,
+        key: key,
+      )).header('X-Isolate', '${Dox().isolateId}'),
+    );
     Route.get('/limited', <dynamic>[
       RateLimit(max: 5, per: const Duration(minutes: 5)),
       (DoxRequest req) => 'ok',
