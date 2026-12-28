@@ -106,6 +106,9 @@ abstract class DoxHttpBaseRequest {
   /// [targetRequest].
   bool _abortable = false;
 
+  /// The names of the headers that are of a target, see [_TargetHeaders].
+  Set<String>? _targetNames;
+
   /// The call that made this request, when it has a timer.
   _WholeCall? _call;
 
@@ -173,6 +176,8 @@ abstract class DoxHttpBaseRequest {
         out[header.key] = header.value;
       }
       if (!persistentConnection) out['connection'] = 'close';
+      Set<String>? names = _targetNames;
+      if (names != null) out = _TargetHeaders(out, names);
       DoxHttpBaseRequest self = this;
       if (_stop != null && self is DoxHttpRequest) {
         DoxHttpClientResponse res;
@@ -459,6 +464,7 @@ DoxHttpRequest copyRequest(DoxHttpBaseRequest request, Uint8List bytes) {
   return DoxHttpRequest(request.method, request.url, abortTrigger: abort)
     .._stop = stop
     .._abortable = request._abortable
+    .._targetNames = request._targetNames
     ..headers.addAll(request.headers)
     ..bodyBytes = bytes
     .._persistentConnection = request._persistentConnection
@@ -505,8 +511,16 @@ DoxHttpRequest targetRequest(
     .._maxRedirects = made._maxRedirects ?? request._maxRedirects
     .._direct = request._direct
     .._stop = request._stop == null ? null : stop
-    .._abortable = true;
+    .._abortable = true
+    .._targetNames = headers.isEmpty
+        ? null
+        : <String>{for (String name in headers.keys) name.toLowerCase()};
 }
+
+/// If [request] is of `send`, `get`, `post` or the others: its answer is
+/// whole, and its `abortTrigger` completes when the call around it has a
+/// timeout. Not exported.
+bool isWholeCall(DoxHttpBaseRequest request) => request._stop != null;
 
 /// Cancels the body of an answer that nobody gets. This closes its
 /// connection when the body is not at its end. Not exported.

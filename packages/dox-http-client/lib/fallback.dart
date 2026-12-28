@@ -11,6 +11,7 @@ import 'src/client.dart'
         RequestAbort,
         dropAnswer,
         endWork,
+        isWholeCall,
         runTry,
         sendCall,
         startWork,
@@ -40,7 +41,8 @@ class DoxHttpTarget {
   final Uri base;
 
   /// Headers for this target only, for example its API key. They replace
-  /// headers of the call with the same name.
+  /// headers of the call with the same name. After a redirect to a different
+  /// server they do not go out, like `authorization`.
   final Map<String, String> headers;
 
   /// Makes the request for this target, when it needs another path or body.
@@ -103,7 +105,9 @@ class DoxHttpTarget {
 /// timeout, a broken answer) or when `when` says that the answer is a
 /// failure. When all targets fail, the call gives the last answer that a
 /// target sent, for example a 503. It fails with the last error only when no
-/// target sent an answer. An abort, a closed client and an [Error] end the
+/// target sent an answer. There is one exception: for [sendStreamed] and
+/// [sendRequest], a failed answer is closed when the next target is on the
+/// same server, because it can hold the only connection. An abort, a closed client and an [Error] end the
 /// call: no other target gets it.
 ///
 /// A target that failed can have done the work, for example when its answer
@@ -286,7 +290,7 @@ class _TargetState {
 
 /// The request of a call for one target.
 class _Try {
-  _Try(this.state, this.place, this.probe);
+  _Try(this.state, this.place, this.probe, this.start, this.url, this.stop);
 
   final _TargetState state;
 
@@ -296,9 +300,15 @@ class _Try {
   /// It is the one call that looks if the target works again.
   final bool probe;
 
+  /// When it started, on the clock of the client.
+  final Duration start;
+
+  /// Where it goes, after `build`.
+  final Uri url;
+
   /// Stops the request when it completes. The timeout of the request
   /// completes it too.
-  final Completer<void> stop = Completer<void>();
+  final Completer<void> stop;
 
   void cancel() {
     if (!stop.isCompleted) stop.complete();
@@ -316,6 +326,9 @@ class _FallbackCall {
 
   /// The targets that did not get the call yet, in order.
   final List<_TargetState> _left;
+
+  /// When the first target got the call, on the clock of the client.
+  Duration _begin = Duration.zero;
 
   /// How many targets got the call.
   int _started = 0;
@@ -341,6 +354,7 @@ class _FallbackCall {
 
   Future<DoxHttpClientStreamedResponse> run() {
     _request.abortTrigger?.then(_onAbort);
+    _begin = _client._clock.elapsed;
     _startNext();
     return _done.future;
   }
@@ -386,7 +400,7 @@ class _FallbackCall {
   void _start(_TargetState state, bool probe) {
     _timer?.cancel();
     _left.remove(state);
-    _Try attempt = _Try(state, _started++, probe);
+    Completer<void> stop = Completer<void>();
     DoxHttpRequest request;
     try {
       request = targetRequest(
@@ -395,11 +409,20 @@ class _FallbackCall {
         state.target.headers,
         _body,
         state.target.build,
-        attempt.stop,
+        stop,
       );
     } on Object catch (error, trace) {
       return _end(error, trace);
     }
+    _Try attempt = _Try(
+      state,
+      _started++,
+      probe,
+      _client._clock.elapsed,
+      request.url,
+      stop,
+    );
+    if (_blocks(request.url)) _dropBadAnswer();
     // the calls that start while this one looks at the target skip it
     if (probe) state.skipUntil = _client._clock.elapsed + _client._coolDown;
     _open.add(attempt);
@@ -437,6 +460,11 @@ class _FallbackCall {
     _dropBadAnswer();
     _badAnswer = res;
     _badTry = attempt;
+    for (_Try other in _open) {
+      if (identical(other, attempt) || !_blocks(other.url)) continue;
+      _dropBadAnswer();
+      break;
+    }
     if (!_goOn(attempt)) _giveBadAnswer();
   }
 
@@ -448,6 +476,16 @@ class _FallbackCall {
     _winner = _badTry;
     _done.complete(res);
     return true;
+  }
+
+  /// If [_badAnswer] can hold a connection that a request to [url] waits for
+  /// (`maxConnectionsPerHost`). A whole answer holds none.
+  bool _blocks(Uri url) {
+    Uri? bad = _badAnswer?.url;
+    if (bad == null || isWholeCall(_request)) return false;
+    return bad.isScheme(url.scheme) &&
+        bad.host == url.host &&
+        bad.port == url.port;
   }
 
   void _dropBadAnswer() {
@@ -518,10 +556,24 @@ class _FallbackCall {
       _winner?.cancel();
       return;
     }
+    if (isWholeCall(_request)) _countTimeout();
     _end(
       DoxHttpClientException(DoxHttpFailure.aborted, _request.url),
       StackTrace.current,
     );
+  }
+
+  /// A client around this one stopped the call at its own timeout, which can
+  /// be before that of the target. The target that had the time failed: else
+  /// each such call goes to a target that never answers. One that started in
+  /// the second half of the call had too little time to say so.
+  void _countTimeout() {
+    if (_open.isEmpty) return;
+    _Try oldest = _open.first;
+    if (_client._clock.elapsed - oldest.start < oldest.start - _begin) return;
+    _open.remove(oldest);
+    _countFailure(oldest.state);
+    oldest.cancel();
   }
 
   /// If [error] says that a target failed, and not the call.

@@ -451,6 +451,16 @@ class _Hop {
   final bool toGet;
 }
 
+/// The headers of a request for a target of a fallback client. Those with
+/// [names] (in lower case) are of the target, for example its API key. Like
+/// [DoxHttpClient._private], they must not go to a different server after a
+/// redirect.
+class _TargetHeaders extends MapView<String, String> {
+  _TargetHeaders(super.map, this.names);
+
+  final Set<String> names;
+}
+
 /// The address of a host that won the connect race.
 class _Preferred {
   _Preferred(this.address, this.until);
@@ -544,7 +554,10 @@ class DoxHttpClient with DoxHttpMethods {
     Map<String, String>? headers,
   ) {
     try {
-      return hook(method, url, headers) ?? headers;
+      Map<String, String>? given = hook(method, url, headers);
+      if (given == null) return headers;
+      if (headers is! _TargetHeaders) return given;
+      return _TargetHeaders(given, headers.names);
     } catch (_) {
       // a hook never fails the request
       return headers;
@@ -1161,12 +1174,17 @@ class DoxHttpClient with DoxHttpMethods {
         next.port == url.port;
     if (toGet) method = 'GET';
     if (headers != null && (toGet || !sameServer)) {
+      Map<String, String> all = headers;
+      Set<String> own = all is _TargetHeaders ? all.names : const <String>{};
       headers = <String, String>{
-        for (MapEntry<String, String> header in headers.entries)
+        for (MapEntry<String, String> header in all.entries)
           if (!(toGet && _aboutBody.contains(header.key.toLowerCase())) &&
-              !(!sameServer && _private.contains(header.key.toLowerCase())))
+              !(!sameServer && _private.contains(header.key.toLowerCase())) &&
+              !(!sameServer && own.contains(header.key.toLowerCase())))
             header.key: header.value,
       };
+      // the next redirect can go to a different server
+      if (own.isNotEmpty) headers = _TargetHeaders(headers, own);
     }
     return _Hop(next, method, headers, toGet);
   }

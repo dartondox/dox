@@ -117,6 +117,20 @@ class KeyClient extends DoxHttpClient {
   }
 }
 
+/// A wrapper that only sends the request on.
+class PlainWrapper extends DoxHttpBaseClient {
+  PlainWrapper(this.inner);
+
+  final DoxHttpClient inner;
+
+  @override
+  Future<DoxHttpClientStreamedResponse> sendRequest(
+    DoxHttpBaseRequest request,
+  ) {
+    return inner.sendRequest(request);
+  }
+}
+
 const String silent = '';
 const String openFailure =
     'HTTP/1.1 503 Busy\r\ncontent-length: 100\r\n\r\nhalf';
@@ -147,6 +161,16 @@ void main() {
   late Provider a;
   late Provider b;
   Uri chat = Uri.parse('/chat');
+
+  // The first request of a process compiles the client, which can take longer
+  // than the short timeouts here.
+  setUpAll(() async {
+    Provider warm = Provider('warm');
+    await warm.start();
+    DoxHttpClient client = DoxHttpClient();
+    await client.get(warm.base);
+    client.close();
+  });
 
   setUp(() async {
     a = Provider('a');
@@ -364,6 +388,83 @@ void main() {
       await half.closed.future.timeout(limit);
     });
 
+    test('an abort after a kept failed answer ends its body', () async {
+      RawProvider half = RawProvider(openFailure);
+      await half.start();
+      Completer<void> abort = Completer<void>();
+      DoxHttpClient client = clientOf(<Uri>[half.base, await deadBase()]);
+      DoxHttpClientStreamedResponse res = await client.sendStreamed(
+        'GET',
+        chat,
+        abort: abort.future,
+      );
+      expect(res.statusCode, 503);
+      abort.complete();
+      await expectLater(
+        res.toBytes().timeout(limit),
+        failsWith(DoxHttpFailure.aborted),
+      );
+      await half.closed.future.timeout(limit);
+    });
+
+    test('an error in `when` closes the answer', () async {
+      // a client that can not abort: only a cancel of the body closes it
+      Completer<void> canceled = Completer<void>();
+      StreamController<Uint8List> body = StreamController<Uint8List>(
+        onCancel: canceled.complete,
+      );
+      Future<DoxHttpClientStreamedResponse> answer(
+        DoxHttpBaseRequest request,
+        Stream<List<int>> _,
+      ) async {
+        return DoxHttpClientStreamedResponse(body.stream, 200);
+      }
+
+      DoxHttpClient client = DoxHttpFallbackClient(
+        DoxHttpMockClient.streaming(answer),
+        <DoxHttpTarget>[DoxHttpTarget(a.base), DoxHttpTarget(b.base)],
+        when: (DoxHttpClientResponseHead _) => throw StateError('when'),
+      );
+      await expectLater(client.sendStreamed('GET', chat), throwsStateError);
+      await canceled.future.timeout(limit);
+    });
+
+    for (Duration? hedge in <Duration?>[null, soon]) {
+      test('a failed open answer does not hold the only connection of the '
+          'next target, hedge: $hedge', () async {
+        ServerSocket server = await ServerSocket.bind(
+          InternetAddress.loopbackIPv4,
+          0,
+        );
+        addTearDown(server.close);
+        server.listen((Socket socket) {
+          addTearDown(socket.destroy);
+          socket.done.ignore();
+          Future<void> onData(Uint8List data) async {
+            if (ascii.decode(data).startsWith('GET /b')) {
+              socket.write('HTTP/1.1 200 OK\r\ncontent-length: 1\r\n\r\nb');
+              return;
+            }
+            // with a hedge, the second request waits for the connection now
+            if (hedge != null) await Future<void>.delayed(hedge * 3);
+            socket.write(openFailure);
+          }
+
+          socket.listen(onData, onError: (Object _) {});
+        });
+        Uri base = Uri.parse('http://127.0.0.1:${server.port}');
+        DoxHttpClient client = clientOf(
+          <Uri>[base.resolve('/a'), base.resolve('/b')],
+          inner: DoxHttpClient(maxConnectionsPerHost: 1),
+          hedgeAfter: hedge,
+        );
+        DoxHttpClientStreamedResponse res = await client
+            .sendStreamed('GET', chat)
+            .timeout(limit);
+        expect(await res.bytesToString(), 'b');
+      });
+    }
+
     test('close ends the call', () async {
       RawProvider slow = RawProvider(silent);
       await slow.start();
@@ -461,6 +562,58 @@ void main() {
         failsWith(DoxHttpFailure.timeout),
       );
     });
+
+    for (bool streamed in <bool>[false, true]) {
+      test('its headers do not go to another server after a redirect, '
+          'streamed: $streamed', () async {
+        // to the same server first, then to another one
+        List<String?> keys = <String?>[];
+        HttpServer server = await HttpServer.bind(
+          InternetAddress.loopbackIPv4,
+          0,
+        );
+        addTearDown(() => server.close(force: true));
+        server.listen((HttpRequest req) {
+          keys.add(req.headers.value('x-key'));
+          bool first = req.uri.path == '/chat';
+          req.response
+            ..statusCode = first ? 303 : 307
+            ..headers.set('location', first ? '/two' : '${b.base}/end')
+            ..close();
+        });
+        Map<String, String>? hook(
+          String method,
+          Uri url,
+          Map<String, String>? headers,
+        ) => <String, String>{...?headers};
+        DoxHttpClient.requestHeaders = hook;
+        addTearDown(() => DoxHttpClient.requestHeaders = null);
+        DoxHttpClient client = DoxHttpFallbackClient(
+          DoxHttpClient(),
+          <DoxHttpTarget>[
+            DoxHttpTarget(
+              Uri.parse('http://127.0.0.1:${server.port}'),
+              headers: <String, String>{'X-Key': 'secret'},
+            ),
+          ],
+        );
+        addTearDown(client.close);
+        Map<String, String> headers = <String, String>{'x-a': 'call'};
+        if (streamed) {
+          DoxHttpClientStreamedResponse res = await client.sendStreamed(
+            'GET',
+            chat,
+            headers: headers,
+          );
+          expect(await res.bytesToString(), 'b');
+        } else {
+          // the 303 makes it a GET: that is a new header map
+          expect((await client.post(chat, headers: headers)).body, 'b');
+        }
+        expect(keys, <String>['secret', 'secret']);
+        expect(b.got, <String>['GET /b/end a=call key=null ']);
+      });
+    }
 
     test('a change of the body bytes is not seen by the next one', () async {
       a.status = 500;
@@ -602,6 +755,56 @@ void main() {
         expect(res.body, 'c');
       }
       expect(b.got, hasLength(1));
+    });
+
+    for (bool retry in <bool>[false, true]) {
+      test('counts the timeout of a client around it, '
+          'retry client: $retry', () async {
+        RawProvider slow = RawProvider(silent);
+        await slow.start();
+        DoxHttpClient inner = clientOf(<Uri>[
+          slow.base,
+          b.base,
+        ], coolDown: coolDown);
+        DoxHttpClient client = retry
+            ? DoxHttpRetryClient(inner)
+            : PlainWrapper(inner);
+        for (int i = 0; i < 3; i++) {
+          await expectLater(
+            client.get(chat, timeout: soon * 3),
+            failsWith(DoxHttpFailure.timeout),
+          );
+        }
+        for (int i = 0; i < 3; i++) {
+          expect((await client.get(chat, timeout: limit)).body, 'b');
+        }
+        expect(slow.requests, 3);
+
+        // the look at the target fails: the time starts again
+        await Future<void>.delayed(coolDown);
+        await expectLater(
+          client.get(chat, timeout: soon * 3),
+          failsWith(DoxHttpFailure.timeout),
+        );
+        expect((await client.get(chat, timeout: limit)).body, 'b');
+        expect(slow.requests, 4);
+      });
+    }
+
+    test('a target with little time left does not count', () async {
+      a
+        ..status = 500
+        ..delay = const Duration(milliseconds: 300);
+      b.delay = const Duration(milliseconds: 300);
+      DoxHttpClient inner = clientOf(<Uri>[a.base, b.base], maxFailures: 1);
+      await expectLater(
+        PlainWrapper(inner)
+            .get(chat, timeout: const Duration(milliseconds: 400)),
+        failsWith(DoxHttpFailure.timeout),
+      );
+      // only a is in its cool-down
+      expect((await inner.get(chat)).body, 'b');
+      expect(a.got, hasLength(1));
     });
 
     test('a target in it is the last resort', () async {
@@ -825,6 +1028,38 @@ void main() {
         ..status = 429;
       expect((await client.get(chat)).body, 'a');
       expect(a.got, hasLength(3));
+    });
+
+    test('only one hedge at a time tries a target again', () async {
+      const Duration coolDown = Duration(milliseconds: 300);
+      Provider c = Provider('c');
+      await c.start();
+      a.status = 500;
+      b.status = 500;
+      DoxHttpClient client = clientOf(
+        <Uri>[a.base, b.base, c.base],
+        maxFailures: 1,
+        coolDown: coolDown,
+        hedgeAfter: soon,
+      );
+      expect((await client.get(chat)).body, 'c');
+      await Future<void>.delayed(coolDown);
+      a.status = 200;
+      expect((await client.get(chat)).body, 'a');
+
+      a.delay = const Duration(seconds: 1);
+      b
+        ..status = 200
+        ..delay = soon
+        ..got.clear();
+      List<DoxHttpClientResponse> all = await Future.wait(
+        <Future<DoxHttpClientResponse>>[client.get(chat), client.get(chat)],
+      );
+      expect(
+        <String>[for (DoxHttpClientResponse res in all) res.body]..sort(),
+        <String>['b', 'c'],
+      );
+      expect(b.got, hasLength(1));
     });
 
     test('all fail', () async {
