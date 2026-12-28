@@ -1,3 +1,4 @@
+import 'dart:convert' show base64;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -325,3 +326,103 @@ bool _hasControlChar(String s) {
 /// the bytes of a body set with `contentBytes`, null for any other body.
 /// For internal use: `dox_core.dart` does not export it.
 Uint8List? textBytesOf(DoxResponse res) => res._textBytes;
+
+/// [res] as JSON values, for `Idempotent`: status, headers, cookies and
+/// body. Null for an answer that can not be kept: a 5xx, an error, a
+/// stream, a file or a WebSocket. [defaultStatus] is the status when [res]
+/// has none. For internal use, not exported.
+Map<String, Object?>? saveResponse(
+  DoxResponse res,
+  HttpRequest request,
+  int defaultStatus,
+) {
+  int status = res._statusCode ?? defaultStatus;
+  Object? content = res._contentData;
+  if (status >= HttpStatus.internalServerError ||
+      content is IHttpException ||
+      content is Exception ||
+      content is Error ||
+      content is Stream ||
+      content is File ||
+      content is StreamFile ||
+      content is DownloadableFile ||
+      content is WebSocket) {
+    return null;
+  }
+  List<int>? body = res.getContentBytes();
+  String kind = 'text';
+  if (body == null && content is DateTime) {
+    kind = 'date';
+    body = utf8Bytes(content.toIso8601String());
+  } else if (body == null && content != null) {
+    kind = 'json';
+    body = content is JsonBytes ? content.bytes : encodeJson(content);
+  }
+
+  Map<String, Object?> headers = <String, Object?>{
+    for (MapEntry<String, dynamic> header in res.headers.entries)
+      header.key: header.value is Iterable
+          ? <String>[
+              for (Object? value in header.value as Iterable<Object?>)
+                _headerText(value),
+            ]
+          : _headerText(header.value),
+  };
+  List<(DoxCookie, bool)> cookies = res._cookies ?? const <(DoxCookie, bool)>[];
+  if (cookies.isNotEmpty) {
+    bool https =
+        TrustedProxy.readClient(request, Dox().config.trustedProxies).scheme ==
+        'https';
+    String name = headers.keys.firstWhere(
+      (String key) => key.toLowerCase() == HttpHeaders.setCookieHeader,
+      orElse: () => HttpHeaders.setCookieHeader,
+    );
+    Object? own = headers[name];
+    headers[name] = <String>[
+      if (own is List<String>) ...own else if (own is String) own,
+      for ((DoxCookie, bool) item in cookies)
+        item.$2 ? item.$1.expire(https: https) : item.$1.get(https: https),
+    ];
+  }
+  return <String, Object?>{
+    'status': status,
+    'type': res._contentType?.toString(),
+    'headers': headers,
+    'replaced': res._replaced?.toList(),
+    'kind': kind,
+    'body': body == null ? null : base64.encode(body),
+  };
+}
+
+/// The answer that [saveResponse] made [saved] from. For internal use, not
+/// exported.
+DoxResponse loadResponse(Map<String, dynamic> saved) {
+  String? body = saved['body'] as String?;
+  DoxResponse res = DoxResponse(null).statusCode(saved['status'] as int);
+  if (body != null) {
+    Uint8List bytes = base64.decode(body);
+    switch (saved['kind']) {
+      case 'json':
+        // the value, not the bytes: other middleware and a custom response
+        // handler can read it
+        res.content(JSON.parse(DoxUtf8.decode(bytes)));
+      case 'date':
+        res.content(DateTime.parse(DoxUtf8.decode(bytes)));
+      default:
+        res.contentBytes(bytes);
+    }
+  }
+  String? type = saved['type'] as String?;
+  if (type != null) res.contentType(ContentType.parse(type));
+  List<dynamic> replaced =
+      saved['replaced'] as List<dynamic>? ?? const <dynamic>[];
+  (saved['headers'] as Map<String, dynamic>).forEach((String key, dynamic v) {
+    res.header(key, v, replace: replaced.contains(key));
+  });
+  return res;
+}
+
+/// a header value as the server writes it
+String _headerText(Object? value) {
+  return value is DateTime ? HttpDate.format(value) : '$value';
+}

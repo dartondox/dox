@@ -427,6 +427,42 @@ class Route {
     return this;
   }
 
+  /// Run the route added last one time for each `Idempotency-Key` header.
+  /// A retry with the same key gets the stored answer. Use it for a `POST`
+  /// that must not run twice, like an order or a payment. It runs after
+  /// all other middleware of the route, just before the controller. See
+  /// [Idempotent] for the options.
+  /// ```
+  /// Route.post('orders', controller).idempotent();
+  /// Route.post('pay', controller).idempotent(ttl: Duration(hours: 1));
+  /// ```
+  Route idempotent({
+    Duration ttl = const Duration(hours: 24),
+    Duration claimTtl = const Duration(minutes: 1),
+    bool required = false,
+    List<String> headers = const <String>[],
+    String? store,
+    CacheStore? cacheStore,
+  }) {
+    RouteData? last = _last;
+    if (last == null) {
+      throw StateError('Route.idempotent(): there is no route.');
+    }
+    Idempotent middleware = Idempotent(
+      ttl: ttl,
+      claimTtl: claimTtl,
+      required: required,
+      headers: headers,
+      store: store,
+      cacheStore: cacheStore,
+    );
+    for (RouteData data in _lastGroup ?? <RouteData>[last]) {
+      List<dynamic> controllers = data.controllers as List<dynamic>;
+      controllers.insert(controllers.length - 1, middleware);
+    }
+    return this;
+  }
+
   /// do not run the middleware of type [T] on the route added last. It
   /// takes out every middleware of type [T] or a subtype of [T] on that
   /// route. That includes global, router and group middleware, the

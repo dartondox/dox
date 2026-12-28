@@ -19,6 +19,9 @@ class RequestState {
   /// the JSON body has a number like `1e309`, which is `Infinity` here
   bool hasInfinity = false;
 
+  /// `RequestTimeout` answered 503, and the controller may still run
+  bool timedOut = false;
+
   /// the state of [req], made on first use
   static RequestState of(HttpRequest req) {
     Object? state = DoxServer.adapter.stateOf(req);

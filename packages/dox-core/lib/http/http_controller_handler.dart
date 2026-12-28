@@ -165,9 +165,20 @@ Future<DoxResponse> _chain(DoxRequest req, int start) async {
     }
     return asResponse(null);
   } catch (error, stackTrace) {
-    return asResponse(renderError(req.httpRequest, error, stackTrace));
+    DoxResponse res = asResponse(
+      renderError(req.httpRequest, error, stackTrace),
+    );
+    _errorAnswers[res] = true;
+    return res;
   }
 }
+
+/// the answers that [_chain] made from an error
+final Expando<bool> _errorAnswers = Expando<bool>();
+
+/// True when a [Next] gave [res] because the rest of the route threw. An
+/// app can render an error with any status, so the status does not tell.
+bool isErrorAnswer(DoxResponse res) => _errorAnswers[res] ?? false;
 
 /// [value] as a [DoxResponse]. An http exception becomes its JSON body
 /// with its status, so a middleware can still change the status.

@@ -447,6 +447,26 @@ void main() {
       }
     });
 
+    test('idempotent goes before the controller, on every route', () {
+      Route.any('/pay', <dynamic>[
+        const ETag(),
+        (DoxRequest req) {},
+      ]).idempotent(ttl: Duration(hours: 1)).timeout(Duration(seconds: 1));
+      expect(Route().routes, isNotEmpty);
+      for (RouteData route in Route().routes) {
+        List<dynamic> items = route.controllers as List<dynamic>;
+        expect(items[0], isA<RequestTimeout>());
+        expect(items[1], isA<ETag>());
+        expect((items[2] as Idempotent).ttl, Duration(hours: 1));
+        expect(items[3], isA<Function>());
+      }
+    });
+
+    test('idempotent refuses a ttl of zero', () {
+      expect(() => Idempotent(ttl: Duration.zero), throwsArgumentError);
+      expect(() => Idempotent(claimTtl: Duration.zero), throwsArgumentError);
+    });
+
     test('fallback is kept apart from the routes', () {
       Route().setFallbacks(<RouteData>[]);
       Route.group('admin', () {

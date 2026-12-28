@@ -1,3 +1,12 @@
+## Unreleased
+
+- New: `Route.idempotent()` and the `Idempotent` middleware stop a second order or a second payment when a client sends a request again. A second request with the same `Idempotency-Key` header does not run the controller. It gets the stored status, headers, and body of the first request, and the header `Idempotent-Replayed: true`.
+  - The default cache store keeps the answer for 24 hours. To change this time, set `ttl`. A `RequestTimeout` does not release the key while the controller runs.
+  - When the first request is not complete, the second request gets `409`. If the server stops during the first request, the key becomes free after 1 minute. If your controller can run for more than 1 minute, increase `claimTtl`.
+  - When the key is the same but the request is different, the client gets `422`. This includes a different `Authorization`, `Cookie`, or `X-Api-Key` header. If a different header identifies the user, add its name to `headers`.
+  - Dox does not store an error that the controller throws, a 5xx answer, a stream, or a file. The client can then use the key again.
+  - With a `memory` cache store and more than one isolate, the server does not start. Use a `file` store, or a Redis store for more than one server.
+
 ## 3.3.0
 
 - Changed: the warning for more isolates than the Dart VM runs at the same time does not tell you to set `DART_VM_OPTIONS`. It tells you to turn on `CoreFlags(isolateGroups: true)` and to run the bundle of `dox build` on Linux.
