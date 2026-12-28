@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate' show IsolateSpawnException;
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/middleware/idempotent.dart' show checkIdempotentStores;
 import 'package:dox_core/http/http_static_handler.dart';
 import 'package:dox_core/http/request/upload_temp_files.dart';
 import 'package:dox_core/isolate/compute_pool.dart';
@@ -741,6 +742,7 @@ class Dox {
     }
     _registerRoute();
     _resolveControllers();
+    checkIdempotentStores(Route().routes.followedBy(Route().fallbacks));
     if (config.openApi.isEnabled) OpenApiDocument(config.openApi).register();
     for (DoxProvider provider in doxProviders) {
       await provider.boot();
