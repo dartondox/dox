@@ -109,6 +109,7 @@ export 'middleware/security_headers.dart';
 export 'middleware/server_timing.dart' hide serverTimingOn, timeHandler;
 export 'middleware/single_flight.dart' hide checkSingleFlights;
 export 'middleware/validate_signature.dart';
+export 'middleware/webhook.dart' hide WebhookReceiver, checkWebhooks;
 
 /// Router
 export 'router/route.dart';

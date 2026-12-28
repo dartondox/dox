@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_error_handler.dart';
 import 'package:dox_core/middleware/server_timing.dart';
+import 'package:dox_core/middleware/webhook.dart' show WebhookReceiver;
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/utils/strict_mode.dart';
 
@@ -367,6 +368,12 @@ class ControllerPlan {
       }
       if (name == 'DoxRequest' || name == 'IDoxRequest') {
         args.add(const ControllerArg(ArgKind.request));
+        continue;
+      }
+      if (name == 'WebhookEvent' && route.webhook != null) {
+        args.add(
+          const ControllerArg(ArgKind.bound, param: WebhookReceiver.boundName),
+        );
         continue;
       }
       // an untyped first parameter `(req)` is the request
