@@ -740,6 +740,7 @@ class Dox {
   /// this is internal core use only
   /// your app do not need to call this function
   Future<void> startProviders() async {
+    ResumableStreams.instance.open();
     // a restart builds the package middleware again
     GlobalMiddleware.clear();
     _addContainerProviders();

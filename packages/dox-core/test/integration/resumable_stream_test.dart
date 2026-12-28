@@ -28,6 +28,20 @@ Map<String, StreamController<ServerSentEvent>> sources =
     <String, StreamController<ServerSentEvent>>{};
 bool cancelled = false;
 
+/// the answer waits here after the controller made it
+Completer<void> made = Completer<void>();
+Completer<void> letGo = Completer<void>();
+
+class Hold implements IDoxNextMiddleware {
+  @override
+  Future<DoxResponse> handle(DoxRequest req, Next next) async {
+    DoxResponse res = await next();
+    made.complete();
+    await letGo.future;
+    return res;
+  }
+}
+
 Stream<ServerSentEvent> open() {
   starts++;
   return source.stream;
@@ -161,9 +175,18 @@ void main() {
         () => sources[key]!.stream,
         key: key,
         maxStreams: 2,
-        maxBuffer: 64 * 1024 * 1024,
+        maxBuffer: 256 * 1024 * 1024,
       ),
     );
+    Route.get('/held', <dynamic>[
+      Hold(),
+      (DoxRequest req) => resumableStream(
+        req,
+        () => sources['held']!.stream,
+        key: 'held',
+        maxStreams: 1,
+      ),
+    ]);
     Route.get(
       '/throws',
       (DoxRequest req) =>
@@ -188,7 +211,9 @@ void main() {
   tearDownAll(() => Dox().server.close());
 
   setUp(() {
-    ResumableStreams.instance.close();
+    ResumableStreams.instance
+      ..close()
+      ..open();
     QuietHandler.reported.clear();
     starts = 0;
     cancelled = false;
@@ -441,37 +466,62 @@ void main() {
   });
 
   test('at maxStreams a client that still reads the end is not cut', () async {
-    for (String key in <String>['big', 'done', 'new', 'last']) {
+    for (String key in <String>['big', 'done', 'new']) {
       sources[key] = StreamController<ServerSentEvent>();
     }
     HttpClient client = HttpClient();
+    addTearDown(() => client.close(force: true));
     HttpClientRequest req = await client.get(
       '127.0.0.1',
       Dox().server.httpServer.port,
       '/two/big',
     );
-    // more than the sockets and the server hold: it ended, but the client
-    // does not have it all
-    for (int i = 1; i <= 20000; i++) {
-      sources['big']!.add(ServerSentEvent('$i${'x' * 1000}'));
+    // 80 MB: the sockets can hold about 20 MB. It is less than half of the
+    // buffer, so the source ends while the client has only a part.
+    const int size = 100000;
+    String data = 'x' * size;
+    for (int i = 0; i < 800; i++) {
+      sources['big']!.add(ServerSentEvent(data));
     }
-    unawaited(sources['big']!.close());
-    StringBuffer text = StringBuffer();
+    Future<void> sourceEnded = sources['big']!.close();
+    int got = 0;
+    bool cut = false;
     Completer<void> ended = Completer<void>();
-    StreamSubscription<String> reading = utf8.decoder
-        .bind(await req.close())
-        .listen(text.write, onDone: ended.complete);
-    await until(() => text.isNotEmpty);
+    StreamSubscription<List<int>> reading = (await req.close()).listen(
+      (List<int> part) => got += part.length,
+      onError: (Object _) => cut = true,
+      onDone: ended.complete,
+    );
+    await until(() => got > 0);
     reading.pause();
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await sourceEnded.timeout(const Duration(seconds: 10));
     Reader done = await Reader.open('/two/done');
     unawaited(sources['done']!.close());
     await done.end;
     expect((await Reader.open('/two/new')).status, 200);
+    expect(got, lessThan(400 * size));
     reading.resume();
     await ended.future.timeout(const Duration(seconds: 20));
-    expect('data: '.allMatches('$text'), hasLength(20000));
-    client.close(force: true);
+    expect(cut, isFalse);
+    expect(got, greaterThan(800 * size));
+  });
+
+  test('at maxStreams an answer that did not start yet is not cut', () async {
+    made = Completer<void>();
+    letGo = Completer<void>();
+    sources['held'] = StreamController<ServerSentEvent>();
+    Future<Reader> opening = Reader.open('/held');
+    // more than one page, and it ends before the body starts
+    await made.future.timeout(const Duration(seconds: 10));
+    for (int i = 1; i <= 200; i++) {
+      sources['held']!.add(ServerSentEvent('$i${'x' * 1000}'));
+    }
+    await sources['held']!.close();
+    expect((await Reader.open('/few/other')).status, 503);
+    letGo.complete();
+    Reader r = await opening;
+    await r.end;
+    expect(r.numbers, range(1, 200));
   });
 
   test('an error of the source: one report, the client is cut', () async {

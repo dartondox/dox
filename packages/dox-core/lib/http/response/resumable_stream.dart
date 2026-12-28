@@ -281,8 +281,16 @@ class ResumableStreams {
   /// number of streams of this isolate, for tests
   int get length => _runs.length;
 
+  /// true after [close]: no stream starts, and no port opens again. An open
+  /// port keeps the process alive.
+  bool _closed = false;
+
+  /// The server starts, maybe again after a [close].
+  void open() => _closed = false;
+
   /// Stop all streams of this isolate, eg. when the server stops.
   void close() {
+    _closed = true;
     for (_Run run in _runs.values.toList()) {
       _drop(run);
     }
@@ -300,7 +308,7 @@ class ResumableStreams {
     int maxStreams,
   ) async {
     // again when the stream went away between the find and the read
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 3 && !_closed; i++) {
       SendPort? owner;
       if (!_runs.containsKey(name)) {
         if (from != null) {
@@ -357,6 +365,8 @@ class ResumableStreams {
   }
 
   void _start(_Run Function() create, int maxStreams) {
+    // the stop came while this isolate asked for the owner
+    if (_closed) throw HttpStatusException(HttpStatus.serviceUnavailable);
     if (_runs.length >= maxStreams) {
       _Run? ended = _runs.values.where((_Run run) => run._canGo).firstOrNull;
       if (ended == null) {
@@ -427,7 +437,7 @@ class ResumableStreams {
   void _tell(SendPort? owner, String name, String run, int change) {
     if (owner == null) {
       _runs[name]?._count(run, change);
-    } else {
+    } else if (!_closed) {
       // no answer: that isolate ended, and the stream with it
       _reads.send(owner, <Object?>[name, run, change]).ignore();
     }
@@ -444,6 +454,7 @@ class ResumableStreams {
     if (owner == null) {
       return await _runs[name]?._read(after, wait) ?? _Page.none;
     }
+    if (_closed) return _Page.none;
     try {
       Object? page = await _reads.send(owner, <Object?>[
         name,

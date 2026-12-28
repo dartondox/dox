@@ -9,7 +9,10 @@ import '../../utils/backend.dart';
 /// a small app for the SIGTERM test. Args: port, isolates.
 /// `/slow` prints `slow start` and answers after 700 ms. Prints `ready`
 /// when it serves, `cleanup <isolate>` when a provider shutdown runs, and
-/// `cleaned <isolate>` at its end. `/events` is a stream with no end.
+/// `cleaned <isolate>` at its end. `/events/{key}` is a stream with no end.
+///
+/// With a third arg `twice`: a line on stdin calls `Dox().stop()`, with no
+/// `exit()`, and prints `stopped`. The first time the app starts again.
 void main(List<String> args) async {
   Dox().initialize(
     AppConfig(
@@ -24,6 +27,17 @@ void main(List<String> args) async {
   );
   await Dox().startServer(server: testServer);
   stdout.writeln('ready');
+  if (args.length < 3) return;
+  StreamIterator<List<int>> lines = StreamIterator<List<int>>(stdin);
+  await lines.moveNext();
+  await Dox().stop();
+  stdout.writeln('stopped');
+  await Dox().startServer(server: testServer);
+  stdout.writeln('ready');
+  await lines.moveNext();
+  await Dox().stop();
+  stdout.writeln('stopped');
+  await lines.cancel();
 }
 
 class SlowRouter extends Router {
@@ -31,13 +45,17 @@ class SlowRouter extends Router {
   void register() {
     Route.get('/slow', slow);
     Route.get(
-      '/events',
-      (DoxRequest req) => resumableStream(req, events, key: 'a'),
+      '/events/{key}',
+      (DoxRequest req, String key) async => (await resumableStream(
+        req,
+        events,
+        key: key,
+      )).header('X-Isolate', '${Dox().isolateId}'),
     );
   }
 
   static Stream<ServerSentEvent> events() async* {
-    yield ServerSentEvent('first');
+    yield ServerSentEvent('${Dox().isolateId}');
     await Completer<void>().future;
   }
 

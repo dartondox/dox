@@ -197,7 +197,7 @@ void main() {
           HttpClientRequest req = await client.get(
             '127.0.0.1',
             port,
-            '/events',
+            '/events/$i',
           );
           open.add((await req.close()).drain<void>().catchError((Object _) {}));
         }
@@ -214,5 +214,68 @@ void main() {
         app.kill(ProcessSignal.sigkill);
       }
     }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('stop() with streams of other isolates: the process ends by itself, '
+        'and a second start works', () async {
+      int port = await freePort();
+      Process app = await Process.start(Platform.resolvedExecutable, <String>[
+        'run',
+        'test/integration/requirements/shutdown_app.dart',
+        '$port',
+        '4',
+        'twice',
+      ]);
+      StringBuffer out = StringBuffer();
+      app.stdout.transform(utf8.decoder).listen(out.write);
+      app.stderr.transform(utf8.decoder).listen(out.write);
+      Future<void> printed(String word, int times) async {
+        Stopwatch watch = Stopwatch()..start();
+        while (word.allMatches('$out').length < times) {
+          if (watch.elapsed > const Duration(seconds: 60)) fail('$out');
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      }
+
+      HttpClient client = HttpClient();
+      try {
+        for (int round = 1; round <= 2; round++) {
+          await printed('ready', round);
+          // Many streams, each with 3 clients on new connections. So the main
+          // isolate reads streams of other ones, and at the stop some of
+          // these reads still wait (macOS can send all clients to one
+          // isolate). The other isolates can start later than the main one.
+          await Future<void>.delayed(const Duration(seconds: 1));
+          bool remote = false;
+          for (int i = 0; i < 90; i++) {
+            HttpClientResponse res = await (await client.get(
+              '127.0.0.1',
+              port,
+              '/events/${i ~/ 3}',
+            )).close();
+            expect(res.statusCode, 200);
+            Completer<String> first = Completer<String>();
+            res.transform(utf8.decoder).listen((String text) {
+              Match? data = RegExp(r'data: (\d+)').firstMatch(text);
+              if (data != null && !first.isCompleted) first.complete(data[1]);
+            }, onError: (Object _) {});
+            String owner = await first.future.timeout(
+              const Duration(seconds: 10),
+            );
+            if (owner != '1' && res.headers.value('x-isolate') == '1') {
+              remote = true;
+            }
+          }
+          if (Platform.isLinux) expect(remote, isTrue);
+          app.stdin.writeln('stop');
+          await printed('stopped', round);
+        }
+        int code = await app.exitCode.timeout(const Duration(seconds: 10));
+        expect(code, 0, reason: '$out');
+        expect('$out', isNot(contains('Unhandled')));
+      } finally {
+        client.close(force: true);
+        app.kill(ProcessSignal.sigkill);
+      }
+    }, timeout: const Timeout(Duration(minutes: 3)));
   });
 }
