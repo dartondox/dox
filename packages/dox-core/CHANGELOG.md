@@ -1,4 +1,4 @@
-## Unreleased
+## 3.3.0
 
 - Changed: the warning for more isolates than the Dart VM runs at the same time does not tell you to set `DART_VM_OPTIONS`. It tells you to turn on `CoreFlags(isolateGroups: true)` and to run the bundle of `dox build` on Linux.
 - Changed: when your code reads a body that is not valid JSON or not a valid form, the client gets `400`. The message is `The body is not valid JSON` or `The form body is not valid`, as with a `@Dto`. Before, `req.all()`, `req.input()` and `req.body` gave no values from such a body, and the route continued.
@@ -15,11 +15,8 @@
 - Faster: whole numbers of 19 digits in a JSON body, for example the IDs of Discord. In a test with a body of 2 KB with such IDs, a `@Dto` used approximately one tenth of the time, and `req.body` one quarter.
 - Faster: numbers in `JSON.parse` and in a JSON body that is not a DTO (`req.body`, `req.input()`). In a test with lists of numbers, IDs of 19 digits and numbers with 8 or 16 decimals used approximately 40% less time. Timestamps used 20% to 30% less time. Numbers of 1 to 7 digits used approximately 25% less time, and numbers with an exponent 20% less. A list with only numbers of one digit used the same time. A list of usual rows with an ID, a time, a name, a price and a bool used approximately 15% less time. Bodies with mostly text used the same time or up to 8% less. The result does not change.
 - Fixed: a JSON body with a number that is too large for a `double`, for example `1e309`, gave `500` when the app sent the value back. Now the client gets `400`, and the log gets a warning with the path. If the body has such a number, an `Infinity` that your code made also gives `400`, not `500`. The warning shows you this case.
-- Fixed: with `dart run` on macOS, the first text answer took approximately 0.3 seconds. Now Dox opens the library of `dox_convert` when the server starts.
 - Fixed: `AppConfig.strict` gave a warning for the first request after a start, also when the handler did no work. Now, with `dart run` and `dox serve`, the first call of each route has a limit of 1 second. A compiled app does not change.
 - Fixed: the OpenAPI document could give a path parameter the type of a different parameter. A controller argument now finds its parameter in the document as it does in the server.
-- Fixed: a WebSocket route was a function in the typed API client. The client now leaves out WebSocket routes.
-- Fixed: an enum of your app got the name of a DTO and a field in the typed API client, for example `CreateItemKind`. It now has the name of the enum, and all types use the same one. This needs dox_builder 3.3.0 or later.
 - New: `AppRoutes.statics` has the folders of `Route.staticFiles`. `dox route:list` and `dox describe` use it.
 - Changed: `dox_http_server`, the server in Dart, is now the default server. You do not have to change your code or your deployment. To go back to the native server (`dox_http_native`), set the environment variable `DOX_SERVER=native`. A server in `startServer(server:)` always has priority.
 - If the `pubspec.yaml` of your app contains `dox_http_server: ^0.0.x`, remove that line or change it to `^0.1.0`. If you do not, `dart pub upgrade` keeps the older version of `dox_core`.
@@ -31,7 +28,7 @@
 - Changed: when the request bodies in memory use more than 256 MB in one isolate, the new default server gives `503` to the next request with a body.
 - Changed: a route that casts `req.response` to `NativeResponse`, or uses `NativeWebSocket.upgrade`, needs `DOX_SERVER=native`. For a WebSocket, use `Route.websocket` or `upgradeWebSocket`, which operate on each server.
 - If your build computer has no access to GitHub and your app uses `AppConfig.tls`, set `lib_path` for `dox_io` too. Refer to the README of `dox_io`.
-- New: a typed API client for Flutter, Dart and TypeScript. `dox client:generate ../app/lib/api.dart` writes one file with a function for each route, for example `api.posts.show(1)`. The requests and the answers have types. In your code, use `Dox().writeClient(ClientLanguage.dart, path)`.
+- New: a typed API client for Flutter, Dart and TypeScript. `dox client:generate ../app/lib/api.dart` writes one file with a function for each route, for example `api.posts.show(1)`. The requests and the answers have types. In your code, use `Dox().writeClient(ClientLanguage.dart, path)`. The command needs the `dox` CLI 3.3.0 or later.
 - New: `Dox().writeOpenApi()` has a `registry` argument. Dox uses it when the config of the app has no registry.
 - Fixed: when a provider gave an error in `writeOpenApi()`, a second call wrote a document with no routes.
 - Changed: the OpenAPI document shows the content of a file answer as binary data.
