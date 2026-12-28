@@ -180,7 +180,7 @@ for all the tests and how HttpArena measures.
 
 **HTTP**
 
-- Native HTTP server, one isolate per CPU core. Request bodies and uploads are streamed.
+- Fast HTTP server in Dart, one isolate per CPU core. Request bodies and uploads are streamed.
 - Routing with groups, prefixes, middleware and route model binding.
 - Typed input with `@Dto()` classes. Bad input gets a `422` before your code runs.
 - CORS, CSRF, rate limiting, security headers, sessions and signed URLs.
