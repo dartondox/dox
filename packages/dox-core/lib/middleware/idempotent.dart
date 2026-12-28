@@ -15,6 +15,10 @@ import 'package:dox_core/http/response/dox_response.dart'
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/dox_server.dart';
 
+/// Gives a text that tells who the user of a request is, eg. the user id.
+/// Null (or an empty text) for a guest.
+typedef IdempotentUser = String? Function(DoxRequest req);
+
 /// Runs the controller one time for each `Idempotency-Key` header. A
 /// client that got no answer (eg. a timeout) sends the same request with
 /// the same key again, and gets the stored answer of the first one. So a
@@ -34,10 +38,13 @@ import 'package:dox_core/server/dox_server.dart';
 ///   with the header `Idempotent-Replayed: true`.
 /// - the key of a request that still runs: `409`.
 /// - the key of another request: `422`. Another request is another method,
-///   host, path, query, body, or another `Authorization`, `Cookie` or
-///   `X-Api-Key` header, or one of [headers]. So a user never gets the
-///   answer of another user.
+///   host, path, query or body, another user, or another value in one of
+///   [headers]. So a user never gets the answer of another user.
 /// - a key that is empty, sent twice or over [maxKeyLength]: `400`.
+///
+/// The user is the value of [user], or the id of `req.auth`. So a new token
+/// or a new cookie of the same user is still a retry. For a guest, the
+/// `Authorization`, `Cookie` and `X-Api-Key` headers must be the same.
 ///
 /// Nothing is stored, and the client can use the key again, when:
 /// - the controller throws, also a 4xx like a validation error. To store
@@ -47,7 +54,9 @@ import 'package:dox_core/server/dox_server.dart';
 ///   sends it itself (`DoxRequest.takeOverResponse`).
 ///
 /// Headers and cookies of the `DoxResponse` are stored. Headers that the
-/// controller sets on `httpRequest.response` are not.
+/// controller sets on `httpRequest.response` are not. A session change is
+/// not either: with the `cookie` session driver, a client that lost the
+/// first answer does not get the new session cookie from the replay.
 ///
 /// The body must be JSON, a form, or a small body that the server holds
 /// in memory. Any other body can not be compared, so it gets `415`.
@@ -68,6 +77,7 @@ class Idempotent implements IDoxNextMiddleware {
     this.ttl = const Duration(hours: 24),
     this.claimTtl = const Duration(minutes: 1),
     this.required = false,
+    this.user,
     this.headers = const <String>[],
     this.store,
     this.cacheStore,
@@ -86,10 +96,9 @@ class Idempotent implements IDoxNextMiddleware {
   static const String _keyHeader = 'idempotency-key';
   static const String _replayedHeader = 'Idempotent-Replayed';
 
-  /// Request headers that are always compared: they tell which user and
-  /// which site a request is for.
-  static const List<String> _comparedHeaders = <String>[
-    HttpHeaders.hostHeader,
+  /// The headers that can hold a login. They are compared when nothing
+  /// else tells who the user is.
+  static const List<String> _loginHeaders = <String>[
     HttpHeaders.authorizationHeader,
     HttpHeaders.cookieHeader,
     'x-api-key',
@@ -107,8 +116,21 @@ class Idempotent implements IDoxNextMiddleware {
   /// protection.
   final bool required;
 
-  /// More request headers that must be the same in a retry. Add each
-  /// header of your own that tells who the user is, eg. `X-Tenant`.
+  /// Tells who the user is. Default: the id of `req.auth`. Set it when the
+  /// app has its own login. Null means a guest, also when `req.auth` is
+  /// set. Two users must never get the same text.
+  ///
+  /// Routes are sent to every isolate, so it must be a top-level or static
+  /// function, or a function that captures nothing.
+  /// ```
+  /// Idempotent(
+  ///   user: (DoxRequest req) => req.session.get('user_id')?.toString(),
+  /// );
+  /// ```
+  final IdempotentUser? user;
+
+  /// More request headers that must be the same in a retry, eg.
+  /// `X-Tenant`.
   final List<String> headers;
 
   /// the name of a cache store from `AppConfig.cache`. Default: the
@@ -217,25 +239,34 @@ class Idempotent implements IDoxNextMiddleware {
       }, ttl);
     } catch (error, stackTrace) {
       // The work is done, so the client gets its answer. The key stays
-      // taken for [claimTtl]: a retry right now must not run it again.
+      // taken for [ttl], with no answer: a retry gets 409, not a second run.
       _report(req, error, stackTrace);
+      await _ifOwned(req, answers, key, owner, () => answers.touch(key, ttl));
     }
     return res;
   }
 
-  /// Free [key], but only when this request still owns it. After
-  /// [claimTtl] another request can have it.
-  Future<void> _free(
+  static Future<void> _free(
     DoxRequest req,
     CacheStore answers,
     String key,
     String owner,
+  ) => _ifOwned(req, answers, key, owner, () => answers.forget(key));
+
+  /// Run [change] on the claim of [key], but only when this request still
+  /// owns it. After [claimTtl] another request can have it.
+  static Future<void> _ifOwned(
+    DoxRequest req,
+    CacheStore answers,
+    String key,
+    String owner,
+    Future<bool> Function() change,
   ) async {
     try {
       Object? found = await answers.get(key);
-      if (found is Map && found['owner'] == owner) await answers.forget(key);
+      if (found is Map && found['owner'] == owner) await change();
     } catch (error, stackTrace) {
-      // the key gets free after [claimTtl]
+      // the claim stays as it is, and ends after [claimTtl]
       _report(req, error, stackTrace);
     }
   }
@@ -260,12 +291,34 @@ class Idempotent implements IDoxNextMiddleware {
     _Parts parts = _Parts()
       ..text(req.method)
       ..text(req.httpRequest.uri.toString());
-    for (String name in _comparedHeaders.followedBy(headers)) {
+    List<String>? login = _login(req);
+    // the count first, so a guest can never look like a user
+    parts.text('${login?.length ?? 0}');
+    login?.forEach(parts.text);
+    for (String name in <String>[
+      HttpHeaders.hostHeader,
+      if (login == null) ..._loginHeaders,
+      ...headers,
+    ]) {
       parts.text((req.httpHeaders[name] ?? const <String>[]).join('\n'));
     }
     await _addBody(req, parts);
     List<int> secret = KeyDerivation.forAppKey('dox:idempotency');
     return Hmac(sha256, secret).convert(parts.hashes.toBytes()).toString();
+  }
+
+  /// what tells the user of [req], or null for a guest
+  List<String>? _login(DoxRequest req) {
+    IdempotentUser? user = this.user;
+    if (user != null) {
+      String? id = user(req);
+      return id == null || id.isEmpty ? null : <String>[id];
+    }
+    IAuth? auth = req.auth;
+    Object? id = auth?.id();
+    if (auth == null || id == null || '$id'.isEmpty) return null;
+    // the type too: an `Admin` 5 is not the `User` 5 of another guard
+    return <String>['${auth.user<Object>().runtimeType}', '$id'];
   }
 
   static Future<void> _addBody(DoxRequest req, _Parts parts) async {
@@ -343,13 +396,22 @@ class _Parts {
       hashes.add((await sha256.bind(part).first).bytes);
 }
 
-/// Stops the start when an [Idempotent] of [routes] can not work with its
-/// cache store. Not exported.
+/// Stops the start when an [Idempotent] of [routes] can not work: with its
+/// cache store, or because the route has two. Not exported.
 void checkIdempotentStores(Iterable<RouteData> routes) {
   for (RouteData route in routes) {
     Object? items = route.controllers;
     if (items is! List<dynamic>) continue;
-    for (Idempotent item in items.whereType<Idempotent>()) {
+    List<Idempotent> found = items.whereType<Idempotent>().toList();
+    if (found.length > 1) {
+      // the second one would find the claim of the first: always 409
+      throw StateError(
+        'Route ${route.method} ${route.path} has Idempotent '
+        '${found.length} times. Keep one: remove it from the global, router '
+        'or group middleware, or from the route.',
+      );
+    }
+    for (Idempotent item in found) {
       Object driver = item._answers.driver;
       String? problem = driver is NullDriver
           ? 'a cache store that keeps nothing (the null driver)'

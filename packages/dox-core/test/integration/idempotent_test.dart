@@ -14,6 +14,7 @@ Map<String, int> runs = <String, int>{};
 int ran(String name) => runs[name] = (runs[name] ?? 0) + 1;
 
 Completer<void> gate = Completer<void>();
+Completer<void> secondGate = Completer<void>();
 int failWith = 0;
 
 class FailingPut extends CacheStore {
@@ -38,6 +39,45 @@ class QuietHandler extends ExceptionHandler {
     return super.render(error, request);
   }
 }
+
+/// a login by the `X-Login` header: `User:5`, or `User:` for no id
+class FakeAuth implements IAuth {
+  FakeAuth(this.model, this._id);
+
+  final Object model;
+  final String? _id;
+
+  String? id() => _id;
+
+  @override
+  bool isLoggedIn() => _id != null;
+  @override
+  T? user<T>() => model as T;
+  @override
+  Map<String, dynamic>? toJson() => null;
+  @override
+  Future<void> verifyToken(IDoxRequest req) async {}
+}
+
+class User {}
+
+class Admin {}
+
+class FakeLogin implements IDoxMiddleware {
+  @override
+  Object? handle(IDoxRequest req) {
+    String? login = (req as DoxRequest).header('x-login');
+    if (login == null) return req;
+    List<String> parts = login.split(':');
+    req.auth = FakeAuth(
+      parts[0] == 'Admin' ? Admin() : User(),
+      parts[1].isEmpty ? null : parts[1],
+    );
+    return req;
+  }
+}
+
+String? userOf(DoxRequest req) => req.header('x-user');
 
 class CountingAuth implements IDoxMiddleware {
   @override
@@ -111,6 +151,32 @@ class TestRouter extends Router {
       ran('void');
       await gate.future;
     }).idempotent().timeout(const Duration(milliseconds: 100));
+    Route.post('/login', <dynamic>[
+      FakeLogin(),
+      (DoxRequest req) => 'run ${ran('login')}',
+    ]).idempotent();
+    Route.post('/user', <dynamic>[
+      FakeLogin(),
+      (DoxRequest req) => 'run ${ran('user')}',
+    ]).idempotent(user: userOf);
+    Route.post('/session', <dynamic>[
+      SessionMiddleware(),
+      FakeLogin(),
+      (DoxRequest req) {
+        int run = ran('session');
+        req.session.put('run', run);
+        return 'run $run';
+      },
+    ]).idempotent();
+    Route.post('/late-fail', (DoxRequest req) async {
+      int run = ran('late-fail');
+      if (run == 1) {
+        await gate.future;
+        throw StateError('late');
+      }
+      await secondGate.future;
+      return 'run $run';
+    }).idempotent(claimTtl: const Duration(milliseconds: 700));
     Route.post('/list', <dynamic>[
       CountingAuth(),
       Idempotent(headers: <String>['X-Tenant']),
@@ -130,7 +196,10 @@ class TestRouter extends Router {
     Route.post(
       '/put-fails',
       (DoxRequest req) => 'run ${ran('put-fails')}',
-    ).idempotent(cacheStore: FailingPut(MemoryDriver()));
+    ).idempotent(
+      claimTtl: const Duration(milliseconds: 200),
+      cacheStore: FailingPut(MemoryDriver()),
+    );
     Route.post('/timeout', (DoxRequest req) async {
       int run = ran('timeout');
       await gate.future;
@@ -168,6 +237,7 @@ void main() {
   setUp(() {
     runs.clear();
     gate = Completer<void>();
+    secondGate = Completer<void>();
     failWith = 0;
     QuietHandler.reported.clear();
   });
@@ -307,6 +377,95 @@ void main() {
     expect(runs, <String, int>{'orders': 1});
   });
 
+  Future<TestResponse> sendAs(
+    String path,
+    Map<String, String> key,
+    Map<String, String> headers,
+  ) => client.post(path, headers: <String, String>{...key, ...headers});
+
+  test('5. a user can retry with a new token and cookie', () async {
+    for ((String, String, String) c in <(String, String, String)>[
+      ('login', 'X-Login', 'User:5'),
+      ('user', 'X-User', '5'),
+    ]) {
+      Map<String, String> key = newKey(<String, String>{c.$2: c.$3});
+      String path = '/${c.$1}';
+      await sendAs(path, key, <String, String>{
+        'Authorization': 'Bearer old',
+        'Cookie': 's=old',
+        'X-Api-Key': 'old',
+      });
+      (await sendAs(path, key, <String, String>{
+        'Authorization': 'Bearer new',
+        'Cookie': 's=new',
+      })).expectStatus(200).expectBody('run 1');
+      expect(runs[c.$1], 1);
+    }
+  });
+
+  test('5. two users with one key: never the answer of the other', () async {
+    for ((String, String, List<String>) c in <(String, String, List<String>)>[
+      // another id, another guard with the same id, no id, and a guest
+      ('login', 'X-Login', <String>['User:6', 'Admin:5', 'User:', '']),
+      ('user', 'X-User', <String>['6', '']),
+    ]) {
+      Map<String, String> key = newKey(<String, String>{'Cookie': 's=1'});
+      String first = c.$1 == 'login' ? 'User:5' : '5';
+      await sendAs('/${c.$1}', key, <String, String>{c.$2: first});
+      for (String other in c.$3) {
+        TestResponse res = await sendAs(
+          '/${c.$1}',
+          key,
+          other.isEmpty ? <String, String>{} : <String, String>{c.$2: other},
+        );
+        res.expectStatus(422).expectBody(isNot(contains('run')));
+      }
+      expect(runs[c.$1], 1);
+    }
+  });
+
+  test('5. user: wins over req.auth, and null is a guest', () async {
+    Map<String, String> key = newKey(<String, String>{'X-Login': 'User:5'});
+    await sendAs('/user', key, <String, String>{'Cookie': 's=1'});
+    (await sendAs('/user', key, <String, String>{
+      'Cookie': 's=2',
+    })).expectStatus(422);
+    (await sendAs('/user', key, <String, String>{
+      'Cookie': 's=1',
+    })).expectBody('run 1');
+  });
+
+  test('5. a guest, or a login with no id, compares the headers', () async {
+    for (String? login in <String?>[null, 'User:']) {
+      runs.clear();
+      Map<String, String> key = newKey(<String, String>{'X-Login': ?login});
+      await sendAs('/login', key, <String, String>{'Cookie': 's=1'});
+      (await sendAs('/login', key, <String, String>{
+        'Cookie': 's=1',
+      })).expectBody('run 1');
+      for (String name in <String>['Cookie', 'Authorization', 'X-Api-Key']) {
+        (await sendAs('/login', key, <String, String>{
+          'Cookie': 's=1',
+          name: 'other',
+        })).expectStatus(422);
+      }
+      expect(runs['login'], 1);
+    }
+  });
+
+  test('5. a session cookie that the first answer changed', () async {
+    DoxTestClient browser = client.withSession();
+    await browser.post('/session', headers: newKey());
+    Map<String, String> key = newKey(<String, String>{'X-Login': 'User:5'});
+    String before = '${browser.cookies}';
+    await browser.post('/session', headers: key);
+    expect('${browser.cookies}', isNot(before));
+    (await browser.post(
+      '/session',
+      headers: key,
+    )).expectBody('run 2').expectHeader('idempotent-replayed', 'true');
+  });
+
   test('5. a header of the app counts too', () async {
     Map<String, String> key = newKey(<String, String>{'X-Tenant': 'a'});
     await client.post('/list', headers: key);
@@ -405,6 +564,22 @@ void main() {
     expect(runs, isEmpty);
   });
 
+  test('6. a late error does not free the claim of a second run', () async {
+    Map<String, String> key = newKey();
+    Future<TestResponse> first = client.post('/late-fail', headers: key);
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    Future<TestResponse> second = client.post('/late-fail', headers: key);
+    while (runs['late-fail'] != 2) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    gate.complete();
+    (await first).expectStatus(500);
+    (await client.post('/late-fail', headers: key)).expectStatus(409);
+    secondGate.complete();
+    (await second).expectBody('run 2');
+    expect(runs['late-fail'], 2);
+  });
+
   test('6. an error or a 5xx frees the key', () async {
     for ((int, int) c in <(int, int)>[
       (1, 500),
@@ -467,6 +642,20 @@ void main() {
     )).expectStatus(200);
   });
 
+  test('8. a key that is sent twice is a 400', () async {
+    HttpClient http = HttpClient();
+    HttpClientRequest req = await http.postUrl(client.baseUri.resolve('/text'));
+    req.headers
+      ..noFolding('Idempotency-Key')
+      ..add('Idempotency-Key', 'one')
+      ..add('Idempotency-Key', 'two');
+    HttpClientResponse res = await req.close();
+    await res.drain<void>();
+    http.close();
+    expect(res.statusCode, 400);
+    expect(runs, isEmpty);
+  });
+
   test('the middleware of the route runs for a retry too', () async {
     Map<String, String> key = newKey();
     // its error answer is not stored
@@ -504,6 +693,8 @@ void main() {
       Map<String, String> key = newKey();
       (await client.post('/put-fails', headers: key)).expectBody('run 1');
       expect(QuietHandler.reported.single, isA<StateError>());
+      // after the claim: still taken
+      await Future<void>.delayed(const Duration(milliseconds: 400));
       (await client.post('/put-fails', headers: key)).expectStatus(409);
     },
   );

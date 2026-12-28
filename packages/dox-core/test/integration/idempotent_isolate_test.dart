@@ -94,6 +94,26 @@ void main() {
     expect(File(log).readAsLinesSync(), hasLength(1));
   });
 
+  test('two Idempotent on one route stop the start', () async {
+    Dox().initialize(_config(await _freePort(), folder.path, 'file'));
+    Dox().totalIsolate(1);
+    addTearDown(() => Dox().totalIsolate(4));
+    Route.post('/twice', <dynamic>[
+      Idempotent(),
+      (DoxRequest req) => 'ok',
+    ]).idempotent();
+    await expectLater(
+      Dox().startServer(server: testServer),
+      throwsA(
+        isA<StateError>().having(
+          (StateError e) => e.message,
+          'message',
+          contains('Route POST /twice has Idempotent 2 times'),
+        ),
+      ),
+    );
+  });
+
   for (String store in <String>['memory', 'null']) {
     test('a $store store with 4 isolates stops the start', () async {
       Dox().initialize(_config(await _freePort(), folder.path, store));
