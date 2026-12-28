@@ -63,6 +63,9 @@ import 'package:dox_core/server/dox_server.dart';
 /// `GET` and `HEAD`, a request with a body, and an Inertia request (its
 /// `X-Inertia` headers select a part of the page).
 ///
+/// It does nothing on a route with `.lane(resumable: true)`, also for a JSON
+/// answer: there the stream merges the requests, by its key.
+///
 /// Put it last, just before the controller, like `Route.singleFlight`
 /// does. Then auth and rate limits run for every request, and each one has
 /// its own `RequestTimeout`. After a timeout of the first request, new

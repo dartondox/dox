@@ -11,7 +11,7 @@ import 'package:dox_core/router/route_data.dart';
 import 'package:test/test.dart';
 
 import '../utils/backend.dart';
-import '../utils/free_port.dart';
+import '../utils/isolate_ports.dart';
 import '../utils/start_http_server.dart';
 import '../utils/test_app_key.dart';
 import 'resumable_stream_test.dart' show QuietHandler, Reader, until;
@@ -68,6 +68,9 @@ class Source {
 
 final CacheStore claims = CacheStore(MemoryDriver());
 
+/// runs of the controller of `/merged/{key}`
+int asked = 0;
+
 /// the work of `/other/{key}`, which gives no stream
 Completer<void> other = Completer<void>();
 
@@ -98,6 +101,21 @@ Stream<ServerSentEvent> _ticks() async* {
   }
 }
 
+/// a source with no end
+Stream<ServerSentEvent> _endless() async* {
+  for (int i = 1; ; i++) {
+    yield ServerSentEvent('$i isolate=${Dox().isolateId}');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
+Future<DoxResponse> _held(DoxRequest req, String key) async =>
+    (await resumableStream(
+      req,
+      _endless,
+      key: key,
+    )).header('X-Isolate', '${Dox().isolateId}');
+
 Future<DoxResponse> _ticking(DoxRequest req, String key) async =>
     (await resumableStream(
       req,
@@ -112,11 +130,13 @@ void main() {
     String? after,
     int? wait,
     String method = 'GET',
+    int? port,
     Map<String, String> headers = const <String, String>{},
   }) => Reader.open(
     path,
     after: after,
     method: method,
+    port: port,
     headers: <String, String>{
       ...headers,
       if (wait != null) 'X-Max-Wait-Ms': '$wait',
@@ -156,7 +176,10 @@ void main() {
         await other.future;
         return key;
       }).lane(name: 'gpu', max: 1);
-      Route.get('/merged/{key}', answer)
+      Route.get('/merged/{key}', (DoxRequest req, String key) {
+            asked++;
+            return answer(req, key);
+          })
           .singleFlight()
           .lane(max: 1, resumable: true)
           .timeout(const Duration(milliseconds: 600));
@@ -183,6 +206,7 @@ void main() {
       Source.all.clear();
       Source.running = 0;
       Source.most = 0;
+      asked = 0;
       Source.slowCancel = null;
       other = Completer<void>();
     });
@@ -392,6 +416,16 @@ void main() {
         get('/merged/b', wait: 50),
       ]);
       expect(late.map((Reader r) => r.status), <int>[503, 429]);
+      // none waits for the run of another one
+      asked = 0;
+      List<Future<Reader>> equal = <Future<Reader>>[
+        for (int i = 0; i < 4; i++) get('/merged/d'),
+      ];
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(asked, 4);
+      for (Reader r in await Future.wait(equal)) {
+        expect(r.status, 503);
+      }
       Source.all['a']!.finish();
       await same.first.end;
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -399,22 +433,29 @@ void main() {
       expect((await get('/merged/c', wait: 0)).status, 200);
     });
 
-    test('with Idempotent: the wait does not use up the claim', () async {
-      Future<Reader> post(String key) => get(
-        '/claimed/$key',
-        method: 'POST',
-        headers: <String, String>{'Idempotency-Key': key},
-      );
-      Reader a = await post('a');
-      await a.count(1);
-      Future<Reader> b = post('b');
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect((await post('b')).status, 409);
-      await Future<void>.delayed(const Duration(milliseconds: 1100));
-      Source.all['a']!.finish();
-      expect((await b).status, 200);
-      expect(Source.starts, <String>['a', 'b']);
-    });
+    test(
+      'with Idempotent: a retry that took the key in the queue runs alone',
+      () async {
+        Future<Reader> post(String key) => get(
+          '/claimed/$key',
+          method: 'POST',
+          headers: <String, String>{'Idempotency-Key': key},
+        );
+        Reader a = await post('a');
+        await a.count(1);
+        Future<Reader> b = post('b');
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect((await post('b')).status, 409);
+        // the claim of `b` ends, and a retry takes the key
+        await Future<void>.delayed(const Duration(milliseconds: 1100));
+        Future<Reader> retry = post('b');
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        Source.all['a']!.finish();
+        expect((await b).status, 409);
+        expect((await retry).status, 200);
+        expect(Source.starts, <String>['a', 'b']);
+      },
+    );
 
     test('no slot is lost in a random mix', () async {
       math.Random random = math.Random(7);
@@ -466,51 +507,65 @@ void main() {
   test('more than one isolate', () async {
     Route().setRoutes(<RouteData>[]);
     Route.get('/ticks/{key}', _ticking).lane(max: 1, resumable: true);
+    Route.get('/held/{key}', _held).lane(name: 'held', max: 1, resumable: true);
     // the value of the first start in this process stays, so set it again
     Dox().totalIsolate(3);
-    await startHttpServer(
-      // not port 0: each isolate would get a port of its own
-      AppConfig(
-        appKey: testAppKey,
-        serverPort: await freePort(),
-        totalIsolate: 3,
-      ),
-    );
-    // the others can start later than the main one
-    await Future<void>.delayed(const Duration(seconds: 1));
+    IsolatePorts isolates = IsolatePorts();
     addTearDown(() async {
       DoxIsolate().killAll();
+      ResumableStreams.instance.close();
       await Dox().server.close(force: true);
+      Dox().totalIsolate(1);
       Route().setRoutes(<RouteData>[]);
     });
-    Set<bool> other = <bool>{};
+    await startHttpServer(
+      AppConfig(
+        appKey: testAppKey,
+        serverPort: 0,
+        totalIsolate: 3,
+        providers: <DoxProvider>[isolates.provider],
+      ),
+    );
+    List<int> ports = await isolates.all(3);
+    expect(ports.toSet(), hasLength(3));
+
+    /// a request to one isolate. The host is a part of the stream key.
+    Future<Reader> ask(int isolate, String path, {String? after, int? wait}) =>
+        get(
+          path,
+          port: ports[isolate % 3],
+          after: after,
+          wait: wait,
+          headers: <String, String>{'Host': 'lane.test'},
+        );
+
     Future<void> client(int i) async {
-      Reader r = await get('/ticks/$i');
+      Reader r = await ask(i, '/ticks/$i');
       expect(r.status, 200);
       await r.count(3);
       await r.leave();
       // in each isolate, with full lanes and a queue: no wait
       List<Reader> back = await Future.wait(<Future<Reader>>[
         for (int n = 0; n < 6; n++)
-          get('/ticks/$i', after: n.isEven ? r.ids[1] : null, wait: 0),
+          ask(n, '/ticks/$i', after: n < 3 ? r.ids[1] : null, wait: 0),
       ]);
-      String made = RegExp(r'isolate=(\d+)').firstMatch(r.text)![1]!;
       for (Reader b in back) {
         expect(b.status, 200);
         await b.end;
         expect(b.numbers.last, 30);
         expect(b.text, isNot(contains('most=2')));
-        other.add(b.response.headers.value('x-isolate') != made);
       }
+      expect(
+        back.map((Reader b) => b.response.headers.value('x-isolate')).toSet(),
+        hasLength(3),
+      );
     }
 
     await Future.wait(<Future<void>>[for (int i = 0; i < 20; i++) client(i)]);
-    // macOS can send all connections to one isolate
-    if (Platform.isLinux) expect(other, <bool>{true, false});
     // the same new stream from all isolates at the same time
     for (int i = 0; i < 5; i++) {
       List<Reader> same = await Future.wait(<Future<Reader>>[
-        for (int n = 0; n < 12; n++) get('/ticks/same$i', wait: 0),
+        for (int n = 0; n < 12; n++) ask(n, '/ticks/same$i'),
       ]);
       Set<String> runs = <String>{};
       for (Reader r in same) {
@@ -521,6 +576,42 @@ void main() {
       expect(runs, hasLength(1));
     }
     // all slots are free
-    expect((await get('/ticks/last', wait: 0)).status, 200);
+    for (int n = 0; n < 3; n++) {
+      expect((await ask(n, '/ticks/last$n', wait: 0)).status, 200);
+    }
+
+    // One new stream in two isolates: the request in the queue reads it at
+    // its deadline, and gets no 429.
+    Reader first = await ask(0, '/held/0');
+    await first.count(1);
+    Future<Reader> queued = ask(0, '/held/1', wait: 500);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    Reader second = await ask(1, '/held/1', wait: 0);
+    await second.count(1);
+    Reader late = await queued;
+    expect(late.status, 200);
+    await late.count(1);
+    expect(late.ids.first, second.ids.first);
+
+    // All lanes are full with sources that never end. A reader in another
+    // isolate, with no deadline of its own, still does not wait.
+    Reader third = await ask(2, '/held/2', wait: 0);
+    await third.count(1);
+    List<Reader> owners = <Reader>[first, second, third];
+    for (int n = 0; n < 3; n++) {
+      expect((await ask(n, '/held/new', wait: 0)).status, 429);
+      for (int key = 0; key < 3; key++) {
+        Stopwatch watch = Stopwatch()..start();
+        Reader r = await ask(n, '/held/$key');
+        Reader back = await ask(n, '/held/$key', after: owners[key].ids[0]);
+        expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+        await r.count(1);
+        await back.count(1);
+        expect(r.ids.first, owners[key].ids.first);
+        expect(back.numbers.first, 2);
+        await r.leave();
+        await back.leave();
+      }
+    }
   }, timeout: const Timeout(Duration(minutes: 1)));
 }

@@ -520,7 +520,14 @@ class Route {
   ///
   /// Set [resumable] when the controller gives a [resumableStream]. At most
   /// [max] sources then run, also when their clients left. A client that
-  /// comes back does not wait.
+  /// comes back does not wait. On such a route:
+  /// - The controller itself has no limit, and an answer that is not a
+  ///   [resumableStream] has none either.
+  /// - At a `429` the controller did run, so what it did before
+  ///   [resumableStream] stays.
+  /// - [singleFlight] does nothing.
+  /// - Set [maxRun] longer than the longest source plus its `resumeWithin`.
+  ///   After it, more than [max] sources can run.
   /// ```
   /// Route.post('ask', controller).lane(max: 4, priority: planOf);
   /// Route.post('draw', controller).lane(name: 'gpu', max: 4);

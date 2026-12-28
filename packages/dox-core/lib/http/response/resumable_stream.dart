@@ -111,9 +111,10 @@ class ServerSentEvent {
 ///
 /// To limit how many sources ([start]) run at the same time, eg. for a GPU, put
 /// the route in a lane: `.lane(max: 4, resumable: true)`. A request that must
-/// run [start] waits for its turn. The source has its place until it ends or
-/// Dox cancels it, also while the client is away or the source is paused. So
-/// set a short [resumeWithin] there. A request that reads a stream that is
+/// run [start] waits for its turn. The source has its place until it ends, Dox
+/// cancels it, or the `maxRun` of the lane passes, also while the client is
+/// away or the source is paused. So set a short [resumeWithin] there, and a
+/// `maxRun` longer than the longest source plus [resumeWithin]. A request that reads a stream that is
 /// there does not wait. In a lane without `resumable: true` this throws.
 ///
 /// The events are in the memory of one isolate. All isolates of the server

@@ -37,7 +37,7 @@ typedef RequestPriority = int Function(DoxRequest req);
 /// waits for its turn. `0` means: start now or not at all. The unit is in
 /// the name, so nobody sends seconds. With no header it is [defaultWait],
 /// and never more than [maxWait]. The answer is `429` with `Retry-After`,
-/// and the controller does not run, when
+/// and the controller does not run (with [resumable] it did, see below), when
 /// - the expected wait is longer than the deadline. This `429` is sent at
 ///   once. The expected wait is the requests that go first, plus one, times
 ///   the average time of the recent runs, divided by [max]. Before the first
@@ -72,14 +72,23 @@ typedef RequestPriority = int Function(DoxRequest req);
 /// Route.get('/answers/{id}', controller.answer).lane(max: 4, resumable: true);
 /// ```
 /// - A request that starts a source waits for its turn in [resumableStream].
-///   The source has the slot until it ends or Dox cancels it, also when the
-///   client left. When Dox cancels a source that is busy, the slot is free
-///   when that work stops.
+///   The source has the slot until it ends, Dox cancels it, or [maxRun]
+///   passes, also when the client left. When Dox cancels a source that is
+///   busy, the slot is free when that work stops.
+/// - Set [maxRun] longer than the longest source plus its `resumeWithin`.
+///   After [maxRun] the source goes on with no slot, so more than [max] can
+///   run.
 /// - A request that reads a stream that is there (a client that comes back,
 ///   a second tab) takes no slot and does not wait.
+/// - Two requests with the same new key can wait in two isolates. The second
+///   one then reads when its own turn or its deadline comes. No second source
+///   starts.
 /// - The controller runs at once for each request, so put the slow work in
-///   the source. An answer that is not a [resumableStream] has no limit:
-///   give it a route of its own, with the same [name].
+///   the source. At a `429` the controller did run: what it did before
+///   [resumableStream] stays, eg. a row in the database.
+/// - An answer that is not a [resumableStream] has no limit: give it a route
+///   of its own, with the same [name].
+/// - `.singleFlight()` does nothing on the route, also for a JSON answer.
 ///
 /// Put it last, just before the controller, like `Route.lane` does. With
 /// `.singleFlight()` or `.idempotent()`, call `.lane()` after it, so a
@@ -155,6 +164,8 @@ class PriorityLane implements IDoxNextMiddleware {
 
   /// After this time a run no longer has its slot. The run is not cut, so
   /// more than [max] can then run. Set it longer than the slowest good run.
+  /// With [resumable]: longer than the longest source plus its
+  /// `resumeWithin`.
   final Duration maxRun;
 
   /// True for a route that gives a [resumableStream]: the lane limits the
