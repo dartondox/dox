@@ -57,6 +57,10 @@ class ModelVisitor {
   /// static methods with @Scope: name => (global, method)
   Map<String, (bool, MethodElement)> scopes = {};
 
+  /// fields with `@Embed()`: field => the vector column, null when the
+  /// annotation does not name it
+  Map<FieldElement, String?> embeds = {};
+
   void visitClass(ClassElement element) {
     className = element.displayName;
     library = element.library;
@@ -195,6 +199,16 @@ class ModelVisitor {
         'cast': _castOf(element),
         'nullable': element.type.nullabilitySuffix != NullabilitySuffix.none,
       };
+    }
+
+    ElementAnnotation? embedMeta = _findAnnotation(element.metadata, <String>[
+      'Embed',
+    ]);
+    if (embedMeta != null) {
+      embeds[element] = embedMeta
+          .computeConstantValue()
+          ?.getField('column')
+          ?.toStringValue();
     }
   }
 

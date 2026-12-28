@@ -92,6 +92,7 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
         : '';
 
     String computedCode = _getCodeForComputedAndHooks(visitor);
+    ({String text, String vector})? embed = _embedOf(visitor);
 
     String softDeleteString = softDelete ? 'with SoftDeletes<$className>' : '';
     String writeJson = _getCodeForWriteJson(visitor, element);
@@ -149,6 +150,7 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
       ${r['content']}
       ${_getCodeForCasts(visitor)}
       ${_getCodeForGlobalScopes(visitor)}
+      ${embed == null ? '' : _getCodeForEmbed(embed)}
 
       @override
       $className fromMap(Map<String, dynamic> m) => $className()
@@ -179,7 +181,7 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
       $writeJson
       $readJson
     }
-    ${_getCodeForScopeExtension(visitor)}
+    ${_getCodeForScopeExtension(visitor, embed?.vector)}
     """;
   }
 
@@ -236,10 +238,60 @@ class DoxModelBuilder extends GeneratorForAnnotation<DoxModel> {
     ''';
   }
 
-  /// the local scopes as methods on the query of the model
-  String _getCodeForScopeExtension(ModelVisitor visitor) {
+  /// the text column and the vector column of the `@Embed()` field, or null.
+  /// It stops the build for a field that the ORM can not embed: the ORM reads
+  /// the text from the table, with no model, so the column must have the
+  /// same text as the field.
+  ({String text, String vector})? _embedOf(ModelVisitor visitor) {
+    if (visitor.embeds.isEmpty) return null;
+    var MapEntry(key: field, value: vector) = visitor.embeds.entries.last;
+    Map<String, dynamic>? column = visitor.columns[field.displayName];
+    String? problem = visitor.embeds.length > 1
+        ? 'A model can have only one @Embed() field.'
+        : column == null
+        ? '@Embed() needs @Column() on the same field.'
+        : !field.type.isDartCoreString
+        ? '@Embed() can only be used on a String field.'
+        : column['cast'] != null ||
+              column['beforeSave'] != null ||
+              column['beforeGet'] != null
+        ? '@Embed() can not be used on a column with cast, beforeSave or '
+              'beforeGet.'
+        : visitor.scopes.containsKey('search')
+        ? '@Embed() adds search() to the model, so a @Scope() can not have '
+              'this name.'
+        : null;
+    if (problem != null) {
+      throw InvalidGenerationSourceError(problem, element: field);
+    }
+    String text = column!['jsonKey'];
+    return (text: text, vector: vector ?? '${text}_vector');
+  }
+
+  /// what the ORM needs to make the vector of the `@Embed()` field
+  String _getCodeForEmbed(({String text, String vector}) embed) {
+    return '''
+      @override
+      ({String text, String vector})? get \$embed =>
+          const (text: ${_str(embed.text)}, vector: ${_str(embed.vector)});
+
+      /// makes the vector of each row that has a text and no vector yet, and
+      /// returns how many rows got one
+      Future<int> embedMissing() => \$embedMissing();
+    ''';
+  }
+
+  /// the local scopes as methods on the query of the model, and `search()`
+  /// when the model has an `@Embed()` field with the column [vector]
+  String _getCodeForScopeExtension(ModelVisitor visitor, String? vector) {
     String className = visitor.className;
-    String content = '';
+    String content = vector == null
+        ? ''
+        : '''
+      /// the rows with the nearest meaning to [text] first. Add a limit().
+      QueryBuilder<$className> search(String text) =>
+          \$search(${_str(vector)}, text);
+    ''';
     visitor.scopes.forEach((name, scope) {
       if (scope.$1) return;
       MethodElement method = scope.$2;
