@@ -118,6 +118,8 @@ class KeyClient extends DoxHttpClient {
 }
 
 const String silent = '';
+const String openFailure =
+    'HTTP/1.1 503 Busy\r\ncontent-length: 100\r\n\r\nhalf';
 const String cutBody = 'HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\nhalf';
 const Duration soon = Duration(milliseconds: 100);
 const Duration limit = Duration(seconds: 5);
@@ -278,17 +280,49 @@ void main() {
       expect(b.got, <String>['POST /b/chat a=null key=null streamed']);
     });
 
-    test('all fail: the last answer, or the last error', () async {
+    test('all fail: the last answer, or an error with none', () async {
       a.status = 500;
       b.status = 503;
       Uri dead = await deadBase();
       DoxHttpClientResponse res = await clientOf(<Uri>[dead, a.base, b.base])
           .get(chat);
       expect((res.statusCode, res.body), (503, 'b'));
+      // an answer says more than an error that came after it
+      res = await clientOf(<Uri>[a.base, b.base, dead]).get(chat);
+      expect((res.statusCode, res.body), (503, 'b'));
       await expectLater(
-        clientOf(<Uri>[a.base, dead]).get(chat),
+        clientOf(<Uri>[dead, dead]).get(chat),
         failsWith(DoxHttpFailure.connectionFailed),
       );
+    });
+
+    test('all fail: a streamed answer before a timeout', () async {
+      RawProvider slow = RawProvider(silent);
+      await slow.start();
+      a.status = 503;
+      DoxHttpClient client = clientOf(<Uri>[a.base, slow.base]);
+      DoxHttpClientStreamedResponse res = await client.sendStreamed(
+        'GET',
+        chat,
+        timeout: soon * 2,
+      );
+      expect(res.statusCode, 503);
+      expect(await res.bytesToString(), 'a');
+    });
+
+    test('a failed streamed answer that nobody gets is closed', () async {
+      RawProvider first = RawProvider(openFailure);
+      RawProvider second = RawProvider(openFailure);
+      await first.start();
+      await second.start();
+      DoxHttpClient client = clientOf(<Uri>[first.base, second.base, b.base]);
+      DoxHttpClientStreamedResponse res = await client.sendStreamed(
+        'GET',
+        chat,
+      );
+      expect(await res.bytesToString(), 'b');
+      await first.closed.future.timeout(limit);
+      await second.closed.future.timeout(limit);
     });
 
     test('a redirect of a POST works as with a plain client', () async {
@@ -428,6 +462,24 @@ void main() {
       );
     });
 
+    test('a change of the body bytes is not seen by the next one', () async {
+      a.status = 500;
+      DoxHttpClient client = DoxHttpFallbackClient(
+        DoxHttpClient(),
+        <DoxHttpTarget>[
+          DoxHttpTarget(
+            a.base,
+            build: (DoxHttpRequest r) => r..bodyBytes[0] = 88,
+          ),
+          DoxHttpTarget(b.base),
+        ],
+      );
+      addTearDown(client.close);
+      await client.post(chat, body: 'hi');
+      expect(a.got, <String>['POST /a/chat a=null key=null Xi']);
+      expect(b.got, <String>['POST /b/chat a=null key=null hi']);
+    });
+
     test('an error in `build` fails the call', () async {
       DoxHttpClient client = DoxHttpFallbackClient(
         DoxHttpClient(),
@@ -565,6 +617,42 @@ void main() {
       expect(b.got, hasLength(3));
     });
 
+    test('all in it: the newest good answer goes first', () async {
+      RawProvider dead = RawProvider(silent);
+      await dead.start();
+      DoxHttpClient client = clientOf(<Uri>[
+        dead.base,
+        b.base,
+      ], inner: DoxHttpClient(timeout: soon * 2));
+      // the first one goes into its cool-down
+      for (int i = 0; i < 3; i++) {
+        expect((await client.get(chat)).body, 'b');
+      }
+      expect(dead.requests, 3);
+
+      // the good one fails three times at the same moment
+      b
+        ..status = 503
+        ..delay = soon;
+      List<DoxHttpClientResponse> all = await Future.wait(
+        <Future<DoxHttpClientResponse>>[
+          for (int i = 0; i < 3; i++) client.get(chat),
+        ],
+      );
+      for (DoxHttpClientResponse res in all) {
+        expect((res.statusCode, res.body), (503, 'b'));
+      }
+      expect(dead.requests, 6);
+
+      b
+        ..status = 200
+        ..delay = Duration.zero;
+      for (int i = 0; i < 5; i++) {
+        expect((await client.get(chat)).body, 'b');
+      }
+      expect(dead.requests, 6);
+    });
+
     test('an aborted last resort does not end it', () async {
       a.status = 500;
       DoxHttpClient client = clientOf(<Uri>[a.base, b.base], maxFailures: 2);
@@ -688,6 +776,20 @@ void main() {
       expect(<int>[slow.requests, slower.requests], <int>[1, 1]);
       expect(b.got, isEmpty);
       expect((await answer).body, 'b');
+    });
+
+    test('goes on to a third one when the second one fails', () async {
+      RawProvider slow = RawProvider(silent);
+      await slow.start();
+      a.status = 500;
+      DoxHttpClient client = clientOf(<Uri>[
+        slow.base,
+        a.base,
+        b.base,
+      ], hedgeAfter: soon);
+      expect((await client.get(chat).timeout(limit)).body, 'b');
+      expect(<int>[slow.requests, a.got.length], <int>[1, 1]);
+      await slow.closed.future.timeout(limit);
     });
 
     test('a target that never answers is skipped after a while', () async {

@@ -484,7 +484,8 @@ DoxHttpRequest targetRequest(
   DoxHttpRequest made = DoxHttpRequest(request.method, url)
     ..headers.addAll(request.headers)
     ..headers.addAll(headers)
-    .._bodyBytes = bytes
+    // `build` can change the bytes, and the next target needs them too
+    .._bodyBytes = build == null ? bytes : Uint8List.fromList(bytes)
     .._hasBody = request._hasBody
     .._persistentConnection = request._persistentConnection
     .._timeout = request._timeout

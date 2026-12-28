@@ -101,8 +101,9 @@ class DoxHttpTarget {
 ///
 /// **Fallback.** A target fails when no answer comes (no connection, a
 /// timeout, a broken answer) or when `when` says that the answer is a
-/// failure. When all targets fail, the call gives what the last one gave: its
-/// answer or its error. An abort, a closed client and an [Error] end the
+/// failure. When all targets fail, the call gives the last answer that a
+/// target sent, for example a 503. It fails with the last error only when no
+/// target sent an answer. An abort, a closed client and an [Error] end the
 /// call: no other target gets it.
 ///
 /// A target that failed can have done the work, for example when its answer
@@ -112,7 +113,8 @@ class DoxHttpTarget {
 ///
 /// **Cool-down.** A target that fails some times one after the other goes
 /// behind the others for some time: a call goes to it only when all others
-/// failed. After that time, one call tries the target in its normal place
+/// failed. When all targets are in it, the one with the newest good answer
+/// is the first. After that time, one call tries the target in its normal place
 /// again, and the other calls still go past it. A good answer brings it back
 /// at once, a failure starts the time again. Each client object counts for
 /// itself, so make one and keep it.
@@ -277,6 +279,9 @@ class _TargetState {
 
   /// The end of its cool-down, on the clock of the client.
   Duration skipUntil = Duration.zero;
+
+  /// When its last good answer came, on the same clock. Zero: never.
+  Duration lastGood = Duration.zero;
 }
 
 /// The request of a call for one target.
@@ -321,6 +326,14 @@ class _FallbackCall {
   /// The one whose answer the caller got.
   _Try? _winner;
 
+  /// The last answer that was a failure, and its request. The caller gets it
+  /// when no target has a good one.
+  // ponytail: a failed answer with a big stream body keeps its connection
+  // open until the call ends. The client reads a small body ahead, so that
+  // one frees its connection.
+  DoxHttpClientStreamedResponse? _badAnswer;
+  _Try? _badTry;
+
   /// Starts the hedge.
   Timer? _timer;
   final Completer<DoxHttpClientStreamedResponse> _done =
@@ -343,12 +356,23 @@ class _FallbackCall {
     return null;
   }
 
+  /// The target in [_left] with the newest good answer, or the first one.
+  /// A target that is down for long must not go before one that failed only
+  /// now: the call would wait for its timeout.
+  _TargetState _lastResort() {
+    _TargetState best = _left.first;
+    for (_TargetState state in _left) {
+      if (state.lastGood > best.lastGood) best = state;
+    }
+    return best;
+  }
+
   /// The next target gets the call because no other one works on it. One in
   /// its cool-down is the last resort.
   void _startNext() {
     _TargetState? ready = _firstReady();
     _start(
-      ready ?? _left.first,
+      ready ?? _lastResort(),
       ready != null && ready.failures >= _client._maxFailures,
     );
   }
@@ -397,7 +421,7 @@ class _FallbackCall {
       // it was stopped: nobody waits for it
       if (!_open.contains(attempt)) return;
       if (!_isFailure(error)) return _end(error, trace);
-      if (_goOn(attempt)) return;
+      if (_goOn(attempt) || _giveBadAnswer()) return;
       return _done.completeError(error, trace);
     }
     // it was stopped, but its answer was on the way
@@ -410,10 +434,26 @@ class _FallbackCall {
       return _end(error, trace);
     }
     if (!failed) return _win(attempt, res);
-    if (_goOn(attempt)) return dropAnswer(res);
-    // the last one: the caller gets this answer
-    _winner = attempt;
+    _dropBadAnswer();
+    _badAnswer = res;
+    _badTry = attempt;
+    if (!_goOn(attempt)) _giveBadAnswer();
+  }
+
+  /// All targets failed: the caller gets [_badAnswer]. False when there is
+  /// none.
+  bool _giveBadAnswer() {
+    DoxHttpClientStreamedResponse? res = _badAnswer;
+    if (res == null) return false;
+    _winner = _badTry;
     _done.complete(res);
+    return true;
+  }
+
+  void _dropBadAnswer() {
+    DoxHttpClientStreamedResponse? res = _badAnswer;
+    _badAnswer = null;
+    if (res != null) dropAnswer(res);
   }
 
   /// [attempt] failed. False when there is no other target to wait for.
@@ -433,7 +473,8 @@ class _FallbackCall {
     _open.remove(attempt);
     attempt.state
       ..failures = 0
-      ..skipUntil = Duration.zero;
+      ..skipUntil = Duration.zero
+      ..lastGood = _client._clock.elapsed;
     for (_Try slow in _open.toList()) {
       if (slow.place > attempt.place) continue;
       // It had more time than the winner. It may never answer, and it gets
@@ -456,6 +497,7 @@ class _FallbackCall {
   /// Stops the open requests. That says nothing about their targets.
   void _stopAll() {
     _timer?.cancel();
+    _dropBadAnswer();
     for (_Try attempt in _open) {
       // the next call looks at the target instead
       if (attempt.probe) attempt.state.skipUntil = Duration.zero;
