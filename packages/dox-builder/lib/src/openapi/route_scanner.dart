@@ -73,6 +73,16 @@ class RouteScanner {
   /// names of functions with a route call, or that call such a function
   final Set<String> _routing = <String>{};
 
+  /// routes with a handler that has no name, like a closure
+  final Set<String> _unnamed = <String>{};
+
+  static String _key(String method, String path) {
+    String plain = path.split('/').where(_isPart).join('/');
+    return '$method /$plain';
+  }
+
+  static bool _isPart(String part) => part.isNotEmpty;
+
   /// a `Route.prefix(...)` call in the app changes the paths of the calls
   /// after it: then no path is sure
   bool _movesPrefix = false;
@@ -90,12 +100,13 @@ class RouteScanner {
       if (!_isRouter(type)) continue;
       _Code? register = _method(type, 'register');
       if (register == null || !routing.contains(register)) continue;
+      String? prefix = _routerPrefix(type);
       _RouteReader(
         this,
         read,
         type,
-        _routerPrefix(type),
-        fullPath: !_movesPrefix,
+        prefix ?? '',
+        fullPath: prefix != null && !_movesPrefix,
       ).follow(register);
     }
     // the rest: first the code that no other code names, because it can
@@ -116,9 +127,21 @@ class RouteScanner {
           this,
           read,
           owner,
-          owner == null ? '' : _routerPrefix(owner),
+          owner == null ? '' : _routerPrefix(owner) ?? '',
           fullPath: false,
         ).follow(code);
+      }
+    }
+    // a closure on the same path: the path does not tell which one is live
+    for (int i = 0; i < calls.length; i++) {
+      RouteCall call = calls[i];
+      if (call.fullPath && _unnamed.contains(_key(call.method, call.path!))) {
+        calls[i] = RouteCall(
+          call.method,
+          call.path,
+          call.controller,
+          call.action,
+        );
       }
     }
   }
@@ -311,15 +334,21 @@ class _RouteReader extends RecursiveAstVisitor<void> {
   /// the class of `this`
   InterfaceElement? self;
 
-  /// the prefix of the router and the groups, or null when one of them is
-  /// not a constant string
-  String? prefix;
+  /// the prefix of the router and the groups. After one that is not a
+  /// constant string, only the part behind it, and [fullPath] is false.
+  String prefix;
 
   /// see [RouteCall.fullPath]
   bool fullPath;
 
   /// the code being read now, so a function that calls itself does not loop
   final Set<_Code> _open = <_Code>{};
+
+  /// what was read before with the same prefix: reading it again gives the
+  /// same routes. Without this, helpers that call each other take a time
+  /// that doubles with each level.
+  final Set<(_Code, InterfaceElement?, String, bool)> _done =
+      <(_Code, InterfaceElement?, String, bool)>{};
 
   static const Set<String> _methods = <String>{
     'get',
@@ -376,10 +405,29 @@ class _RouteReader extends RecursiveAstVisitor<void> {
       };
 
   void follow(_Code code) {
-    if (!_open.add(code)) return;
+    if (_open.contains(code)) return;
+    if (!_done.add((code, self, prefix, fullPath))) return;
+    _open.add(code);
     read.add(code);
     code.node.accept(this);
     _open.remove(code);
+  }
+
+  /// a function that is used, but not called here: nobody knows which
+  /// prefix it runs with
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    Element? element = node.element;
+    if (element is! ExecutableElement) return;
+    _Code? code = scanner._byElement[element.baseElement];
+    if (code == null || !scanner._routing.contains(element.name)) return;
+    String before = prefix;
+    bool beforeFull = fullPath;
+    prefix = '';
+    fullPath = false;
+    follow(code);
+    prefix = before;
+    fullPath = beforeFull;
   }
 
   /// goes on in the function [element], called on [target]
@@ -408,7 +456,7 @@ class _RouteReader extends RecursiveAstVisitor<void> {
   @override
   void visitFunctionDeclaration(FunctionDeclaration node) {}
 
-  /// a closure that is not run by `Route` or by the Dart library: nobody
+  /// a closure that is not run by `Route` or by `dart:core`: nobody
   /// knows when it runs, so a prefix can be missing
   @override
   void visitFunctionExpression(FunctionExpression node) {
@@ -433,7 +481,7 @@ class _RouteReader extends RecursiveAstVisitor<void> {
     for (Argument argument in node.argumentList.arguments) {
       Expression value = argument.argumentExpression.unParenthesized;
       if (value is FunctionExpression &&
-          (element?.library?.uri.isScheme('dart') ?? false)) {
+          element?.library?.uri.toString() == 'dart:core') {
         // like `guards.forEach((String guard) { ... })`
         value.body.accept(this);
       } else {
@@ -446,18 +494,25 @@ class _RouteReader extends RecursiveAstVisitor<void> {
   void _readScope(MethodInvocation node) {
     List<Expression> args = _positional(node);
     if (args.isEmpty) return;
-    String? before = prefix;
+    String before = prefix;
+    bool beforeFull = fullPath;
     if (node.methodName.name == 'group') {
       String? group = ConstantText.of(args.first);
-      prefix = before == null || group == null ? null : '$before/$group';
+      prefix = group == null ? '' : '$before/$group';
+      if (group == null) fullPath = false;
     }
     Expression callback = args.last.unParenthesized;
+    Element? named = _element(callback);
     if (callback is FunctionExpression) {
       callback.body.accept(this);
+    } else if (named is ExecutableElement) {
+      _call(named, _target(callback));
     } else {
-      _call(_element(callback), _target(callback));
+      // like `withLog(() { ... })`
+      callback.accept(this);
     }
     prefix = before;
+    fullPath = beforeFull;
   }
 
   /// `users` of `users.register`. Null for `register`.
@@ -501,15 +556,22 @@ class _RouteReader extends RecursiveAstVisitor<void> {
   /// the path [node] with the prefix in front
   String? _path(Expression node) {
     String? written = ConstantText.of(node);
-    String? before = prefix;
-    if (written == null || before == null) return null;
-    if (before.isEmpty) return written;
-    return '$before/$written'.replaceAll(RegExp('/+'), '/');
+    if (written == null || prefix.isEmpty) return written;
+    return '$prefix/$written'.replaceAll(RegExp('/+'), '/');
   }
 
   static List<String>? _matchMethods(Expression node) {
-    if (node is! ListLiteral) return null;
     List<String> methods = <String>[];
+    if (node is! ListLiteral) {
+      List<DartObject>? items = ConstantText._constant(node)?.toListValue();
+      if (items == null) return null;
+      for (DartObject item in items) {
+        String? text = item.toStringValue();
+        if (text == null) return null;
+        methods.add(text.toUpperCase());
+      }
+      return methods;
+    }
     for (CollectionElement item in node.elements) {
       String? text = item is Expression ? ConstantText.of(item) : null;
       if (text == null) return null;
@@ -544,16 +606,32 @@ class _RouteReader extends RecursiveAstVisitor<void> {
     Expression handler,
     ClassElement? typed,
   ) {
+    MethodElement? element = _controllerMethod(handler, typed);
+    Element? owner = element?.enclosingElement;
+    for (String method in methods) {
+      if (element != null && owner is ClassElement) {
+        _add(method, path, owner, element.displayName);
+      } else if (path != null && fullPath) {
+        scanner._unnamed.add(RouteScanner._key(method, path));
+      }
+    }
+  }
+
+  /// the controller method of [handler], or null for a closure
+  static MethodElement? _controllerMethod(
+    Expression handler,
+    ClassElement? typed,
+  ) {
     Expression plain = handler.unParenthesized;
     if (plain is ListLiteral && plain.elements.isNotEmpty) {
       CollectionElement last = plain.elements.last;
-      if (last is! Expression) return;
+      if (last is! Expression) return null;
       plain = last.unParenthesized;
     }
     // `(UserController c) => c.index`: the method it picks
     if (plain is FunctionExpression) {
       FunctionBody body = plain.body;
-      if (body is! ExpressionFunctionBody) return;
+      if (body is! ExpressionFunctionBody) return null;
       plain = body.expression.unParenthesized;
     }
     Element? element = _element(plain);
@@ -561,12 +639,7 @@ class _RouteReader extends RecursiveAstVisitor<void> {
       String? name = _memberName(plain);
       element = name == null ? null : typed.getMethod(name);
     }
-    if (element is! MethodElement || element.isStatic) return;
-    Element? owner = element.enclosingElement;
-    if (owner is! ClassElement) return;
-    for (String method in methods) {
-      _add(method, path, owner, element.displayName);
-    }
+    return element is MethodElement && !element.isStatic ? element : null;
   }
 
   void _add(String method, String? path, ClassElement owner, String action) {
@@ -655,11 +728,20 @@ class ConstantText {
     return _constant(plain)?.toStringValue();
   }
 
+  /// true for a constant that comes from `String.fromEnvironment`: the app
+  /// can be compiled with another value than the build sees
+  static bool _fromEnvironment(VariableElement element) {
+    _EnvironmentFinder finder = _EnvironmentFinder();
+    element.constantInitializer?.accept(finder);
+    return finder.found;
+  }
+
   static DartObject? _constant(Expression node) {
     Element? element = _RouteReader._element(node);
     if (element is PropertyAccessorElement) element = element.variable;
     if (element is! VariableElement || !element.isConst) return null;
-    return element.computeConstantValue();
+    DartObject? value = element.computeConstantValue();
+    return value == null || _fromEnvironment(element) ? null : value;
   }
 
   static String? _join(List<Expression> parts) {
@@ -685,5 +767,26 @@ class ConstantText {
       }
     }
     return text.toString();
+  }
+}
+
+/// Looks for `fromEnvironment` in a constant, and in the constants that
+/// it uses.
+class _EnvironmentFinder extends RecursiveAstVisitor<void> {
+  bool found = false;
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    Element? element = node.element;
+    if (element is PropertyAccessorElement) element = element.variable;
+    if (element is VariableElement && element.isConst) {
+      element.constantInitializer?.accept(this);
+    }
+  }
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    if (node.constructorName.name?.name == 'fromEnvironment') found = true;
+    super.visitInstanceCreationExpression(node);
   }
 }

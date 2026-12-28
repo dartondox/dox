@@ -1157,7 +1157,7 @@ class Changes extends Router {
         expect(code, full('GET', 'field/a'));
         expect(code, full('GET', 'v2/child'));
         expect(code, isNot(full('GET', 'v2/base')));
-        expect(code, isNot(contains('changes')));
+        expect(code, unsure('GET', '/changes'));
       });
 
       test('a place that is not known gives no full path', () async {
@@ -1185,6 +1185,107 @@ void main() {
           contains('GET /x (HomeController.index)'),
         );
       });
+
+      test(
+        'a prefix that is not constant keeps the rest of the path',
+        () async {
+          String code = await routes(<String, String>{
+            'g': r"""
+const String fromEnv = String.fromEnvironment('BASE', defaultValue: 'api');
+const String base = '$fromEnv/v1';
+class Version extends Router {
+  Version(this.v);
+  final String v;
+  String get prefix => 'api/$v';
+  void register() {
+    Route.get('/users', home.index);
+    Route.group('in', () { Route.get('/teams', home.index); });
+    for (String name in <String>['a', 'b']) {
+      Route.group(name, () { Route.get('/loop', home.index); });
+    }
+    Route.group(base, () { Route.get('/env', home.index); });
+  }
+}
+""",
+          });
+          expect(code, unsure('GET', '/users'));
+          expect(code, unsure('GET', '/in/teams'));
+          expect(code, unsure('GET', '/loop'));
+          expect(code, unsure('GET', '/env'));
+          expect(code, isNot(contains('null')));
+        },
+      );
+
+      test(
+        'a wrapped callback and a function given away keep routes',
+        () async {
+          String code = await routes(<String, String>{
+            'h': """
+void Function() withLog(void Function() run) => run;
+void inAdmin(void Function() run) => Route.group('admin', run);
+void users() => Route.get('/users', home.index);
+class Web extends Router {
+  String get prefix => 'api';
+  void register() {
+    Route.group('logged', withLog(() { Route.get('/a', home.index); }));
+    users();
+    inAdmin(users);
+    Future<void>.value().then((_) { Route.get('/later', home.index); });
+  }
+}
+""",
+          });
+          expect(code, unsure('GET', 'api/logged/a'));
+          expect(code, full('GET', 'api/users'));
+          expect(code, unsure('GET', '/users'));
+          expect(code, unsure('GET', 'api/later'));
+        },
+      );
+
+      test('a closure on the same path: no full path', () async {
+        String code = await routes(<String, String>{
+          'i': """
+const List<String> both = <String>['GET', 'POST'];
+class Web extends Router {
+  void register() {
+    if (DateTime.now().year > 2000) {
+      Route.get('/x', home.index);
+    } else {
+      Route.get('x/', (DoxRequest req) => '');
+    }
+    Route.match(both, '/both', home.index);
+  }
+}
+""",
+        });
+        expect(code, unsure('GET', '/x'));
+        expect(code, full('POST', '/both'));
+      });
+
+      test(
+        'helpers that call each other twice do not slow the build',
+        () async {
+          StringBuffer chain = StringBuffer();
+          for (int i = 0; i < 30; i++) {
+            chain.writeln(
+              'void h$i(bool a) { if (a) { h${i + 1}(a); } else '
+              '{ h${i + 1}(!a); } }',
+            );
+          }
+          String code = await routes(<String, String>{
+            'j':
+                """
+$chain
+void h30(bool a) => Route.get('/deep', home.index);
+class Web extends Router {
+  void register() => h0(true);
+}
+""",
+          });
+          expect(code, full('GET', '/deep'));
+        },
+        timeout: const Timeout(Duration(seconds: 20)),
+      );
 
       test('Route.prefix() in the app: no full path', () async {
         String code = await routes(<String, String>{

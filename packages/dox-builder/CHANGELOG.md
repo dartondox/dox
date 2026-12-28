@@ -2,7 +2,7 @@
 
 - New: the OpenAPI builder reads a constant in a route path, for example `Route.get(Paths.users, ...)` or `Route.group('$api/users', ...)`. Before, it read only plain strings.
 - New: the OpenAPI builder reads the routes in the same sequence as the app. It starts at `register()` of each router. It continues in the groups and in the functions that the router calls, also in other files. The path of each route then has all of its prefixes.
-- New: the OpenAPI builder reads `Route.any` and `Route.match`.
+- New: the OpenAPI builder reads `Route.any` and `Route.match`. Before, a route of `Route.any` could get the docs of a different controller.
 - New: the build gives a warning for a route if it cannot read the full path. In an obfuscated build, such a route can have no OpenAPI docs.
 - Fixed: a route of `Route.resource(..., parameter: 'photo')` could have no OpenAPI docs, because the builder always used `{id}`.
 
