@@ -123,8 +123,32 @@ class ControllerReader {
     op.params = await _params(method);
     op.request = await requests.read(method, body);
     op.responses = await _responses(method, body);
+    if (_isBatch(method)) _oneAnswerEach(op);
     _errors(op, body);
     return op;
+  }
+
+  /// True for the controller of a `Route.batch()` route: it takes a list of
+  /// a `@Dto` class.
+  bool _isBatch(MethodElement method) {
+    for (FormalParameterElement param in method.formalParameters) {
+      if (requests.batchItem(param.type) != null) return true;
+    }
+    return false;
+  }
+
+  /// A batch controller gives a list, and each request gets one item of it.
+  void _oneAnswerEach(OperationData op) {
+    for (int status in op.responses.keys.toList()) {
+      if (status >= 300) continue;
+      ResponseData answer = op.responses[status]!;
+      Map<String, dynamic>? schema = answer.schema;
+      Object? items = schema?['items'];
+      if (schema?['type'] != 'array' || items is! Map<String, dynamic>) {
+        continue;
+      }
+      op.responses[status] = ResponseData(answer.description, items);
+    }
   }
 
   List<String> _argumentTypes(MethodElement method) {
@@ -190,6 +214,7 @@ class ControllerReader {
       String type = element?.displayName ?? '';
       if (!args[i].isPositional ||
           requests.isDto(args[i].type) ||
+          requests.batchItem(args[i].type) != null ||
           type == 'DoxRequest' ||
           type == 'IDoxRequest' ||
           (element != null && _isInjected(element)) ||

@@ -1,0 +1,402 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/router/route_data.dart';
+import 'package:dox_core/testing.dart';
+import 'package:test/test.dart';
+
+import '../dtos/dtos.dart';
+import '../dtos/nested.dto.dart';
+import '../utils/free_port.dart';
+import '../utils/isolate_ports.dart';
+import '../utils/start_http_server.dart';
+import '../utils/test_app_key.dart';
+
+/// the cities of each call of the controller
+List<List<String>> calls = <List<String>>[];
+
+/// how many requests came to a route
+int arrived = 0;
+
+/// the controller waits for it
+Completer<void>? gate;
+
+class Quiet extends ExceptionHandler {
+  static final List<Object> reported = <Object>[];
+
+  @override
+  void report(Object error, StackTrace stackTrace) => reported.add(error);
+}
+
+class Arrive implements IDoxMiddleware {
+  @override
+  Object? handle(IDoxRequest req) {
+    arrived++;
+    return req;
+  }
+}
+
+/// The city in upper case. `taken` is a 409 for its request, `boom` throws
+/// for the batch, and `short` gives a list with no answers.
+Future<List<Object>> cities(List<Address> items) async {
+  calls.add(<String>[for (Address item in items) item.city]);
+  await gate?.future;
+  if (items.any((Address item) => item.city == 'boom')) {
+    throw StateError('boom');
+  }
+  if (items.any((Address item) => item.city == 'short')) return <Object>[];
+  return <Object>[
+    for (Address item in items)
+      item.city == 'taken' ? HttpStatusException(409) : item.city.toUpperCase(),
+  ];
+}
+
+Future<List<String>> plain(List<Address> items) async => <String>[
+  for (Address item in items) item.city.toUpperCase(),
+];
+
+String one(Address item) => item.city;
+
+String withRequest(DoxRequest req, List<Address> items) => '';
+
+class TestRouter extends Router {
+  @override
+  List<dynamic> get middleware => <dynamic>[Arrive()];
+
+  @override
+  void register() {
+    Route.post('/cities', cities).batch(max: 4);
+    Route.post('/retry', cities).batch(max: 4, retryOneByOne: true);
+    Route.post(
+      '/wait',
+      cities,
+    ).batch(max: 3, wait: const Duration(milliseconds: 400));
+    Route.post('/small', cities).batch(max: 1, maxWaiting: 2);
+    Route.post(
+      '/timeout',
+      cities,
+    ).timeout(const Duration(milliseconds: 100)).batch(max: 4);
+  }
+}
+
+void main() {
+  late DoxTestClient client;
+
+  setUpAll(
+    () async => client = await DoxTestClient.start(
+      AppConfig(
+        appKey: testAppKey,
+        routers: <Router>[TestRouter()],
+        dtos: testDtos,
+        exceptionHandler: Quiet(),
+      ),
+    ),
+  );
+  tearDownAll(() => client.close());
+  setUp(() {
+    calls.clear();
+    Quiet.reported.clear();
+    arrived = 0;
+    gate = null;
+  });
+  tearDown(() {
+    if (!(gate?.isCompleted ?? true)) gate!.complete();
+  });
+
+  Future<void> until(bool Function() done, String what) async {
+    Stopwatch watch = Stopwatch()..start();
+    while (!done()) {
+      if (watch.elapsed > const Duration(seconds: 10)) fail('no $what');
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    }
+  }
+
+  Map<String, Object?> body(String city) => <String, Object?>{
+    'city': city,
+    'post_code': '12345',
+  };
+
+  Future<TestResponse> send(String path, String city) =>
+      client.post(path, body: body(city));
+
+  /// Send [cities] and wait until all of them are in the queue.
+  Future<List<Future<TestResponse>>> queue(
+    String path,
+    List<String> cities,
+  ) async {
+    int before = arrived;
+    List<Future<TestResponse>> sent = <Future<TestResponse>>[
+      for (String city in cities) send(path, city),
+    ];
+    await until(() => arrived == before + cities.length, 'requests');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    return sent;
+  }
+
+  /// One request that keeps the controller busy, so the next ones wait.
+  Future<Future<TestResponse>> hold(String path) async {
+    gate = Completer<void>();
+    Future<TestResponse> first = send(path, 'first');
+    await until(() => calls.length == 1, 'first call');
+    return first;
+  }
+
+  test('answer i goes to request i, in batches of max', () async {
+    Future<TestResponse> first = await hold('/cities');
+    List<String> names = <String>[for (int i = 0; i < 6; i++) 'c$i'];
+    List<Future<TestResponse>> sent = await queue('/cities', names);
+    gate!.complete();
+    (await first).expectStatus(200).expectBody('FIRST');
+    for (int i = 0; i < 6; i++) {
+      (await sent[i]).expectStatus(200).expectBody('C$i');
+    }
+    expect(calls.map((List<String> call) => call.length), <int>[1, 4, 2]);
+    expect(calls.skip(1).expand((List<String> call) => call).toSet(), <String>{
+      ...names,
+    });
+  });
+
+  test('a request alone runs at once', () async {
+    (await send('/cities', 'yangon')).expectStatus(200).expectBody('YANGON');
+    expect(calls, <List<String>>[
+      <String>['yangon'],
+    ]);
+  });
+
+  test('a bad request gets its 422 and is not in a batch', () async {
+    Future<TestResponse> first = await hold('/cities');
+    TestResponse bad = await client.post(
+      '/cities',
+      body: <String, Object?>{'city': 'bad', 'post_code': '1'},
+    );
+    bad.expectStatus(422);
+    List<Future<TestResponse>> sent = await queue('/cities', <String>['good']);
+    gate!.complete();
+    (await sent.single).expectBody('GOOD');
+    await first;
+    expect(calls.expand((List<String> call) => call), isNot(contains('bad')));
+  });
+
+  test('an exception in the list is for its request only', () async {
+    Future<TestResponse> first = await hold('/cities');
+    List<Future<TestResponse>> sent = await queue('/cities', <String>[
+      'a',
+      'taken',
+      'b',
+    ]);
+    gate!.complete();
+    await first;
+    expect(calls, hasLength(2));
+    (await sent[0]).expectStatus(200).expectBody('A');
+    (await sent[1]).expectStatus(409);
+    (await sent[2]).expectStatus(200).expectBody('B');
+    expect(Quiet.reported, isEmpty);
+  });
+
+  for (String bad in <String>['boom', 'short']) {
+    test('$bad: all of the batch get the 500, reported one time', () async {
+      Future<TestResponse> first = await hold('/cities');
+      List<Future<TestResponse>> sent = await queue('/cities', <String>[
+        'a',
+        bad,
+        'b',
+      ]);
+      gate!.complete();
+      (await first).expectStatus(200);
+      for (Future<TestResponse> res in sent) {
+        (await res).expectStatus(500);
+      }
+      expect(calls, hasLength(2));
+      expect(Quiet.reported, hasLength(1));
+      // the next batch is not hurt
+      (await send('/cities', 'next')).expectStatus(200).expectBody('NEXT');
+    });
+  }
+
+  test('retryOneByOne: only the bad request fails', () async {
+    Future<TestResponse> first = await hold('/retry');
+    List<Future<TestResponse>> sent = await queue('/retry', <String>[
+      'a',
+      'boom',
+      'b',
+    ]);
+    gate!.complete();
+    await first;
+    List<TestResponse> all = await Future.wait(sent);
+    Map<String, int> status = <String, int>{
+      for (int i = 0; i < 3; i++) <String>['a', 'boom', 'b'][i]: all[i].status,
+    };
+    expect(status, <String, int>{'a': 200, 'boom': 500, 'b': 200});
+    // first, the batch of 3, then each one alone
+    expect(calls.map((List<String> call) => call.length), <int>[1, 3, 1, 1, 1]);
+    expect(Quiet.reported, hasLength(1));
+  });
+
+  test('wait: a batch that is not full waits for more requests', () async {
+    Stopwatch watch = Stopwatch()..start();
+    Future<TestResponse> a = send('/wait', 'a');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    Future<TestResponse> b = send('/wait', 'b');
+    (await a).expectBody('A');
+    (await b).expectBody('B');
+    expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(390));
+    expect(calls, hasLength(1));
+    expect(calls.single.toSet(), <String>{'a', 'b'});
+  });
+
+  test('wait: a full batch starts at once', () async {
+    Stopwatch watch = Stopwatch()..start();
+    List<TestResponse> all = await Future.wait(<Future<TestResponse>>[
+      for (String city in <String>['a', 'b', 'c']) send('/wait', city),
+    ]);
+    expect(watch.elapsedMilliseconds, lessThan(350));
+    expect(all.map((TestResponse res) => res.status).toSet(), <int>{200});
+    expect(calls, hasLength(1));
+  });
+
+  test('a full queue: 429 at once', () async {
+    Future<TestResponse> first = await hold('/small');
+    List<Future<TestResponse>> sent = await queue('/small', <String>['a', 'b']);
+    TestResponse refused = await send('/small', 'c');
+    refused.expectStatus(429);
+    expect(refused.json['code'], 'batch_full');
+    expect(refused.headers['retry-after'], '1');
+    gate!.complete();
+    (await first).expectStatus(200);
+    for (Future<TestResponse> res in sent) {
+      (await res).expectStatus(200);
+    }
+    expect(calls.expand((List<String> call) => call), isNot(contains('c')));
+  });
+
+  test('a request that timed out in the queue is not in a batch', () async {
+    Future<TestResponse> first = await hold('/timeout');
+    List<Future<TestResponse>> sent = await queue('/timeout', <String>['late']);
+    (await first).expectStatus(503);
+    (await sent.single).expectStatus(503);
+    gate!.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(calls, <List<String>>[
+      <String>['first'],
+    ]);
+    // the queue is empty again
+    gate = null;
+    (await send('/timeout', 'next')).expectStatus(200).expectBody('NEXT');
+  });
+
+  test('a client that left is not in a batch', () async {
+    Future<TestResponse> first = await hold('/cities');
+    int before = arrived;
+    Socket gone = await Socket.connect('127.0.0.1', client.baseUri.port);
+    gone.listen((_) {}, onError: (_) {});
+    String json = jsonEncode(body('gone'));
+    gone.write(
+      'POST /cities HTTP/1.1\r\nHost: ${client.baseUri.authority}\r\n'
+      'Content-Type: application/json\r\nContent-Length: ${json.length}\r\n'
+      '\r\n$json',
+    );
+    await gone.flush();
+    await until(() => arrived > before, 'raw request');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    gone.destroy();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    List<Future<TestResponse>> sent = await queue('/cities', <String>['here']);
+    gate!.complete();
+    await first;
+    (await sent.single).expectBody('HERE');
+    expect(calls, <List<String>>[
+      <String>['first'],
+      <String>['here'],
+    ]);
+  });
+
+  test('refuses options that can not work', () {
+    expect(() => Batch(max: 0), throwsArgumentError);
+    expect(() => Batch(max: 8, maxWaiting: 4), throwsArgumentError);
+    expect(() => Batch(wait: Duration.zero), throwsArgumentError);
+  });
+
+  group('own server', () {
+    setUpAll(() => client.close());
+    setUp(() => Route().setRoutes(<RouteData>[]));
+    tearDown(() async {
+      await Dox().server.close();
+      Route().setRoutes(<RouteData>[]);
+    });
+
+    Future<void> start() => startHttpServer(
+      AppConfig(
+        appKey: testAppKey,
+        serverPort: 0,
+        totalIsolate: 1,
+        dtos: testDtos,
+      ),
+    );
+
+    Matcher stops(String text) => throwsA(
+      isA<StateError>().having(
+        (StateError e) => e.message,
+        'message',
+        contains(text),
+      ),
+    );
+
+    test('the start fails for a controller with no list of a DTO', () async {
+      Route.post('/one', one).batch();
+      await expectLater(start(), stops('one List of a @Dto class'));
+    });
+
+    test('the start fails for a controller that takes the request', () async {
+      Route.post('/req', withRequest).batch();
+      await expectLater(start(), stops('can not take a DoxRequest'));
+    });
+
+    test('the start fails when it is not just before the controller', () async {
+      Route.post('/lane', plain).batch().lane(max: 2);
+      await expectLater(start(), stops('Call .batch() last'));
+    });
+
+    test('the start fails for a list of a DTO with no batch', () async {
+      Route.post('/list', plain);
+      await expectLater(start(), stops('needs .batch() on the route'));
+    });
+
+    test('the route works in more than one isolate', () async {
+      Route.post('/isolates', plain).batch(max: 8);
+      Dox().totalIsolate(3);
+      addTearDown(() => Dox().totalIsolate(1));
+      IsolatePorts isolates = IsolatePorts();
+      await startHttpServer(
+        AppConfig(
+          appKey: testAppKey,
+          // not port 0: each isolate would get a port of its own
+          serverPort: await freePort(),
+          totalIsolate: 3,
+          dtos: testDtos,
+          providers: <DoxProvider>[isolates.provider],
+        ),
+      );
+      await isolates.all(3);
+      Uri url = Uri.parse(
+        'http://127.0.0.1:${Dox().server.httpServer.port}/isolates',
+      );
+      Future<String> post(String city) async {
+        HttpClient http = HttpClient();
+        HttpClientRequest req = await http.postUrl(url);
+        req.headers.contentType = ContentType.json;
+        req.write(jsonEncode(body(city)));
+        HttpClientResponse res = await req.close();
+        String text = await utf8.decoder.bind(res).join();
+        http.close();
+        return '${res.statusCode} $text';
+      }
+
+      List<String> all = await Future.wait(<Future<String>>[
+        for (int i = 0; i < 40; i++) post('c$i'),
+      ]);
+      expect(all, <String>[for (int i = 0; i < 40; i++) '200 C$i']);
+    });
+  });
+}

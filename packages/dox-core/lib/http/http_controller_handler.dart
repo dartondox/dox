@@ -199,7 +199,7 @@ DoxResponse asResponse(dynamic value) {
 }
 
 /// What Dox gives to one parameter of a controller.
-enum ArgKind { request, dto, path, bound, inject }
+enum ArgKind { request, dto, path, bound, inject, batch }
 
 /// The type of a path param parameter.
 enum PathType { string, integer, decimal, number, boolean }
@@ -410,6 +410,20 @@ class ControllerPlan {
         );
         continue;
       }
+      // `List<Dto>` on a route with `.batch()`: the DTOs of many requests
+      if (name.startsWith('List<') &&
+          (route.controllers as List<dynamic>).any(
+            (dynamic item) => item is Batch,
+          )) {
+        DtoSchema<Object>? item = Dox().dtos.ofName(
+          name.substring(5, name.length - 1),
+        );
+        if (item != null && !hasDto) {
+          hasDto = true;
+          args.add(ControllerArg(ArgKind.batch, dto: item));
+          continue;
+        }
+      }
       DtoSchema<Object>? dto = Dox().dtos.ofName(name);
       if (dto != null) {
         if (hasDto) {
@@ -436,7 +450,7 @@ class ControllerPlan {
         'Route $where: the controller parameter type $type is not known. '
         'Use DoxRequest, a @Dto class, an @Inject class, a @DoxModel, a '
         'type from Route.bind, or String, int, double, num, bool for path '
-        'params. Did you run `dart run build_runner build` and set '
+        'params. A List of a @Dto class needs .batch() on the route. Did you run `dart run build_runner build` and set '
         '`dtos: dtos` and `container: registerContainer` in AppConfig?',
       );
     }
@@ -445,6 +459,24 @@ class ControllerPlan {
 
   static String _withoutNull(String type) {
     return type.endsWith('?') ? type.substring(0, type.length - 1) : type;
+  }
+
+  /// The DTO of the `List<Dto>` parameter of a `Route.batch` controller.
+  late final DtoSchema<Object>? batchDto = args
+      .where((ControllerArg arg) => arg.kind == ArgKind.batch)
+      .firstOrNull
+      ?.dto;
+
+  /// Call a `Route.batch` controller with the DTOs of many requests.
+  FutureOr<dynamic> callBatch(List<Object> items) {
+    // the controller takes a `List<Dto>`: the schema knows the class
+    List<Object> typed = batchDto!.listOf(items);
+    return _apply(<dynamic>[
+      for (ControllerArg arg in args)
+        arg.kind == ArgKind.batch
+            ? typed
+            : arg.value ?? Dox().ioc.getByType(arg.type!),
+    ]);
   }
 
   /// Fill the parameters for [req] and call the controller.
@@ -493,6 +525,9 @@ class ControllerPlan {
         case ArgKind.dto:
           dtoArg = arg;
           dtoIndex = i;
+        case ArgKind.batch:
+          // `Batch` calls [callBatch], never this
+          throw StateError('a batch controller needs Route.batch');
       }
     }
     // path params first: when one is wrong, the DTO is not checked

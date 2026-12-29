@@ -87,12 +87,26 @@ bool errorRendererReady(HttpRequest req) {
 }
 
 /// Report [error] and give the response for it, from the
-/// `ExceptionHandler` of `AppConfig`. It is not sent yet.
-dynamic renderError(HttpRequest req, Object error, StackTrace stackTrace) {
-  return readBadBodyAsEmpty(req, () => _renderError(req, error, stackTrace));
+/// `ExceptionHandler` of `AppConfig`. It is not sent yet. With [report]
+/// false it is not reported: another request did that for the same error.
+dynamic renderError(
+  HttpRequest req,
+  Object error,
+  StackTrace stackTrace, {
+  bool report = true,
+}) {
+  return readBadBodyAsEmpty(
+    req,
+    () => _renderError(req, error, stackTrace, report),
+  );
 }
 
-dynamic _renderError(HttpRequest req, Object error, StackTrace stackTrace) {
+dynamic _renderError(
+  HttpRequest req,
+  Object error,
+  StackTrace stackTrace,
+  bool report,
+) {
   /// `schema.parse()` in a controller: answer 422 like `req.validate()`
   if (error is dv.ValidationException) {
     error = ValidationException(message: error.errors, issues: error.issues);
@@ -107,7 +121,7 @@ dynamic _renderError(HttpRequest req, Object error, StackTrace stackTrace) {
   dynamic payload = error;
   try {
     /// 4xx answers are the client's fault, only 5xx are reported
-    if (error is! IHttpException || error.code >= 500) {
+    if (report && (error is! IHttpException || error.code >= 500)) {
       ExceptionHandler.reportVia(handler, error, stackTrace, req);
     }
 

@@ -568,6 +568,39 @@ class Route {
     return this;
   }
 
+  /// Run the controller of the route added last one time for many requests.
+  /// Each request sends one `@Dto`. The controller takes a `List` of them
+  /// and gives a `List` of answers: answer `i` goes to request `i`. Use it
+  /// on a hot route where one call for many items is cheaper: a model on a
+  /// GPU, a bulk insert. It runs after all other middleware of the route,
+  /// so call it last. See [Batch] for the options.
+  /// ```
+  /// Route.post('embed', controller.embed).batch(max: 64);
+  /// Route.post('rows', controller.insert).batch(retryOneByOne: true);
+  /// ```
+  Route batch({
+    int max = 64,
+    Duration? wait,
+    int maxWaiting = 1000,
+    bool retryOneByOne = false,
+  }) {
+    RouteData? last = _last;
+    if (last == null) {
+      throw StateError('Route.batch(): there is no route.');
+    }
+    Batch middleware = Batch(
+      max: max,
+      wait: wait,
+      maxWaiting: maxWaiting,
+      retryOneByOne: retryOneByOne,
+    );
+    for (RouteData data in _lastGroup ?? <RouteData>[last]) {
+      List<dynamic> controllers = data.controllers as List<dynamic>;
+      controllers.insert(controllers.length - 1, middleware);
+    }
+    return this;
+  }
+
   /// do not run the middleware of type [T] on the route added last. It
   /// takes out every middleware of type [T] or a subtype of [T] on that
   /// route. That includes global, router and group middleware, the
