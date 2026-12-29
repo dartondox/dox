@@ -1,19 +1,21 @@
-// The switch `-Ddox.convert.default=true`. Run this file both ways:
+// The switches `-Ddox.convert.default=true` and `DOX_CONVERT_DEFAULT=true`.
+// Run this file three ways:
 //
 //   dart test test/sdk_default_test.dart
+//   DOX_CONVERT_DEFAULT=true dart test test/sdk_default_test.dart
 //   dart run -Ddox.convert.default=true test/sdk_default_test.dart
 //
-// `dart test` does not give a `-D` value to the test, so the second run is
-// a `dart run` of this file.
+// `dart test` does not give a `-D` value to the test, so the last run is a
+// `dart run` of this file.
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dox_convert/dox_convert.dart';
 import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_convert/json_reader.dart';
 import 'package:dox_convert/src/native_text.dart';
+import 'package:dox_convert/src/sdk_default.dart';
 import 'package:test/test.dart';
-
-const bool sdkDefault = bool.fromEnvironment('dox.convert.default');
 
 void main() {
   Object? deep() {
@@ -98,6 +100,22 @@ void main() {
     check(() => expect(const Utf8Encoder().convert(wide).length, 600));
     check(() => expect(DoxUtf8.encode(wide).length, 600));
   });
+
+  // So the usual `dart test` run (and CI) also tests the switch.
+  test(
+    'this file passes with DOX_CONVERT_DEFAULT=true',
+    () async {
+      ProcessResult result = await Process.run(
+        Platform.resolvedExecutable,
+        <String>['run', 'test/sdk_default_test.dart'],
+        environment: <String, String>{'DOX_CONVERT_DEFAULT': 'true'},
+      );
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(result.stdout, contains('+4 ~1: All other tests passed!'));
+    },
+    skip: sdkDefault ? 'the switch is on' : null,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   test('the results are the same with and without the switch', () {
     Map<String, Object?> value = <String, Object?>{
