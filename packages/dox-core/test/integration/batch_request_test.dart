@@ -145,6 +145,11 @@ class TestRouter extends Router {
     Route.post('/zone', <dynamic>[ZoneTag(), zoned]).batch(max: 1);
     Route.post('/guarded', <dynamic>[GuardedZone(), cities]).batch(max: 4);
     Route.post('/shared', shared).batch(max: 4);
+    Route.get(
+      '/merged',
+      cities,
+    ).singleFlight(sameForEveryone: true).batch(max: 1);
+    Route.post('/timed', <dynamic>[const ServerTiming(), plain]).batch();
   }
 }
 
@@ -549,11 +554,49 @@ void main() {
     ]);
   });
 
+  test(
+    'singleFlight: a first request that left does not fail the others',
+    () async {
+      gate = Completer<void>();
+      Future<TestResponse> first = client.get(
+        '/merged?city=first&post_code=12345',
+      );
+      await until(() => calls.length == 1, 'first call');
+      int before = arrived;
+      Socket gone = await Socket.connect('127.0.0.1', client.baseUri.port);
+      gone.listen((_) {}, onError: (_) {});
+      gone.write(
+        'GET /merged?city=same&post_code=12345 HTTP/1.1\r\n'
+        'Host: ${client.baseUri.authority}\r\n\r\n',
+      );
+      await gone.flush();
+      await until(() => arrived > before, 'raw request');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      // the same request: it waits for the one on the raw socket
+      Future<TestResponse> same = client.get(
+        '/merged?city=same&post_code=12345',
+      );
+      await until(() => arrived > before + 1, 'same request');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      gone.destroy();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      gate!.complete();
+      (await first).expectStatus(200).expectBody('FIRST');
+      (await same).expectStatus(200).expectBody('SAME');
+    },
+  );
+
+  test('ServerTiming has the time of the handler', () async {
+    TestResponse res = await send('/timed', 'a');
+    res.expectStatus(200).expectBody('A');
+    expect(res.headers['server-timing'], contains('handler;dur='));
+  });
+
   test('refuses options that can not work', () {
-    expect(() => BatchRequests(max: 0), throwsArgumentError);
-    expect(() => BatchRequests(max: 8, maxWaiting: 4), throwsArgumentError);
-    expect(() => BatchRequests(wait: Duration.zero), throwsArgumentError);
-    expect(() => BatchRequests(maxRun: Duration.zero), throwsArgumentError);
+    expect(() => BatchRequest(max: 0), throwsArgumentError);
+    expect(() => BatchRequest(max: 8, maxWaiting: 4), throwsArgumentError);
+    expect(() => BatchRequest(wait: Duration.zero), throwsArgumentError);
+    expect(() => BatchRequest(maxRun: Duration.zero), throwsArgumentError);
   });
 
   group('own server', () {

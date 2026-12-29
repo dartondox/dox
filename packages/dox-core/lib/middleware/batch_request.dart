@@ -5,6 +5,8 @@ import 'package:dox_core/dox_core.dart';
 import 'package:dox_core/http/http_controller_handler.dart';
 import 'package:dox_core/http/http_error_handler.dart' show renderError;
 import 'package:dox_core/http/request_state.dart';
+import 'package:dox_core/middleware/server_timing.dart'
+    show serverTimingOn, timeHandler;
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/server/dox_server.dart';
 import 'package:dox_validation/dox_validation.dart' as dv;
@@ -49,8 +51,8 @@ import 'package:dox_validation/dox_validation.dart' as dv;
 ///
 /// Each isolate has its own batches, and runs one batch of a route at a
 /// time. Put it last, just before the controller, like `Route.batch` does.
-class BatchRequests implements IDoxNextMiddleware {
-  BatchRequests({
+class BatchRequest implements IDoxNextMiddleware {
+  BatchRequest({
     this.max = 64,
     this.wait,
     this.maxWaiting = 1000,
@@ -117,9 +119,15 @@ class BatchRequests implements IDoxNextMiddleware {
     _Waiting me = _Waiting(item, raw, RequestState.of(raw));
     Future<void> left = DoxServer.adapter.clientLeft(raw);
     unawaited(left.then(me.leave, onError: me.leave));
+    // Nothing ran yet: a `SingleFlight` before it must not give the answer
+    // of a request that is skipped to the requests that wait for it.
+    me.state.heldByLane = true;
     queue.waiting.add(me);
     _schedule(queue, plan);
-    Object? answer = await me.answer.future;
+    // for `ServerTiming`, the wait and the call are the time of the handler
+    Object? answer = serverTimingOn()
+        ? await timeHandler(() => me.answer.future)
+        : await me.answer.future;
     if (answer is _Skipped) {
       // nobody reads it: the client left, or has its 503 already
       return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
@@ -176,6 +184,7 @@ class BatchRequests implements IDoxNextMiddleware {
   /// a batch.
   static bool _skip(_Waiting one) {
     if (!one.left && !one.state.timedOut) return false;
+    one.state.heldByLane = true;
     if (!one.answer.isCompleted) one.answer.complete(const _Skipped());
     return true;
   }
@@ -187,7 +196,9 @@ class BatchRequests implements IDoxNextMiddleware {
     int taken = 0;
     while (taken < queue.waiting.length && batch.length < max) {
       _Waiting one = queue.waiting[taken++];
-      if (!_skip(one)) batch.add(one);
+      if (_skip(one)) continue;
+      one.state.heldByLane = false;
+      batch.add(one);
     }
     // ponytail: moves up to [maxWaiting] entries. A ListQueue if queues of
     // 100 000 are ever real.
@@ -391,19 +402,19 @@ class _Queue {
   Timer? timer;
 }
 
-/// Stops the start when a [BatchRequests] of [routes] can not work. Not exported.
+/// Stops the start when a [BatchRequest] of [routes] can not work. Not exported.
 void checkBatches(Iterable<RouteData> routes) {
   for (RouteData route in routes) {
     Object? items = route.controllers;
     if (items is! List<dynamic>) continue;
-    List<BatchRequests> found = items.whereType<BatchRequests>().toList();
+    List<BatchRequest> found = items.whereType<BatchRequest>().toList();
     if (found.isEmpty) continue;
     String where = 'Route ${route.method} ${route.path}';
     if (found.length > 1 ||
         items.length < 2 ||
         !identical(items[items.length - 2], found.first)) {
       throw StateError(
-        '$where: BatchRequests must be one time on the route, just before the '
+        '$where: BatchRequest must be one time on the route, just before the '
         'controller. Call .batch() last, after .idempotent() and .lane().',
       );
     }

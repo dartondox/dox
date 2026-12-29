@@ -573,7 +573,7 @@ class Route {
   /// and gives a `List` of answers: answer `i` goes to request `i`. Use it
   /// on a hot route where one call for many items is cheaper: a model on a
   /// GPU, a bulk insert. It runs after all other middleware of the route,
-  /// so call it last. See [BatchRequests] for the options.
+  /// so call it last. See [BatchRequest] for the options.
   /// ```
   /// Route.post('embed', controller.embed).batch(max: 64);
   /// Route.post('rows', controller.insert).batch(retryOneByOne: true);
@@ -589,7 +589,7 @@ class Route {
     if (last == null) {
       throw StateError('Route.batch(): there is no route.');
     }
-    BatchRequests middleware = BatchRequests(
+    BatchRequest middleware = BatchRequest(
       max: max,
       wait: wait,
       maxWaiting: maxWaiting,

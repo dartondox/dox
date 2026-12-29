@@ -24,9 +24,10 @@ class RequestState {
   /// `RequestTimeout` answered 503, and the controller may still run
   bool timedOut = false;
 
-  /// The request is in a `PriorityLane` that did not start it (yet). It
-  /// stays true when the lane refuses it: then nothing ran, and
-  /// `SingleFlight` does not give that answer to other requests.
+  /// The request is in a `PriorityLane` that did not start it (yet), or in
+  /// the queue of a `BatchRequest`. It stays true when the lane refuses it
+  /// or the batch skips it: then nothing ran, and `SingleFlight` does not
+  /// give that answer to other requests.
   bool heldByLane = false;
 
   /// The `PriorityLane` of the route, once the request came to it.
