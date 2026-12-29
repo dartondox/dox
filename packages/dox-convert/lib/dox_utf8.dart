@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:dox_convert/native_buffer.dart';
 import 'package:dox_convert/src/native_text.dart';
+import 'package:dox_convert/src/sdk_default.dart';
 
 /// Text to UTF-8 bytes and back, with the same results and the same errors
 /// as `utf8.encode` and `utf8.decode`. It reads and writes 8 bytes at a time
@@ -88,6 +89,7 @@ final class DoxUtf8 {
 
   /// [text] as UTF-8 bytes. Half of a surrogate pair becomes U+FFFD.
   static Uint8List encode(String text) {
+    if (sdkDefault) return utf8.encode(text);
     int n = text.length;
     if (n < 8) {
       Uint8List? out = _encodeShort(text, n);
@@ -552,7 +554,7 @@ final class DoxUtf8 {
   // Inlined, so a short text makes the same one call as `utf8.decode`.
   @pragma('vm:prefer-inline')
   static String decode(List<int> codeUnits, {bool allowMalformed = false}) {
-    if (codeUnits.length < short || codeUnits is! Uint8List) {
+    if (sdkDefault || codeUnits.length < short || codeUnits is! Uint8List) {
       return utf8.decode(codeUnits, allowMalformed: allowMalformed);
     }
     // null: bad text. The SDK makes the error, from the bad character on.

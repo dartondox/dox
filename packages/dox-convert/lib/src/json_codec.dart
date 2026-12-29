@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dox_convert/json_bytes_encoder.dart';
 import 'package:dox_convert/json_reader.dart';
+import 'package:dox_convert/src/sdk_default.dart';
 import 'package:dox_convert/src/utf8_codec.dart';
 
 typedef _Reviver = Object? Function(Object? key, Object? value);
@@ -109,7 +110,10 @@ final class JsonUtf8Encoder extends sdk.Converter<Object?, List<int>> {
   /// See [JsonEncoder]. [bufferSize] is the size of the parts that
   /// [startChunkedConversion] gives.
   JsonUtf8Encoder([String? indent, this._toEncodable, int? bufferSize])
-    : _fast = indent == null && (bufferSize == null || bufferSize > 0),
+    : _fast =
+          !sdkDefault &&
+          indent == null &&
+          (bufferSize == null || bufferSize > 0),
       _sdk = sdk.JsonUtf8Encoder(indent, _toEncodable, bufferSize);
 
   final Object? Function(dynamic object)? _toEncodable;
@@ -149,7 +153,7 @@ final class JsonDecoder extends sdk.Converter<String, Object?> {
 /// UTF-8 bytes to JSON values: a `Utf8Decoder` and a [JsonDecoder] in one.
 final class JsonBytesDecoder extends sdk.Converter<List<int>, Object?> {
   JsonBytesDecoder(sdk.Utf8Decoder first, JsonDecoder next)
-    : _fast = next._reviver == null,
+    : _fast = !sdkDefault && next._reviver == null,
       _sdk = first.fuse(sdk.JsonDecoder(next._reviver));
 
   final bool _fast;
@@ -212,12 +216,14 @@ T _run<T>(Object? object, _ToEncodable? custom, T Function(Object?) encode) {
 }
 
 String _encode(Object? object, _ToEncodable? custom) {
-  if (_encoder.isBusy) return sdk.JsonEncoder(custom).convert(object);
+  if (sdkDefault || _encoder.isBusy) {
+    return sdk.JsonEncoder(custom).convert(object);
+  }
   return _run(object, custom, _encoder.convertText);
 }
 
 dynamic _decode(String source, _Reviver? reviver) {
-  if (reviver == null && source.length <= JsonReader.decodeMax) {
+  if (!sdkDefault && reviver == null && source.length <= JsonReader.decodeMax) {
     try {
       return JsonReader.parseText(source);
     } on FormatException {

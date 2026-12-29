@@ -12,6 +12,7 @@ import 'package:dox_convert/native_buffer.dart';
 import 'package:dox_convert/src/json_double.dart';
 import 'package:dox_convert/src/json_shape.dart';
 import 'package:dox_convert/src/native_text.dart';
+import 'package:dox_convert/src/sdk_default.dart';
 
 /// What is wrong with the value of a right JSON body.
 enum JsonFault {
@@ -185,7 +186,7 @@ base class JsonReader {
   /// The value of the JSON [body], with the results and the errors of the
   /// SDK: a `FormatException` for bad JSON and for bad UTF-8.
   static Object? decode(Uint8List body) {
-    if (body.length > decodeMax) return _sdk.convert(body);
+    if (sdkDefault || body.length > decodeMax) return _sdk.convert(body);
     try {
       return parse(body);
     } on FormatException {
@@ -209,7 +210,7 @@ base class JsonReader {
     Uint8List body, {
     required int maxDepth,
   }) {
-    if (body.length <= bodyMax) {
+    if (!sdkDefault && body.length <= bodyMax) {
       bool bom =
           body.length > 2 &&
           body[0] == 0xef &&

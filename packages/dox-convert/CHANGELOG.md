@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: the environment variable `DOX_CONVERT_DEFAULT=true`. The package then runs the JSON and UTF-8 code of `dart:convert` for `utf8`, `json`, `jsonEncode`, `jsonDecode`, `JsonUtf8Encoder`, JSON from and to bytes, `JsonReader.decode` and `JsonReader.decodeBody`. It also operates in a compiled program. With `dart run`, `-Ddox.convert.default=true` does the same. `JsonReader` as a reader for a DTO and `JsonBytesEncoder` do not change.
+
 ## 0.1.0
 
 - Changed: the encoder gives a `JsonUnsupportedObjectError` with the text `nested too deep` for a value that has too many levels for the stack. Before, it gave a `StackOverflowError`.

@@ -42,6 +42,24 @@ All other parts are the code of `dart:convert`. Examples are streams, an indent 
 - The maximum depth of nested maps in `jsonEncode` is smaller: approximately 1000 levels are safe. More levels can cause a `JsonUnsupportedObjectError` with the text `nested too deep`. `dart:convert` gives a `StackOverflowError`.
 - The package uses `dart:ffi`, thus it does not operate on the web.
 
+## Run the code of dart:convert
+
+You can make this package run the JSON and UTF-8 code of `dart:convert`. Use this to compare the two, or when the Dart SDK becomes faster. You do not change an import.
+
+Set the environment variable `DOX_CONVERT_DEFAULT` to `true` when you start the program. This also operates in a compiled program:
+
+```sh
+DOX_CONVERT_DEFAULT=true dart run bin/server.dart
+DOX_CONVERT_DEFAULT=true ./build/bundle/bin/server
+```
+
+With `dart run`, you can also add `-Ddox.convert.default=true`. `dart build cli` has no option for a `-D` value.
+
+- The package reads the switch one time when the program starts. You cannot change it while the program runs.
+- The results are those of `dart:convert`. Three items of "What is different" do not apply: the key that is not a `String`, the changed map and the depth.
+- `JsonReader.decode` and `JsonReader.decodeBody` run the code of `dart:convert` too.
+- `JsonReader` as a reader for a DTO and `JsonBytesEncoder` have no equal code in `dart:convert`. They do not change. In a Dox app, JSON responses thus use the code of this package. Set `CoreFlags.sdkJsonEncoder` for them.
+
 ## Libraries for the Dox packages
 
 These libraries are only for the Dox packages. Their API can change in each version.
