@@ -288,6 +288,29 @@ void main() {
     await other.close();
   });
 
+  // A process that just forked has a copy of the listening socket until its
+  // exec. The copy here is the same, but it stays as long as the test needs.
+  test('a closed port takes no clients, also with a copy left', () async {
+    DoxHttpServer server = await DoxHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+    );
+    server.listen(_answerMain);
+    Uint8List address = Uint8List(16);
+    ByteData d = ByteData.sublistView(address);
+    c.setFamily(d, c.afInet, 16);
+    d.setUint16(2, server.port);
+    address.setRange(4, 8, <int>[127, 0, 0, 1]);
+    int copy = c.socket(c.afInet);
+    addTearDown(() => c.closeSocket(copy));
+    expect(dupListener(address, copy, c.soReusePort), isTrue);
+    await server.close(force: true);
+    await expectLater(
+      Socket.connect(InternetAddress.loopbackIPv4, server.port),
+      throwsA(isA<SocketException>()),
+    );
+  }, testOn: 'linux');
+
   test('a port that another socket holds: a bind error each time', () async {
     ServerSocket taken = await ServerSocket.bind(
       InternetAddress.loopbackIPv4,
