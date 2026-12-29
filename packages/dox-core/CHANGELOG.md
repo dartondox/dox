@@ -74,8 +74,11 @@
   - If a route has two lanes, or if one name has different limits, the server does not start.
   - If a `RequestTimeout` comes after the lane, the server does not start. Put it before the lane, or use `.timeout()`.
 - Fixed: after the `ETag` middleware, `getContent()` of a JSON answer gave an internal object. Now it gives the value that the controller returned. To change the answer, use `content(...)`. Dox does not send a change that you make inside this value.
-- Fixed: the OpenAPI docs can read the method names that the next dartc release prints. Without this, the routes have no OpenAPI docs there.
-- Fixed: a route with a handler such as `(UserController c) => c.show` gave `500` with the next dartc release, because dartc prints the type of a function in a different form. Dox now reads the two forms.
+
+## 3.3.2
+
+- Fixed: the OpenAPI docs can read the method names that dartc 0.9.3 prints. Without this, the routes have no OpenAPI docs there.
+- Fixed: a route with a handler such as `(UserController c) => c.show` gave `500` with dartc 0.9.3, because dartc prints the type of a function in a different form. Dox now reads the two forms.
 
 ## 3.3.1
 
