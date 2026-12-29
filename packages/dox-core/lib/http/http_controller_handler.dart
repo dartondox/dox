@@ -413,7 +413,7 @@ class ControllerPlan {
       // `List<Dto>` on a route with `.batch()`: the DTOs of many requests
       if (name.startsWith('List<') &&
           (route.controllers as List<dynamic>).any(
-            (dynamic item) => item is Batch,
+            (dynamic item) => item is BatchRequests,
           )) {
         DtoSchema<Object>? item = Dox().dtos.ofName(
           name.substring(5, name.length - 1),
@@ -526,7 +526,7 @@ class ControllerPlan {
           dtoArg = arg;
           dtoIndex = i;
         case ArgKind.batch:
-          // `Batch` calls [callBatch], never this
+          // `BatchRequests` calls [callBatch], never this
           throw StateError('a batch controller needs Route.batch');
       }
     }

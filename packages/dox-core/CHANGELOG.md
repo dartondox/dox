@@ -1,6 +1,6 @@
 ## Unreleased
 
-- New: `Route.batch()` and the `Batch` middleware run the controller one time for many requests. Each client sends one request with one `@Dto`. The controller gets a `List` of the DTOs and gives a `List` of answers. Answer `i` goes to request `i`. Use it on a route with much traffic where one call for many items is cheaper, for example a model on a GPU or a bulk insert.
+- New: `Route.batch()` and the `BatchRequests` middleware run the controller one time for many requests. Each client sends one request with one `@Dto`. The controller gets a `List` of the DTOs and gives a `List` of answers. Answer `i` goes to request `i`. Use it on a route with much traffic where one call for many items is cheaper, for example a model on a GPU or a bulk insert.
   - Write the controller as `Future<List<Vector>> embed(List<EmbedDto> items)`, and add `.batch(max: 64)` to the route. Call `.batch()` last, after `.idempotent()` and `.lane()`.
   - A batch starts immediately. The requests that arrive while it runs are the next batch, thus there is no fixed wait. To let a batch that is not full wait for more requests, set `wait`.
   - The middleware and the DTO validation run for each request before it waits. A bad request gets its `422` and is not in the list.

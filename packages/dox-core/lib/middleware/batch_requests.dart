@@ -49,8 +49,8 @@ import 'package:dox_validation/dox_validation.dart' as dv;
 ///
 /// Each isolate has its own batches, and runs one batch of a route at a
 /// time. Put it last, just before the controller, like `Route.batch` does.
-class Batch implements IDoxNextMiddleware {
-  Batch({
+class BatchRequests implements IDoxNextMiddleware {
+  BatchRequests({
     this.max = 64,
     this.wait,
     this.maxWaiting = 1000,
@@ -391,19 +391,19 @@ class _Queue {
   Timer? timer;
 }
 
-/// Stops the start when a [Batch] of [routes] can not work. Not exported.
+/// Stops the start when a [BatchRequests] of [routes] can not work. Not exported.
 void checkBatches(Iterable<RouteData> routes) {
   for (RouteData route in routes) {
     Object? items = route.controllers;
     if (items is! List<dynamic>) continue;
-    List<Batch> found = items.whereType<Batch>().toList();
+    List<BatchRequests> found = items.whereType<BatchRequests>().toList();
     if (found.isEmpty) continue;
     String where = 'Route ${route.method} ${route.path}';
     if (found.length > 1 ||
         items.length < 2 ||
         !identical(items[items.length - 2], found.first)) {
       throw StateError(
-        '$where: Batch must be one time on the route, just before the '
+        '$where: BatchRequests must be one time on the route, just before the '
         'controller. Call .batch() last, after .idempotent() and .lane().',
       );
     }

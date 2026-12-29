@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:isolate' show IsolateSpawnException;
 
 import 'package:dox_core/dox_core.dart';
-import 'package:dox_core/middleware/batch.dart' show checkBatches;
+import 'package:dox_core/middleware/batch_requests.dart' show checkBatches;
 import 'package:dox_core/middleware/idempotent.dart' show checkIdempotentStores;
 import 'package:dox_core/middleware/priority_lane.dart' show checkLanes;
 import 'package:dox_core/middleware/single_flight.dart' show checkSingleFlights;

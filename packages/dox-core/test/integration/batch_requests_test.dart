@@ -550,10 +550,10 @@ void main() {
   });
 
   test('refuses options that can not work', () {
-    expect(() => Batch(max: 0), throwsArgumentError);
-    expect(() => Batch(max: 8, maxWaiting: 4), throwsArgumentError);
-    expect(() => Batch(wait: Duration.zero), throwsArgumentError);
-    expect(() => Batch(maxRun: Duration.zero), throwsArgumentError);
+    expect(() => BatchRequests(max: 0), throwsArgumentError);
+    expect(() => BatchRequests(max: 8, maxWaiting: 4), throwsArgumentError);
+    expect(() => BatchRequests(wait: Duration.zero), throwsArgumentError);
+    expect(() => BatchRequests(maxRun: Duration.zero), throwsArgumentError);
   });
 
   group('own server', () {
