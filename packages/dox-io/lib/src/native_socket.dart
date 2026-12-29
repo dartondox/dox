@@ -715,6 +715,9 @@ final class NativeSocket implements Finalizable {
     if (!_writable && _sendWriteEvents) _ask();
     if (result >= 0) return result;
     int error = c.errno();
+    // Windows: two lost codes can hide this error (see [c.probedError]). No
+    // write after our own shutdown waits: no event would come for it.
+    if (c.isWindows && _isClosedWrite && c.isWait(error)) error = c.wsaShutdown;
     if (!c.isWait(error)) {
       StackTrace stack = StackTrace.current;
       scheduleMicrotask(() => _report(osError(error), stack, failure));

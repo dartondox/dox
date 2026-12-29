@@ -759,19 +759,26 @@ void main() {
       );
     }
 
-    test('a lost error does not hide a write that failed', () async {
-      addTearDown(() => c.loseErrors = 0);
-      RawPair p = await RawPair.open(Kit.doxIo);
-      p.client.writeEventsEnabled = false;
-      Log client = Log(p.client);
-      p.client.shutdown(io.SocketDirection.send);
-      c.loseErrors = 1;
-      expect(p.client.write(<int>[1]), 0);
-      expect(c.loseErrors, 0);
-      await client.done;
-      await p.server.close();
-      expect(client.lines, contains('error SocketException'));
-    }, testOn: 'windows');
+    // With two lost codes, the poll and a peek (3 and 4: its code is lost too)
+    // tell nothing about our write side. The OS can lose one more than [lost].
+    for (int lost = 1; lost <= 4; lost++) {
+      for (bool writeEvents in <bool>[false, true]) {
+        test('$lost lost errors do not hide a write that failed, '
+            'write events: $writeEvents', () async {
+          addTearDown(() => c.loseErrors = 0);
+          RawPair p = await RawPair.open(Kit.doxIo);
+          p.client.writeEventsEnabled = writeEvents;
+          Log client = Log(p.client);
+          p.client.shutdown(io.SocketDirection.send);
+          c.loseErrors = lost;
+          expect(p.client.write(<int>[1]), 0);
+          expect(c.loseErrors, 0);
+          await client.done;
+          await p.server.close();
+          expect(client.lines, contains('error SocketException'));
+        }, testOn: 'windows');
+      }
+    }
 
     test('two lost errors: the poll and a peek tell the state', () {
       const int error = 0x1;

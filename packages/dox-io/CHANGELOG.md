@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fixed: on Windows, a write after `shutdown` of the write side could give no error, and the socket then stayed open. The condition: the VM lost two error codes of the OS in sequence. Now the socket always gives the error 10058 and closes.
+
 ## 0.1.0
 
 - Changed: a pool of `package:dox_io/pool.dart` puts an address whose connect failed behind the other addresses of the host for 5 minutes. The address that failed last is the last one. Before, each new connection tried the addresses in the order of the lookup. With the host `localhost` and a server that listens only on `127.0.0.1`, each new connection first tried `::1`. On Windows a refused connect takes approximately 2 s. When no address works, the order of the lookup counts again.
