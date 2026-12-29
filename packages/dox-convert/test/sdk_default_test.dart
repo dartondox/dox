@@ -108,7 +108,11 @@ void main() {
       ProcessResult result = await Process.run(
         Platform.resolvedExecutable,
         <String>['run', 'test/sdk_default_test.dart'],
-        environment: <String, String>{'DOX_CONVERT_DEFAULT': 'true'},
+        // no colour codes in the text that this test reads
+        environment: <String, String>{
+          'DOX_CONVERT_DEFAULT': 'true',
+          'NO_COLOR': '1',
+        },
       );
       expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
       expect(result.stdout, contains('+4 ~1: All other tests passed!'));
