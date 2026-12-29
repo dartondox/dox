@@ -150,6 +150,12 @@ class TestRouter extends Router {
       cities,
     ).singleFlight(sameForEveryone: true).batch(max: 1);
     Route.post('/timed', <dynamic>[const ServerTiming(), plain]).batch();
+    Route.get('/merged-wait', cities)
+        .singleFlight(
+          sameForEveryone: true,
+          maxWait: const Duration(milliseconds: 200),
+        )
+        .batch(max: 1);
   }
 }
 
@@ -583,6 +589,35 @@ void main() {
       gate!.complete();
       (await first).expectStatus(200).expectBody('FIRST');
       (await same).expectStatus(200).expectBody('SAME');
+    },
+  );
+
+  test(
+    'singleFlight: after maxWait all merged requests run, not one',
+    () async {
+      gate = Completer<void>();
+      Future<TestResponse> first = client.get(
+        '/merged-wait?city=first&post_code=12345',
+      );
+      await until(() => calls.length == 1, 'first call');
+      int before = arrived;
+      List<Future<TestResponse>> same = <Future<TestResponse>>[
+        for (int i = 0; i < 3; i++)
+          client.get('/merged-wait?city=same&post_code=12345'),
+      ];
+      await until(() => arrived == before + 3, 'same requests');
+      // one maxWait, and not two: the first of them is still in the queue
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      gate!.complete();
+      (await first).expectStatus(200);
+      for (Future<TestResponse> res in same) {
+        (await res).expectStatus(200).expectBody('SAME');
+      }
+      // each one ran the controller itself
+      expect(
+        calls.where((List<String> call) => call.single == 'same'),
+        hasLength(3),
+      );
     },
   );
 
