@@ -77,6 +77,10 @@
 - Fixed: the OpenAPI docs can read the method names that the next dartc release prints. Without this, the routes have no OpenAPI docs there.
 - Fixed: a route with a handler such as `(UserController c) => c.show` gave `500` with the next dartc release, because dartc prints the type of a function in a different form. Dox now reads the two forms.
 
+## 3.3.1
+
+- Fixed: a part of a `multipart/form-data` body with a disposition type that is not `form-data`, for example `Content-Disposition: attachment; name="file"; filename="a"`, was read as a field or a file. Now the client gets `400`. The letter case of `form-data` has no effect.
+
 ## 3.3.0
 
 - Changed: the warning for more isolates than the Dart VM runs at the same time does not tell you to set `DART_VM_OPTIONS`. It tells you to turn on `CoreFlags(isolateGroups: true)` and to run the bundle of `dox build` on Linux.
