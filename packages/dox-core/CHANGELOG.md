@@ -1,7 +1,7 @@
-## Unreleased
+## 3.3.2
 
-- Fixed: the OpenAPI docs can read the method names that the next dartc release prints. Without this, the routes have no OpenAPI docs there.
-- Fixed: a route with a handler such as `(UserController c) => c.show` gave `500` with the next dartc release, because dartc prints the type of a function in a different form. Dox now reads the two forms.
+- Fixed: the OpenAPI docs can read the method names that dartc 0.9.3 prints. Without this, the routes have no OpenAPI docs there.
+- Fixed: a route with a handler such as `(UserController c) => c.show` gave `500` with dartc 0.9.3, because dartc prints the type of a function in a different form. Dox now reads the two forms.
 
 ## 3.3.1
 
