@@ -25,6 +25,28 @@ class OpenApiRouteReader {
 
   static final RegExp _functionName = RegExp(r"from Function '([^']+)'");
 
+  static final RegExp _lastWord = RegExp(r'[\w$]+$');
+
+  /// The method name in the text of a function, or null for a closure.
+  ///
+  /// The Dart SDK writes `Closure: (Req) => String from Function 'login':.`
+  /// and dartc writes `String AuthController.login(Req)`.
+  static String? functionName(String text) {
+    if (text.startsWith('Closure: ')) {
+      return _functionName.firstMatch(text)?.group(1);
+    }
+    if (!text.endsWith(')')) return null;
+    // the `(` of the parameters: a type can have a `(` too
+    int depth = 0;
+    for (int i = text.length - 1; i >= 0; i--) {
+      if (text[i] == ')') depth++;
+      if (text[i] == '(' && --depth == 0) {
+        return _lastWord.firstMatch(text.substring(0, i))?.group(0);
+      }
+    }
+    return null;
+  }
+
   static const Set<String> _bodyMethods = <String>{'post', 'put', 'patch'};
 
   /// true when a route needs the [validationError] schema
@@ -126,7 +148,7 @@ class OpenApiRouteReader {
 
   OpenApiOperation? _find(RouteData route, Object handler) {
     if (config.registry.operations.isEmpty) return null;
-    String? name = _functionName.firstMatch(handler.toString())?.group(1);
+    String? name = functionName(handler.toString());
     if (name == null) return null;
     List<String> types;
     try {
