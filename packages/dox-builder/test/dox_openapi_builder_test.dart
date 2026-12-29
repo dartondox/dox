@@ -169,6 +169,14 @@ class UserController {
   /// Create a user
   Future<User> store(CreateUser body) async => User();
 
+  /// Create many users
+  Future<List<User>> storeMany(List<CreateUser> items) async => <User>[];
+
+  /// Embed users
+  @Response(200, List<double>)
+  Future<List<List<double>>> embedMany(List<CreateUser> items) async =>
+      <List<double>>[];
+
   Future<User?> show(DoxRequest req, int id) async => null;
 
   Future<dynamic> update(DoxRequest req, String id) async {
@@ -1006,6 +1014,41 @@ tags: <String>['User'],'''),
             "method: 'store', argumentTypes: <String>['CreateUser'], "
             "summary: 'Create a user', tags: <String>['User'], "
             "schema: <String, dynamic>{'\\\$ref': '#/components/schemas/CreateUser'}",
+          ),
+        ),
+      );
+    });
+
+    test('a list of a @Dto: one body in and one answer out', () {
+      expect(
+        out,
+        contains(
+          _flat(
+            "method: 'storeMany', "
+            "argumentTypes: <String>['List<CreateUser>'], "
+            "summary: 'Create many users', tags: <String>['User'], "
+            "schema: <String, dynamic>{'\\\$ref': '#/components/schemas/CreateUser'}, "
+            "responses: <int, ResponseDoc>{200: ResponseDoc("
+            "description: 'Successful response', "
+            "schema: <String, dynamic>{'\\\$ref': '#/components/schemas/User'})}",
+          ),
+        ),
+      );
+    });
+
+    test('a list of a @Dto: @Response tells the answer of one request', () {
+      expect(
+        out,
+        contains(
+          _flat(
+            "method: 'embedMany', "
+            "argumentTypes: <String>['List<CreateUser>'], "
+            "summary: 'Embed users', tags: <String>['User'], "
+            "schema: <String, dynamic>{'\\\$ref': '#/components/schemas/CreateUser'}, "
+            "responses: <int, ResponseDoc>{200: ResponseDoc("
+            "description: 'Successful response', "
+            "schema: <String, dynamic>{'type': 'array', "
+            "'items': <String, dynamic>{'type': 'number'}})}",
           ),
         ),
       );

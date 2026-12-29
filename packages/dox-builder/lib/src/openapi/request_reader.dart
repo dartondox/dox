@@ -43,6 +43,14 @@ class RequestReader {
     return type is InterfaceType && types.dto.isDto(type.element);
   }
 
+  /// The `@Dto` class of a `List<Dto>` argument, or null. A controller of a
+  /// `Route.batch()` route has it: each request sends one DTO.
+  DartType? batchItem(DartType type) {
+    if (type is! InterfaceType || !type.isDartCoreList) return null;
+    DartType item = type.typeArguments.first;
+    return isDto(item) ? item : null;
+  }
+
   /// The request of [method], or null when it has none.
   Future<RequestData?> read(MethodElement method, FunctionBody? body) async {
     for (MapEntry<String, String?> entry in _annotations.entries) {
@@ -51,7 +59,8 @@ class RequestReader {
       if (type != null) return _of(type, entry.value);
     }
     for (FormalParameterElement param in method.formalParameters) {
-      if (isDto(param.type)) return _of(param.type, null);
+      DartType? dto = isDto(param.type) ? param.type : batchItem(param.type);
+      if (dto != null) return _of(dto, null);
     }
     for (MethodInvocation call in CallCollector.of(body, <String>{
       'validate',

@@ -163,10 +163,12 @@ class SingleFlight implements IDoxNextMiddleware {
         // the client has its 503 already: do no work for nobody
         return DoxResponse(null).statusCode(HttpStatus.serviceUnavailable);
       }
-      // A lane refused the first request, so nothing ran. One of those that
-      // wait is the new first one, and the others wait for it. The deadline
-      // of each one counts from its own arrival, so this ends.
-    } while (answer == null && run.first.heldByLane);
+      // A lane refused the first request, or a `BatchRequest` skipped it, so
+      // nothing ran. One of those that wait is the new first one, and the
+      // others wait for it. The deadline of each one counts from its own
+      // arrival, so this ends. Not after [maxWait]: then the first request
+      // can still be in a queue, and all of them run the controller.
+    } while (answer == null && run.first.heldByLane && !run.expired);
     if (answer == null || !run.fits(req)) return next();
     DoxResponse copy = loadResponse(answer);
     if (run.failed) markErrorAnswer(copy);
@@ -197,7 +199,11 @@ class SingleFlight implements IDoxNextMiddleware {
   ) async {
     RequestState state = RequestState.of(req.httpRequest);
     _Run run = _runs[key] = _Run(state);
-    void end() => _end(key, run, null);
+    void end() {
+      run.expired = true;
+      _end(key, run, null);
+    }
+
     // the wait in the lane does not count, and has its own limit
     Timer limit = Timer(lane == null ? maxWait : maxWait + lane.maxWait, end);
     if (lane != null) {
@@ -341,6 +347,9 @@ class _Run {
 
   /// the answer was made from an error
   bool failed = false;
+
+  /// `maxWait` passed before the run ended
+  bool expired = false;
 
   /// the headers that `Vary` of the answer names, with the values of the
   /// first request
