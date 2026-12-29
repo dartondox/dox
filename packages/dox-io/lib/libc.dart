@@ -645,11 +645,12 @@ void _wsAsk(int fd) {
 ///
 /// The peek asks the read side only. A write that failed for a cause of the
 /// write side alone (a write after the shutdown of the write side) gives
-/// "wait" here. It needs two lost codes in sequence.
+/// "wait" here. It needs two lost codes in sequence. The caller knows that it
+/// shut down the write side: see `NativeSocket.sent`.
 int probedError(int n, int revents, int peeked, int code) {
   // POLLERR, POLLNVAL
   if (n < 0 || revents & (0x1 | 0x4) != 0) return _reset;
-  if (peeked >= 0 || code == _wouldBlock || code == _shutDown) return eAgain;
+  if (peeked >= 0 || code == _wouldBlock || code == wsaShutdown) return eAgain;
   if (code != 0) return code;
   // POLLHUP
   return revents & 0x2 != 0 ? _reset : eAgain;
@@ -658,8 +659,8 @@ int probedError(int n, int revents, int peeked, int code) {
 /// WSAECONNRESET: the real code is lost
 const int _reset = 10054;
 
-/// WSAESHUTDOWN
-const int _shutDown = 10058;
+/// Windows, WSAESHUTDOWN: a call on a side that this side shut down
+const int wsaShutdown = 10058;
 
 /// WSAEWOULDBLOCK
 const int _wouldBlock = 10035;
