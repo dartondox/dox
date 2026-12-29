@@ -1,6 +1,6 @@
 ## Unreleased
 
-- New: the switch `-Ddox.convert.default=true`. Add it to `dart run` or `dart compile`. The package then runs the JSON and UTF-8 code of `dart:convert` for `utf8`, `json`, `jsonEncode`, `jsonDecode`, `JsonUtf8Encoder` and JSON from and to bytes. It is a constant of the compiler, thus it has no cost when the program runs. `JsonReader` and `JsonBytesEncoder` do not change.
+- New: the switch `-Ddox.convert.default=true`. Add it to `dart run`. `dart build cli` has no option for it. The package then runs the JSON and UTF-8 code of `dart:convert` for `utf8`, `json`, `jsonEncode`, `jsonDecode`, `JsonUtf8Encoder` and JSON from and to bytes. It is a constant of the compiler, thus it has no cost when the program runs. `JsonReader.decode` and `JsonReader.decodeBody` run this code too. `JsonReader` as a reader for a DTO and `JsonBytesEncoder` do not change.
 
 ## 0.1.0
 

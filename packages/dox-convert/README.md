@@ -46,17 +46,19 @@ All other parts are the code of `dart:convert`. Examples are streams, an indent 
 
 You can make this package run the JSON and UTF-8 code of `dart:convert`. Use this to compare the two, or when the Dart SDK becomes faster. You do not change an import.
 
-Add `-Ddox.convert.default=true` when you run or compile the program:
+Add `-Ddox.convert.default=true` to `dart run`:
 
 ```sh
 dart run -Ddox.convert.default=true bin/server.dart
-dart compile exe -Ddox.convert.default=true bin/server.dart
 ```
 
+`dart build cli` has no option for a `-D` value, thus the switch does not operate in a compiled program.
+
 - The switch is a constant of the compiler. It has no cost when the program runs.
-- You set it when you compile. You cannot change it while the program runs.
-- The results are those of `dart:convert`. The list in "What is different" does not apply.
-- The classes that read and write JSON with no `Map` (`JsonReader`, `JsonBytesEncoder`) have no equal code in `dart:convert`. They do not change.
+- You cannot change it while the program runs.
+- The results are those of `dart:convert`. Three items of "What is different" do not apply: the key that is not a `String`, the changed map and the depth.
+- `JsonReader.decode` and `JsonReader.decodeBody` run the code of `dart:convert` too.
+- `JsonReader` as a reader for a DTO and `JsonBytesEncoder` have no equal code in `dart:convert`. They do not change. In a Dox app, JSON responses thus use the code of this package. Set `CoreFlags.sdkJsonEncoder` for them.
 - `dart test` does not give a `-D` value to a test. To test with the switch, use `dart run -Ddox.convert.default=true test/<file>.dart`.
 
 ## Libraries for the Dox packages

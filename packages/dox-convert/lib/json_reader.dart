@@ -210,7 +210,7 @@ base class JsonReader {
     Uint8List body, {
     required int maxDepth,
   }) {
-    if (body.length <= bodyMax) {
+    if (!sdkDefault && body.length <= bodyMax) {
       bool bom =
           body.length > 2 &&
           body[0] == 0xef &&

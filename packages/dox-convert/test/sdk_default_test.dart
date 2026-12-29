@@ -8,7 +8,9 @@
 import 'dart:typed_data';
 
 import 'package:dox_convert/dox_convert.dart';
+import 'package:dox_convert/dox_utf8.dart';
 import 'package:dox_convert/json_reader.dart';
+import 'package:dox_convert/src/native_text.dart';
 import 'package:test/test.dart';
 
 const bool sdkDefault = bool.fromEnvironment('dox.convert.default');
@@ -32,6 +34,69 @@ void main() {
     expect(() => jsonEncode(deep()), tooDeep);
     expect(() => json.fuse(utf8).encode(deep()), tooDeep);
     expect(() => JsonUtf8Encoder().convert(deep()), tooDeep);
+  });
+
+  // The reader of this package uses one `String` for a key that comes two
+  // times. The SDK makes a new one each time.
+  test('the keys of a decoded value show which code runs', () {
+    bool sameKeys(Object? value) {
+      List<Object?> rows = value! as List<Object?>;
+      String first = (rows[0]! as Map<String, Object?>).keys.first;
+      String second = (rows[1]! as Map<String, Object?>).keys.first;
+      return identical(first, second);
+    }
+
+    String text = '[{"a long key name":1},{"a long key name":2}]';
+    Uint8List bytes = Uint8List.fromList(text.codeUnits);
+    expect(sameKeys(jsonDecode(text)), !sdkDefault);
+    expect(sameKeys(const JsonDecoder().convert(text)), !sdkDefault);
+    expect(sameKeys(json.fuse(utf8).decode(bytes)), !sdkDefault);
+    expect(
+      sameKeys(utf8.decoder.fuse(json.decoder).convert(bytes)),
+      !sdkDefault,
+    );
+    expect(sameKeys(JsonReader.decode(bytes)), !sdkDefault);
+    expect(
+      sameKeys(JsonReader.decodeBody(bytes, maxDepth: 64).$1),
+      !sdkDefault,
+    );
+  });
+
+  // The UTF-8 code of this package asks the native functions for a long
+  // text. The SDK does not.
+  test('the calls of the native functions show which UTF-8 code runs', () {
+    int calls = 0;
+    int no(int from, int length, int to) {
+      calls++;
+      return 0;
+    }
+
+    DoxUtf8.native = TextCodec(
+      utf16ToUtf8: no,
+      utf8ToUtf16: no,
+      utf8ToLatin1: no,
+      isAscii: (Uint8List bytes) {
+        calls++;
+        return bytes.every((int byte) => byte < 0x80);
+      },
+    );
+    addTearDown(() => DoxUtf8.native = null);
+
+    void check(void Function() run) {
+      calls = 0;
+      run();
+      expect(calls, sdkDefault ? 0 : greaterThan(0));
+    }
+
+    String ascii = 'x' * 300;
+    String wide = 'é' * 300;
+    Uint8List asciiBytes = Uint8List.fromList(ascii.codeUnits);
+    check(() => expect(utf8.decode(asciiBytes), ascii));
+    check(() => expect(const Utf8Decoder().convert(asciiBytes), ascii));
+    check(() => expect(DoxUtf8.decode(asciiBytes), ascii));
+    check(() => expect(utf8.decode(utf8.encode(wide)), wide));
+    check(() => expect(const Utf8Encoder().convert(wide).length, 600));
+    check(() => expect(DoxUtf8.encode(wide).length, 600));
   });
 
   test('the results are the same with and without the switch', () {
