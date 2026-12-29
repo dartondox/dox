@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dox_core/dox_core.dart';
+import 'package:dox_core/http/http_controller_handler.dart'
+    show ControllerTypes;
 import 'package:dox_core/router/route_data.dart';
 import 'package:dox_core/testing.dart';
 import 'package:test/test.dart';
@@ -26,8 +29,14 @@ Completer<void>? gate;
 class Quiet extends ExceptionHandler {
   static final List<Object> reported = <Object>[];
 
+  /// the report itself fails
+  static bool broken = false;
+
   @override
-  void report(Object error, StackTrace stackTrace) => reported.add(error);
+  void report(Object error, StackTrace stackTrace) {
+    if (broken) throw StateError('broken report');
+    reported.add(error);
+  }
 }
 
 class Arrive implements IDoxMiddleware {
@@ -76,6 +85,27 @@ class ZoneTag implements IDoxNextMiddleware {
 
 Future<void> nothing(List<Address> items) async {}
 
+Future<Float32List> scores(List<Address> items) async =>
+    Float32List(items.length);
+
+Future<dynamic>? anything(List<Address> items) => null;
+
+/// one response object for all the requests
+Future<List<DoxResponse>> shared(List<Address> items) async {
+  await gate?.future;
+  return List<DoxResponse>.filled(items.length, DoxResponse('ok'));
+}
+
+/// like a middleware that catches the errors of its request in a zone
+class GuardedZone implements IDoxNextMiddleware {
+  @override
+  Future<DoxResponse> handle(DoxRequest req, Next next) {
+    Completer<DoxResponse> done = Completer<DoxResponse>();
+    runZonedGuarded(() async => done.complete(await next()), (_, _) {});
+    return done.future;
+  }
+}
+
 Future<List<String>> plain(List<Address> items) async => <String>[
   for (Address item in items) item.city.toUpperCase(),
 ];
@@ -113,6 +143,8 @@ class TestRouter extends Router {
       cities,
     ).batch(max: 2, maxRun: const Duration(milliseconds: 100));
     Route.post('/zone', <dynamic>[ZoneTag(), zoned]).batch(max: 1);
+    Route.post('/guarded', <dynamic>[GuardedZone(), cities]).batch(max: 4);
+    Route.post('/shared', shared).batch(max: 4);
   }
 }
 
@@ -133,6 +165,7 @@ void main() {
   setUp(() {
     calls.clear();
     Quiet.reported.clear();
+    Quiet.broken = false;
     arrived = 0;
     gate = null;
   });
@@ -384,6 +417,58 @@ void main() {
       <String>[for (TestResponse res in all) res.body],
       <String>[for (int i = 0; i < 4; i++) 'tag$i'],
     );
+  });
+
+  test('retryOneByOne: a report that throws does not hold the batch', () async {
+    Future<TestResponse> first = await hold('/retry');
+    List<Future<TestResponse>> sent = await queue('/retry', <String>[
+      'a',
+      'boom',
+      'b',
+    ]);
+    Quiet.broken = true;
+    gate!.complete();
+    await first;
+    List<TestResponse> all = await Future.wait(sent)
+        .timeout(const Duration(seconds: 5));
+    expect(all.map((TestResponse res) => res.status), contains(500));
+  });
+
+  test('an error in a guarded zone of a middleware still answers', () async {
+    Future<TestResponse> first = await hold('/guarded');
+    List<Future<TestResponse>> sent = await queue('/guarded', <String>[
+      'a',
+      'boom',
+    ]);
+    gate!.complete();
+    await first;
+    for (Future<TestResponse> res in sent) {
+      (await res.timeout(const Duration(seconds: 5))).expectStatus(500);
+    }
+  });
+
+  test('one DoxResponse for two requests is an error', () async {
+    (await send('/shared', 'alone')).expectStatus(200).expectBody('ok');
+    gate = Completer<void>();
+    Future<TestResponse> first = send('/shared', 'first');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    List<Future<TestResponse>> sent = await queue('/shared', <String>[
+      'a',
+      'b',
+    ]);
+    gate!.complete();
+    (await first).expectStatus(200);
+    for (Future<TestResponse> res in sent) {
+      (await res).expectStatus(500);
+    }
+  });
+
+  test('the result type check lets types pass that can be a list', () {
+    expect(ControllerTypes.givesList(scores), isTrue);
+    expect(ControllerTypes.givesList(anything), isTrue);
+    expect(ControllerTypes.givesList(plain), isTrue);
+    expect(ControllerTypes.givesList(nothing), isFalse);
+    expect(ControllerTypes.givesList(one), isFalse);
   });
 
   test('wait: a batch that is not full waits for more requests', () async {

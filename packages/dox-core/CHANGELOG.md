@@ -6,6 +6,7 @@
   - The middleware and the DTO validation run for each request before it waits. A bad request gets its `422` and is not in the list.
   - If an answer in the list is an `Exception`, an `Error`, or an HTTP exception, only that request gets the error. For example, give `HttpStatusException(409)` for one row.
   - If the controller throws an error, all the requests of the batch get the error. Dox reports the error one time. With `retryOneByOne: true`, Dox then runs the controller again for each request alone, thus only the bad request fails. Use this option only when a failed call changes nothing, for example an insert in a transaction. A list with the wrong number of answers is an error for all the requests, and the controller does not run again.
+  - Make a new `DoxResponse` for each request. If the list has the same `DoxResponse` object two times, all the requests of the batch get an error.
   - One call of the controller can take a maximum of 5 minutes. After this time, the requests of the batch get `503` with the code `batch_too_long`, and the next batch starts. To change this time, set `maxRun`.
   - A call of the controller runs in the zone of the first request of its batch. A value that a middleware keeps in the zone, for example a transaction, is the value of that request only.
   - A request is not in a batch if its client disconnected, or if its `RequestTimeout` ended while it waited.

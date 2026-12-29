@@ -156,7 +156,16 @@ class Batch implements IDoxNextMiddleware {
     try {
       // What waits when a batch ends had its wait already: no timer again.
       while (queue.waiting.isNotEmpty) {
-        await _call(plan, _take(queue), report: true);
+        List<_Waiting> batch = _take(queue);
+        try {
+          await _call(plan, batch, report: true);
+        } catch (error, stackTrace) {
+          // Should not occur. No request must wait for ever.
+          for (_Waiting one in batch) {
+            if (one.answer.isCompleted) continue;
+            one.answer.complete(_SameError(error, stackTrace));
+          }
+        }
       }
     } finally {
       queue.running = false;
@@ -207,23 +216,25 @@ class Batch implements IDoxNextMiddleware {
         late = true;
         done.complete(null);
       });
-      // not Future.timeout: the future has the type of the controller
-      unawaited(
-        Future<Object?>.sync(
-          () => batch.first.zone.run<FutureOr<Object?>>(
+      // Not Future.timeout: the future has the type of the controller. The
+      // listener is made in the zone too: an error does not go from one
+      // error zone (`runZonedGuarded` in a middleware) to another.
+      batch.first.zone.run(() {
+        unawaited(
+          Future<Object?>.sync(
             () =>
                 plan.callBatch(<Object>[for (_Waiting one in batch) one.item]),
+          ).then(
+            (Object? value) {
+              if (!done.isCompleted) done.complete(value);
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              // after [maxRun] nobody waits for it
+              if (!done.isCompleted) done.completeError(error, stackTrace);
+            },
           ),
-        ).then(
-          (Object? value) {
-            if (!done.isCompleted) done.complete(value);
-          },
-          onError: (Object error, StackTrace stackTrace) {
-            // after [maxRun] nobody waits for it
-            if (!done.isCompleted) done.completeError(error, stackTrace);
-          },
-        ),
-      );
+        );
+      });
       try {
         result = await done.future;
       } finally {
@@ -236,12 +247,23 @@ class Batch implements IDoxNextMiddleware {
       if (report && _isReported(error)) {
         // also when each request works alone: a bulk call that always
         // fails must show
-        ExceptionHandler.reportVia(
-          Dox().config.exceptionHandler,
-          error,
-          stackTrace,
-          batch.first.raw,
-        );
+        try {
+          // in the zone of a request of this batch, for its trace
+          batch.first.zone.run(
+            () => ExceptionHandler.reportVia(
+              Dox().config.exceptionHandler,
+              error,
+              stackTrace,
+              batch.first.raw,
+            ),
+          );
+        } catch (handlerError, handlerStack) {
+          Logger.danger(
+            'ExceptionHandler failed: $handlerError\n$handlerStack',
+            null,
+            'error',
+          );
+        }
         report = false;
       }
       for (_Waiting one in batch) {
@@ -272,12 +294,23 @@ class Batch implements IDoxNextMiddleware {
     } catch (_) {
       // a lazy list that throws on a read
     }
-    if (answers == null) {
+    // A middleware changes the response of its request (a cookie, a 304):
+    // with one object for two requests, a client gets what is for another.
+    Set<DoxResponse> responses = Set<DoxResponse>.identity();
+    bool shared =
+        answers?.any(
+          (Object? answer) => answer is DoxResponse && !responses.add(answer),
+        ) ??
+        false;
+    if (answers == null || shared) {
       return _fail(
         batch,
         StateError(
-          'A batch controller must give a List with one answer for each '
-          'request ($count), in the same order.',
+          shared
+              ? 'A batch controller gave the same DoxResponse for two '
+                    'requests. Make a new one for each request.'
+              : 'A batch controller must give a List with one answer for '
+                    'each request ($count), in the same order.',
         ),
         StackTrace.current,
         report,

@@ -639,23 +639,36 @@ class ControllerTypes {
     return method as Function;
   }
 
-  /// False when the result type of [fn] can not be a `List`, like `void`
-  /// or `Future<String>`. True for a `List`, also in a `Future`, and for
-  /// `dynamic` and `Object`.
+  /// False when the result type of [fn] is surely not a `List`, like
+  /// `void` or `Future<String>`. Dox knows only the text of the type, so a
+  /// type that can be a list (`Float32List`, `dynamic`) gives true.
   static bool givesList(Function fn) {
     String text = _arrowForm(fn.runtimeType.toString());
     int arrow = text.lastIndexOf(') => ');
     if (arrow < 0) return true;
     String result = text.substring(arrow + 5).trim();
-    while (result.startsWith('Future<') || result.startsWith('FutureOr<')) {
+    while (true) {
+      if (result.endsWith('?')) {
+        result = result.substring(0, result.length - 1);
+      }
+      if (!result.startsWith('Future<') && !result.startsWith('FutureOr<')) {
+        break;
+      }
       result = result.substring(result.indexOf('<') + 1, result.length - 1);
-      if (result.endsWith('>?')) break;
     }
-    if (result.endsWith('?')) result = result.substring(0, result.length - 1);
-    return result.startsWith('List<') ||
-        result == 'dynamic' ||
-        result == 'Object';
+    return !_neverList.contains(result) && !result.startsWith('Map<');
   }
+
+  static const Set<String> _neverList = <String>{
+    'void',
+    'Null',
+    'String',
+    'int',
+    'double',
+    'num',
+    'bool',
+    'DoxResponse',
+  };
 
   /// True when a function of the type [type] gives a function.
   static bool givesFunction(String type) {
