@@ -123,7 +123,7 @@ class ControllerReader {
     op.params = await _params(method);
     op.request = await requests.read(method, body);
     op.responses = await _responses(method, body);
-    if (_isBatch(method)) _oneAnswerEach(op);
+    if (_isBatch(method)) _oneAnswerEach(op, method);
     _errors(op, body);
     return op;
   }
@@ -138,9 +138,15 @@ class ControllerReader {
   }
 
   /// A batch controller gives a list, and each request gets one item of it.
-  void _oneAnswerEach(OperationData op) {
+  /// A `@Response` with a type already tells the answer of one request.
+  void _oneAnswerEach(OperationData op, MethodElement method) {
+    Set<int?> told = <int?>{
+      for (DartObject annotation in annotations.all(method, 'Response'))
+        if (annotation.getField('type')?.toTypeValue() != null)
+          annotation.getField('status')?.toIntValue(),
+    };
     for (int status in op.responses.keys.toList()) {
-      if (status >= 300) continue;
+      if (status >= 300 || told.contains(status)) continue;
       ResponseData answer = op.responses[status]!;
       Map<String, dynamic>? schema = answer.schema;
       Object? items = schema?['items'];

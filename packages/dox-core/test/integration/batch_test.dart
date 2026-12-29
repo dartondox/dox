@@ -38,20 +38,43 @@ class Arrive implements IDoxMiddleware {
   }
 }
 
-/// The city in upper case. `taken` is a 409 for its request, `boom` throws
-/// for the batch, and `short` gives a list with no answers.
+/// The city in upper case. In the list, `taken` is a 409 and `down` a 503
+/// for its request. `conflict` throws a 409 and `boom` an error for the
+/// batch, `crowd` only for a batch of more than one. `short` gives a list
+/// with no answers.
 Future<List<Object>> cities(List<Address> items) async {
   calls.add(<String>[for (Address item in items) item.city]);
   await gate?.future;
-  if (items.any((Address item) => item.city == 'boom')) {
+  bool has(String city) => items.any((Address item) => item.city == city);
+  if (has('conflict')) throw HttpStatusException(409);
+  if (has('boom') || (has('crowd') && items.length > 1)) {
     throw StateError('boom');
   }
-  if (items.any((Address item) => item.city == 'short')) return <Object>[];
+  if (has('short')) return <Object>[];
   return <Object>[
     for (Address item in items)
-      item.city == 'taken' ? HttpStatusException(409) : item.city.toUpperCase(),
+      switch (item.city) {
+        'taken' => HttpStatusException(409),
+        'down' => HttpStatusException(503),
+        _ => item.city.toUpperCase(),
+      },
   ];
 }
+
+/// the tag of the zone that each call runs in
+Future<List<String>> zoned(List<Address> items) async {
+  await Future<void>.delayed(const Duration(milliseconds: 20));
+  return <String>[for (Address _ in items) '${Zone.current[#tag]}'];
+}
+
+/// runs the rest of the route in a zone with the `X-Tag` of the request
+class ZoneTag implements IDoxNextMiddleware {
+  @override
+  Future<DoxResponse> handle(DoxRequest req, Next next) =>
+      runZoned(next, zoneValues: <Object?, Object?>{#tag: req.header('x-tag')});
+}
+
+Future<void> nothing(List<Address> items) async {}
 
 Future<List<String>> plain(List<Address> items) async => <String>[
   for (Address item in items) item.city.toUpperCase(),
@@ -78,6 +101,18 @@ class TestRouter extends Router {
       '/timeout',
       cities,
     ).timeout(const Duration(milliseconds: 100)).batch(max: 4);
+    Route.post(
+      '/small-timeout',
+      cities,
+    ).timeout(const Duration(milliseconds: 100)).batch(max: 1, maxWaiting: 2);
+    Route.post('/retry-timeout', cities)
+        .timeout(const Duration(milliseconds: 150))
+        .batch(max: 4, retryOneByOne: true);
+    Route.post(
+      '/too-long',
+      cities,
+    ).batch(max: 2, maxRun: const Duration(milliseconds: 100));
+    Route.post('/zone', <dynamic>[ZoneTag(), zoned]).batch(max: 1);
   }
 }
 
@@ -234,6 +269,123 @@ void main() {
     expect(Quiet.reported, hasLength(1));
   });
 
+  test(
+    'a 5xx http exception in the list is thrown, so it is reported',
+    () async {
+      (await send('/cities', 'down')).expectStatus(503);
+      expect(Quiet.reported.single, isA<HttpStatusException>());
+    },
+  );
+
+  test(
+    'retryOneByOne: a list of the wrong length runs nothing again',
+    () async {
+      Future<TestResponse> first = await hold('/retry');
+      List<Future<TestResponse>> sent = await queue('/retry', <String>[
+        'a',
+        'short',
+        'b',
+      ]);
+      gate!.complete();
+      await first;
+      for (Future<TestResponse> res in sent) {
+        (await res).expectStatus(500);
+      }
+      expect(calls.map((List<String> call) => call.length), <int>[1, 3]);
+      expect(Quiet.reported, hasLength(1));
+    },
+  );
+
+  test('retryOneByOne: a 4xx does not use up the report of a 500', () async {
+    Future<TestResponse> first = await hold('/retry');
+    List<Future<TestResponse>> sent = await queue('/retry', <String>[
+      'conflict',
+      'boom',
+    ]);
+    gate!.complete();
+    await first;
+    List<int> status = <int>[
+      for (TestResponse r in await Future.wait(sent)) r.status,
+    ];
+    expect(status..sort(), <int>[409, 500]);
+    expect(Quiet.reported.single, isA<StateError>());
+  });
+
+  test(
+    'retryOneByOne: a batch error shows when each one works alone',
+    () async {
+      Future<TestResponse> first = await hold('/retry');
+      List<Future<TestResponse>> sent = await queue('/retry', <String>[
+        'crowd',
+        'a',
+      ]);
+      gate!.complete();
+      await first;
+      for (Future<TestResponse> res in sent) {
+        (await res).expectStatus(200);
+      }
+      expect(Quiet.reported, hasLength(1));
+    },
+  );
+
+  test('retryOneByOne: no run for a request that timed out', () async {
+    Completer<void> one = gate = Completer<void>();
+    Future<TestResponse> first = send('/retry-timeout', 'first');
+    await until(() => calls.length == 1, 'first call');
+    List<Future<TestResponse>> sent = await queue('/retry-timeout', <String>[
+      'boom',
+      'late',
+    ]);
+    // the batch of the two waits here, until their timeout passed
+    Completer<void> two = gate = Completer<void>();
+    one.complete();
+    await first;
+    for (Future<TestResponse> res in sent) {
+      (await res).expectStatus(503);
+    }
+    two.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(calls.map((List<String> call) => call.length), <int>[1, 2]);
+  });
+
+  test('a call longer than maxRun: 503, and the next batch runs', () async {
+    gate = Completer<void>();
+    TestResponse late = await send('/too-long', 'slow');
+    late.expectStatus(503);
+    expect(late.json['code'], 'batch_too_long');
+    expect(Quiet.reported, hasLength(1));
+    gate = null;
+    (await send('/too-long', 'next')).expectStatus(200).expectBody('NEXT');
+  });
+
+  test('requests that timed out do not fill the queue', () async {
+    Future<TestResponse> first = await hold('/small-timeout');
+    List<Future<TestResponse>> sent = await queue('/small-timeout', <String>[
+      'a',
+      'b',
+    ]);
+    for (Future<TestResponse> res in <Future<TestResponse>>[first, ...sent]) {
+      (await res).expectStatus(503);
+    }
+    // not the 429 of a full queue: it waits, and gets its own timeout
+    (await send('/small-timeout', 'c')).expectStatus(503);
+  });
+
+  test('a batch runs in the zone of its own first request', () async {
+    List<TestResponse> all = await Future.wait(<Future<TestResponse>>[
+      for (int i = 0; i < 4; i++)
+        client.post(
+          '/zone',
+          body: body('c$i'),
+          headers: <String, String>{'x-tag': 'tag$i'},
+        ),
+    ]);
+    expect(
+      <String>[for (TestResponse res in all) res.body],
+      <String>[for (int i = 0; i < 4; i++) 'tag$i'],
+    );
+  });
+
   test('wait: a batch that is not full waits for more requests', () async {
     Stopwatch watch = Stopwatch()..start();
     Future<TestResponse> a = send('/wait', 'a');
@@ -316,6 +468,7 @@ void main() {
     expect(() => Batch(max: 0), throwsArgumentError);
     expect(() => Batch(max: 8, maxWaiting: 4), throwsArgumentError);
     expect(() => Batch(wait: Duration.zero), throwsArgumentError);
+    expect(() => Batch(maxRun: Duration.zero), throwsArgumentError);
   });
 
   group('own server', () {
@@ -346,6 +499,11 @@ void main() {
     test('the start fails for a controller with no list of a DTO', () async {
       Route.post('/one', one).batch();
       await expectLater(start(), stops('one List of a @Dto class'));
+    });
+
+    test('the start fails for a controller that gives no list', () async {
+      Route.post('/void', nothing).batch();
+      await expectLater(start(), stops('must give a List'));
     });
 
     test('the start fails for a controller that takes the request', () async {

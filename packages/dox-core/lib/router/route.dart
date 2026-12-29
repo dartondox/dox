@@ -583,6 +583,7 @@ class Route {
     Duration? wait,
     int maxWaiting = 1000,
     bool retryOneByOne = false,
+    Duration maxRun = const Duration(minutes: 5),
   }) {
     RouteData? last = _last;
     if (last == null) {
@@ -593,6 +594,7 @@ class Route {
       wait: wait,
       maxWaiting: maxWaiting,
       retryOneByOne: retryOneByOne,
+      maxRun: maxRun,
     );
     for (RouteData data in _lastGroup ?? <RouteData>[last]) {
       List<dynamic> controllers = data.controllers as List<dynamic>;

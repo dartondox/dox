@@ -639,6 +639,24 @@ class ControllerTypes {
     return method as Function;
   }
 
+  /// False when the result type of [fn] can not be a `List`, like `void`
+  /// or `Future<String>`. True for a `List`, also in a `Future`, and for
+  /// `dynamic` and `Object`.
+  static bool givesList(Function fn) {
+    String text = _arrowForm(fn.runtimeType.toString());
+    int arrow = text.lastIndexOf(') => ');
+    if (arrow < 0) return true;
+    String result = text.substring(arrow + 5).trim();
+    while (result.startsWith('Future<') || result.startsWith('FutureOr<')) {
+      result = result.substring(result.indexOf('<') + 1, result.length - 1);
+      if (result.endsWith('>?')) break;
+    }
+    if (result.endsWith('?')) result = result.substring(0, result.length - 1);
+    return result.startsWith('List<') ||
+        result == 'dynamic' ||
+        result == 'Object';
+  }
+
   /// True when a function of the type [type] gives a function.
   static bool givesFunction(String type) {
     String text = _arrowForm(type);

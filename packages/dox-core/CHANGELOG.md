@@ -4,11 +4,13 @@
   - Write the controller as `Future<List<Vector>> embed(List<EmbedDto> items)`, and add `.batch(max: 64)` to the route. Call `.batch()` last, after `.idempotent()` and `.lane()`.
   - A batch starts immediately. The requests that arrive while it runs are the next batch, thus there is no fixed wait. To let a batch that is not full wait for more requests, set `wait`.
   - The middleware and the DTO validation run for each request before it waits. A bad request gets its `422` and is not in the list.
-  - If an answer in the list is an `Exception` or an `Error`, only that request gets the error. For example, give `HttpStatusException(409)` for one row.
-  - If the controller throws an error, all the requests of the batch get the error. Dox reports the error one time. With `retryOneByOne: true`, Dox then runs the controller again for each request alone, thus only the bad request fails. Use this option only when a failed call changes nothing, for example an insert in a transaction.
+  - If an answer in the list is an `Exception`, an `Error`, or an HTTP exception, only that request gets the error. For example, give `HttpStatusException(409)` for one row.
+  - If the controller throws an error, all the requests of the batch get the error. Dox reports the error one time. With `retryOneByOne: true`, Dox then runs the controller again for each request alone, thus only the bad request fails. Use this option only when a failed call changes nothing, for example an insert in a transaction. A list with the wrong number of answers is an error for all the requests, and the controller does not run again.
+  - One call of the controller can take a maximum of 5 minutes. After this time, the requests of the batch get `503` with the code `batch_too_long`, and the next batch starts. To change this time, set `maxRun`.
+  - A call of the controller runs in the zone of the first request of its batch. A value that a middleware keeps in the zone, for example a transaction, is the value of that request only.
   - A request is not in a batch if its client disconnected, or if its `RequestTimeout` ended while it waited.
   - A maximum of 1000 requests can wait for a batch. More requests get `429` with the code `batch_full`. To change the limit, set `maxWaiting`.
-  - The controller can take only the list and `@Inject` classes. It cannot take a `DoxRequest` or a path parameter, because it runs for many requests. If the controller or the route is wrong, the server does not start.
+  - The controller can take only the list and `@Inject` classes. It cannot take a `DoxRequest` or a path parameter, because it runs for many requests. It must give a `List`. If the controller or the route is wrong, the server does not start.
   - Each isolate makes its own batches and runs one batch of a route at a time.
   - It needs a dox_validation that has `DtoSchema.listOf`.
 - New: `resumableStream()` sends server-sent events that continue after a lost connection, for example an AI answer. The client connects again and gets the events after the last event that it received. It gets no event two times, and there is no gap.

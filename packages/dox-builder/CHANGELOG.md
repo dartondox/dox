@@ -1,6 +1,6 @@
 ## Unreleased
 
-- New: the OpenAPI document shows a controller of a `Route.batch()` route correctly. The controller takes a `List` of a `@Dto` class and gives a `List` of answers. The document shows one DTO as the request body and one answer as the response. This also applies to `dox describe` and the typed API client.
+- New: the OpenAPI document shows a controller of a `Route.batch()` route correctly. The controller takes a `List` of a `@Dto` class and gives a `List` of answers. The document shows one DTO as the request body and one answer as the response. A `@Response` with a type tells the answer of one request. This also applies to `dox describe` and the typed API client.
 - New: the builder reads `@Embed()` of dox_orm. The model gets `search()` and `embedMissing()`. The build stops with a clear message if the ORM cannot embed the field, for example a field with a `cast`. The code of a model with no `@Embed()` does not change.
 
 ## 3.3.0
