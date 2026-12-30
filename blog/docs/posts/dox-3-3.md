@@ -318,7 +318,7 @@ The new default server has these limits for security:
 
 ### Database connections
 
-- **`requestTimeout`.** It now includes the time to open a connection.
+- **`requestTimeout` on Postgres.** It now includes the time to open a connection.
 - **TEXT on MariaDB.** A TEXT column always gives a `String`, as on MySQL. Before, text such as `[]` became a list. If a model has a `Map` or `List` field on a TEXT column, add `@Column(cast: JsonCast())`.
 
 ### `dox serve` uses one isolate
