@@ -1,0 +1,1759 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Dox 3.3 has a new default HTTP server and a new HTTP client engine, both written in Dart. It also has faster JSON, tools for AI coding agents, and vector search.">
+      
+      
+      
+        <link rel="canonical" href="https://dartondox.dev/blog/dox-3-3/">
+      
+      
+        <link rel="prev" href="../faster-json-responses/">
+      
+      
+      
+        
+      
+      
+        <link rel="alternate" type="application/rss+xml" title="RSS feed" href="../feed_rss_created.xml">
+        <link rel="alternate" type="application/rss+xml" title="RSS feed of updated content" href="../feed_rss_updated.xml">
+      
+      <link rel="icon" href="../assets/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+  
+  
+    <title>Dox 3.3 is out | Dox blog</title>
+  
+
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Onest:300,300i,400,400i,700,700i%7CJetBrains+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Onest";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@100..900&display=swap">
+    
+      <link rel="stylesheet" href="../assets/style.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-GY82BXCJF8"),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-GY82BXCJF8",{page_path:t.pathname})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-GY82BXCJF8",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+    
+  
+  
+  
+  
+  
+  
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Dox">
+  <meta property="og:title" content="Dox 3.3 is out | Dox">
+  <meta property="og:description" content="Dox 3.3 has a new default HTTP server and a new HTTP client engine, both written in Dart. It also has faster JSON, tools for AI coding agents, and vector search.">
+  <meta property="og:url" content="https://dartondox.dev/blog/dox-3-3/">
+  <meta property="og:locale" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Dox 3.3 is out | Dox">
+  <meta name="twitter:description" content="Dox 3.3 has a new default HTTP server and a new HTTP client engine, both written in Dart. It also has faster JSON, tools for AI coding agents, and vector search.">
+  
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Dox", "item": "https://dartondox.dev/blog/" }
+      ,{ "@type": "ListItem", "position": 2, "name": "Blog", "item": "https://dartondox.dev/blog/" }
+      ,{ "@type": "ListItem", "position": 3, "name": "Dox 3.3 is out", "item": "https://dartondox.dev/blog/dox-3-3/" }
+    ]
+  }
+  </script>
+  
+  
+
+  
+<meta property="og:image" content="https://dartondox.dev/blog/assets/images/social/dox-3-3.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Dox 3.3 is out" />
+<meta property="twitter:image" content="https://dartondox.dev/blog/assets/images/social/dox-3-3.png" />
+</head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#dox-33-is-out" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="DOX" class="md-header__button md-logo" aria-label="DOX" data-md-component="logo">
+      
+  <img src="../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DOX
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Dox 3.3 is out
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/dartondox/dox" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+<a href="https://discord.gg/MbEZWTTMXq" title="Join the Dox Discord" aria-label="Join the Dox Discord" class="md-source md-source--discord" target="_blank" rel="noopener">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M492.5 69.8c-.2-.3-.4-.6-.8-.7-38.1-17.5-78.4-30-119.7-37.1-.4-.1-.8 0-1.1.1s-.6.4-.8.8c-5.5 9.9-10.5 20.2-14.9 30.6-44.6-6.8-89.9-6.8-134.4 0-4.5-10.5-9.5-20.7-15.1-30.6-.2-.3-.5-.6-.8-.8s-.7-.2-1.1-.2C162.5 39 122.2 51.5 84.1 69c-.3.1-.6.4-.8.7C7.1 183.5-13.8 294.6-3.6 404.2c0 .3.1.5.2.8s.3.4.5.6c44.4 32.9 94 58 146.8 74.2.4.1.8.1 1.1 0s.7-.4.9-.7c11.3-15.4 21.4-31.8 30-48.8.1-.2.2-.5.2-.8s0-.5-.1-.8-.2-.5-.4-.6-.4-.3-.7-.4c-15.8-6.1-31.2-13.4-45.9-21.9-.3-.2-.5-.4-.7-.6s-.3-.6-.3-.9 0-.6.2-.9.3-.5.6-.7c3.1-2.3 6.2-4.7 9.1-7.1.3-.2.6-.4.9-.4s.7 0 1 .1c96.2 43.9 200.4 43.9 295.5 0 .3-.1.7-.2 1-.2s.7.2.9.4c2.9 2.4 6 4.9 9.1 7.2.2.2.4.4.6.7s.2.6.2.9-.1.6-.3.9-.4.5-.6.6c-14.7 8.6-30 15.9-45.9 21.8-.2.1-.5.2-.7.4s-.3.4-.4.7-.1.5-.1.8.1.5.2.8c8.8 17 18.8 33.3 30 48.8.2.3.6.6.9.7s.8.1 1.1 0c52.9-16.2 102.6-41.3 147.1-74.2.2-.2.4-.4.5-.6s.2-.5.2-.8c12.3-126.8-20.5-236.9-86.9-334.5zm-302 267.7c-29 0-52.8-26.6-52.8-59.2s23.4-59.2 52.8-59.2c29.7 0 53.3 26.8 52.8 59.2 0 32.7-23.4 59.2-52.8 59.2m195.4 0c-29 0-52.8-26.6-52.8-59.2s23.4-59.2 52.8-59.2c29.7 0 53.3 26.8 52.8 59.2 0 32.7-23.2 59.2-52.8 59.2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Discord
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="/latest/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Docs
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href=".." class="md-tabs__link">
+          
+  
+  
+    
+  
+  Blog
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="DOX" class="md-nav__button md-logo" aria-label="DOX" data-md-component="logo">
+      
+  <img src="../assets/logo.svg" alt="logo">
+
+    </a>
+    DOX
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/dartondox/dox" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+<a href="https://discord.gg/MbEZWTTMXq" title="Join the Dox Discord" aria-label="Join the Dox Discord" class="md-source md-source--discord" target="_blank" rel="noopener">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M492.5 69.8c-.2-.3-.4-.6-.8-.7-38.1-17.5-78.4-30-119.7-37.1-.4-.1-.8 0-1.1.1s-.6.4-.8.8c-5.5 9.9-10.5 20.2-14.9 30.6-44.6-6.8-89.9-6.8-134.4 0-4.5-10.5-9.5-20.7-15.1-30.6-.2-.3-.5-.6-.8-.8s-.7-.2-1.1-.2C162.5 39 122.2 51.5 84.1 69c-.3.1-.6.4-.8.7C7.1 183.5-13.8 294.6-3.6 404.2c0 .3.1.5.2.8s.3.4.5.6c44.4 32.9 94 58 146.8 74.2.4.1.8.1 1.1 0s.7-.4.9-.7c11.3-15.4 21.4-31.8 30-48.8.1-.2.2-.5.2-.8s0-.5-.1-.8-.2-.5-.4-.6-.4-.3-.7-.4c-15.8-6.1-31.2-13.4-45.9-21.9-.3-.2-.5-.4-.7-.6s-.3-.6-.3-.9 0-.6.2-.9.3-.5.6-.7c3.1-2.3 6.2-4.7 9.1-7.1.3-.2.6-.4.9-.4s.7 0 1 .1c96.2 43.9 200.4 43.9 295.5 0 .3-.1.7-.2 1-.2s.7.2.9.4c2.9 2.4 6 4.9 9.1 7.2.2.2.4.4.6.7s.2.6.2.9-.1.6-.3.9-.4.5-.6.6c-14.7 8.6-30 15.9-45.9 21.8-.2.1-.5.2-.7.4s-.3.4-.4.7-.1.5-.1.8.1.5.2.8c8.8 17 18.8 33.3 30 48.8.2.3.6.6.9.7s.8.1 1.1 0c52.9-16.2 102.6-41.3 147.1-74.2.2-.2.4-.4.5-.6s.2-.5.2-.8c12.3-126.8-20.5-236.9-86.9-334.5zm-302 267.7c-29 0-52.8-26.6-52.8-59.2s23.4-59.2 52.8-59.2c29.7 0 53.3 26.8 52.8 59.2 0 32.7-23.4 59.2-52.8 59.2m195.4 0c-29 0-52.8-26.6-52.8-59.2s23.4-59.2 52.8-59.2c29.7 0 53.3 26.8 52.8 59.2 0 32.7-23.2 59.2-52.8 59.2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Discord
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/latest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Docs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href=".." class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Blog
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Blog
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tags/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tags
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Archive
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Archive
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../archive/2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Categories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../category/guides/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../category/introduction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Introduction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../category/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../category/releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-dart-server-is-the-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Dart server is the default
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-http-client-has-no-rust" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The HTTP client has no Rust
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-database-drivers-have-no-rust" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The database drivers have no Rust
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#faster-json" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Faster JSON
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-faster-dox-serve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A faster dox serve
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-typed-api-client" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A typed API client
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tools-for-ai-agents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tools for AI agents
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Tools for AI agents">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dox-describe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        dox describe
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dox-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        dox audit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dox-makefeature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        dox make:feature
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#telescope-on-the-command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Telescope on the command line
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#updated-agent-skills" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Updated agent skills
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#vector-search-in-the-orm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vector search in the ORM
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#new-packages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New packages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#security-fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security fixes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-to-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How to update
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How to update">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#update-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Update by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Versions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#breaking-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking changes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Breaking changes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#protections-that-are-now-on-by-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protections that are now on by default
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-connections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database connections
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dox-serve-uses-one-isolate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        dox serve uses one isolate
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+  <div class="md-content md-content--post" data-md-component="content">
+    <div class="md-sidebar md-sidebar--post" data-md-component="sidebar" data-md-type="navigation">
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner md-post">
+          <nav class="md-nav md-nav--primary">
+            <div class="md-post__back">
+              <div class="md-nav__title md-nav__container">
+                <a href=".." class="md-nav__link">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+                  <span class="md-ellipsis">
+                    Back to index
+                  </span>
+                </a>
+              </div>
+            </div>
+            
+              <div class="md-post__authors md-typeset">
+                
+                  <div class="md-profile md-post__profile">
+                    <span class="md-author md-author--long">
+                      <img src="../assets/logo.svg" alt="Dox team">
+                    </span>
+                    <span class="md-profile__description">
+                      <strong>
+                        
+                          <a href="https://github.com/dartondox">Dox team</a>
+                        
+                      </strong>
+                      <br>
+                      Maintainers
+                    </span>
+                  </div>
+                
+              </div>
+            
+            <ul class="md-post__meta md-nav__list">
+              <li class="md-nav__item md-nav__item--section">
+                <div class="md-post__title">
+                  <span class="md-ellipsis">
+                    Metadata
+                  </span>
+                </div>
+                <nav class="md-nav">
+                  <ul class="md-nav__list">
+                    <li class="md-nav__item">
+                      <div class="md-nav__link">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"/></svg>
+                        <time datetime="2026-12-30 00:00:00+00:00" class="md-ellipsis">December 30, 2026</time>
+                      </div>
+                    </li>
+                    
+                    
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 3v15h3V3zm3 2 4 13 3-1-4-13zM5 5v13h3V5zM3 19v2h18v-2z"/></svg>
+                          <span class="md-ellipsis">
+                            in
+                            
+                              <a href="../category/releases/">Releases</a></span>
+                        </div>
+                      </li>
+                    
+                    
+                      
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a8 8 0 0 0 8-8 8 8 0 0 0-8-8 8 8 0 0 0-8 8 8 8 0 0 0 8 8m0-18a10 10 0 0 1 10 10 10 10 0 0 1-10 10C6.47 22 2 17.5 2 12A10 10 0 0 1 12 2m.5 5v5.25l4.5 2.67-.75 1.23L11 13V7z"/></svg>
+                          <span class="md-ellipsis">
+                            
+                              8 min read
+                            
+                          </span>
+                        </div>
+                      </li>
+                    
+                  </ul>
+                </nav>
+              </li>
+            </ul>
+            
+          </nav>
+          
+        </div>
+      </div>
+    </div>
+    <article class="md-content__inner md-typeset">
+      
+        
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <a href="../tags/#tag:release" class="md-tag">release</a>
+      
+    
+  </nav>
+
+
+  
+  
+
+
+<h1 id="dox-33-is-out">Dox 3.3 is out</h1>
+<p>In Dox 3.3, the default HTTP server, the HTTP client and the database drivers are written in Dart, not in Rust. JSON is faster, and there are new tools for AI coding agents.</p>
+<p><img alt="Dox 3.3: a Dart HTTP server and client, faster JSON, a live dox serve, tools for AI agents, and vector search" src="https://raw.githubusercontent.com/dartondox/assets/main/blogs/dox-3-3/cover.webp" /></p>
+<!-- more -->
+
+<blockquote>
+<p><strong>Key takeaways</strong></p>
+<ul>
+<li><strong>A Dart server by default.</strong> In our tests, it answered approximately 2 times as many requests as the native server when the handler waits.</li>
+<li><strong>An HTTP client with no Rust.</strong> The API is the same. In our tests, it did 3 to 11 times the requests of <code>package:http</code>.</li>
+<li><strong>Postgres and MySQL drivers with no Rust.</strong> The API is the same. In our tests, they did 6% to 10% more requests.</li>
+<li><strong>Faster JSON.</strong> In our tests, a server sent 7% to 10% more JSON answers a second than 3.2.</li>
+<li><strong><code>dox serve</code> with no restart.</strong> A saved change goes live while the server runs.</li>
+<li><strong>A typed API client</strong> for Flutter, Dart and TypeScript, from your routes.</li>
+<li><strong>AI tools.</strong> <code>dox describe</code>, <code>dox audit</code>, <code>dox make:feature</code>, Telescope on the command line, and updated agent skills.</li>
+<li><strong>Vector search in the ORM</strong>, with pgvector on Postgres.</li>
+<li><strong>New packages.</strong> A queue dashboard (<code>dox_pulse</code>), a security check (<code>dox_audit</code>), a debug dashboard, notifications, and more. See <a href="#new-packages">New packages</a>.</li>
+<li><strong>Two security fixes</strong>, in <code>dox_auth</code> and <code>dox_telescope</code>. See <a href="#security-fixes">Security fixes</a>.</li>
+<li><strong>One command to update:</strong> <code>dox project:upgrade</code>. See <a href="#how-to-update">How to update</a>.</li>
+</ul>
+</blockquote>
+<h2 id="the-dart-server-is-the-default">The Dart server is the default</h2>
+<p>The default server is now <code>dox_http_server</code>, which is written in Dart. You do not change your code or your deployment. The largest gain is for handlers that wait, for example for a database:</p>
+<p><img alt="Requests a second, native server and Dart server. Async handler with 32,000 connections: 124,000 and 242,000. Static files over TLS: 84,000 and 114,000." src="https://raw.githubusercontent.com/dartondox/assets/main/blogs/dox-3-3/server.webp" /></p>
+<p>Some tests are not faster: see <a href="../why-a-dart-http-server/">the full results</a>. Very small answers over HTTP/2 are 2% to 3% slower than in 3.2.</p>
+<p>To go back to the native server, set <code>DOX_SERVER=native</code>. Some limits are different in the new server. See <a href="#breaking-changes">Breaking changes</a>.</p>
+<p>Docs: <a href="/latest/digging-deeper/http-server/">HTTP server</a>, <a href="/latest/digging-deeper/native-server/">Native server</a></p>
+<h2 id="the-http-client-has-no-rust">The HTTP client has no Rust</h2>
+<p><code>dox_http_client</code> 0.1.0 is written in Dart. The API stays the same, so your code does not change.</p>
+<p>Requests a second, in a local test:</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th style="text-align: right;"><code>package:http</code></th>
+<th style="text-align: right;">Dox</th>
+<th style="text-align: right;">Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Small body, HTTPS, 512 connections</td>
+<td style="text-align: right;">21,600</td>
+<td style="text-align: right;">232,900</td>
+<td style="text-align: right;"><strong>11 times</strong></td>
+</tr>
+<tr>
+<td>Small body, HTTP, 64 connections</td>
+<td style="text-align: right;">47,100</td>
+<td style="text-align: right;">258,000</td>
+<td style="text-align: right;"><strong>5.5 times</strong></td>
+</tr>
+<tr>
+<td>64 KB body, HTTPS, 64 connections</td>
+<td style="text-align: right;">3,600</td>
+<td style="text-align: right;">12,500</td>
+<td style="text-align: right;"><strong>3.5 times</strong></td>
+</tr>
+<tr>
+<td>Small body, HTTPS, 1 connection</td>
+<td style="text-align: right;">4,300</td>
+<td style="text-align: right;">12,100</td>
+<td style="text-align: right;"><strong>2.8 times</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Compared with version 0.0.10, small HTTP/1.1 requests are 27% to 29% faster, and small HTTP/2 requests are 45% faster.</p>
+<h2 id="the-database-drivers-have-no-rust">The database drivers have no Rust</h2>
+<p><code>dox_postgres_native</code> and <code>dox_mysql_native</code> are now written in Dart. The package names and the API stay the same, so your code does not change.</p>
+<p>Requests a second, in a local test with 10 connections:</p>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th style="text-align: right;">3.2</th>
+<th style="text-align: right;">3.3</th>
+<th style="text-align: right;">Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Postgres, 1 core</td>
+<td style="text-align: right;">46,100</td>
+<td style="text-align: right;">49,900</td>
+<td style="text-align: right;"><strong>+8%</strong></td>
+</tr>
+<tr>
+<td>Postgres, 2 cores</td>
+<td style="text-align: right;">68,700</td>
+<td style="text-align: right;">74,400</td>
+<td style="text-align: right;"><strong>+8%</strong></td>
+</tr>
+<tr>
+<td>MySQL 8.4, 1 core</td>
+<td style="text-align: right;">42,700</td>
+<td style="text-align: right;">46,800</td>
+<td style="text-align: right;"><strong>+10%</strong></td>
+</tr>
+<tr>
+<td>MySQL 8.4, 2 cores</td>
+<td style="text-align: right;">58,900</td>
+<td style="text-align: right;">62,600</td>
+<td style="text-align: right;"><strong>+6%</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Docs: <a href="/latest/database/postgres-native/">Postgres driver</a>, <a href="/latest/database/mysql-native/">MySQL driver</a></p>
+<h2 id="faster-json">Faster JSON</h2>
+<ul>
+<li><strong>A <code>@Dto</code> request body.</strong> Approximately 2 times the requests, with 50 DTOs in the body.</li>
+<li><strong>A JSON answer.</strong> Approximately 40% less time to write 50 DTOs.</li>
+<li><strong><code>req.body</code> and <code>req.input()</code>.</strong> Less than half the time, with 50 objects in the body.</li>
+<li><strong>Forms.</strong> Approximately 2.5 times the requests, with a form of 1 KB.</li>
+</ul>
+<p>For the full gain, run <code>build_runner</code> again.</p>
+<p>Requests a second for JSON answers, on 2 cores with 512 connections:</p>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th style="text-align: right;">3.2</th>
+<th style="text-align: right;">3.3</th>
+<th style="text-align: right;">Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JSON over HTTP/2 with no TLS</td>
+<td style="text-align: right;">397,000</td>
+<td style="text-align: right;">438,000</td>
+<td style="text-align: right;"><strong>+10%</strong></td>
+</tr>
+<tr>
+<td>JSON over TLS</td>
+<td style="text-align: right;">212,000</td>
+<td style="text-align: right;">226,000</td>
+<td style="text-align: right;"><strong>+7%</strong></td>
+</tr>
+<tr>
+<td>JSON with compression</td>
+<td style="text-align: right;">82,600</td>
+<td style="text-align: right;">90,500</td>
+<td style="text-align: right;"><strong>+10%</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The two versions ran on the Dart server, so this is the gain of the new code only.</p>
+<h2 id="a-faster-dox-serve">A faster <code>dox serve</code></h2>
+<p>On macOS and Linux, each saved change in <code>lib/</code> now goes live with no restart. If you refresh the page during a change, the request waits for the new code.</p>
+<table>
+<thead>
+<tr>
+<th>Time from save to new code</th>
+<th style="text-align: right;">3.2</th>
+<th style="text-align: right;">3.3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A route or a config file</td>
+<td style="text-align: right;">3.1 seconds</td>
+<td style="text-align: right;"><strong>0.4 seconds</strong></td>
+</tr>
+<tr>
+<td>A model or a DTO, with <code>build_runner</code></td>
+<td style="text-align: right;">2.8 seconds</td>
+<td style="text-align: right;"><strong>0.8 seconds</strong></td>
+</tr>
+<tr>
+<td>Other code in <code>lib/app/</code></td>
+<td style="text-align: right;">0.4 seconds</td>
+<td style="text-align: right;"><strong>0.3 seconds</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Docs: <a href="/latest/reference/cli/#dox-serve"><code>dox serve</code></a></p>
+<h2 id="a-typed-api-client">A typed API client</h2>
+<p><code>dox client:generate</code> writes one file with a typed function for each route. The compiler then finds a wrong field in your front end.</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>dox<span class="w"> </span>client:generate<span class="w"> </span>../app/lib/api.dart<span class="w">   </span><span class="c1"># Flutter and Dart</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>dox<span class="w"> </span>client:generate<span class="w"> </span>../web/src/api.ts<span class="w">     </span><span class="c1"># TypeScript</span>
+</span></code></pre></div>
+<p>Then call a route as a function:</p>
+<div class="language-ts highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kd">const</span><span class="w"> </span><span class="nx">api</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">Api</span><span class="p">(</span><span class="s1">'https://api.my.app'</span><span class="p">);</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kd">const</span><span class="w"> </span><span class="nx">page</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">api</span><span class="p">.</span><span class="nx">posts</span><span class="p">.</span><span class="nx">index</span><span class="p">({</span><span class="w"> </span><span class="nx">page</span><span class="o">:</span><span class="w"> </span><span class="kt">1</span><span class="w"> </span><span class="p">});</span>
+</span></code></pre></div>
+<p>Docs: <a href="/latest/packages/api-client/">API client</a></p>
+<h2 id="tools-for-ai-agents">Tools for AI agents</h2>
+<p>These tools let an AI agent read the facts of your app and examine its own work.</p>
+<p><img alt="The loop of an AI agent. 1: dox describe, to learn the app. 2: dox make:feature, to build. 3: dox audit, to find security problems. 4: dox telescope:list, to find errors and slow parts. 5: dox replay, to send the same request again. Then it starts the next feature at step 2." src="https://raw.githubusercontent.com/dartondox/assets/main/blogs/dox-3-3/agent.webp" /></p>
+<p>Docs: <a href="/latest/getting-started/ai-agents/">AI agents</a></p>
+<h3 id="dox-describe"><code>dox describe</code></h3>
+<p>Prints your app as JSON: routes, models, packages and migrations. The agent learns the app in one step.</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>dox<span class="w"> </span>describe
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>dox<span class="w"> </span>describe<span class="w"> </span>models
+</span></code></pre></div>
+<h3 id="dox-audit"><code>dox audit</code></h3>
+<p>A new package that finds security problems before you deploy. It reads your code and does not use AI, so the same code always gives the same result.</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>dox<span class="w"> </span>add<span class="w"> </span>audit
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>dox<span class="w"> </span>build_runner:build
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>dox<span class="w"> </span>audit
+</span></code></pre></div>
+<p>It finds:</p>
+<ul>
+<li>A write route with no auth middleware.</li>
+<li>A secret field, such as a password, in the JSON of a model.</li>
+<li>A write route that reads input with no validation.</li>
+<li>SQL with a variable in its text (SQL injection).</li>
+<li>CORS that allows every origin.</li>
+</ul>
+<p>It can also stop a CI job. A result with no problems does not prove that the app is safe.</p>
+<p>Docs: <a href="/latest/packages/audit/">Audit</a></p>
+<h3 id="dox-makefeature"><code>dox make:feature</code></h3>
+<p>Writes a full feature from a short spec file: models, migrations, DTOs with validation, controllers, routes and tests.</p>
+<div class="language-yaml highlight"><span class="filename">specs/orders.yaml</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">models</span><span class="p">:</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">order</span><span class="p">:</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">fields</span><span class="p">:</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">      </span><span class="nt">reference</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">string|max:50|unique</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">      </span><span class="nt">status</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">string|in:draft,paid|default:draft</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">      </span><span class="nt">total</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">double|min:0</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">    </span><span class="nt">routes</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">index</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">show</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">store</span><span class="p p-Indicator">]</span>
+</span></code></pre></div>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>dox<span class="w"> </span>make:feature<span class="w"> </span>specs/orders.yaml<span class="w"> </span>--dry-run<span class="w">   </span><span class="c1"># list the files</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>dox<span class="w"> </span>make:feature<span class="w"> </span>specs/orders.yaml
+</span></code></pre></div>
+<p>It never changes a file that you wrote.</p>
+<p>Docs: <a href="/latest/digging-deeper/make-feature/">Generate a feature</a></p>
+<h3 id="telescope-on-the-command-line">Telescope on the command line</h3>
+<p>An agent can now read the records of <code>dox_telescope</code>, the debug dashboard, so it sees what the app did.</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>dox<span class="w"> </span>telescope:list<span class="w"> </span>exceptions<span class="w"> </span>--limit<span class="o">=</span><span class="m">5</span><span class="w">   </span><span class="c1"># the last errors</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>dox<span class="w"> </span>telescope:show<span class="w"> </span>&lt;id&gt;<span class="w">                   </span><span class="c1"># one record, with its slowest part</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>dox<span class="w"> </span>replay<span class="w"> </span>&lt;id&gt;<span class="w">                           </span><span class="c1"># send the request again</span>
+</span></code></pre></div>
+<p><code>dox replay</code> sends a real request, so a <code>POST</code> or <code>DELETE</code> changes the data again. These commands run only when <code>APP_ENV</code> is <code>development</code>, <code>local</code>, <code>test</code> or <code>testing</code>.</p>
+<p>Docs: <a href="/latest/packages/telescope/#reading-entries-from-the-command-line">Telescope</a></p>
+<h3 id="updated-agent-skills">Updated agent skills</h3>
+<p>The skills in your project are copies, and they changed in 3.3. Get them again after you update:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>dart<span class="w"> </span>run<span class="w"> </span>skills@<span class="w"> </span>get<span class="w"> </span>--all
+</span></code></pre></div>
+<h2 id="vector-search-in-the-orm">Vector search in the ORM</h2>
+<p>Vector search finds rows by meaning. A search for "I can't log in" can find the article "Reset your password". It needs Postgres with the pgvector extension.</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kd">await</span><span class="w"> </span><span class="n">schema</span><span class="p">.</span><span class="n">ensureVectorExtension</span><span class="p">();</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="kd">await</span><span class="w"> </span><span class="n">schema</span><span class="p">.</span><span class="n">create</span><span class="p">(</span><span class="s1">'articles'</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">Table</span><span class="w"> </span><span class="n">table</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span><span class="n">table</span><span class="p">.</span><span class="n">id</span><span class="p">();</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span><span class="n">table</span><span class="p">.</span><span class="n">string</span><span class="p">(</span><span class="s1">'title'</span><span class="p">);</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">  </span><span class="n">table</span><span class="p">.</span><span class="n">vector</span><span class="p">(</span><span class="s1">'embedding'</span><span class="p">,</span><span class="w"> </span><span class="m">1536</span><span class="p">).</span><span class="n">nullable</span><span class="p">();</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span><span class="n">table</span><span class="p">.</span><span class="n">vectorIndex</span><span class="p">(</span><span class="s1">'embedding'</span><span class="p">);</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="p">});</span>
+</span></code></pre></div>
+<p>A query puts the closest rows first:</p>
+<div class="language-dart highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">List</span><span class="o">&lt;</span><span class="n">Article</span><span class="o">&gt;</span><span class="w"> </span><span class="n">articles</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kd">await</span><span class="w"> </span><span class="n">Article</span><span class="p">()</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">    </span><span class="p">.</span><span class="n">orderByVectorDistance</span><span class="p">(</span><span class="s1">'embedding'</span><span class="p">,</span><span class="w"> </span><span class="n">query</span><span class="p">)</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="p">.</span><span class="n">limit</span><span class="p">(</span><span class="m">3</span><span class="p">)</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">    </span><span class="p">.</span><span class="kd">get</span><span class="p">();</span>
+</span></code></pre></div>
+<p>Dox does not make the embeddings. Your app gets them from an embedding API.</p>
+<p>Docs: <a href="/latest/database/vector-search/">Vector search</a></p>
+<h2 id="new-packages">New packages</h2>
+<p><code>dox_audit</code> comes out with 3.3. The others came out after 3.2. Add only the ones that you need.</p>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/latest/packages/pulse/"><code style="white-space: nowrap">dox_pulse</code></a></td>
+<td>A dashboard and a supervisor for your queues, like Laravel Horizon</td>
+</tr>
+<tr>
+<td><a href="/latest/packages/audit/"><code style="white-space: nowrap">dox_audit</code></a></td>
+<td>Finds security problems in your app. See <a href="#dox-audit"><code>dox audit</code></a>.</td>
+</tr>
+<tr>
+<td><a href="/latest/packages/telescope/"><code style="white-space: nowrap">dox_telescope</code></a></td>
+<td>A debug dashboard: requests, queries, errors, jobs and more</td>
+</tr>
+<tr>
+<td><a href="/latest/packages/notification/"><code style="white-space: nowrap">dox_notification</code></a></td>
+<td>Notifications by mail, SMS, Slack, Telegram, Discord, push, database and webhook</td>
+</tr>
+<tr>
+<td><a href="/latest/packages/opentelemetry/"><code style="white-space: nowrap">dox_otel</code></a></td>
+<td>OpenTelemetry traces, for example for Grafana or Datadog</td>
+</tr>
+<tr>
+<td><a href="/latest/packages/sentry/"><code style="white-space: nowrap">dox_sentry</code></a></td>
+<td>Errors, logs and traces in Sentry</td>
+</tr>
+<tr>
+<td><a href="/latest/packages/pdf-lib/"><code style="white-space: nowrap">dox_pdf_lib</code></a></td>
+<td>Makes and edits PDF files</td>
+</tr>
+</tbody>
+</table>
+<h2 id="security-fixes">Security fixes</h2>
+<ul>
+<li><strong><code>dox_auth</code>.</strong> <code>revokeAllAccessTokens</code> could miss a token that <code>rotateAccessToken</code> made at the same moment. That token continued to work.</li>
+<li><strong><code>dox_telescope</code>.</strong> For a job with <code>ShouldBeEncrypted</code>, Telescope stored the job data as plain text. It now stores <code>encrypted</code>. To remove the old entries, run <code>dox telescope:clear</code>. This deletes all entries.</li>
+</ul>
+<h2 id="how-to-update">How to update</h2>
+<p>Commit your work first, so that <code>git diff</code> shows each change. Then run:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>dox<span class="w"> </span>update<span class="w">                       </span><span class="c1"># get the new CLI first</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>dox<span class="w"> </span>project:upgrade<span class="w"> </span>--dry-run<span class="w">    </span><span class="c1"># show the plan, change nothing</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>dox<span class="w"> </span>project:upgrade
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>dart<span class="w"> </span>run<span class="w"> </span>skills@<span class="w"> </span>get<span class="w"> </span>--all<span class="w">       </span><span class="c1"># get the updated agent skills</span>
+</span></code></pre></div>
+<p>At the end, <code>dox project:upgrade</code> shows what to check by hand. It does not upgrade an app in a pub workspace.</p>
+<h3 id="update-by-hand">Update by hand</h3>
+<ol>
+<li>Update the <code>dox</code> CLI: <code>dox update</code>.</li>
+<li>In your <code>pubspec.yaml</code>, set each Dox package to its new version from <a href="#versions">Versions</a>. Do not set all Dox packages to <code>^3.3.0</code>, because some packages have the version 0.1.0.</li>
+<li>If the file has the line <code>dox_http_server: ^0.0.x</code>, remove the line or change it to <code>^0.1.0</code>.</li>
+<li>
+<p>Get the packages:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>dart<span class="w"> </span>pub<span class="w"> </span>upgrade
+</span></code></pre></div>
+</li>
+<li>
+<p>Make the <a href="#breaking-changes">Breaking changes</a> that apply to your app.</p>
+</li>
+<li>
+<p>Make the generated code again:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>dox<span class="w"> </span>build_runner:build
+</span></code></pre></div>
+</li>
+</ol>
+<h2 id="versions">Versions</h2>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>New version</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dox_core</code></td>
+<td>3.3.2</td>
+</tr>
+<tr>
+<td><code>dox_annotation</code>, <code>dox_builder</code>, <code>dox_cache</code></td>
+<td>3.3.0</td>
+</tr>
+<tr>
+<td><code>dox_orm</code>, <code>dox_migration</code>, <code>dox_cache_database</code></td>
+<td>3.3.0</td>
+</tr>
+<tr>
+<td><code>dox_postgres_native</code>, <code>dox_mysql_native</code>, <code>ioredis</code></td>
+<td>3.3.0</td>
+</tr>
+<tr>
+<td><code>dox_auth</code>, <code>dox_validation</code>, <code>dox_queue</code>, <code>dox_queue_database</code></td>
+<td>3.3.0</td>
+</tr>
+<tr>
+<td><code>dox_openapi</code>, <code>dox_view</code>, <code>dox_mcp</code></td>
+<td>3.3.0</td>
+</tr>
+<tr>
+<td><code>dox_mailer</code>, <code>dox_storage</code>, <code>dox_inertia</code>, <code>dox_scheduler</code>, <code>dox_socketio</code></td>
+<td>3.3.0</td>
+</tr>
+<tr>
+<td><code>dox</code> (CLI)</td>
+<td>3.3.0</td>
+</tr>
+<tr>
+<td><code>dox_http_server</code>, <code>dox_http_client</code></td>
+<td>0.1.0</td>
+</tr>
+<tr>
+<td><code>dox_grpc</code>, <code>dox_graphql</code>, <code>dox_graphql_builder</code>, <code>dox_graphql_orm</code></td>
+<td>0.1.0</td>
+</tr>
+<tr>
+<td><code>dox_telescope</code>, <code>dox_notification</code>, <code>dox_otel</code>, <code>dox_sentry</code>, <code>dox_pulse</code></td>
+<td>0.1.0</td>
+</tr>
+<tr>
+<td><code>dox_permission</code>, <code>dox_pdf_lib</code>, <code>dox_pdf_me</code></td>
+<td>0.1.0</td>
+</tr>
+<tr>
+<td><code>dox_audit</code>, <code>dox_convert</code>, <code>dox_io</code> (new)</td>
+<td>0.1.0</td>
+</tr>
+</tbody>
+</table>
+<p>The other packages bring in <code>dox_convert</code> and <code>dox_io</code>. You do not add them by hand.</p>
+<h2 id="breaking-changes">Breaking changes</h2>
+<p>Most apps need no code change.</p>
+<h3 id="protections-that-are-now-on-by-default">Protections that are now on by default</h3>
+<p>The new default server has these limits for security:</p>
+<ul>
+<li><strong>Slow uploads.</strong> After the first 10 seconds, a client that sends less than 240 bytes a second gets <code>408</code>. To stop the check, set <code>minBodyRate: 0</code>.</li>
+<li><strong>Clients that do not read.</strong> The server closes the connection when a client does not read its answer for 30 seconds. To give a slow download more time, increase <code>idleTimeout</code>.</li>
+</ul>
+<h3 id="database-connections">Database connections</h3>
+<ul>
+<li><strong><code>requestTimeout</code> on Postgres.</strong> It now includes the time to open a connection.</li>
+<li><strong>TEXT on MariaDB.</strong> A TEXT column always gives a <code>String</code>, as on MySQL. Before, text such as <code>[]</code> became a list. If a model has a <code>Map</code> or <code>List</code> field on a TEXT column, add <code>@Column(cast: JsonCast())</code>.</li>
+</ul>
+<h3 id="dox-serve-uses-one-isolate"><code>dox serve</code> uses one isolate</h3>
+<p>This makes development faster, because Dox starts only one isolate after each change. To use more, set <code>totalIsolate</code> in <code>AppConfig</code>, or <code>APP_TOTAL_ISOLATE</code> in the starter app. Production does not change.</p>
+<p>Full list: the CHANGELOG of each package.</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+  
+
+
+  
+
+
+
+      
+    </article>
+  </div>
+
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+        
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../faster-json-responses/" class="md-footer__link md-footer__link--prev" aria-label="Previous: JSON responses in Dox are up to 34% faster">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                JSON responses in Dox are up to 34% faster
+              </div>
+            </div>
+          </a>
+        
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2023 - 2026 Dart On Dox
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/dartondox" target="_blank" rel="noopener" title="Github" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://discord.gg/MbEZWTTMXq" target="_blank" rel="noopener" title="Discord" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M492.5 69.8c-.2-.3-.4-.6-.8-.7-38.1-17.5-78.4-30-119.7-37.1-.4-.1-.8 0-1.1.1s-.6.4-.8.8c-5.5 9.9-10.5 20.2-14.9 30.6-44.6-6.8-89.9-6.8-134.4 0-4.5-10.5-9.5-20.7-15.1-30.6-.2-.3-.5-.6-.8-.8s-.7-.2-1.1-.2C162.5 39 122.2 51.5 84.1 69c-.3.1-.6.4-.8.7C7.1 183.5-13.8 294.6-3.6 404.2c0 .3.1.5.2.8s.3.4.5.6c44.4 32.9 94 58 146.8 74.2.4.1.8.1 1.1 0s.7-.4.9-.7c11.3-15.4 21.4-31.8 30-48.8.1-.2.2-.5.2-.8s0-.5-.1-.8-.2-.5-.4-.6-.4-.3-.7-.4c-15.8-6.1-31.2-13.4-45.9-21.9-.3-.2-.5-.4-.7-.6s-.3-.6-.3-.9 0-.6.2-.9.3-.5.6-.7c3.1-2.3 6.2-4.7 9.1-7.1.3-.2.6-.4.9-.4s.7 0 1 .1c96.2 43.9 200.4 43.9 295.5 0 .3-.1.7-.2 1-.2s.7.2.9.4c2.9 2.4 6 4.9 9.1 7.2.2.2.4.4.6.7s.2.6.2.9-.1.6-.3.9-.4.5-.6.6c-14.7 8.6-30 15.9-45.9 21.8-.2.1-.5.2-.7.4s-.3.4-.4.7-.1.5-.1.8.1.5.2.8c8.8 17 18.8 33.3 30 48.8.2.3.6.6.9.7s.8.1 1.1 0c52.9-16.2 102.6-41.3 147.1-74.2.2-.2.4-.4.5-.6s.2-.5.2-.8c12.3-126.8-20.5-236.9-86.9-334.5zm-302 267.7c-29 0-52.8-26.6-52.8-59.2s23.4-59.2 52.8-59.2c29.7 0 53.3 26.8 52.8 59.2 0 32.7-23.4 59.2-52.8 59.2m195.4 0c-29 0-52.8-26.6-52.8-59.2s23.4-59.2 52.8-59.2c29.7 0 53.3 26.8 52.8 59.2 0 32.7-23.2 59.2-52.8 59.2"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.indexes", "navigation.top", "navigation.footer", "search.suggest", "search.highlight", "content.code.copy", "content.code.annotate", "content.tabs.link", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../assets/script.js"></script>
+      
+    
+  </body>
+</html>
