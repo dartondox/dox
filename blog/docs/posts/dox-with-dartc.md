@@ -97,6 +97,8 @@ dartc build bin/schedule.dart -o build/bin/schedule
 
 This Dockerfile makes an image of approximately 16 MB for an app from the Dox template.
 
+The image has only the files of `/runtime/` from the Dart image, so the Dockerfile also copies `libgcc_s.so.1`. A program from dartc needs this file when an isolate ends.
+
 ```dockerfile title="Dockerfile"
 FROM dart:stable AS build
 
@@ -120,6 +122,14 @@ RUN mkdir -p /out/app/storage/app /out/app/db /out/tmp \
   && chmod 1777 /out/tmp \
   && cp -r build/bin /out/app/ \
   && cp -r db/migration /out/app/db/
+
+# dartc stops a thread with pthread_exit, and glibc loads libgcc_s.so.1
+# for that. The /runtime/ folder of the Dart image does not have this file.
+# Without it, the program can abort when an isolate ends.
+RUN lib="$(ldconfig -p | awk '/libgcc_s\.so\.1/ {print $NF; exit}')" \
+  && test -n "$lib" \
+  && mkdir -p "/out$(dirname "$lib")" \
+  && cp -L "$lib" "/out$lib"
 
 FROM scratch
 COPY --from=build /runtime/ /
