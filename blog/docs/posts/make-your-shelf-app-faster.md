@@ -1,7 +1,7 @@
 ---
 title: "Make your Shelf app faster: change the server, keep the code"
 date:
-  created: 2026-12-31
+  created: 2027-01-01
 authors:
   - aj
 categories:
