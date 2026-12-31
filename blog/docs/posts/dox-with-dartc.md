@@ -70,7 +70,9 @@ build/bin/server
 build/bin/lib/
 ```
 
-Keep the program and the `lib` folder together when you copy them to a server. If your app uses SQLite or `.sql` migrations, also copy the `db` folder.
+Keep the program and the `lib` folder together when you copy them to a server.
+
+The app looks for `db` in the folder where you start it. For SQLite, make an empty `db` folder there. For `.sql` migrations, copy `db/migration` into it. Do not copy your local `.sqlite` file.
 
 ## Run the app
 
@@ -153,7 +155,7 @@ Dox has two JSON encoders for a response. The Dox encoder is the default: the ge
 | Dox encoder (default) | 82,700 | 77,700 | -6% |
 | Encoder of the Dart SDK | 24,300 | 51,400 | +112% |
 
-- **With the encoder of the Dart SDK, dartc was faster.** The dartc build did 2.1 times the requests of the Dart SDK build.
+- **With the encoder of the Dart SDK, dartc was faster.** The dartc build did 2.1 times as many requests as the Dart SDK build.
 - **With the Dox encoder, dartc was slower.** This is the only test where the Dart SDK build did more requests. We did not find the cause.
 - **gzip is not the cause.** The two builds call the same native library, libdeflate. In a separate test, one gzip of the same data took approximately 7.4 µs in each build.
 
