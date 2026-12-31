@@ -535,7 +535,7 @@ void main() {
       expect(j['big_body'], 5);
     });
 
-    test('pathIs is false for a path with a bad escape', () async {
+    test('pathIs matches a path with a bad escape', () async {
       Route.get('/bad-escape', (DoxRequest req) async {
         // the router gives 404 for `/%ff`, so set the path here
         req.uri = Uri.parse('/bad-escape/%ff');
@@ -545,10 +545,10 @@ void main() {
         Uri.parse('$baseUrl/bad-escape'),
       );
       expect(res.statusCode, 200);
-      expect(jsonDecode(res.body)['is'], false);
+      expect(jsonDecode(res.body)['is'], true);
     });
 
-    test('pathIs is false for a bare % or a bad % code', () async {
+    test('pathIs matches a bare % or a bad % code', () async {
       Route.get('/bad-percent', (DoxRequest req) async {
         // Uri.parse turns a bare `%` into `%25`, so use a raw path here
         req.uri = _RawPathUri('/bad-percent/%');
@@ -561,8 +561,8 @@ void main() {
       );
       expect(res.statusCode, 200);
       expect(jsonDecode(res.body), <String, dynamic>{
-        'bare': false,
-        'bad': false,
+        'bare': true,
+        'bad': true,
       });
     });
 

@@ -518,19 +518,34 @@ class DoxRequest implements IDoxRequest {
     RegExp regex = _pathWildcard(pattern);
     String raw = uri.path;
     String clean = sanitizeRoutePath(raw);
+    if (regex.hasMatch(_decodePath(clean.substring(1)))) return true;
+    // the path as it came still counts, so `/admin/` keeps matching
+    // `admin/*` like before
+    return clean != raw && regex.hasMatch(_decodePath(_trimSlash(raw)));
+  }
+
+  /// [path] decoded. A bad escape gives no error: `%ff` becomes U+FFFD, and
+  /// a bare `%` or `%zz` stays. A group fallback or a mount can answer such
+  /// a path, so [pathIs] must match it, or it gets past a guard.
+  static String _decodePath(String path) {
+    if (!path.contains('%')) return path;
     try {
-      if (regex.hasMatch(Uri.decodeComponent(clean.substring(1)))) return true;
-      // the path as it came still counts, so `/admin/` keeps matching
-      // `admin/*` like before
-      return clean != raw &&
-          regex.hasMatch(Uri.decodeComponent(_trimSlash(raw)));
+      return Uri.decodeComponent(path);
     } on FormatException {
-      // a bad escape, like `/%ff`, matches no pattern
-      return false;
+      return path.replaceAllMapped(_escapes, _decodeEscapes);
     } on ArgumentError {
-      // a bare `%` or a bad code like `%zz` matches no pattern
-      return false;
+      return path.replaceAllMapped(_escapes, _decodeEscapes);
     }
+  }
+
+  static final RegExp _escapes = RegExp('(?:%[0-9a-fA-F]{2})+');
+
+  static String _decodeEscapes(Match match) {
+    String hex = match[0]!;
+    return utf8.decode(<int>[
+      for (int i = 1; i < hex.length; i += 3)
+        int.parse(hex.substring(i, i + 2), radix: 16),
+    ], allowMalformed: true);
   }
 
   /// True when the route name matches [pattern]. `*` matches any text.

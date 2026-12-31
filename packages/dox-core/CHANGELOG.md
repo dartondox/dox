@@ -1,6 +1,8 @@
 ## Unreleased
 
-- Security: `*` in `req.pathIs()` and `req.routeIs()` did not match a line break. For example, `req.pathIs('admin/*')` was `false` for the path `/admin/%0a`, but the route `/admin/{name}` accepted this path. A client could thus go around a middleware that uses `pathIs` with `*` to protect routes. Now `*` matches all text. If your app uses `pathIs` with `*` to protect routes, update `dox_core`. Thanks to Ugur Celik (@ucsurf) for the report.
+- Security: some paths could go around a middleware that protects routes with `*` in `req.pathIs()`, for example `req.pathIs('admin/*')`. If your app has such a middleware, update `dox_core`. Thanks to Ugur Celik (@ucsurf) for the report.
+  - A path with an encoded line break, for example `/admin/%0a`, did not match `admin/*`, but a route such as `/admin/{name}` accepted it. Now `*` also matches a line break, in `req.pathIs()` and in `req.routeIs()`.
+  - A path with a bad `%` code, for example `/admin/%ff`, did not match a pattern, but a fallback of a group or a mount accepted it. Now `req.pathIs()` also matches such a path.
 
 ## 3.3.2
 
