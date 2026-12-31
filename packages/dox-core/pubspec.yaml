@@ -1,5 +1,5 @@
 name: dox_core
-description: "Laravel-style Dart backend framework: ORM, auth, queues, OpenAPI."
+description: Backend framework for Dart, built like Laravel. Routes, ORM, validation, auth, queues, mail, WebSockets and OpenAPI in one place, on a fast pure Dart HTTP server.
 version: 3.3.2
 repository: https://github.com/dartondox/dox
 topics:
