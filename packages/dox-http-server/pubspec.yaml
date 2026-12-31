@@ -2,6 +2,8 @@ name: dox_http_server
 description: Pure Dart HTTP server on epoll (Linux), kqueue (macOS) or WSAPoll (Windows) through dart:ffi. Implements the dart:io HttpServer API.
 version: 0.1.0
 repository: https://github.com/dartondox/dox
+topics:
+  - server
 
 environment:
   sdk: ^3.13.0
