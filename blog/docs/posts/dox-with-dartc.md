@@ -3,7 +3,7 @@ title: "Dox with dartc"
 date:
   created: 2026-12-31
 authors:
-  - dox
+  - aj
 categories:
   - Performance
 tags:
@@ -17,19 +17,19 @@ description: "How to compile and run a Dox app with dartc, a new compiler that m
 
 # Dox with dartc
 
-[dartc](https://github.com/medz/dartc) is a new compiler that makes machine code from Dart. A Dox app now compiles with it, with no change to the app. In our test, a small route did 18% more requests a second, and the server used 43% less memory. JSON was 6% slower with the Dox encoder and 2.1 times faster with the encoder of the Dart SDK.
+[dartc](https://github.com/medz/dartc) is a new compiler that makes machine code from Dart. A Dox app now compiles with it, with no change to the app. In our test, a small route did 18% more requests a second, and the server used 43% less memory. JSON did 6% fewer requests with the Dox encoder, and 2.1 times as many requests with the encoder of the Dart SDK.
 
-![Dox with dartc, compared with the Dart SDK: 18% more requests on GET /, 21% more pipelined requests, 43% less memory. JSON: 6% slower with the Dox encoder, 2.1 times faster with the encoder of the Dart SDK.](https://raw.githubusercontent.com/dartondox/assets/main/blogs/dox-with-dartc/cover.webp)
+![Dox with dartc, compared with the Dart SDK: 18% more requests on a small route, 21% more pipelined requests, 43% less memory. JSON: 6% fewer requests with the Dox encoder, 112% more requests with the encoder of the Dart SDK.](https://raw.githubusercontent.com/dartondox/assets/main/blogs/dox-with-dartc/cover.webp)
 
 <!-- more -->
 
 > **Key takeaways**
 >
-> - **Two commands.** Run `build_runner`, then `dartc build bin/server.dart`.
+> - **Two commands to build.** Run `build_runner`, then `dartc build bin/server.dart`.
 > - **No change to your app.** An app from the Dox template compiles and runs as it is.
-> - **More requests, less memory.** `GET /` did 409,000 requests a second, up from 347,000. Memory went from 103 MB to 59 MB.
-> - **JSON goes two ways.** With the Dox encoder, dartc was 6% slower. With the encoder of the Dart SDK, dartc was 2.1 times faster.
-> - **dartc is experimental.** Do your tests before you use it in production.
+> - **More requests, less memory.** A small route did 409,000 requests a second, up from 347,000. The average memory of three tests went from 103 MB to 59 MB.
+> - **JSON goes two ways.** With the Dox encoder, dartc did 6% fewer requests. With the encoder of the Dart SDK, dartc did 2.1 times as many requests.
+> - **dartc is new.** Its version is 0.x. Do your tests before you use it in production.
 
 ## What you need
 
@@ -51,7 +51,7 @@ export PATH="$HOME/.dartc/bin:$PATH"
 
 ## Build the app
 
-1. Make the generated code. Use the `dart` command for this step, because dartc cannot run `build_runner` at this time.
+1. Make the generated code. Use the `dart` command for this step, because dartc 0.9.5 cannot run `build_runner`.
 
     ```bash
     dart run build_runner build --delete-conflicting-outputs
@@ -70,7 +70,7 @@ build/bin/server
 build/bin/lib/
 ```
 
-Keep the program and the `lib` folder together when you copy them to a server.
+Keep the program and the `lib` folder together when you copy them to a server. If your app uses SQLite or `.sql` migrations, also copy the `db` folder.
 
 ## Run the app
 
@@ -114,9 +114,10 @@ RUN dartc build bin/server.dart -o build/bin/server
 RUN dartc build bin/queue.dart -o build/bin/queue
 RUN dartc build bin/schedule.dart -o build/bin/schedule
 
-RUN mkdir -p /out/app/storage/app /out/tmp \
+RUN mkdir -p /out/app/storage/app /out/app/db /out/tmp \
   && chmod 1777 /out/tmp \
-  && cp -r build/bin /out/app/
+  && cp -r build/bin /out/app/ \
+  && cp -r db/migration /out/app/db/
 
 FROM scratch
 COPY --from=build /runtime/ /
@@ -128,23 +129,24 @@ CMD ["/app/bin/server"]
 
 ## What we measured
 
-We compiled the same app with the Dart SDK 3.14.5 and with dartc 0.9.5. The two builds used `dox_core` 3.3.2. The server had 2 CPU cores, and the load had 4096 connections.
+We compiled the same app with the Dart SDK 3.14.5 and with dartc 0.9.5. The two builds used `dox_core` 3.3.2. The server had 2 CPU cores, and the load had 4096 connections from the other 6 cores of the same machine.
 
 | | Dart SDK | dartc | Difference |
 | --- | --- | --- | --- |
-| `GET /`, requests a second | 347,000 | 409,000 | +18% |
-| `GET /`, P99 | 16 ms | 13 ms | |
-| Pipelined `GET /`, requests a second | 2,890,000 | 3,510,000 | +21% |
+| Small route, requests a second | 347,000 | 409,000 | +18% |
+| Small route, P99 | 16 ms | 12.5 ms | |
+| Pipelined `GET`, requests a second | 2,890,000 | 3,510,000 | +21% |
 | JSON with gzip, requests a second | 82,700 | 77,700 | -6% |
+| JSON with gzip, P99 | 86 ms | 109 ms | |
 | Memory | 103 MB | 59 MB | -43% |
 
-Each number is the average of two runs. The test ran on Linux in Docker on a Mac with 8 cores. Your numbers will be different.
+The small route gets small `GET` and `POST` requests and adds numbers. Each number is the average of two runs of 5 seconds. Memory is the average of the three tests. The test ran on Linux in Docker on a Mac with 8 cores. Your numbers will be different.
 
 ## JSON: slower with the Dox encoder, faster with the SDK encoder
 
 The JSON route returns a `@Dto` object with a list of items, and the server compresses the response with gzip.
 
-Dox has two JSON encoders for a response. The Dox encoder is the default: the generated code of the DTO writes the JSON bytes, with no `Map`. `CoreFlags.sdkJsonEncoder` changes to the encoder of the Dart SDK, which makes a `Map` first. We measured the two.
+Dox has two JSON encoders for a response. The Dox encoder is the default: the generated code of the DTO writes the JSON bytes, with no `Map`. `CoreFlags.sdkJsonEncoder` changes to the encoder of the Dart SDK, which makes a `Map` first. We measured both encoders.
 
 | JSON with gzip, requests a second | Dart SDK | dartc | Difference |
 | --- | --- | --- | --- |
@@ -153,13 +155,13 @@ Dox has two JSON encoders for a response. The Dox encoder is the default: the ge
 
 - **With the encoder of the Dart SDK, dartc was faster.** The dartc build did 2.1 times the requests of the Dart SDK build.
 - **With the Dox encoder, dartc was slower.** This is the only test where the Dart SDK build did more requests. We did not find the cause.
-- **gzip is not the cause.** The two builds call the same native library, libdeflate. In a separate test, one gzip took 7.4 µs in each build.
+- **gzip is not the cause.** The two builds call the same native library, libdeflate. In a separate test, one gzip of the same data took approximately 7.4 µs in each build.
 
-Keep the default. The Dox encoder is the fastest one in the two builds.
+Keep the default. In each build, the Dox encoder is faster than the encoder of the Dart SDK.
 
 ## Limits
 
-- **dartc is experimental.** A new version of dartc can change how your app compiles. Run the tests of your app with each new version.
+- **dartc is new.** Its version is 0.x, and a new version of dartc can change how your app compiles. Run the tests of your app with each new version.
 - **`dox build` uses the Dart SDK.** For dartc, use the commands of this post.
 
 For a deploy with the Dart SDK, read [Deployment](/latest/digging-deeper/deployment/).
