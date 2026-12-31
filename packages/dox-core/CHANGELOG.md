@@ -1,3 +1,7 @@
+## Unreleased
+
+- Security: `*` in `req.pathIs()` and `req.routeIs()` did not match a line break. For example, `req.pathIs('admin/*')` was `false` for the path `/admin/%0a`, but the route `/admin/{name}` accepted this path. A client could thus go around a middleware that uses `pathIs` with `*` to protect routes. Now `*` matches all text. If your app uses `pathIs` with `*` to protect routes, update `dox_core`. Thanks to Ugur Celik (@ucsurf) for the report.
+
 ## 3.3.2
 
 - Fixed: the OpenAPI docs can read the method names that dartc 0.9.3 prints. Without this, the routes have no OpenAPI docs there.

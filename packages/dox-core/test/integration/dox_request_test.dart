@@ -615,6 +615,27 @@ void main() {
       expect((await get('/%61dmin/'))['admin'], true);
     });
 
+    test('pathIs wildcard matches encoded line breaks', () async {
+      Route.get('/line-guard/{name}', (DoxRequest req) async {
+        return <String, dynamic>{
+          'wild': req.pathIs('line-guard/*'),
+          'exact': req.pathIs('line-guard/a'),
+        };
+      });
+      for (String code in <String>['%0a', '%0d', '%e2%80%a8', '%e2%80%a9']) {
+        for (String name in <String>[code, 'a$code', '${code}a']) {
+          DoxHttpClientResponse res = await httpClient.get(
+            Uri.parse('$baseUrl/line-guard/$name'),
+          );
+          expect(res.statusCode, 200, reason: name);
+          expect(jsonDecode(res.body), <String, dynamic>{
+            'wild': true,
+            'exact': false,
+          }, reason: name);
+        }
+      }
+    });
+
     test('pathIs matches regex characters as plain text', () async {
       Route.get('/files/{name}', (DoxRequest req) async {
         return <String, dynamic>{

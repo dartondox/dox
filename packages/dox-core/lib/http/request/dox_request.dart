@@ -570,6 +570,8 @@ class DoxRequest implements IDoxRequest {
     if (_wildcards.length >= 256) _wildcards.clear();
     return _wildcards[pattern] = RegExp(
       '^${pattern.split('*').map(RegExp.escape).join('.*')}\$',
+      // `*` must match a line break too, or `/admin/%0a` gets past a guard
+      dotAll: true,
     );
   }
 
