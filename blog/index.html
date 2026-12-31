@@ -527,6 +527,8 @@
       
         
       
+        
+      
     
     
     
@@ -576,6 +578,36 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="archive/2027/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2027
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -844,6 +876,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#make-your-shelf-app-faster-change-the-server-keep-the-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Make your Shelf app faster: change the server, keep the code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#dox-with-dartc" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -942,17 +985,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#dox-patch-release-29-november-2026" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Dox patch release: 29 November 2026
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -968,6 +1000,55 @@
         <h1 id="blog">Blog</h1>
 <p>News and releases of Dox. Everything your Dart backend needs.</p>
       </header>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+      <nav class="md-post__authors md-typeset">
+        
+          <span class="md-author">
+            <img src="https://avatars.githubusercontent.com/necessarylion?size=80" alt="AJ">
+          </span>
+        
+      </nav>
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2027-01-01 00:00:00+00:00">January 1, 2027</time></li>
+        
+          <li class="md-meta__item">
+            in
+            
+              <a href="category/performance/" class="md-meta__link">Performance</a></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              4 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="make-your-shelf-app-faster-change-the-server-keep-the-code"><a class="toclink" href="make-your-shelf-app-faster/">Make your Shelf app faster: change the server, keep the code</a></h2>
+<p>Shelf does not open the port itself. <code>shelf_io</code> uses the <code>HttpServer</code> of <code>dart:io</code> for that, and you can replace it with <a href="https://pub.dev/packages/dox_http_server"><code>dox_http_server</code></a>. In our test, a small Shelf route then did 3.1 times as many requests a second. The handlers, the routes and the middleware did not change.</p>
+
+    
+      <nav class="md-post__action">
+        <a href="make-your-shelf-app-faster/">
+          Continue reading
+        </a>
+      </nav>
+    
+    
+  </div>
+</article>
       
         <article class="md-post md-post--excerpt">
   <header class="md-post__header">
@@ -1405,55 +1486,6 @@
     
       <nav class="md-post__action">
         <a href="dox-patch-release-2026-11-30/">
-          Continue reading
-        </a>
-      </nav>
-    
-    
-  </div>
-</article>
-      
-        <article class="md-post md-post--excerpt">
-  <header class="md-post__header">
-    
-      <nav class="md-post__authors md-typeset">
-        
-          <span class="md-author">
-            <img src="assets/logo.svg" alt="Dox team">
-          </span>
-        
-      </nav>
-    
-    <div class="md-post__meta md-meta">
-      <ul class="md-meta__list">
-        <li class="md-meta__item">
-          <time datetime="2026-11-29 00:00:00+00:00">November 29, 2026</time></li>
-        
-          <li class="md-meta__item">
-            in
-            
-              <a href="category/releases/" class="md-meta__link">Releases</a></li>
-        
-        
-          
-          <li class="md-meta__item">
-            
-              8 min read
-            
-          </li>
-        
-        
-      </ul>
-      
-    </div>
-  </header>
-  <div class="md-post__content md-typeset">
-    <h2 id="dox-patch-release-29-november-2026"><a class="toclink" href="dox-patch-release-2026-11-29/">Dox patch release: 29 November 2026</a></h2>
-<p>This release is patch versions only. Dox now writes JSON directly into the bytes of the response, and each request makes fewer objects. Thus the server does more requests a second and uses less memory.</p>
-
-    
-      <nav class="md-post__action">
-        <a href="dox-patch-release-2026-11-29/">
           Continue reading
         </a>
       </nav>
