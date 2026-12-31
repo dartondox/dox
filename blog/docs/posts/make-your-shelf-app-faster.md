@@ -26,9 +26,9 @@ Shelf does not open the port itself. `shelf_io` uses the `HttpServer` of `dart:i
 | `GET`, small text | 64,100 req/s | 197,900 req/s | 3.1× |
 | `POST`, 1 KB body | 44,700 req/s | 102,000 req/s | 2.3× |
 | `GET`, JSON list of 20 items | 32,500 req/s | 57,400 req/s | 1.8× |
-| `GET`, waits 10 ms | 19,300 req/s | 18,900 req/s | same |
+| `GET`, waits 10 ms | 19,300 req/s | 18,900 req/s | almost the same |
 
-You do not need the Dox framework for this. The package works in any Dart app.
+You do not need the Dox framework for this.
 
 ## 1. Add the package
 
@@ -76,6 +76,8 @@ Future<void> main() async {
 Response hello(Request request) => Response.ok('Hello');
 ```
 
+With no `address`, the server listens on all interfaces. For your computer only, use `address: 'localhost'`.
+
 `shelf_router` and `shelf_web_socket` work with no change.
 
 ## 3. Change the build command
@@ -105,13 +107,13 @@ CMD ["/app/bin/server"]
 
 ## 4. Check your limits
 
-`dox_http_server` has limits that `dart:io` does not have. If your app gets large uploads, set `maxBodySize`:
+`dox_http_server` has stricter limits than `dart:io`. If your app gets large uploads, set `maxBodySize`:
 
 ```dart
 DoxHttpServer server = await DoxHttpServer.bind(
   3000,
   maxBodySize: 500 * 1024 * 1024,
-  idleTimeout: const Duration(seconds: 60),
+  idleTimeout: const Duration(seconds: 65),
 );
 ```
 
@@ -120,6 +122,8 @@ DoxHttpServer server = await DoxHttpServer.bind(
 | `maxBodySize` | 100 MB | The client gets a 413 |
 | `idleTimeout` | 30 seconds | The server closes the quiet connection. `dart:io` waits 120 seconds. |
 
+If a load balancer is in front of your app, set `idleTimeout` longer than its idle timeout. If not, clients can get a 502. AWS ALB waits 60 seconds, so use 65.
+
 ## Use all your CPU cores
 
 One isolate uses one core. Start more isolates on the same port. You do not need `shared: true`:
@@ -127,6 +131,14 @@ One isolate uses one core. Start more isolates on the same port. You do not need
 ```dart
 import 'dart:io';
 import 'dart:isolate';
+
+import 'package:dox_http_server/dox_http_server.dart';
+import 'package:shelf/shelf.dart';
+import 'package:shelf/shelf_io.dart' as shelf_io;
+
+final Handler handler = const Pipeline()
+    .addMiddleware(logRequests())
+    .addHandler(hello);
 
 Future<void> main() async {
   for (int i = 1; i < Platform.numberOfProcessors; i++) {
@@ -139,13 +151,17 @@ Future<void> startServer(int id) async {
   DoxHttpServer server = await DoxHttpServer.bind(3000);
   shelf_io.serveRequests(server, handler);
 }
+
+Response hello(Request request) => Response.ok('Hello');
 ```
 
-Each isolate has its own memory, so make the `handler` a top-level value or build it in `startServer`.
+Each isolate has its own memory, so `handler` is a top-level value here.
+
+On Linux and macOS, a second copy of your app also starts on the same port with no error. If you see old answers, look for an old process with `lsof -i :3000`.
 
 ## HTTPS, HTTP/2 and gzip
 
-`dart:io` has no HTTP/2 server. Here it is one line:
+`dart:io` has no HTTP/2 server. Here you set `http2` to `true`:
 
 ```dart
 DoxHttpServer server = await DoxHttpServer.bind(
@@ -160,14 +176,14 @@ server.autoCompress = true;
 shelf_io.serveRequests(server, handler);
 ```
 
-`tls` replaces the `securityContext` of `shelf_io.serve`.
+`tls` replaces the `securityContext` of `shelf_io.serve`. `autoCompress` sends text and JSON answers with gzip. It does not compress streams, or files of 64 KB or more.
 
 ## When it does not help
 
 The server makes the HTTP work faster. It does not make your handler faster.
 
-- **Handlers that wait.** The 10 ms route did the same number of requests on the two servers. If your routes mostly wait for a database, expect a small difference.
-- **Handlers that do much work.** The JSON route got less than the small route, because `jsonEncode` takes the same time on each server.
+- **Handlers that wait.** The 10 ms route did almost the same number of requests on the two servers, because the wait sets the limit. If your routes mostly wait for a database, expect a small difference.
+- **Handlers that do much work.** The JSON route got less than the small route, because the server does not make `jsonEncode` faster.
 
 ## How we measured
 
@@ -180,6 +196,6 @@ One Shelf app with `shelf_router` ran on both servers: `shelf` 1.4.3, `dox_http_
 | P99, JSON | 10.4 ms | 9.1 ms |
 | Memory, average of all routes | 42 MB | 41 MB |
 
-Each number is the median of 2 runs of 12 seconds, or 3 runs for `POST`. Your numbers will be different, so measure your own app.
+Each number is the average of 2 runs of 12 seconds, or the median of 3 runs for `POST`. Measure your own app.
 
 To know how the server works, read [Why we rewrote the Dox HTTP server in Dart](why-a-dart-http-server.md). If something in your Shelf app does not work with it, open a [GitHub issue](https://github.com/dartondox/dox/issues).
