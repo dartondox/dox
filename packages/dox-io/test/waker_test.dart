@@ -93,6 +93,31 @@ void main() {
     socket.destroy();
   });
 
+  test('bytes that came before their interest wake the isolate', () async {
+    Poller poller = Poller();
+    Completer<void> woken = Completer<void>();
+    Waker waker = Waker(poller, () {
+      if (!woken.isCompleted) woken.complete();
+    })..busy(true);
+    int fd = await _dial(poller, peer.port);
+    Socket socket = await next();
+    // as in a connect: the server can say something before we look for it
+    poller.set(fd, c.epollOut, use: 0);
+    socket.add(<int>[1]);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(poller.waitNow(), 1);
+    expect(poller.eventsAt(0) & c.epollIn, 0);
+    poller.set(fd, c.epollIn, use: 0);
+    waker.arm();
+    await woken.future.timeout(const Duration(seconds: 3));
+    expect(poller.waitNow(), 1);
+    expect(poller.eventsAt(0) & c.epollIn, isNot(0));
+    c.closeSocket(fd);
+    waker.stop();
+    poller.close();
+    socket.destroy();
+  });
+
   test('a connect that fails', () async {
     int port = peer.port;
     await peer.close();
