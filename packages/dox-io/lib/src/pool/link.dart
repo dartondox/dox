@@ -37,6 +37,12 @@ final class _Link {
   /// the connections by their slot
   final Map<int, PoolConnection> _slots = <int, PoolConnection>{};
 
+  /// by number
+  final Map<int, WatchListener> _listeners = <int, WatchListener>{};
+
+  /// What [sendSoon] has before the answer of the keeper.
+  List<List<Object>> _unsent = <List<Object>>[];
+
   SendPort get port => _port.sendPort;
 
   /// Finds the keeper. Throws when that is not possible.
@@ -61,6 +67,20 @@ final class _Link {
   void send(int kind, List<Object> rest) {
     sent++;
     _to!.send(<Object>[kind, _id, ...rest]);
+  }
+
+  /// As [send], and it waits for the answer of the keeper to the first message:
+  /// [post] can not send bytes.
+  void sendSoon(int kind, List<Object> rest) =>
+      _to == null ? _unsent.add(<Object>[kind, ...rest]) : send(kind, rest);
+
+  /// [key]: for an open, see [Engine.openWatch].
+  void listen(WatchListener listener, bool opens, int handle, [String? key]) {
+    start();
+    int number = _engine.newId();
+    listener._enter(this, number, opens);
+    _listeners[number] = listener;
+    post(opens ? Say.watch : Say.joinWatch, <Object>[number, handle, ?key]);
   }
 
   /// Asks for the settings of the pool of another isolate.
@@ -173,7 +193,9 @@ final class _Link {
         conn?._stopped = null;
         stopped?.complete(Stopped.values[how]);
       case [Say.failed, int id, int slot, String why]:
-        _failed(pools[id], _slots.remove(slot), why);
+        PoolConnection? conn = _slots.remove(slot);
+        // else it is lost already, and its request is not here any more
+        if (conn != null || slot == 0) _failed(pools[id], conn, why);
       case [Say.full, int id]:
         pools[id]?.filled();
       case [Say.share, int id, int keep, bool spare] when keep >= 0:
@@ -211,6 +233,14 @@ final class _Link {
         _engine._peers.relayed(tag, key)?.more();
       case [Say.cancel, int tag, int key, bool soft]:
         _engine._peers.relayed(tag, key)?.cancel(soft: soft);
+      case [Say.cleared, int id, int generation]:
+        pools[id]?._cleared(generation);
+      case [Say.news, int number, Uint8List bytes]:
+        _listeners[number]?.news(bytes);
+      case [Say.over, int number, String? why]:
+        _listeners
+            .remove(number)
+            ?._end(why == null ? null : _engine.driver.error(why));
       case [Say.isThere]:
         send(Say.here, const <Object>[]);
       case [Say.shut, int id]:
@@ -230,6 +260,11 @@ final class _Link {
     // take its sockets back.
     sent++;
     Isolate.current.ping(keeper, response: <Object>[Say.ready, _id]);
+    List<List<Object>> unsent = _unsent;
+    _unsent = <List<Object>>[];
+    for (List<Object> message in unsent) {
+      send(message[0] as int, message.sublist(1));
+    }
   }
 
   void _refused() {
@@ -242,6 +277,11 @@ final class _Link {
     pools.clear();
     for (Pool pool in all) {
       _engine.drop(pool, failure);
+    }
+    List<WatchListener> listeners = _listeners.values.toList();
+    _listeners.clear();
+    for (WatchListener listener in listeners) {
+      listener._end(failure);
     }
   }
 
@@ -270,6 +310,9 @@ final class _Link {
       born,
       last,
     );
+    // the keeper tells of a clear before it gives a newer one
+    conn.generation = pool._generation;
+    if (conn.isStale) conn.retire();
     pool.conns.add(conn);
     return conn;
   }
@@ -280,6 +323,11 @@ final class _Link {
   void _use(PoolConnection? conn) {
     if (conn == null) return;
     Pool pool = conn.pool;
+    if (conn.isStale) {
+      // the clear of this isolate came after it
+      conn._endStale();
+      return pool.settle();
+    }
     if (pool.isCalm) pool.calm();
     // Also over the limits: the slot is for this request.
     if (pool.queue.isNotEmpty) pool.give(conn);

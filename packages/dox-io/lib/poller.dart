@@ -268,6 +268,7 @@ final class Poller implements Finalizable {
 
   void _winSet(int file, int events, bool select) {
     int? i = _slot[file];
+    bool isNew = i == null;
     if (i == null) {
       if (_count * 16 == _fds.length) {
         _fds = Uint8List(_fds.length * 2)..setAll(0, _fds);
@@ -283,7 +284,12 @@ final class Poller implements Finalizable {
     int want =
         (events & c.epollIn != 0 ? _pollRdNorm : 0) |
         (events & c.epollOut != 0 ? _pollWrNorm : 0);
+    int old = _list.getInt16(i * 16 + 8, Endian.host);
     _list.setInt16(i * 16 + 8, want, Endian.host);
+    // Bytes that came before set the event then, and a poll since reset it. No
+    // new event comes before a read: the helper must look again. (For a new
+    // file, the select above does it.)
+    if (!isNew && want & ~old & _pollRdNorm != 0) c.setWinEvent(fd);
   }
 
   /// the slot (after slot 0) where the next scan of [_winWait] starts

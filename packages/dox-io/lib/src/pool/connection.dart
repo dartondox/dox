@@ -93,6 +93,14 @@ abstract base class PoolConnection extends OutBuffer {
   /// The start, later by [PoolSettings.agePart].
   final int _born;
 
+  /// Of the pool at the start of the connect. It is higher after each clear, see
+  /// [Pool.clear].
+  int generation = 0;
+
+  /// The pool was cleared after its start: an error of it says nothing about the
+  /// connections of now.
+  bool get isStale => generation <= pool._stale;
+
   /// See [retire].
   bool _old = false;
 
@@ -250,6 +258,10 @@ abstract base class PoolConnection extends OutBuffer {
     engine.watch();
   }
 
+  /// The connection ends with [error]. True: the others of the pool are as bad,
+  /// so [Pool.clear] comes before its requests fail.
+  bool clears(Object error) => false;
+
   /// Nothing uses it, and nothing is on the way: another isolate can have it.
   bool get isFree =>
       state == ready &&
@@ -400,6 +412,37 @@ abstract base class PoolConnection extends OutBuffer {
   void retire() {
     _old = true;
     _update();
+  }
+
+  /// It is stale: it takes no new request. The ones that it did not send go to
+  /// [others], but not those of its transaction.
+  void _outdate(List<PoolRequest> others) {
+    if (state != ready || tx == 0) {
+      Queue<PoolRequest> own = Queue<PoolRequest>();
+      List<PoolRequest> free = <PoolRequest>[];
+      for (PoolRequest request in _early) {
+        free.add(request);
+        if (!request.isEnd) continue;
+        // [tx] is 0 already, but all until here is of the transaction
+        own.addAll(free);
+        free.clear();
+      }
+      for (PoolRequest request in free) {
+        // another connection starts the transaction
+        if (request.kind == PoolRequest.isBegin) engine.forget(this);
+        if (request is StopRequest) request.conn = null;
+      }
+      others.addAll(free);
+      load -= free.length;
+      _early = own;
+    }
+    retire();
+  }
+
+  /// Ends a stale one, if it has no request.
+  void _endStale() {
+    if (load != 0 || tx != 0) return;
+    state < ready ? close() : _rest();
   }
 
   /// With [on] it takes no new request of the pool, eg. until the server said
@@ -821,6 +864,9 @@ abstract base class PoolConnection extends OutBuffer {
     state = ready;
     last = engine.now;
     if (pool.maxAge != 0) engine.dueAt(_born + pool.maxAge);
+    if (pool.settings!.maxConnecting > 0) {
+      engine._link.send(Say.up, <Object>[slot]);
+    }
     proceed();
   }
 
@@ -934,6 +980,7 @@ abstract base class PoolConnection extends OutBuffer {
     PoolRequest? request = head;
     Queue<PoolRequest> early = _early;
     close();
+    if (clears(error)) pool.clear(generation);
     while (request != null) {
       PoolRequest? next = request.next;
       request.fail(request.error ?? error);

@@ -265,7 +265,8 @@ enum _State { handshake, connected, closed }
 final class TlsRawSocket extends Stream<io.RawSocketEvent>
     implements RawSecureSocket {
   /// With [_host] it is a client: the certificate of the server must be for that
-  /// name or address. Else it is a server.
+  /// name or address. Else it is a server. [ready]: the side of the client, in
+  /// place of a [context].
   TlsRawSocket(
     this._socket,
     this._host, {
@@ -277,6 +278,7 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
     this._onBadCertificate,
     this._keyLog,
     List<String>? supportedProtocols,
+    Tls? ready,
   }) {
     _controller
       ..onListen = _schedule
@@ -305,15 +307,21 @@ final class TlsRawSocket extends Stream<io.RawSocketEvent>
       if (_isEnded(_socket)) _socketEnded = true;
     }
     try {
-      TlsContext tls = SecurityContext.tlsOf(context);
-      _tls = _host == null
-          ? Tls.server(tls, request: request, require: require)
-          : _client(tls, _host, supportedProtocols);
+      _tls = ready;
+      if (ready == null) {
+        TlsContext tls = SecurityContext.tlsOf(context);
+        _tls = _host == null
+            ? Tls.server(tls, request: request, require: require)
+            : _client(tls, _host, supportedProtocols);
+      }
       _advance();
     } on Object catch (error, stack) {
       _fail(error, stack);
     }
   }
+
+  /// Done after the handshake.
+  Future<RawSecureSocket> get connected => _handshakeDone.future;
 
   static bool _isEnded(io.RawSocket socket) => switch (socket) {
     NativeRawSocket(:NativeSocket native) => native.isReadClosedSent,

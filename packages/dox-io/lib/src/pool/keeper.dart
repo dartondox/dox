@@ -17,6 +17,7 @@ import 'dart:io'
         InternetAddress,
         InternetAddressType,
         OSError,
+        SocketException,
         TlsException,
         pid,
         sleep;
@@ -31,16 +32,21 @@ import 'package:dox_io/src/pool/hosts.dart';
 import 'package:dox_io/src/pool/share.dart';
 import 'package:dox_io/src/pool/ssl.dart';
 import 'package:dox_io/src/pool/statements.dart';
+import 'package:dox_io/src/secure_socket.dart';
+import 'package:dox_io/src/socket.dart';
 import 'package:dox_io/tls.dart';
 import 'package:ffi/ffi.dart';
+
+part 'watch.dart';
 
 /// The first item of each message.
 abstract final class Say {
   /// Two versions of the package can be in one process, and only those with the
   /// same number share a keeper. So a change of all that goes between isolates
   /// needs a new one: the messages here, the bytes of the [StatementLog], and the
-  /// native object behind the ticket of a [Tls.lend]. (3 is not released yet.)
-  static const int version = 3;
+  /// native object behind the ticket of a [Tls.lend]. (dox_io 0.1.0 has 3, and 4
+  /// is not released yet.)
+  static const int version = 4;
 
   // ---- from a link. The second item is always its id. ----
 
@@ -102,6 +108,12 @@ abstract final class Say {
   /// the answer to [isThere]
   static const int here = 17;
 
+  /// pool, generation: see [Pool.clear]
+  static const int clear = 18;
+
+  /// slot: the login is done. Only with a [PoolSettings.maxConnecting].
+  static const int up = 19;
+
   // ---- to a link ----
 
   /// port of the keeper
@@ -126,7 +138,7 @@ abstract final class Say {
   static const int dial = 25;
 
   /// pool, slot, text of the error: no address of the host works. The slot is
-  /// gone.
+  /// gone. 0 in place of the slot: the link never had it.
   static const int failed = 26;
 
   /// pool: No slot is free. From now on the link gets the ones that get free,
@@ -157,6 +169,10 @@ abstract final class Say {
   /// The link answers with [here], so its isolate lives.
   static const int isThere = 34;
 
+  /// pool, generation: the connections that it gives after this have that one,
+  /// and all before are stale. Also after a [pool] that was cleared before.
+  static const int cleared = 35;
+
   // ---- from link to link, with no id ----
 
   /// port and tag of the one that asks, its number for the request, transaction,
@@ -174,6 +190,28 @@ abstract final class Say {
 
   /// tag, number, did only the listener of the stream leave: a cancel
   static const int cancel = 44;
+
+  // ---- of a [Watch]. After the id of the link comes the number that the link
+  // gave its [WatchListener]. ----
+
+  /// number, handle, key: see [Engine.openWatch]
+  static const int watch = 50;
+
+  /// number, handle: see [Engine.joinWatch]
+  static const int joinWatch = 51;
+
+  /// number, was it a [watch]: the listener closed
+  static const int leaveWatch = 52;
+
+  /// number, bytes: see [Watch.told]
+  static const int tell = 53;
+
+  /// to a link, with no id: number, bytes, see [Watch.publish]
+  static const int news = 54;
+
+  /// to a link, with no id: number, text of the error or null, see
+  /// [WatchListener.ended]
+  static const int over = 55;
 }
 
 /// Finds the keeper of the process, with no wait for the event loop:
@@ -352,6 +390,9 @@ final class _Link {
 
   /// The links that have its port, by id. They hear of its end.
   final Map<int, _Link> askers = <int, _Link>{};
+
+  /// by the number of its listener
+  final Map<int, _Watched> watches = <int, _Watched>{};
 }
 
 /// The right to have one connection, its socket and its [Tls] object.
@@ -387,6 +428,12 @@ final class _Slot {
   /// Its stop waits, see [_Pool.turns]. False: it is not needed any more.
   Completer<bool>? turn;
 
+  /// It has one of the places of [PoolSettings.maxConnecting] until this timer.
+  Timer? connecting;
+
+  /// the [_Pool.generation] at the start of its connect
+  int generation = 0;
+
   /// When it started, and when a parked one was used last. On the clock of
   /// [Timeline.now], which is the same in all isolates. The start is later by
   /// [PoolSettings.agePart], so [PoolSettings.maxAge] is the same for all.
@@ -412,7 +459,8 @@ final class _LinkSeat extends Seat {
 }
 
 final class _Pool {
-  _Pool(this.id, this.settings) : shares = Shares(settings.max);
+  _Pool(this.id, this.settings, this.generation)
+    : shares = Shares(settings.max);
 
   final int id;
   final PoolSettings settings;
@@ -426,6 +474,12 @@ final class _Pool {
 
   /// how many of [open] wait for their end, see [Keeper._leave]
   int leaving = 0;
+
+  /// how many of [open] are on the way, only with a [PoolSettings.maxConnecting]
+  int connecting = 0;
+
+  /// Another number after each clear, see [PoolConnection.generation].
+  int generation;
   bool closed = false;
 
   /// The stops that run, at most [Keeper._maxStops], and the ones that wait. For
@@ -458,6 +512,10 @@ final class _Pool {
   // ponytail: it reads the certificates in the keeper, once for each pool. The
   // other links wait for that long.
   Ssl? ssl;
+
+  /// No new connect for now, see [PoolSettings.maxConnecting].
+  bool get isAtLimit =>
+      settings.maxConnecting > 0 && connecting >= settings.maxConnecting;
 }
 
 /// What one isolate opened under one handle.
@@ -488,8 +546,15 @@ final class Keeper {
   final Map<int, _Pool> _pools = <int, _Pool>{};
   final Map<String, _Pool> _byKey = <String, _Pool>{};
   final Map<int, _Handle> _handles = <int, _Handle>{};
+
+  /// by handle
+  final Map<int, _Watched> _watches = <int, _Watched>{};
   int _lastPool = 0;
   int _lastSlot = 0;
+
+  /// Of all pools: one that opens again after a clear does not start with the
+  /// number of an old connection.
+  int _lastGeneration = 0;
 
   /// The start of its isolate. [start]: where the port goes, the name for
   /// [KeeperPort.find], and the driver.
@@ -597,6 +662,29 @@ final class Keeper {
       case [Say.unstop, int id, int slot]:
         _Slot? known = _links[id]?.slots[slot];
         if (known != null) _dropStop(known);
+      case [Say.clear, int id, int pool, int generation]:
+        _Pool? known = _pools[pool]?.seats[id]?.pool;
+        // another number: a clear of another one was faster
+        if (known != null && known.generation == generation) _clear(known);
+      case [Say.up, int id, int slot]:
+        _Slot? known = _links[id]?.slots[slot];
+        if (known == null) return;
+        _connected(known);
+        _balance(known.pool);
+      case [Say.watch, int id, int number, int handle, String key]:
+        _Link? link = _links[id];
+        if (link != null) _openWatch(link, number, handle, key);
+      case [Say.joinWatch, int id, int number, int handle]:
+        _Link? link = _links[id];
+        if (link == null) return;
+        _Watched? watched = _watches[handle];
+        watched == null
+            ? link.port.send(<Object?>[Say.over, number, null])
+            : watched.add(link, number);
+      case [Say.leaveWatch, int id, int number, bool opened]:
+        _links[id]?.watches[number]?.leave(_links[id]!, number, opened);
+      case [Say.tell, int id, int number, Uint8List bytes]:
+        _links[id]?.watches[number]?.tell(bytes);
     }
   }
 
@@ -652,6 +740,9 @@ final class Keeper {
       _close(link.id, handle);
     }
     pools.forEach(_balance);
+    for (MapEntry<int, _Watched> e in link.watches.entries.toList()) {
+      e.value.leave(link, e.key, false);
+    }
     // its transactions are over, or roll back when their statement ends
     for (_Link asker in link.askers.values) {
       asker.port.send(<Object>[Say.left, link.tag]);
@@ -684,7 +775,11 @@ final class Keeper {
     if (known == null) {
       _Pool? pool = _byKey[key];
       if (pool == null) {
-        pool = _byKey[key] = _Pool(++_lastPool, _driver.parse(key));
+        pool = _byKey[key] = _Pool(
+          ++_lastPool,
+          _driver.parse(key),
+          _lastGeneration,
+        );
         _pools[pool.id] = pool;
       }
       known = _handles[handle] = _Handle(pool, link.id);
@@ -727,6 +822,7 @@ final class Keeper {
       pool.settings.key,
       pool.schema.address,
     ]);
+    if (pool.generation > 0) _tellCleared(link, pool);
   }
 
   /// How many handles with no open a pool still knows.
@@ -781,11 +877,13 @@ final class Keeper {
       Seat? seat = shares.next();
       if (seat == null) break;
       _Slot? slot = _takeParked(pool);
-      if (slot == null && pool.open >= shares.max) break;
+      if (slot == null && (pool.open >= shares.max || pool.isAtLimit)) break;
       shares.gave(seat);
       _give(pool, seat as _LinkSeat, slot);
     }
     for (_LinkSeat seat in pool.seats.values) {
+      // not full, only at its limit: the seats that want one get it soon
+      if (pool.open < shares.max) break;
       if (!seat.ready || seat.wanted == 0 || seat.greedy) continue;
       seat.greedy = true;
       seat.link.port.send(<Object>[Say.full, pool.id]);
@@ -818,7 +916,15 @@ final class Keeper {
     int id = ++_lastSlot;
     if (slot == null) {
       pool.open++;
-      _start(link.slots[id] = _Slot(id, seat));
+      _Slot added = link.slots[id] = _Slot(id, seat);
+      if (pool.settings.maxConnecting > 0) {
+        pool.connecting++;
+        added.connecting = Timer(_connectTime, () {
+          _connected(added);
+          _balance(pool);
+        });
+      }
+      _start(added);
       return;
     }
     slot
@@ -849,6 +955,35 @@ final class Keeper {
       _give(pool, seat, null);
     }
   }
+
+  /// For a link that is too busy to end its connect after its time: the place of
+  /// it is for others then.
+  static const Duration _connectTime = Duration(seconds: 20);
+
+  /// [slot] is not on the way any more: it is connected, or it ended.
+  void _connected(_Slot slot) {
+    if (slot.connecting == null) return;
+    slot.connecting!.cancel();
+    slot.connecting = null;
+    slot.pool.connecting--;
+  }
+
+  /// All connections that [pool] has now are stale: the parked ones end, and the
+  /// links end theirs.
+  void _clear(_Pool pool) {
+    pool.generation = ++_lastGeneration;
+    pool.hosts.stale();
+    for (_Slot slot in pool.parked.toList()) {
+      _unpark(pool, slot);
+    }
+    for (_LinkSeat seat in pool.seats.values) {
+      _tellCleared(seat.link, pool);
+    }
+    _balance(pool);
+  }
+
+  static void _tellCleared(_Link link, _Pool pool) =>
+      link.port.send(<Object>[Say.cleared, pool.id, pool.generation]);
 
   /// Nothing came on the socket since its link gave it: it is open, and the
   /// next link gets no bytes that are not for it.
@@ -887,6 +1022,11 @@ final class Keeper {
   ) {
     _Pool pool = slot.pool;
     if (pool.closed) return _leave(slot);
+    if (slot.generation != pool.generation) {
+      // its link did not hear of the clear yet
+      _leave(slot);
+      return _balance(pool);
+    }
     try {
       slot.statements.add(fresh);
     } on Object {
@@ -942,6 +1082,7 @@ final class Keeper {
 
   /// The link of [slot] does not have it any more.
   void _detach(_Slot slot) {
+    _connected(slot);
     _LinkSeat? seat = slot.seat;
     if (seat == null) return;
     slot.seat = null;
@@ -1170,10 +1311,11 @@ final class Keeper {
   /// Starts a connect to the next address, and lends the socket to the link,
   /// which waits for the end of the connect. [why]: what the last one said.
   void _dial(_Slot slot, String why, bool first) {
+    if (first) slot.generation = slot.pool.generation;
     try {
       _dialNext(slot, why, first);
     } on Object catch (e) {
-      if (!slot.gone) _fail(slot, slot.pool.settings.connectError(e));
+      if (!slot.gone) _fail(slot, slot.pool.settings.connectError(e), first);
     }
   }
 
@@ -1214,7 +1356,7 @@ final class Keeper {
         } on Object catch (e) {
           // eg. the file of the certificates changed since the open
           String text = e is TlsException ? Ssl.textOf(e) : '$e';
-          return _fail(slot, settings.tlsError(text));
+          return _fail(slot, settings.tlsError(text), first);
         }
       }
       return seat.link.port.send(<Object>[
@@ -1231,16 +1373,33 @@ final class Keeper {
     pool.hosts
       ..stale()
       ..allRefused();
-    _fail(slot, settings.connectError(why));
+    _fail(slot, settings.connectError(why), first);
   }
 
-  /// [slot] gets no connection.
-  void _fail(_Slot slot, String why) {
+  /// [slot] gets no connection. [first]: its link never had it.
+  void _fail(_Slot slot, String why, bool first) {
     _LinkSeat seat = slot.seat!;
     // else the next one would fail at once, and so on
     seat.greedy = false;
-    seat.link.port.send(<Object>[Say.failed, slot.pool.id, slot.id, why]);
+    seat.link.port.send(<Object>[
+      Say.failed,
+      slot.pool.id,
+      first ? 0 : slot.id,
+      why,
+    ]);
     _free(slot);
     _balance(slot.pool);
+  }
+
+  // ---- watches ----
+
+  void _openWatch(_Link link, int number, int handle, String key) {
+    _Watched? known = _watches[handle];
+    _Watched watched = known ?? (_watches[handle] = _Watched(this, handle));
+    watched
+      ..opens += 1
+      ..add(link, number);
+    // the link first: the start can publish
+    if (known == null) watched.start(key);
   }
 }
