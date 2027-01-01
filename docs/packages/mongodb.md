@@ -664,6 +664,13 @@ The `key` is null for the documents that do not have the field.
 
 For a query that the typed methods do not have, write the query of MongoDB as JSON. `BsonDocument.fromExtendedJson()` makes the document from the text.
 
+| In SQL | In MongoDB |
+| --- | --- |
+| A raw `SELECT ... WHERE` that gives models | `Post().whereRaw(filter)` |
+| A raw `SELECT ... WHERE` that gives plain rows | `collection('posts').find(filter)` |
+| `GROUP BY` and `JOIN` | `aggregate(stages)` |
+| Any other command | `runCommand(command)` |
+
 ### whereRaw
 
 Add a filter of MongoDB to a query. The result is a list of models:
@@ -692,6 +699,26 @@ BsonDocument filter = BsonDocument()
     BsonDocument()..setString(r'$regex', RegExp.escape(search)),
   );
 List<Post> posts = await Post().whereRaw(filter).get();
+```
+
+### Find on a collection
+
+To get plain documents without a model, call `find()` on a collection of `Mongo.database()`:
+
+```dart
+List<BsonDocument> rows = await Mongo.database()
+    .collection('posts')
+    .find(BsonDocument.fromExtendedJson(r'{"views": {"$gt": 100}}'))
+    .toList();
+```
+
+Read a value of a document with the get method of its type, like `getString()` or `getInt()`:
+
+```dart
+for (BsonDocument row in rows) {
+  String title = row.getString('title');
+  int views = row.getInt('views');
+}
 ```
 
 ### aggregate
