@@ -12,7 +12,7 @@ dependencies:
   dox_annotation: ^3.2.0
   dox_convert: ^0.1.0
   crypto: ^3.0.8
-  ioredis: ^3.2.3
+  ioredis: ^3.3.0
 
 dev_dependencies:
   lints: ^6.1.0
