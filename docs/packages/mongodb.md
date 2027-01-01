@@ -672,7 +672,7 @@ Add a filter of MongoDB to a query. The result is a list of models:
 List<Post> posts = await Post()
     .whereRaw(
       BsonDocument.fromExtendedJson(
-        r'{"title": {"$regex": "^Hel"}, "views": {"$gt": 100}}',
+        r'{"title": {"$regex": "^Dart"}, "views": {"$gt": 100}}',
       ),
     )
     .get();
