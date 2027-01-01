@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.1-alpha.1
 
 - New: a pool of `package:dox_io/pool.dart` can be cleared. After `Pool.clear`, all connections that exist at that time are stale, in all isolates. The free connections close immediately. A busy connection completes its requests, and then it closes. The requests in the queue stay there and get new connections. Each connection has a `generation` number, so an error of an old connection does not clear the pool again. With `PoolConnection.clears`, a driver selects the errors that clear the pool.
 - New: `PoolSettings.maxConnecting` is the limit for the connections of a pool that connect or log in at the same time. It is for the full process. The default is 0: no limit.
