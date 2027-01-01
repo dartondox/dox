@@ -5,6 +5,7 @@
 - New: a driver can run a `Watch` in the isolate that owns the pools. There is one watch for each key in the process. `Engine.openWatch` starts it, and it stops when no isolate uses it. It can publish bytes to all isolates, clear a pool, and connect to a server with the TLS settings of a pool. An error in a watch stops only that watch.
 - Changed: isolates that use this version do not share a pool with isolates that use version 0.1.0.
 - Fixed: a request that waited in the queue of a pool could fail with the error of a different connection. The condition: that connection was lost while the pool tried the next address of the host.
+- Fixed: on Windows, a new connection of a pool could stop in its login, until its time limit or the next event. The conditions: the first bytes of the server came together with the end of the connect, and no request waited for an answer.
 - Fixed: on Windows, a write after `shutdown` of the write side could give no error, and the socket then stayed open. The condition: the VM lost two error codes of the OS in sequence. Now the socket always gives the error 10058 and closes.
 
 ## 0.1.0

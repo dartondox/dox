@@ -117,6 +117,9 @@ base class FakeRequest extends PoolRequest {
   final Completer<Object?> _done = Completer<Object?>();
   String? answer;
 
+  /// the one that counts it
+  Engine counter = engine;
+
   Future<Object?> get done => _done.future;
 
   @override
@@ -137,14 +140,14 @@ base class FakeRequest extends PoolRequest {
   @override
   void fail(Object error, [StackTrace? stack]) {
     refuse(error);
-    engine.less();
+    counter.less();
   }
 
   @override
   void complete() {
     _asker?.answer(<Object?>[answer, null]);
     _done.complete(kind == PoolRequest.isBegin ? tx : answer);
-    engine.less();
+    counter.less();
   }
 
   @override

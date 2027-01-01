@@ -1421,7 +1421,8 @@ void main() {
       Engine engine = Engine(driver);
       Pool pool = engine.find(engine.open(FakeSettings(server.port)));
       open();
-      FakeRequest request = FakeRequest(PoolRequest.isQuery, 'x');
+      FakeRequest request = FakeRequest(PoolRequest.isQuery, 'x')
+        ..counter = engine;
       engine.query(pool, request, const <Object?>[], 0);
       SendPort? link;
       await for (Object? message in keeper.timeout(
@@ -1779,14 +1780,30 @@ void main() {
 
     // nobody listens there
     ServerSocket gone = await ServerSocket.bind('127.0.0.1', 0);
-    FakeSettings settings = FakeSettings(gone.port, max: 4, maxConnecting: 1);
+    FakeSettings settings = FakeSettings(
+      gone.port,
+      max: 4,
+      maxConnecting: 1,
+      timeout: 20000000,
+    );
     await gone.close();
     int other = engine.open(settings);
     Pool bad = engine.find(other);
     await Future.wait(<Future<void>>[
       for (int i = 0; i < 4; i++)
-        expectLater(ask(bad, 'x'), throwsA(isA<FakeException>())),
-    ]).timeout(const Duration(seconds: 3));
+        expectLater(
+          ask(bad, 'x'),
+          // and not the timeout of the request
+          throwsA(
+            isA<FakeException>().having(
+              (FakeException e) => e.message,
+              'text',
+              startsWith('connect: '),
+            ),
+          ),
+        ),
+      // one after the other, and Windows tries each for approximately 2 s
+    ]).timeout(Duration(seconds: c.isWindows ? 15 : 3));
     engine.close(other, bad);
   });
 
