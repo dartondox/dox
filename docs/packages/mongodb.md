@@ -336,21 +336,6 @@ List<Post> posts = await Post()
     .get();
 ```
 
-### whereRaw
-
-Write a filter of MongoDB, for example with `$regex`. Do not put a document from a request in it:
-
-```dart
-List<Post> posts = await Post()
-    .whereRaw(
-      BsonDocument()..setDocument(
-        'title',
-        BsonDocument()..setString(r'$regex', '^Hel'),
-      ),
-    )
-    .get();
-```
-
 ### orderBy
 
 Sort the documents. The direction is asc or desc, and `orderByDesc()` is the short form for desc:
@@ -631,7 +616,7 @@ ModelIndex<Visit>(
 
 ## Calculations
 
-The server calculates these values. Each method also works after conditions.
+The server calculates these values. Each method also works after conditions. For other calculations, see [Custom queries](#custom-queries).
 
 ### count
 
@@ -675,17 +660,77 @@ for (Group<String, int> city in cities) {
 
 The `key` is null for the documents that do not have the field.
 
-### aggregate
+## Custom queries
 
-For all other calculations, write the stages of MongoDB. The stages run on the documents that the query finds. The codec sets the type of the rows: `BsonDocumentCodec`, the codec of an `@Embedded()` class or the codec of a model:
+For a query that the typed methods do not have, write the query of MongoDB as JSON. `BsonDocument.fromExtendedJson()` makes the document from the text.
+
+### whereRaw
+
+Add a filter of MongoDB to a query. The result is a list of models:
 
 ```dart
-List<BsonDocument> random = await Post()
-    .where(PostFields.author.city, 'Yangon')
+List<Post> posts = await Post()
+    .whereRaw(
+      BsonDocument.fromExtendedJson(
+        r'{"title": {"$regex": "^Hel"}, "views": {"$gt": 100}}',
+      ),
+    )
+    .get();
+```
+
+### Use a value of a request
+
+!!! warning
+    Do not put text of a request into the JSON string. A user can then change the query.
+
+For a value of a request, make the document with `setString()` and the other set methods. The value is then always data:
+
+```dart
+BsonDocument filter = BsonDocument()
+  ..setDocument(
+    'title',
+    BsonDocument()..setString(r'$regex', RegExp.escape(search)),
+  );
+List<Post> posts = await Post().whereRaw(filter).get();
+```
+
+### aggregate
+
+Run the stages of an aggregation on the documents that the query finds. The codec sets the type of the rows: `BsonDocumentCodec`, the codec of an `@Embedded()` class or the codec of a model:
+
+```dart
+List<BsonDocument> tags = await Post()
+    .whereOp(PostFields.views, Op.gt, 0)
     .aggregate(<BsonDocument>[
-      BsonDocument()
-        ..setDocument(r'$sample', BsonDocument()..setInt('size', 1)),
+      BsonDocument.fromExtendedJson(r'{"$unwind": "$tags"}'),
+      BsonDocument.fromExtendedJson(
+        r'{"$group": {"_id": "$tags", "posts": {"$sum": 1}}}',
+      ),
     ], const BsonDocumentCodec());
+```
+
+### Aggregate on a collection
+
+To run an aggregation without a model, get the collection from `Mongo.database()`:
+
+```dart
+List<BsonDocument> cities = await Mongo.database()
+    .collection('posts')
+    .aggregate(<BsonDocument>[
+      BsonDocument.fromExtendedJson(r'{"$sortByCount": "$author.city"}'),
+    ])
+    .toList();
+```
+
+### Run a command
+
+`runCommand()` sends any command of MongoDB and gives the answer of the server:
+
+```dart
+BsonDocument stats = await Mongo.database().runCommand(
+  BsonDocument.fromExtendedJson(r'{"collStats": "posts"}'),
+);
+int count = stats.getInt('count');
 ```
 
 ## Hooks
