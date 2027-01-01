@@ -1,5 +1,10 @@
 ## Unreleased
 
+- New: a pool of `package:dox_io/pool.dart` can be cleared. After `Pool.clear`, all connections that exist at that time are stale, in all isolates. The free connections close immediately. A busy connection completes its requests, and then it closes. The requests in the queue stay there and get new connections. Each connection has a `generation` number, so an error of an old connection does not clear the pool again. With `PoolConnection.clears`, a driver selects the errors that clear the pool.
+- New: `PoolSettings.maxConnecting` is the limit for the connections of a pool that connect or log in at the same time. It is for the full process. The default is 0: no limit.
+- New: a driver can run a `Watch` in the isolate that owns the pools. There is one watch for each key in the process. `Engine.openWatch` starts it, and it stops when no isolate uses it. It can publish bytes to all isolates, clear a pool, and connect to a server with the TLS settings of a pool. An error in a watch stops only that watch.
+- Changed: isolates that use this version do not share a pool with isolates that use version 0.1.0.
+- Fixed: a request that waited in the queue of a pool could fail with the error of a different connection. The condition: that connection was lost while the pool tried the next address of the host.
 - Fixed: on Windows, a write after `shutdown` of the write side could give no error, and the socket then stayed open. The condition: the VM lost two error codes of the OS in sequence. Now the socket always gives the error 10058 and closes.
 
 ## 0.1.0

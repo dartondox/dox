@@ -11,22 +11,6 @@ import 'package:test/test.dart';
 
 import 'fake_driver.dart';
 
-/// Starts [main] of a small program in an isolate group of its own.
-Future<Isolate> _spawnGroup(
-  String main,
-  Object? message,
-) async => Isolate.spawnUri(
-  Uri.dataFromString(
-    "import '${Directory.current.uri.resolve('test/pool/fake_driver.dart')}';"
-    'void main(List<String> a, Object? message) {'
-    'List<Object> m = message as List<Object>; $main }',
-    mimeType: 'application/dart',
-  ),
-  const <String>[],
-  message,
-  packageConfig: await Isolate.packageConfig,
-);
-
 void main() {
   const FakeDriver driver = FakeDriver();
 
@@ -36,7 +20,7 @@ void main() {
     List<Object> args = <Object>[answers.sendPort, name];
     await Future.wait(<Future<Isolate>>[
       for (int i = 0; i < 4; i++) Isolate.spawn(findKeeper, args),
-      for (int i = 0; i < 4; i++) _spawnGroup('findKeeper(m);', args),
+      for (int i = 0; i < 4; i++) spawnGroup('findKeeper(m);', args),
     ]);
     List<Object?> found = await answers
         .take(8)

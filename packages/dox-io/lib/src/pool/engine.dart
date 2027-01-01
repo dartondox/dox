@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert' show utf8;
 import 'dart:developer' show Timeline;
 import 'dart:ffi' show Int64, Int64Pointer, NativePort, Pointer, nullptr;
 import 'dart:io' show TlsException;
@@ -10,6 +11,7 @@ import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/poller.dart';
 import 'package:dox_io/src/pool/driver.dart';
@@ -25,6 +27,7 @@ part 'connection.dart';
 part 'link.dart';
 part 'peers.dart';
 part 'request.dart';
+part 'watch_listener.dart';
 
 /// What this isolate has of a pool: its connections and the requests that wait.
 /// The keeper has the pool itself, and gives the slots.
@@ -110,6 +113,72 @@ final class Pool {
   /// Two isolates can do this at the same time. The word only needs a value that
   /// it never had.
   void schemaChanged() => schema.value = engine.newId();
+
+  /// Of the connections that the keeper gives now.
+  int _generation = 0;
+
+  /// The connections of this generation and before are stale.
+  int _stale = -1;
+
+  /// All connections of now are stale, in all isolates: eg. the server went
+  /// away. The free ones close, and one with a request or a transaction closes
+  /// after it. The requests that no connection sent yet wait for new ones.
+  ///
+  /// [generation]: the [PoolConnection.generation] of the connection that showed
+  /// it. False: that one is from before the last clear, so nothing happens. Two
+  /// errors of one reason clear the pool only once.
+  ///
+  /// For an error that ends its connection, use [PoolConnection.clears].
+  bool clear(int generation) {
+    // with no id it had no connection yet
+    if (closed || id == 0 || generation <= _stale) return false;
+    // first: the slots that this isolate wants after it are for new ones
+    engine._link.send(Say.clear, <Object>[id, generation]);
+    _outdate(generation);
+    return true;
+  }
+
+  /// The keeper cleared it, and gives connections of [generation] now.
+  void _cleared(int generation) {
+    _generation = generation;
+    _outdate(generation - 1);
+  }
+
+  /// The connections of [generation] and before are stale.
+  void _outdate(int generation) {
+    if (generation <= _stale) return;
+    _stale = generation;
+    List<PoolRequest> waiting = <PoolRequest>[];
+    for (PoolConnection conn in conns) {
+      if (conn.isStale) conn._outdate(waiting);
+    }
+    _putBack(waiting);
+    // not now: the caller can be in the [PoolConnection.replies] of one of them
+    scheduleMicrotask(_endStale);
+  }
+
+  /// Puts [requests] of some connections before the others in the queue, the
+  /// oldest one first: [Engine._onDue] looks only at the first one.
+  void _putBack(List<PoolRequest> requests) {
+    if (requests.isEmpty) return;
+    List<PoolRequest> sorted = <PoolRequest>[];
+    for (PoolRequest request in requests) {
+      int at = sorted.length;
+      while (at > 0 && sorted[at - 1].at > request.at) {
+        at--;
+      }
+      sorted.insert(at, request);
+    }
+    sorted.reversed.forEach(queue.addFirst);
+  }
+
+  void _endStale() {
+    for (PoolConnection conn in conns.toList()) {
+      if (conn.isStale) conn._endStale();
+    }
+    settle();
+    if (tight) release();
+  }
 
   void use(PoolSettings settings) {
     this.settings = settings;
@@ -447,6 +516,28 @@ final class Engine {
     }
     old.settle();
   }
+
+  /// Opens the [Watch] of [key], which runs in the keeper, one for the process.
+  /// [listener] gets its news. Gives its handle: with it, other isolates can use
+  /// [joinWatch]. [key] must have no zero byte.
+  ///
+  /// The watch ends with the last [WatchListener.close] of its opens, or when no
+  /// isolate that has it lives any more. So an isolate that is killed leaves
+  /// none.
+  int openWatch(String key, WatchListener listener) {
+    // the same in all isolates, so all find the same watch
+    List<int> hash = sha256.convert(utf8.encode(key)).bytes;
+    int handle =
+        ByteData.sublistView(Uint8List.fromList(hash)).getInt64(0) &
+        0x7fffffffffffffff;
+    _link.listen(listener, true, handle, key);
+    return handle;
+  }
+
+  /// Uses the watch that another isolate opened. Its end comes for this
+  /// [listener] too. When it ended already, only [WatchListener.ended] comes.
+  void joinWatch(int handle, WatchListener listener) =>
+      _link.listen(listener, false, handle);
 
   /// [pool] is closed for all isolates.
   void drop(Pool pool, [Object? why]) {

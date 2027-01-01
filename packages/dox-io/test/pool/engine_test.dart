@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi' show Int64Pointer, NativePort;
+import 'dart:ffi' show AllocatorAlloc, Int64, Int64Pointer, NativePort;
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' show max;
@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/pool.dart';
+import 'package:ffi/ffi.dart';
 import 'package:test/test.dart';
 
 import 'fake_driver.dart';
@@ -48,6 +49,15 @@ final class LineServer {
   int mostStops = 0;
   Duration stopTime = Duration.zero;
 
+  /// The logins at work, and the most at one time. [loginTime]: how long each
+  /// takes. [mutes]: so many of the next ones have no end, [refuses]: so many end
+  /// the connection.
+  int logins = 0;
+  int mostLogins = 0;
+  Duration loginTime = const Duration(milliseconds: 20);
+  int mutes = 0;
+  int refuses = 0;
+
   /// when the connections ended, since the start
   final List<int> ends = <int>[];
   final Stopwatch _time = Stopwatch()..start();
@@ -77,8 +87,18 @@ final class LineServer {
     client.write('c');
     String number = '$connections';
     _clients['c$number'] = client;
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    client.write('$number\n');
+    bool isMute = mutes > 0;
+    bool isRefused = !isMute && refuses > 0;
+    if (isMute) mutes--;
+    if (isRefused) refuses--;
+    mostLogins = max(++logins, mostLogins);
+    await Future<void>.delayed(loginTime);
+    if (!isMute) logins--;
+    if (isRefused) {
+      ends.add(_time.elapsedMilliseconds);
+      return client.destroy();
+    }
+    if (!isMute) client.write('$number\n');
     bool works = false;
     try {
       await for (String line
@@ -152,6 +172,7 @@ final class LineServer {
       // the client left
     }
     if (works) _working--;
+    if (isMute) logins--;
     ends.add(_time.elapsedMilliseconds);
     client.destroy();
   }
@@ -280,6 +301,40 @@ Future<int> Function() _closeBusy(int port) => () async {
   return handle;
 };
 
+/// `[handle, port]`: asks all the time. At a message it says its errors.
+Future<void> _hammer(List<Object> args) async {
+  Pool pool = engine.find(args[0] as int);
+  bool isOn = true;
+  RawReceivePort stop = RawReceivePort((_) => isOn = false);
+  (args[1] as SendPort).send(stop.sendPort);
+  List<String> errors = <String>[];
+  int count = 0;
+  while (isOn) {
+    await Future.wait(<Future<void>>[
+      for (int i = 0; i < 4; i++)
+        ask(
+          pool,
+          'q',
+        ).then((_) => count++, onError: (Object e) => errors.add('$e')),
+    ]);
+  }
+  (args[1] as SendPort).send(<Object>[count, ...errors]);
+  stop.close();
+}
+
+/// `[handle, port]`: has a free connection, and then says each answer to a line
+/// that comes.
+Future<void> _answer(List<Object> args) async {
+  Pool pool = engine.find(args[0] as int);
+  SendPort to = args[1] as SendPort;
+  await ask(pool, 'there');
+  ReceivePort lines = ReceivePort();
+  to.send(lines.sendPort);
+  await for (Object? line in lines) {
+    to.send(await ask(pool, line! as String));
+  }
+}
+
 Future<Object?> there(int handle, String line, [int tx = 0]) async {
   ReceivePort port = ReceivePort();
   Isolate child = await Isolate.spawn(_ask, <Object>[
@@ -306,6 +361,7 @@ void main() {
     int inactive = 0,
     int maxAge = 0,
     int jitter = 0,
+    int maxConnecting = 0,
     bool tls = false,
   }) {
     handle = engine.open(
@@ -319,6 +375,7 @@ void main() {
         inactive: inactive,
         maxAge: maxAge,
         maxAgeJitter: jitter,
+        maxConnecting: maxConnecting,
       ),
     );
     pool = engine.find(handle);
@@ -1032,7 +1089,7 @@ void main() {
   /// This test is a link itself, with [count] connections of one pool. The last
   /// one has a socket too.
   Future<(SendPort, int, int, List<int>, int, StreamIterator<List<Object?>>)>
-  link(String name, int count) async {
+  link(String name, int count, {int? max, int maxConnecting = 0}) async {
     ReceivePort port = ReceivePort();
     int me = port.sendPort.nativePort;
     StreamIterator<List<Object?>> answers = StreamIterator<List<Object?>>(
@@ -1052,7 +1109,12 @@ void main() {
         Say.open,
         me,
         1,
-        FakeSettings(server.port, max: count, timeout: 14000000).key,
+        FakeSettings(
+          server.port,
+          max: max ?? count,
+          timeout: 14000000,
+          maxConnecting: maxConnecting,
+        ).key,
       ]);
     int id = (await next())[2]! as int;
     to.send(<Object>[Say.want, me, id, 0, count, false]);
@@ -1346,6 +1408,42 @@ void main() {
     expect(lost, <Object>[7, false, false, false, false]);
   });
 
+  test(
+    'the error of a lost connection fails no request in the queue',
+    () async {
+      const FakeDriver driver = FakeDriver('DOX_IOTEST_FAILED');
+      ReceivePort keeper = ReceivePort();
+      KeeperPort.publish(
+        KeeperPort.variableOf(driver),
+        0,
+        keeper.sendPort.nativePort,
+      );
+      Engine engine = Engine(driver);
+      Pool pool = engine.find(engine.open(FakeSettings(server.port)));
+      open();
+      FakeRequest request = FakeRequest(PoolRequest.isQuery, 'x');
+      engine.query(pool, request, const <Object?>[], 0);
+      SendPort? link;
+      await for (Object? message in keeper.timeout(
+        const Duration(seconds: 5),
+      )) {
+        if (message case [Say.hello, int _, int _, SendPort port]) {
+          link = port..send(<Object>[Say.welcome, keeper.sendPort]);
+        } else if (message case [Say.open, int _, int handle, String key]) {
+          int schema = calloc<Int64>().address;
+          link!.send(<Object>[Say.pool, handle, 1, key, schema]);
+        } else if (message case [Say.want, ...]) {
+          link!
+            // the link has no such slot any more
+            ..send(<Object>[Say.failed, 1, 9, 'of another one'])
+            ..send(<Object>[Say.failed, 1, 0, 'its own']);
+          break;
+        }
+      }
+      await expectLater(request.done, fails('its own'));
+    },
+  );
+
   test('a cancel, and then the close of a pool with TLS', () async {
     await server.stop();
     server = await LineServer.start(tls: true);
@@ -1419,4 +1517,330 @@ void main() {
     expect(await last, 'slow 1');
     await expectLater(ask(pool, 'late'), fails('the pool is closed'));
   });
+
+  // ---- a clear ----
+
+  FakeStop alone(String line) {
+    FakeStop request = FakeStop(pool, line);
+    engine.query(pool, request, const <Object?>[], 0);
+    return request;
+  }
+
+  test('a clear closes the parked connections', () async {
+    // free for this long: they go to the keeper, and stay there
+    open(max: 2, min: 2, inactive: 100000);
+    FakeStop first = alone('slow');
+    await Future.wait(<Future<Object?>>[first.done, alone('slow').done]);
+    int old = first.conn!.generation;
+    await until(() => pool.conns.isEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(server.open, 2);
+    expect(pool.clear(old), isTrue);
+    await until(() => server.open == 0);
+    FakeStop next = alone('next');
+    expect(await next.done, 'next 1');
+    expect(next.conn!.generation, greaterThan(old));
+  });
+
+  test('a clear: free, busy and in a transaction, in two isolates', () async {
+    open(max: 4);
+    ReceivePort port = ReceivePort();
+    StreamIterator<Object?> says = StreamIterator<Object?>(port);
+    Isolate child = await Isolate.spawn(_answer, <Object>[
+      handle,
+      port.sendPort,
+    ]);
+    addTearDown(child.kill);
+    await says.moveNext();
+    SendPort to = says.current! as SendPort;
+    // a free one of this isolate too
+    FakeStop busy = alone('slow');
+    FakeStop free = alone('free');
+    expect(await free.done, 'free 1');
+    PoolConnection one = free.conn!;
+    int tx = await begin(pool);
+    FakeStop other = alone('other');
+    await other.done;
+    expect(server.open, 4);
+    expect(pool.clear(one.generation), isTrue);
+    expect(one.isStale, isTrue);
+    // the free ones of both isolates
+    await until(() => server.open == 2);
+    // not on the one that is busy
+    expect(await ask(pool, 'next'), 'next 1');
+    expect(await ask(pool, 'inside', tx), startsWith('inside'));
+    to.send('again');
+    await says.moveNext();
+    // maybe on the one of `next`, which is free
+    expect(says.current, startsWith('again'));
+    expect(await busy.done, 'slow 1');
+    expect(await commit(pool, tx), startsWith('COMMIT'));
+    expect(busy.conn!.isStale, isTrue);
+    await until(() => pool.conns.every((PoolConnection c) => !c.isStale));
+    await until(() => server.open == server.connections - 4);
+    expect(server.connections, inInclusiveRange(5, 6));
+    int left = server.open;
+    // the error of an old one comes late
+    expect(pool.clear(one.generation), isFalse);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(server.open, left);
+    await says.cancel();
+  });
+
+  test('a clear during the login: the requests get a new one', () async {
+    server.loginTime = const Duration(milliseconds: 200);
+    open();
+    List<Future<Object?>> all = <Future<Object?>>[
+      for (int i = 0; i < 3; i++) ask(pool, 'q$i'),
+    ];
+    FakeStop cancelled = FakeStop(pool, 'cancelled', alone: false);
+    engine.query(pool, cancelled, const <Object?>[], 0);
+    await until(() => server.logins == 1);
+    PoolConnection old = pool.conns.single;
+    expect(pool.clear(old.generation), isTrue);
+    cancelled.cancel();
+    await expectLater(cancelled.done, fails('cancelled'));
+    expect(await Future.wait(all), <String>['q0 1', 'q1 2', 'q2 3']);
+    expect(server.connections, 2);
+    expect(old.state, PoolConnection.closed);
+  });
+
+  test('a clear during the login for a transaction', () async {
+    server.loginTime = const Duration(milliseconds: 200);
+    open();
+    Future<int> begun = begin(pool);
+    Future<Object?> waits = ask(pool, 'waits');
+    await until(() => server.logins == 1);
+    expect(pool.clear(pool.conns.single.generation), isTrue);
+    int tx = await begun;
+    expect(await ask(pool, 'inside', tx), 'inside 2');
+    await commit(pool, tx);
+    expect(await waits, 'waits 4');
+    expect(server.connections, 2);
+  });
+
+  test('a clear does not take the end of a transaction away', () async {
+    FakeConnection.checksStale = false;
+    addTearDown(() => FakeConnection.checksStale = true);
+    open();
+    int tx = await begin(pool);
+    FakeStop slow = FakeStop(pool, 'slow');
+    engine.query(pool, slow, const <Object?>[], tx);
+    await until(() => server.lines.contains('slow'));
+    // these wait for the end of the slow one
+    Future<Object?> inside = ask(pool, 'inside', tx);
+    Future<Object?> committed = commit(pool, tx);
+    Future<Object?> outside = ask(pool, 'outside');
+    expect(pool.clear(slow.conn!.generation), isTrue);
+    expect(await slow.done, 'slow 2');
+    expect(await inside, 'inside 3');
+    expect(await committed, 'COMMIT 4');
+    expect(await outside, 'outside 1');
+    expect(server.connections, 2);
+  });
+
+  test('a clear while a slot is on the way, and with a queue', () async {
+    open(max: 2);
+    FakeStop slow = alone('slow');
+    await until(() => server.lines.contains('slow'));
+    FakeStop second = alone('second');
+    // the keeper has the message that wants a slot
+    await Future<void>.value();
+    List<Future<Object?>> queued = askAlone(3);
+    expect(pool.clear(slow.conn!.generation), isTrue);
+    expect(await second.done, 'second 1');
+    expect(second.conn!.isStale, isFalse);
+    await Future.wait(queued);
+    expect(await slow.done, 'slow 1');
+  });
+
+  test('an old clear of another isolate does nothing', () async {
+    open();
+    var (
+      SendPort to,
+      int me,
+      int id,
+      List<int> _,
+      int _,
+      StreamIterator<List<Object?>> answers,
+    ) = await link(
+      'DOX_IOTEST_CLEAR',
+      1,
+    );
+    to
+      ..send(<Object>[Say.clear, me, id, 0])
+      ..send(<Object>[Say.clear, me, id, 0])
+      ..send(<Object>[Say.find, me, 77]);
+    List<Object?> got = <Object?>[];
+    while (got.isEmpty || got.last != Say.left) {
+      await answers.moveNext().timeout(const Duration(seconds: 3));
+      got.add(answers.current[0]);
+    }
+    expect(got.where((Object? kind) => kind == Say.cleared), hasLength(1));
+  });
+
+  test(
+    'a broken connection clears the pool before its requests fail',
+    () async {
+      FakeConnection.isCluster = true;
+      addTearDown(() => FakeConnection.isCluster = false);
+      open(max: 3);
+      List<FakeStop> busy = <FakeStop>[alone('slow'), alone('slow')];
+      await until(() => server.lines.length == 2);
+      FakeStop bad = alone('end');
+      // No place is free. These must not go to an old connection.
+      List<Future<Object?>> queued = askAlone(3);
+      await expectLater(bad.done, fails('connection closed'));
+      for (Future<Object?> one in queued) {
+        expect(await one, startsWith('alone'));
+      }
+      for (FakeStop one in busy) {
+        expect(await one.done, 'slow 1');
+        expect(one.conn!.isStale, isTrue);
+      }
+      // the login fails: its request gets the error, and does not try for ever
+      await until(() => server.open == pool.conns.length);
+      pool.clear(pool.conns.first.generation);
+      server.refuses = 1;
+      await expectLater(ask(pool, 'x'), fails('connection closed'));
+      expect(await ask(pool, 'y'), 'y 1');
+    },
+  );
+
+  test('a watch clears a pool, under the work of three isolates', () async {
+    open(max: 4);
+    ReceivePort port = ReceivePort();
+    List<SendPort> stops = <SendPort>[];
+    List<List<Object?>> results = <List<Object?>>[];
+    port.listen((Object? message) {
+      if (message is SendPort) stops.add(message);
+      // and not the strings of the watch
+      if (message is List<Object?>) results.add(message);
+    });
+    addTearDown(port.close);
+    for (int i = 0; i < 3; i++) {
+      Isolate child = await Isolate.spawn(_hammer, <Object>[
+        handle,
+        port.sendPort,
+      ]);
+      addTearDown(child.kill);
+    }
+    await until(() => stops.length == 3);
+    FakeListener watch = FakeListener();
+    engine.openWatch('clears ${port.sendPort.nativePort}', watch);
+    addTearDown(watch.close);
+    String settings = pool.settings!.key;
+    for (int i = 1; i <= 15; i++) {
+      watch.say('clear $settings');
+      await until(() => watch.got.length == i);
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+    expect(watch.got, everyElement('cleared true'));
+    for (SendPort stop in stops) {
+      stop.send(null);
+    }
+    await until(() => results.length == 3);
+    for (List<Object?> result in results) {
+      expect(result, hasLength(1), reason: 'the errors');
+      expect(result[0], greaterThan(0));
+    }
+    expect(server.connections, greaterThan(15));
+    // no such pool
+    watch.say('clear ${FakeSettings(1).key}');
+    await until(() => watch.got.last == 'cleared false');
+  });
+
+  // ---- the limit of the connects ----
+
+  test('only some connections are on the way at one time', () async {
+    server.loginTime = const Duration(milliseconds: 50);
+    open(max: 10, maxConnecting: 2);
+    List<Future<Object?>> all = <Future<Object?>>[
+      for (int i = 0; i < 6; i++) alone('slow').done,
+      for (int i = 0; i < 4; i++) there(handle, 'slow'),
+    ];
+    for (Object? answer in await Future.wait(all)) {
+      expect(answer, startsWith('slow'));
+    }
+    expect(server.mostLogins, 2);
+    expect(server.connections, greaterThan(4));
+  });
+
+  test('a connect that fails gives its place to the next one', () async {
+    open(max: 8, maxConnecting: 1);
+    server.refuses = 3;
+    List<Object?> all = await Future.wait(<Future<Object?>>[
+      for (int i = 0; i < 6; i++)
+        alone('x').done.then((_) => 'good', onError: (Object e) => '$e'),
+    ]).timeout(const Duration(seconds: 3));
+    expect(all.where((Object? s) => s == 'connection closed'), hasLength(3));
+    expect(all.where((Object? s) => s == 'good'), hasLength(3));
+    expect(server.mostLogins, 1);
+
+    // nobody listens there
+    ServerSocket gone = await ServerSocket.bind('127.0.0.1', 0);
+    FakeSettings settings = FakeSettings(gone.port, max: 4, maxConnecting: 1);
+    await gone.close();
+    int other = engine.open(settings);
+    Pool bad = engine.find(other);
+    await Future.wait(<Future<void>>[
+      for (int i = 0; i < 4; i++)
+        expectLater(ask(bad, 'x'), throwsA(isA<FakeException>())),
+    ]).timeout(const Duration(seconds: 3));
+    engine.close(other, bad);
+  });
+
+  test('an isolate that is killed in its login gives the place back', () async {
+    open(max: 4, maxConnecting: 1);
+    server.mutes = 1;
+    ReceivePort port = ReceivePort();
+    Isolate child = await Isolate.spawn(_busy, <Object>[handle, port.sendPort]);
+    await until(() => server.logins == 1);
+    Future<Object?> waits = ask(pool, 'x');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(server.connections, 1);
+    child.kill(priority: Isolate.immediate);
+    expect(await waits.timeout(const Duration(seconds: 2)), 'x 1');
+    port.close();
+  });
+
+  test('a connect with no end gives its place back after its time', () async {
+    open(max: 4, maxConnecting: 1, timeout: 30000000);
+    server.mutes = 1;
+    Stopwatch time = Stopwatch()..start();
+    FakeStop first = alone('first');
+    await until(() => server.logins == 1);
+    FakeStop second = alone('second');
+    // at the same time: a link that is too busy to say anything
+    await server.stop();
+    LineServer quiet = server = await LineServer.start();
+    var (
+      SendPort to,
+      int me,
+      int id,
+      List<int> _,
+      int _,
+      StreamIterator<List<Object?>> answers,
+    ) = await link(
+      'DOX_IOTEST_BUSY',
+      1,
+      max: 2,
+      maxConnecting: 1,
+    );
+    to.send(<Object>[Say.want, me, id, 1, 1, false]);
+    Future<Duration> granted() async {
+      while (await answers.moveNext()) {
+        if (answers.current[0] == Say.grant) return time.elapsed;
+      }
+      throw StateError('no message');
+    }
+
+    Future<Duration> next = granted();
+    await expectLater(first.done, fails('connect: connection timed out'));
+    expect(time.elapsed.inMilliseconds, inInclusiveRange(14900, 17000));
+    // [server] does not listen any more, and the connect came to its end
+    await expectLater(second.done, throwsA(isA<FakeException>()));
+    expect((await next).inMilliseconds, inInclusiveRange(19900, 22000));
+    expect(quiet.connections, greaterThan(0));
+  }, timeout: const Timeout(Duration(minutes: 1)));
 }

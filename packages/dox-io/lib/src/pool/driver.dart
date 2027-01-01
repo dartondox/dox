@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/src/pool/engine.dart';
+import 'package:dox_io/src/pool/keeper.dart';
 import 'package:dox_io/src/pool/side.dart';
 import 'package:dox_io/src/pool/ssl.dart';
 import 'package:dox_io/tls.dart';
@@ -50,6 +51,12 @@ abstract base class PoolSettings {
   /// ones.
   int get inactive => 0;
   int get min => 0;
+
+  /// The most connections of all isolates that are on the way (connect and
+  /// login) at one time, so a server that is there again does not get all of
+  /// them at once. 0: no limit. One that fails or takes too long gives its place
+  /// to the next one.
+  int get maxConnecting => 0;
 
   /// All of it as text, so it is also the form that goes to other isolates, see
   /// [PoolDriver.parse]. It must have no zero byte.
@@ -152,6 +159,10 @@ abstract base class PoolDriver {
   /// ([StopJob.gone]). An error counts as [Stopped.unknown], and so does one
   /// that takes longer than [StopJob.limit].
   Future<Stopped> stop(StopJob job);
+
+  /// In the keeper: the work for the key of an [Engine.openWatch]. An error ends
+  /// it, as in [Watch.start].
+  Watch watch(String key) => throw UnsupportedError('$name has no watch');
 
   /// What a client sends before it closes a free connection, or null. Else some
   /// servers count each close as an error of the client.

@@ -5,6 +5,7 @@ import 'package:dox_io/src/override_sockets.dart';
 import 'package:dox_io/src/raw_secure_socket.dart';
 import 'package:dox_io/src/raw_socket.dart';
 import 'package:dox_io/src/socket.dart';
+import 'package:dox_io/tls.dart';
 
 /// The `SecureSocket` of `dart:io`, with the TLS of this package.
 ///
@@ -180,6 +181,48 @@ final class SecureServerSocket extends Stream<SecureSocket> {
 
   /// Closes the socket. The future completes when it is closed.
   Future<SecureServerSocket> close() => _socket.close().then((_) => this);
+}
+
+/// For the pools, which make the [Tls] objects themselves.
+abstract final class TlsClient {
+  /// The handshake of [tls] on [socket], a new one of this package. It closes
+  /// both when that fails. [accepts]: also a bad certificate is good.
+  static Future<SecureSocket> secure(
+    Socket socket,
+    Tls tls,
+    String host, {
+    required bool accepts,
+    required Duration timeout,
+  }) async {
+    RawSocket raw;
+    StreamSubscription<io.RawSocketEvent>? subscription;
+    try {
+      (raw, subscription) = await (socket as StreamSocket<RawSocket>).detach();
+    } on Object {
+      tls.close();
+      rethrow;
+    }
+    raw
+      ..readEventsEnabled = false
+      ..writeEventsEnabled = false;
+    Future<RawSecureSocket> connected = TlsRawSocket(
+      raw,
+      host,
+      subscription: subscription,
+      ready: tls,
+      onBadCertificate: accepts ? _yes : _no,
+    ).connected;
+    try {
+      return _SecureStreamSocket(await connected.timeout(timeout));
+    } on TimeoutException {
+      // [socket] does not have it any more
+      unawaited(raw.close());
+      rethrow;
+    }
+  }
+
+  static bool _yes(io.X509Certificate _) => true;
+  static bool _no(io.X509Certificate _) => false;
 }
 
 final class _SecureStreamSocket extends StreamSocket<RawSecureSocket>

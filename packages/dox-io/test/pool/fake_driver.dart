@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' show NativePort;
-import 'dart:io' show File;
+import 'dart:io' show Directory, File;
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:dox_io/dox_io.dart' show Socket;
 import 'package:dox_io/libc.dart' as c;
 import 'package:dox_io/pool.dart';
 import 'package:dox_io/tls.dart';
@@ -63,6 +64,10 @@ final class FakeDriver extends PoolDriver {
 
   @override
   Uint8List get goodbye => utf8.encode('bye\n');
+
+  @override
+  Watch watch(String key) =>
+      key.startsWith('bad') ? throw FakeException('no watch') : FakeWatch(key);
 
   @override
   Object error(String text) => FakeException(text);
@@ -260,6 +265,9 @@ final class FakeConnection extends PoolConnection {
 
   @override
   void put(PoolRequest request, List<Object?> values) {
+    if (isStale && tx == 0 && !request.isEnd && checksStale) {
+      throw FakeException('a stale connection');
+    }
     if ((request as FakeRequest).line == 'bad') throw FakeException('bad');
     bytes(utf8.encode(request.line));
     bytes(const <int>[10]);
@@ -273,6 +281,16 @@ final class FakeConnection extends PoolConnection {
 
   @override
   void more(StopRequest request) => resume();
+
+  /// False: the end of a transaction waits, and [tx] is 0 already for the
+  /// requests before it.
+  static bool checksStale = true;
+
+  /// a connection that the server closed clears the pool
+  static bool isCluster = false;
+
+  @override
+  bool clears(Object error) => isCluster && '$error' == 'connection closed';
 
   /// what the keeper answered
   static bool? stopWorked;
@@ -327,7 +345,11 @@ final class FakeSettings extends PoolSettings {
     this.maxAgeJitter = 0,
     this.keepAlive = 0,
     this.usesTls = false,
+    this.maxConnecting = 0,
   }) : super(port: port);
+
+  @override
+  final int maxConnecting;
 
   @override
   final int min;
@@ -350,7 +372,8 @@ final class FakeSettings extends PoolSettings {
   @override
   late final String key =
       '$host $port $max $timeout $maxAge $idle '
-      '$min $inactive $maxAgeJitter $keepAlive ${usesTls ? 1 : 0}';
+      '$min $inactive $maxAgeJitter $keepAlive ${usesTls ? 1 : 0} '
+      '$maxConnecting';
 
   static FakeSettings parse(String key) {
     List<String> parts = key.split(' ');
@@ -367,6 +390,7 @@ final class FakeSettings extends PoolSettings {
       maxAgeJitter: n[7],
       keepAlive: n[8],
       usesTls: n[9] == 1,
+      maxConnecting: n[10],
     );
   }
 
@@ -387,6 +411,129 @@ final class FakeSettings extends PoolSettings {
 void findKeeper(List<Object> args) => (args[0] as SendPort).send(
   KeeperPort.find(const FakeDriver(), args[1] as String),
 );
+
+/// Starts [main] of a small program in an isolate group of its own.
+Future<Isolate> spawnGroup(
+  String main,
+  Object? message,
+) async => Isolate.spawnUri(
+  Uri.dataFromString(
+    "import '${Directory.current.uri.resolve('test/pool/fake_driver.dart')}';"
+    'void main(List<String> a, Object? message) {'
+    'List<Object> m = message as List<Object>; $main }',
+    mimeType: 'application/dart',
+  ),
+  const <String>[],
+  message,
+  packageConfig: await Isolate.packageConfig,
+);
+
+/// `[key or handle, port, line]`: has a watch until it is killed. Says the line
+/// to it at once, and its news and its end to the port.
+void watchThere(List<Object> args) {
+  FakeListener listener = FakeListener(args[1] as SendPort);
+  switch (args[0]) {
+    case String key:
+      engine.openWatch(key, listener);
+    case int handle:
+      engine.joinWatch(handle, listener);
+  }
+  if (args.length > 2) listener.say(args[2] as String);
+  // it stays
+  RawReceivePort();
+}
+
+final class FakeListener extends WatchListener {
+  FakeListener([this._to]);
+
+  final SendPort? _to;
+  final List<String> got = <String>[];
+
+  void say(String line) => tell(utf8.encode(line));
+
+  @override
+  void news(Uint8List bytes) => _add(utf8.decode(bytes));
+
+  @override
+  void ended(Object? error) => _add('ended: $error');
+
+  void _add(String line) {
+    got.add(line);
+    _to?.send(line);
+  }
+}
+
+/// Its key is `name port`: the port hears of its start and its stop. It does
+/// what the isolates tell it.
+final class FakeWatch extends Watch {
+  FakeWatch(this._key);
+
+  final String _key;
+  Socket? _socket;
+
+  void _say(String line) => publish(utf8.encode(line));
+
+  void _post(String what) =>
+      KeeperPort.post(int.parse(_key.split(' ')[1]), what);
+
+  @override
+  void start() {
+    _post('start');
+    if (_key.startsWith('first')) _say('first');
+  }
+
+  @override
+  void stop() {
+    _post('stop');
+    _socket?.destroy();
+    if (_key.startsWith('throws')) throw FakeException('in the stop');
+  }
+
+  @override
+  void told(Uint8List bytes) {
+    String line = utf8.decode(bytes);
+    int space = line.indexOf(' ');
+    String rest = line.substring(space + 1);
+    switch (space < 0 ? line : line.substring(0, space)) {
+      case 'say':
+        _say(rest);
+      case 'send':
+        _socket!.write('$rest\n');
+      case 'connect':
+        _connect(FakeSettings.parse(rest));
+      case 'try':
+        _try(FakeSettings.parse(rest));
+      case 'clear':
+        _say('cleared ${clear(FakeSettings.parse(rest))}');
+      case 'throw':
+        throw FakeException('thrown');
+      case 'later':
+        Timer.run(() => throw FakeException('thrown later'));
+    }
+  }
+
+  static const Duration _time = Duration(milliseconds: 1000);
+
+  /// Publishes what the server sends. An error is not caught.
+  Future<void> _connect(PoolSettings settings) async {
+    Socket socket = _socket = await connect(settings, timeout: _time);
+    _say('connected');
+    await for (Uint8List bytes in socket) {
+      String text = utf8.decode(bytes).trim();
+      if (text == 'bad') throw FakeException('bad line');
+      _say('server: $text');
+    }
+    _say('server left');
+  }
+
+  Future<void> _try(PoolSettings settings) async {
+    try {
+      (await connect(settings, timeout: _time)).destroy();
+    } on FakeException catch (e) {
+      _say('$e');
+    }
+  }
+}
 
 /// The native port of [port].
 int numberOf(SendPort port) => port.nativePort;
