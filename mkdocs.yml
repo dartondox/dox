@@ -234,6 +234,7 @@ nav:
     - packages/mcp.md
     - packages/graphql.md
     - packages/permission.md
+    - packages/mongodb.md
     - packages/audit.md
     - packages/telescope.md
     - packages/pulse.md
