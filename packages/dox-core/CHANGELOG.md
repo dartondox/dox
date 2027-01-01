@@ -1,4 +1,4 @@
-## Unreleased
+## 3.3.3
 
 - Security: some paths could go around a middleware that protects routes with `*` in `req.pathIs()`, for example `req.pathIs('admin/*')`. If your app has such a middleware, update `dox_core`. Thanks to Ugur Celik (@ucsurf) for the report.
   - A path with an encoded line break, for example `/admin/%0a`, did not match `admin/*`, but a route such as `/admin/{name}` accepted it. Now `*` also matches a line break, in `req.pathIs()` and in `req.routeIs()`.
