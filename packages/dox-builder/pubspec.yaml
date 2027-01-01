@@ -21,4 +21,4 @@ dev_dependencies:
   test: ^1.34.0
   build_test: ^3.5.24
   # the tests read the real DTO annotations
-  dox_validation: ^3.2.1
+  dox_validation: ^3.3.0
