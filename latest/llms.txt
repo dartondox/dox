@@ -107,6 +107,7 @@ The full docs as one file: https://dartondox.dev/latest/llms-full.txt
 - [MCP server](https://dartondox.dev/latest/packages/mcp/)
 - [GraphQL](https://dartondox.dev/latest/packages/graphql/)
 - [Permission](https://dartondox.dev/latest/packages/permission/)
+- [MongoDB](https://dartondox.dev/latest/packages/mongodb/)
 - [Audit](https://dartondox.dev/latest/packages/audit/)
 - [Telescope](https://dartondox.dev/latest/packages/telescope/)
 - [Pulse](https://dartondox.dev/latest/packages/pulse/)
