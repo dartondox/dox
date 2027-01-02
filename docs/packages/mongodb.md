@@ -597,8 +597,20 @@ List<ModelIndex<Post>> get indexes => <ModelIndex<Post>>[
 
 `createIndexes()` makes the indexes in the database and gives their names. Call it one time for each release, before the new version starts, and not in a provider:
 
-```dart
-await Post().createIndexes();
+```dart title="bin/indexes.dart"
+import 'package:dox_mongo/dox_mongo.dart';
+import 'package:my_app/app/models/post.dart';
+import 'package:my_app/config/mongo.dart';
+
+Future<void> main() async {
+  Mongo.open(mongoConfig);
+  await Post().createIndexes();
+  Mongo.close();
+}
+```
+
+```bash
+dart run bin/indexes.dart
 ```
 
 The call keeps the indexes that are in the database already, also those that are not in the model.
@@ -775,7 +787,7 @@ void onSaving() {
 | --- | --- |
 | `onSaving`, `onSaved` | before and after each `save()` |
 | `onCreating`, `onCreated` | before and after `save()` adds a new document |
-| `onUpdating`, `onUpdated` | before and after `save()` changes a document |
+| `onUpdating`, `onUpdated` | before and after `save()` of a document that exists |
 | `onDeleting`, `onDeleted` | before and after `delete()` of a model |
 
 Hooks run for one model. They do not run for `insertMany()`, or for the `update()` and `delete()` of a query.
