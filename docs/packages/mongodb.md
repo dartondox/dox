@@ -1248,7 +1248,7 @@ client.close();
 | Server | Supported |
 | --- | --- |
 | MongoDB 7.0 or newer | yes |
-| One server | yes, but without transactions |
+| One server | yes, but without transactions and `watch()` |
 | Replica set | yes |
 | MongoDB Atlas, with a `mongodb+srv://` connection string | yes |
 | Sharded cluster | no |
