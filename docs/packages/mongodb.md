@@ -912,7 +912,7 @@ With `watch()`, the server tells your app about each insert, update and delete i
 
 ### Watch a model
 
-`watch()` gives a stream of changes. `fullDocument` is the model after an insert or an update. A delete has only the `id`:
+`watch()` gives a stream of changes. After an insert, `fullDocument` is the new model. After an update, it is the model as it is now, or null if it is already deleted. A delete has only the `id`, and a soft delete is an update:
 
 ```dart
 await for (MongoChange<Post> change in Post().watch()) {
@@ -930,6 +930,8 @@ Each isolate that calls `watch()` gets all changes.
 To stop, cancel the subscription of the stream. With `await for`, a `break` in the loop does the same:
 
 ```dart
+import 'dart:async';
+
 StreamSubscription<MongoChange<Post>> changes = Post().watch().listen((
   MongoChange<Post> change,
 ) {
@@ -954,6 +956,8 @@ await for (MongoChange<Post> change in stream) {
   );
 }
 ```
+
+Do this in only one isolate, because all isolates would write the same key.
 
 Then give the token to `startAfter`. The stream continues after the last change that the app got:
 
@@ -1191,7 +1195,7 @@ CacheConfig cache = CacheConfig(
 | `collection` | `cache` | The name of the collection. |
 | `connection` | default | The name of the connection. See [A second connection](#a-second-connection). |
 | `prefix` | `dox_cache:` | The start of each key. |
-| `encrypt` | false | Encrypt the values with the key of the app. |
+| `encrypt` | false | Encrypt the values with the key of the app. Integers stay readable. |
 
 The store makes its collection, and MongoDB deletes the expired items. `Cache()` works in the same way as with all other stores. See [Cache](../digging-deeper/cache.md).
 
