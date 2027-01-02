@@ -841,6 +841,22 @@ await Mongo.transaction(() async {
 });
 ```
 
+### Run code after the commit
+
+The function of a transaction can run again, or the transaction can stop. `Mongo.afterCommit()` runs your code one time, and only after the commit. Use it to send an email:
+
+```dart
+await Mongo.transaction(() async {
+  Note note = Note()..text = 'Hello is popular';
+  await note.save();
+  await Mongo.afterCommit(() => sendEmail(note));
+});
+```
+
+`Mongo.transaction()` waits for your code. The queries in your code are not a part of the transaction.
+
+For a transaction on a [second connection](#a-second-connection), add `connection: 'archive'` to `Mongo.afterCommit()` too.
+
 ## A second connection
 
 To use a second database, open a connection with a `name`:
@@ -886,6 +902,67 @@ Give the name of the connection to `Mongo.transaction()`:
 await Mongo.transaction(() async {
   // ...
 }, connection: 'archive');
+```
+
+## Get changes as they occur
+
+With `watch()`, the server tells your app about each insert, update and delete in the collection of a model. Thus your app does not have to ask the database again and again with a timer.
+
+`watch()` needs a replica set. See [Supported servers](#supported-servers).
+
+### Watch a model
+
+`watch()` gives a stream of changes. `fullDocument` is the model after an insert or an update. A delete has only the `id`:
+
+```dart
+await for (MongoChange<Post> change in Post().watch()) {
+  print('${change.operationType.name} ${change.id}');
+  print(change.fullDocument?.title);
+}
+```
+
+`watch()` takes no conditions, so examine each change in the loop. When the connection breaks, the stream continues automatically.
+
+Each isolate that calls `watch()` gets all changes.
+
+### Stop the stream
+
+To stop, cancel the subscription of the stream. With `await for`, a `break` in the loop does the same:
+
+```dart
+StreamSubscription<MongoChange<Post>> changes = Post().watch().listen((
+  MongoChange<Post> change,
+) {
+  print(change.id);
+});
+
+await changes.cancel();
+```
+
+### Continue after a restart
+
+The app gets no changes while it is stopped. To get them after the start, keep the `resumeToken` of the stream after each change:
+
+```dart
+MongoChangeStream<Post> stream = Post().watch();
+
+await for (MongoChange<Post> change in stream) {
+  // ...
+  await Cache().forever(
+    'post_changes',
+    stream.resumeToken!.toExtendedJson(),
+  );
+}
+```
+
+Then give the token to `startAfter`. The stream continues after the last change that the app got:
+
+```dart
+String? token = await Cache().get('post_changes');
+
+MongoChangeStream<Post> stream = Post().watch(
+  startAfter: token == null ? null : BsonDocument.fromExtendedJson(token),
+);
 ```
 
 ## Controllers
@@ -978,6 +1055,145 @@ Future<List<JsonWritable>> titles(DoxRequest req) async {
   return codec.jsonList(await Post().getAs(codec));
 }
 ```
+
+## Store queue jobs in MongoDB
+
+`dox_mongo_queue` keeps the jobs of the [queue](../digging-deeper/queue.md) in your MongoDB database, so the queue needs no second database. A job that you dispatch in a transaction is a part of the transaction.
+
+### Install the queue driver
+
+Add the package and `dox_queue`:
+
+```bash
+dart pub add dox_mongo_queue dox_queue
+```
+
+### Set the queue driver
+
+Set `mongo` as the driver in the queue config:
+
+```dart title="lib/config/queue.dart"
+import 'package:dox_queue/dox_queue.dart';
+
+import '../generated/jobs.g.dart';
+
+QueueConfig queueConfig = QueueConfig(
+  driver: 'mongo',
+  jobs: jobRegistry,
+);
+```
+
+### Add the queue provider
+
+Extend `MongoQueueProvider`, then run `dart run build_runner build`:
+
+```dart title="lib/providers/queue_provider.dart"
+import 'package:dox_mongo_queue/dox_mongo_queue.dart';
+
+import '../config/queue.dart';
+
+class AppQueueProvider extends MongoQueueProvider {
+  AppQueueProvider() : super(queueConfig);
+}
+```
+
+The queue makes its collections `jobs`, `failed_jobs` and `job_batches` when it uses them for the first time.
+
+### Run the worker
+
+Add [the worker file](../digging-deeper/queue.md#the-worker-file) of the queue page, then start a worker:
+
+```bash
+dox queue:work
+```
+
+Jobs, delays, retries, chains, batches and the worker commands are the same for all drivers. See [Queue](../digging-deeper/queue.md).
+
+### Dispatch a job in a transaction
+
+A job that you dispatch in `Mongo.transaction()` is a part of the transaction. The workers get the job only after the commit. If the transaction stops, the job is not in the queue:
+
+```dart
+await Mongo.transaction(() async {
+  Post post = Post()..title = 'Hello';
+  await post.save();
+  await SendPostEmail(postId: '${post.id}').dispatch();
+});
+```
+
+### Dispatch a unique job in a transaction
+
+The lock of a [unique job](../digging-deeper/queue.md#unique-jobs) is in the cache, and the cache is not a part of the transaction. Thus `dispatch()` of a unique job throws a `StateError` in a transaction. Dispatch the job [after the commit](#run-code-after-the-commit):
+
+```dart
+await Mongo.transaction(() async {
+  await post.save();
+  await Mongo.afterCommit(
+    () => UpdateSearchIndex(postId: '${post.id}').dispatch(),
+  );
+});
+```
+
+## Store the cache in MongoDB
+
+`dox_mongo_cache` keeps the [cache](../digging-deeper/cache.md) in a collection of your MongoDB database. All servers then share the cache items and the locks, and you need no Redis.
+
+### Install the cache driver
+
+Add the package:
+
+```bash
+dart pub add dox_mongo_cache
+```
+
+### Register the cache driver
+
+Register the driver in the provider, after `Mongo.open()`:
+
+```dart title="lib/providers/mongo_provider.dart"
+import 'package:dox_core/dox_core.dart';
+import 'package:dox_mongo/dox_mongo.dart';
+import 'package:dox_mongo_cache/dox_mongo_cache.dart';
+import 'package:my_app/config/mongo.dart';
+
+class MongoProvider extends DoxProvider {
+  @override
+  void setup() {
+    Mongo.open(mongoConfig);
+    Dox().cache.extend(
+      'mongo',
+      MongoCacheDriverFactory(Dox().cache.config.encrypter),
+    );
+  }
+
+  @override
+  void shutdown() => Mongo.close();
+}
+```
+
+### Add the cache store
+
+Add a store with the `mongo` driver to the cache config:
+
+```dart title="lib/config/cache.dart"
+import 'package:dox_core/dox_core.dart';
+
+CacheConfig cache = CacheConfig(
+  defaultStore: 'mongo',
+  stores: <String, Map<String, dynamic>>{
+    'mongo': <String, dynamic>{'driver': 'mongo'},
+  },
+);
+```
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `collection` | `cache` | The name of the collection. |
+| `connection` | default | The name of the connection. See [A second connection](#a-second-connection). |
+| `prefix` | `dox_cache:` | The start of each key. |
+| `encrypt` | false | Encrypt the values with the key of the app. |
+
+The store makes its collection, and MongoDB deletes the expired items. `Cache()` works in the same way as with all other stores. See [Cache](../digging-deeper/cache.md).
 
 ## Without Dox
 

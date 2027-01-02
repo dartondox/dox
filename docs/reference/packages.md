@@ -37,7 +37,7 @@ These packages are in [dartondox/dox](https://github.com/dartondox/dox):
 | `dox_cache_database` | a cache driver that keeps the cache in a database table | [dox-orm](https://github.com/dartondox/dox-orm) |
 | `dox_postgres_native` | the [Postgres driver](../database/postgres-native.md) | [dox-postgres-native](https://github.com/dartondox/dox-postgres-native) |
 | `dox_mysql_native` | the [MySQL and MariaDB driver](../database/mysql-native.md) | [dox-mysql-native](https://github.com/dartondox/dox-mysql-native) |
-| `dox_mongo` | [MongoDB](../packages/mongodb.md) models, with the builder `dox_mongo_builder` and the driver `dox_mongo_driver` | [dox-mongo](https://github.com/dartondox/dox-mongo) |
+| `dox_mongo` | [MongoDB](../packages/mongodb.md) models, with the builder `dox_mongo_builder`, the driver `dox_mongo_driver`, the queue driver `dox_mongo_queue` and the cache store `dox_mongo_cache` | [dox-mongo](https://github.com/dartondox/dox-mongo) |
 | `ioredis` | the Redis client | [ioredis](https://github.com/dartondox/ioredis) |
 
 ## Security
