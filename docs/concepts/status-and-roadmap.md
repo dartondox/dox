@@ -43,6 +43,7 @@ Each package has its own version, and some packages are in their own repos. See 
 | `dox_http_native` | The HTTP/1.1 and WebSocket server that `DOX_SERVER=native` selects. See [Native server](../digging-deeper/native-server.md). | New |
 | `dox_postgres_native` | The Postgres driver, written in Dart. Has TLS (`sslmode`, `sslRootCert`). | New |
 | `dox_mysql_native` | The MySQL and MariaDB driver, written in Dart. Has TLS. | New |
+| [`dox_mongo`](../packages/mongodb.md) | MongoDB models with typed queries, embedded documents, indexes, soft deletes, pagination and transactions | New |
 
 ## What Dox does not have yet
 
